@@ -66,6 +66,10 @@
 
 - The FONT tab is the editor's second, on Ctrl+2. The tabs after it move up by one:
   SPRITES is on Ctrl+3, and GAME on Ctrl+7.
+- **Project files that are easy to read and to compare.** The editor lays out the
+  `map.json`, `sfx.json` and `music.json` it saves in lines: a line for each row of a
+  map, and a few notes to a line. They were each one long line. Files in either layout
+  load, and one is laid out anew the next time the editor saves it.
 - The `spritemark` example draws dithr's own sprites in place of Kenney's.
 - **Breaking:** a game's screen is at most 640×480 pixels, or 480×640 for a game held
   upright, down from 1920×1080. A cart with a larger `display.width` or
@@ -87,6 +91,9 @@
 
 ### Fixed
 
+- A game in `expand` mode was not itself on the GAME tab at a scale smaller than fits: its
+  screen grew to twice its size, larger than the game is at FIT, with nothing to fill it.
+  1X to 4X now show the picture FIT shows, smaller.
 - A number typed into a pop-up of the editor, such as the width in NEW MAP, was
   dropped when you clicked the pop-up's button without pressing Enter first.
 - A sound with an envelope, set with `synth.set`, could click between two notes, where

@@ -8,6 +8,7 @@
 // in or taken out, which moves those after it.
 
 import { readText, writeText } from './fileio.js';
+import { jsonText } from './json_text.js';
 import { status } from './helpers.js';
 import {
     END_NEXT,
@@ -156,7 +157,7 @@ export function saveMusToDisk(quiet = false, path = files.music): boolean {
         if (musNames[i]) entry.nm = musNames[i];
         all.push(entry);
     });
-    const ok = writeText(path, JSON.stringify(all));
+    const ok = writeText(path, jsonText(all));
     if (path === files.music) st.musDirty = !ok;
     saveEnded(path, ok);
     if (!quiet && ok) status('Music saved');

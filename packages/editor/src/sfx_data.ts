@@ -9,6 +9,7 @@
 // whole wave as it was, with its name, and going back to a sound shows it.
 
 import { readText, writeText } from './fileio.js';
+import { jsonText } from './json_text.js';
 import { status } from './helpers.js';
 import { pushAsset } from './live.js';
 import { files } from './project.js';
@@ -349,7 +350,7 @@ export function saveSfxToDisk(quiet = false, path = files.sfx): boolean {
         const entry = waveEntry(OWN_FIRST + at, wave);
         if (entry) all.push(entry);
     });
-    const ok = writeText(path, JSON.stringify(all));
+    const ok = writeText(path, jsonText(all));
     if (path === files.sfx) st.sfxDirty = !ok;
     saveEnded(path, ok);
     if (!quiet && ok) status('SFX saved');

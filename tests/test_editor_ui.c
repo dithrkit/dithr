@@ -177,6 +177,7 @@ static dtr_console_t *prv_open(void)
 }
 
 static const char *prv_file(const char *rel);
+static const char *prv_json_file(const char *rel);
 static bool        prv_until(dtr_console_t *con, const char *code);
 static const char *prv_tour(dtr_console_t *con);
 static void        prv_save(const char *rel, const char *text);
@@ -987,7 +988,7 @@ static void test_sfx_rename(void)
 
     // A name is written to the file
     prv_ctrl(con, SDL_SCANCODE_S);
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"nm\":\"abcdefghijk\"") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"nm\":\"abcdefghijk\"") != NULL);
 
     prv_close(con);
     DTR_PASS();
@@ -2420,7 +2421,7 @@ static void test_play_edit_and_stop(void)
 // A project file's text, or "" if there is none
 static const char *prv_file(const char *rel)
 {
-    static char text[4096];
+    static char text[65536];
     char        path[1024];
     char       *data;
     size_t      len;
@@ -2433,6 +2434,30 @@ static const char *prv_file(const char *rel)
     SDL_strlcpy(text, data, sizeof(text));
     SDL_free(data);
     return text;
+}
+
+/** A JSON file of the project without the spaces and lines it is laid out with, or "". */
+static const char *prv_json_file(const char *rel)
+{
+    static char s_json[65536];
+    const char *text   = prv_file(rel);
+    size_t      used   = 0;
+    bool        quoted = false;
+
+    for (; *text != '\0'; ++text) {
+        if (!quoted && (*text == ' ' || *text == '\n')) {
+            continue;
+        }
+        DTR_ASSERT(used + 2 < sizeof(s_json));
+        s_json[used++] = *text;
+        if (quoted && *text == '\\') {
+            s_json[used++] = *++text;
+        } else if (*text == '"') {
+            quoted = !quoted;
+        }
+    }
+    s_json[used] = '\0';
+    return s_json;
 }
 
 // Write a project file, as another program would
@@ -2530,9 +2555,9 @@ static void test_unreadable_files_are_not_saved_over(void)
     DTR_ASSERT_EQ_STR(prv_file("music.json"), BAD_MUSIC);
     DTR_ASSERT_EQ_STR(prv_file("sprites.hex"), BAD_SHEET);
     DTR_ASSERT_EQ_STR(prv_file("flags.hex"), BAD_FLAGS);
-    DTR_ASSERT(strstr(prv_file(".dithr/asset-unsaved-map.json"), "\"width\":64") != NULL);
-    DTR_ASSERT(strstr(prv_file(".dithr/asset-unsaved-sfx.json"), "\"i\":2") != NULL);
-    DTR_ASSERT(strstr(prv_file(".dithr/asset-unsaved-music.json"), "\"ch\":[2,") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/asset-unsaved-map.json"), "\"width\":64") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/asset-unsaved-sfx.json"), "\"i\":2") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/asset-unsaved-music.json"), "\"ch\":[2,") != NULL);
     DTR_ASSERT(strncmp(prv_file(".dithr/asset-unsaved-sprites.hex"), "03", 2) == 0);
     DTR_ASSERT(strncmp(prv_file(".dithr/asset-unsaved-flags.hex"), "0001", 4) == 0);
     DTR_PASS();
@@ -2638,8 +2663,8 @@ static void test_unreadable_file_fixed_in_the_code_tab(void)
     SDL_Delay(600);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxDirty"), "false");
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":2") != NULL);
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":5") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"i\":2") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"i\":5") != NULL);
     prv_close(con);
     DTR_PASS();
 }
@@ -2670,7 +2695,7 @@ static void test_saving(void)
     DTR_ASSERT_EQ_STR(prv_file("sfx.json"), "");
     SDL_Delay(600);
     prv_host_frames(host, 1);
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":3") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"i\":3") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.sfxDirty"), "false");
     // Its own save is not news to it
     DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
@@ -2696,7 +2721,7 @@ static void test_saving(void)
     // The editor's settings go in .dithr: the game panel's scale too
     (void)prv_js(editor, "st.gameScale = 2; st.activeTab = 4; 0");
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_file(".dithr/editor.json"),
+    DTR_ASSERT_EQ_STR(prv_json_file(".dithr/editor.json"),
                       "{\"tab\":\"SFX\",\"fontTry\":\"The moths fly to the brightest "
                       "light!\",\"fontTryScale\":2,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
                       "\"panelH\":0,"
@@ -2753,7 +2778,7 @@ static void test_saving(void)
     prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_K, 0);
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_K, 0);
     DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + st.musDirty"), "false,false");
-    DTR_ASSERT(strstr(prv_file("music.json"), "\"ch\":[7,") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("music.json"), "\"ch\":[7,") != NULL);
     DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
 
     // An open code file is loaded again; with unsaved edits, K keeps them
@@ -2774,7 +2799,7 @@ static void test_saving(void)
                  "synth.set(9, [{pitch: 33, waveform: 2, volume: 5}], 10); "
                  "st.sfxDirty = true; 0");
     dtr_host_destroy(host);
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":9") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"i\":9") != NULL);
 
     // The settings are read back
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -2991,7 +3016,7 @@ static void test_saving_edge_cases(void)
     prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_K, 0);
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_K, 0);
     DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen() + ',' + st.sfxDirty"), "false,false");
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":2") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"i\":2") != NULL);
 
     // A file that does not load, then one that does, with no edits waiting:
     // it is loaded, and edits are saved to it again
@@ -3009,7 +3034,7 @@ static void test_saving_edge_cases(void)
     SDL_Delay(600);
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.sfxDirty"), "false");
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":2") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"i\":2") != NULL);
 
     // Changed on disk again with an edit waiting: asked about
     (void)prv_js(editor,
@@ -3024,7 +3049,7 @@ static void test_saving_edge_cases(void)
     prv_save("sfx.json", OTHER);
     dtr_host_destroy(host);
     DTR_ASSERT_EQ_STR(prv_file("sfx.json"), OTHER);
-    DTR_ASSERT(strstr(prv_file(".dithr/asset-unsaved-sfx.json"), "\"i\":2") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/asset-unsaved-sfx.json"), "\"i\":2") != NULL);
     prv_remove_project_dir(".dithr/asset-unsaved-sfx.json");
     DTR_PASS();
 }
@@ -3702,8 +3727,8 @@ static void test_dividers(void)
         prv_js(con, "[areas.dividerStrip, st.stripH, areas.mapTiles.x === areas.sprGrid.x].join()"),
         ",,true");
     prv_frames(con, 1);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "sideW") == NULL);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "stripH") == NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "sideW") == NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "stripH") == NULL);
     prv_close(con);
     DTR_PASS();
 }
@@ -4357,7 +4382,7 @@ static void test_game_pop_out(void)
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_INT(prog->view.scale, 2);
     DTR_ASSERT_NEAR(prog->view.zoom, 2.0f, 0.001f);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"popOut\":true") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"popOut\":true") != NULL);
 
     // Closing its window docks the game on its tab, where it keeps playing,
     // and its tab is shown
@@ -4373,8 +4398,8 @@ static void test_game_pop_out(void)
     DTR_ASSERT(prog->view.panel.w > 0.0f && prog->view.panel.y >= 20.0f);
     DTR_ASSERT(SDL_GetRendererFromTexture(prog->texture) == host->renderer);
     // ...and where its window was is kept in .dithr with the choice
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"popOut\":false,\"gameWindow\":{\"x\":") !=
-               NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"),
+                      "\"popOut\":false,\"gameWindow\":{\"x\":") != NULL);
 
     // POP OUT while it plays opens the window at once; DOCK brings it back
     prv_host_click(host, "gamePopOut");
@@ -4547,7 +4572,8 @@ static void test_console_panel(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.panelOpen"), "false");
     prv_host_click(host, "panel");
     prv_host_ctrl(host, SDL_SCANCODE_S, true);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"panel\":true,\"panelPage\":1") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"panel\":true,\"panelPage\":1") !=
+               NULL);
 
     dtr_host_destroy(host);
     (void)fclose(input);
@@ -4858,7 +4884,7 @@ static void test_problems(void)
 
     // Its page and its height are kept with the project's editor settings
     prv_frames(con, 1);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"),
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"),
                       "\"panel\":true,\"panelPage\":1,\"panelH\":54") != NULL);
     prv_close(con);
     con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -4991,7 +5017,7 @@ static const char LEVEL_A[] =
 static void test_levels_have_their_own_files(void)
 {
     dtr_console_t *con;
-    char           before[4096];
+    char           before[65536];
     int            list[4];
 
     prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\"]}");
@@ -5034,7 +5060,7 @@ static void test_levels_have_their_own_files(void)
     snprintf(before, sizeof(before), "%s", prv_file("level_1.json"));
     (void)prv_js(con, "map.set(0, 1, 7, 0); st.mapDirty = true; 0");
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
-    DTR_ASSERT(strstr(prv_file("a.json"), "[1,2,3,7,0,4]") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("a.json"), "[1,2,3,7,0,4]") != NULL);
     DTR_ASSERT_EQ_STR(prv_file("level_1.json"), before);
 
     // Resizing can be undone, tiles and all
@@ -6122,7 +6148,7 @@ static void test_maps_pane(void)
     prv_click_row(con, "mapList", 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), map.width(), st.mapDirty].join()"),
                       "beta,5,false");
-    DTR_ASSERT(strstr(prv_file("a.json"), "[1,2,3,6,0,4]") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("a.json"), "[1,2,3,6,0,4]") != NULL);
 
     // Rename, in the menu: the file keeps its name. One that is taken is not taken
     prv_click_button(con, "mapMaps:more");
@@ -6751,7 +6777,7 @@ static void test_project_without_a_map(void)
                       "map_0,64,64");
     DTR_ASSERT_EQ_STR(prv_js(con, "JSON.parse(fileio.readText('cart.json')).maps.join()"),
                       "map.json");
-    DTR_ASSERT(strstr(prv_file("map.json"), "\"name\":\"map_0\"") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("map.json"), "\"name\":\"map_0\"") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(con, said), "");
     prv_close(con);
 
@@ -6842,7 +6868,7 @@ static void test_first_map_and_its_file(void)
     DTR_ASSERT(prv_until(con, "map.width() === 8"));
     (void)prv_js(con, "map.set(0, 0, 6); st.mapDirty = true; 0");
     DTR_ASSERT(prv_until(con, "!st.mapDirty"));
-    DTR_ASSERT(strstr(prv_file("a.json"), "[6,5,5") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("a.json"), "[6,5,5") != NULL);
     prv_close(con);
 
     // The file listed is broken: the name it will have once it is mended is not given to another
@@ -6856,7 +6882,7 @@ static void test_first_map_and_its_file(void)
     DTR_ASSERT(prv_until(con, "map.list()[0] === 'map_0'"));
     (void)prv_js(con, "map.set(1, 1, 7); st.mapDirty = true; 0");
     DTR_ASSERT(prv_until(con, "!st.mapDirty"));
-    DTR_ASSERT(strstr(prv_file("a.json"), "[5,5,5") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("a.json"), "[5,5,5") != NULL);
     // Mended with the name of the other, it is not loaded, nor written over
     prv_save("a.json", "<<<<<<< mine");
     (void)prv_js(con, "changes.push('a.json'); 0");
@@ -6873,8 +6899,8 @@ static void test_first_map_and_its_file(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "currentLevelFile()"), "map_1.json");
     (void)prv_js(con, "map.set(1, 1, 8); st.mapDirty = true; 0");
     DTR_ASSERT(prv_until(con, "!st.mapDirty"));
-    DTR_ASSERT(strstr(prv_file("a.json"), "[5,5,5") != NULL);
-    DTR_ASSERT(strstr(prv_file("map_1.json"), "\"width\":64") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("a.json"), "[5,5,5") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("map_1.json"), "\"width\":64") != NULL);
     prv_close(con);
 
     // A broken map.json that cart.json does not list is listed after the new map, in no slot yet
@@ -6930,7 +6956,7 @@ static void test_failed_save_with_no_edits(void)
         "true,true,");
     DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/map.json"));
     DTR_ASSERT(prv_until(con, "failedText() === '' && !st.mapDirty"));
-    DTR_ASSERT(strstr(prv_file("map.json"), "\"name\":\"map_0\"") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("map.json"), "\"name\":\"map_0\"") != NULL);
     prv_close(con);
     DTR_PASS();
 }
@@ -6983,7 +7009,7 @@ static void test_failed_save_stays(void)
     DTR_ASSERT(strstr(prv_js(con, "failedText()"), "Could not save sfx.json") != NULL);
     DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/sfx.json"));
     DTR_ASSERT(prv_until(con, "failedText() === '' && !st.sfxDirty"));
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":0") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"i\":0") != NULL);
 
     // Let go of, a file has nothing left to save
     DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/notes/a.txt"));
@@ -7225,7 +7251,7 @@ static void test_map_rooms_grow(void)
     // It is saved with the map, and is there when the file is read again
     prv_ctrl(con, SDL_SCANCODE_S);
     prv_frames(con, 2);
-    DTR_ASSERT(strstr(prv_file("a.json"), "\"tileH\":8,\"roomW\":10,\"roomH\":8,") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("a.json"), "\"tileH\":8,\"roomW\":10,\"roomH\":8,") != NULL);
     prv_close(con);
     con = prv_open_written();
     DTR_ASSERT_EQ_STR(prv_js(con, now), "30,24,10,8 3,2=7;19,15=8; 10.300000190734863,8");
@@ -8230,8 +8256,10 @@ static void test_map_recent_tiles(void)
                              "st.mapRecent[11].tile].join()"),
                       "12,52,41");
     prv_frames(con, 2);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"mapRecent\":[[52,1,1],[51,1,1],") != NULL);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"mapRecent\":[[52,1,1],[51,1,1],") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"mapRecent\":[[52,1,1],[51,1,1],") !=
+               NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"mapRecent\":[[52,1,1],[51,1,1],") !=
+               NULL);
 
     // A tile or stamp that is no longer on the sheet is not listed
     (void)prv_js(con,
@@ -8269,7 +8297,7 @@ static void test_map_opens_with_larger_tiles(void)
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
     prv_tap(con, SDL_SCANCODE_MINUS);
     prv_frames(con, 2);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"mapZoom\":1") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"mapZoom\":1") != NULL);
     prv_tap(con, SDL_SCANCODE_HOME);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "3");
@@ -8789,7 +8817,8 @@ static void test_files_pane(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.openFiles.length, st.closeAsk].join()"), "3,notes/b.txt");
 
     // The open folders are kept with the editor's settings, and are open the next time
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"filesOpen\":[\"notes\",\"src\"]") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"filesOpen\":[\"notes\",\"src\"]") !=
+               NULL);
     prv_close(con);
     con = prv_open_written();
     prv_frames(con, 2);
@@ -8806,7 +8835,8 @@ static void test_files_pane(void)
     con = prv_open_written();
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, code), "true,true,notes,src");
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"filesOpen\":[\"notes\",\"src\"]") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"filesOpen\":[\"notes\",\"src\"]") !=
+               NULL);
 
     // A file in a folder the tree leaves out opens the folders above it once: they shut by hand
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/src/build"));
@@ -9026,7 +9056,7 @@ static void test_search_pane(void)
                              "[st.sideShut, String(uikit.focus()), "
                              "codeShell().files.w === config.SIDE_SHUT_W].join()"),
                       "true,null,true");
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"sideShut\":true") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"sideShut\":true") != NULL);
     // ... where the code is typed in as ever
     prv_area(con, "codeText", text);
     prv_click(con, text[0] + 2, text[1] + 2);
@@ -9634,8 +9664,8 @@ static void test_files_of_the_cart(void)
                  "synth.set(2, [{pitch: 44, waveform: 0, volume: 5}], 9); st.sfxDirty = true; "
                  "map.load('two'); map.set(1, 1, 5, 0); st.mapDirty = true; 0");
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
-    DTR_ASSERT(strstr(prv_file("data/sfx.json"), "\"i\":2") != NULL);
-    DTR_ASSERT(strstr(prv_file("data/cave.json"), "[0,0,0,0,0,5,0") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("data/sfx.json"), "\"i\":2") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("data/cave.json"), "[0,0,0,0,0,5,0") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "['sfx.json', 'b.json', 'cave.json'].map(p => "
                              "fileio.fileExists(p)).join()"),
@@ -9788,7 +9818,7 @@ static void test_files_edge_cases(void)
     // ... an edit makes it again, and the folder it is in; and so for the sheet
     (void)prv_js(con, "map.set(1, 1, 7, 0); st.mapDirty = true; 0");
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
-    DTR_ASSERT(strstr(prv_file("lv/b.json"), "[0,0,0,7]") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("lv/b.json"), "[0,0,0,7]") != NULL);
     DTR_ASSERT(!prv_project_has("lv/a.json"));
     (void)prv_js(con, "dev.deleteFolder('art'); gfx.sset(0, 0, 3); st.sprDirty = true; 0");
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
@@ -10171,8 +10201,8 @@ static void test_sfx_reload_does_not_grow(void)
     prv_frames(con, 3);
     (void)prv_js(con, "loadSfxFromDisk(true); st.sfxDirty = true; 0");
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":5") != NULL);
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"i\":6") == NULL);
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"i\":5") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"i\":6") == NULL);
     prv_close(con);
     DTR_PASS();
 }
@@ -10651,7 +10681,7 @@ static void test_sprite_palette_pane(void)
     // The size is one of the project's editor settings
     (void)prv_js(con, "st.activeTab = 0; 0");
     prv_frames(con, 2);
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"swatch\":3") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"swatch\":3") != NULL);
     prv_close(con);
     DTR_PASS();
 }
@@ -12058,12 +12088,12 @@ static void test_sfx_envelope(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "0,0,0,0");
     DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.saveSfxToDisk()"), "true");
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"env\"") == NULL);
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"env\"") == NULL);
     prv_click_button(con, "sfxEnvOn:0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "10,25,59,20");
     DTR_ASSERT_EQ_STR(prv_js(con, "sfxData.saveSfxToDisk()"), "true");
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "\"env\":[26,64,150,51]") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("sfx.json"), "\"env\":[26,64,150,51]") != NULL);
     (void)prv_js(con, "synth.set(0, [], 8); sfxData.loadSfxFromDisk(true); 0");
     DTR_ASSERT_EQ_STR(prv_js(con, SFX_ENV), "10,25,59,20");
 
@@ -14545,7 +14575,7 @@ static void test_api_help(void)
                " codeShell().text.x + codeShell().text.w + config.PANE_GAP === codeShell().api.x]"
                ".join()"),
         "true,true,true");
-    DTR_ASSERT(strstr(prv_file(".dithr/editor.json"), "\"apiShut\":true") != NULL);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"apiShut\":true") != NULL);
     prv_api_caret(con, 2, 5);
     DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.circ:-1");
     // Back, it is at what the caret is on now

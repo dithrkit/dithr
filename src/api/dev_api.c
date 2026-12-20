@@ -487,8 +487,8 @@ js_dev_set_room_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
 
 /*
  * dev.saveMap(path, slot?, name?) — write the map in a slot (the one in use) to a
- * project file, with another name if one is given. As sys.writeFile with
- * JSON.stringify(map.data(slot)), but the tiles do not pass through the heap
+ * project file, with another name if one is given. The JSON of map.data(slot), laid out to
+ * be read: a line for each row of tiles. The tiles do not pass through the heap
  */
 static JSValue js_dev_save_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -518,7 +518,7 @@ static JSValue js_dev_save_map(JSContext *ctx, JSValueConst this_val, int argc, 
     if (argc >= 3 && JS_IsString(argv[2])) {
         JS_SetPropertyStr(ctx, obj, "name", JS_DupValue(ctx, argv[2]));
     }
-    json = JS_JSONStringify(ctx, obj, JS_UNDEFINED, JS_UNDEFINED);
+    json = JS_JSONStringify(ctx, obj, JS_UNDEFINED, JS_NewInt32(ctx, 4));
     JS_FreeValue(ctx, obj);
     doc = JS_IsException(json) ? NULL : JS_ToCStringLen(ctx, &len, json);
     JS_FreeValue(ctx, json);

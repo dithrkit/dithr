@@ -11,6 +11,7 @@
 // editor's version, or load the one on disk.
 
 import { fileExists, isFileAt, normalPath, readText, removeText, writeText } from './fileio.js';
+import { jsonText } from './json_text.js';
 import { st } from './state.js';
 import { CartFile, cartFilesChanged, cartFilesIn } from './cart_files.js';
 import { setPath } from './json_edit.js';
@@ -353,7 +354,7 @@ const OLD_TABS: Record<number, string> = ['CODE', 'SPRITES', 'MAP', 'SFX', 'MUSI
 let prefsSaved = '';
 
 function prefsJson(): string {
-    return JSON.stringify({
+    return jsonText({
         // The tab to open on next time; the game's shows nothing until it plays
         tab: TAB_NAMES[st.editTab],
         fontTry: st.fontTry,

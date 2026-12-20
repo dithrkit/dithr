@@ -22,6 +22,8 @@
 #define PRV_MAX_LIFTS (CONSOLE_MAX_MAP_LAYERS * 2)
 // Room for a stand-in's text, with its quotes
 #define PRV_STAND_IN_SIZE 24
+// Spaces for each level of a document laid out in lines, as dev.saveMap writes it
+#define PRV_INDENT 4
 
 // ------------------------------------------------------------------
 // Finding the layers' data in the text
@@ -750,11 +752,71 @@ static size_t prv_write_tile(char *out, int32_t tile)
     return chars;
 }
 
+/**
+ * \brief           The indentation of the line at \p pos, or -1 in a text of one line
+ */
+static int32_t prv_indent_at(const char *text, size_t pos)
+{
+    int32_t spaces = 0;
+
+    while (pos > 0 && text[pos - 1] != '\n') {
+        --pos;
+        spaces = (text[pos] == ' ') ? spaces + 1 : 0;
+    }
+    return (pos > 0) ? spaces : -1;
+}
+
+// Start a line, unless the text has only one
+static size_t prv_write_line(char *out, int32_t indent)
+{
+    if (indent < 0) {
+        return 0;
+    }
+    out[0] = '\n';
+    SDL_memset(out + 1, ' ', (size_t)indent);
+    return (size_t)indent + 1;
+}
+
+// The most characters prv_write_tiles can write
+static size_t prv_tiles_chars(const dtr_map_layer_t *layer, int32_t indent)
+{
+    size_t count = (size_t)layer->width * (size_t)layer->height;
+    size_t chars = 2;
+
+    for (size_t idx = 0; idx < count; ++idx) {
+        chars += prv_tile_chars(layer->tiles[idx]);
+    }
+    if (indent >= 0) {
+        chars += ((size_t)layer->height + 1) * ((size_t)indent + PRV_INDENT + 1);
+    }
+    return chars;
+}
+
+// Write a layer's tiles as a list: a line for each row of the map, at the document's indentation
+static size_t prv_write_tiles(char *out, const dtr_map_layer_t *layer, int32_t indent)
+{
+    size_t count = (size_t)layer->width * (size_t)layer->height;
+    size_t used  = 0;
+
+    out[used++] = '[';
+    for (size_t idx = 0; idx < count; ++idx) {
+        if (idx > 0) {
+            out[used++] = ',';
+        }
+        if (idx % (size_t)layer->width == 0) {
+            used += prv_write_line(out + used, indent < 0 ? indent : indent + PRV_INDENT);
+        }
+        used += prv_write_tile(out + used, layer->tiles[idx]);
+    }
+    used += prv_write_line(out + used, indent);
+    out[used++] = ']';
+    return used;
+}
+
 char *dtr_map_json_write(const char *doc, size_t len, const dtr_map_level_t *level, size_t *out_len)
 {
     prv_scan_t scan;
     char      *out;
-    size_t     chars[CONSOLE_MAX_MAP_LAYERS]; // each layer's list
     size_t     size;
     size_t     used;
     size_t     from;
@@ -763,16 +825,13 @@ char *dtr_map_json_write(const char *doc, size_t len, const dtr_map_level_t *lev
         return NULL;
     }
     *out_len = 0;
-    size     = len + 1;
-    for (int32_t li = 0; li < level->layer_count; ++li) {
-        const dtr_map_layer_t *layer = &level->layers[li];
-        size_t                 count = (size_t)layer->width * (size_t)layer->height;
-
-        chars[li] = 2;
-        for (size_t idx = 0; layer->tiles != NULL && idx < count; ++idx) {
-            chars[li] += prv_tile_chars(layer->tiles[idx]);
+    size     = len + 2;
+    prv_scan_begin(&scan, doc, len);
+    while (prv_next_data(&scan)) {
+        if (scan.layer >= level->layer_count || level->layers[scan.layer].tiles == NULL) {
+            return NULL; // not the document of this level
         }
-        size += chars[li];
+        size += prv_tiles_chars(&level->layers[scan.layer], prv_indent_at(doc, scan.pos));
     }
     out = DTR_MALLOC(size);
     if (out == NULL) {
@@ -783,38 +842,21 @@ char *dtr_map_json_write(const char *doc, size_t len, const dtr_map_level_t *lev
     from = 0;
     prv_scan_begin(&scan, doc, len);
     while (prv_next_data(&scan)) {
-        const dtr_map_layer_t *layer;
-        size_t                 count;
-
-        if (scan.layer >= level->layer_count || level->layers[scan.layer].tiles == NULL ||
-            scan.pos - from + chars[scan.layer] >= size - used) {
-            DTR_FREE(out);
-            return NULL; // not the document of this level
-        }
-        layer = &level->layers[scan.layer];
-        count = (size_t)layer->width * (size_t)layer->height;
         SDL_memcpy(out + used, doc + from, scan.pos - from);
         used += scan.pos - from;
-        out[used++] = '[';
-        for (size_t idx = 0; idx < count; ++idx) {
-            if (idx > 0) {
-                out[used++] = ',';
-            }
-            used += prv_write_tile(out + used, layer->tiles[idx]);
-        }
-        out[used++] = ']';
+        used +=
+            prv_write_tiles(out + used, &level->layers[scan.layer], prv_indent_at(doc, scan.pos));
         // Past the stand-in, the layer's index
         while (scan.pos < len && doc[scan.pos] >= '0' && doc[scan.pos] <= '9') {
             ++scan.pos;
         }
         from = scan.pos;
     }
-    if (len - from >= size - used) {
-        DTR_FREE(out);
-        return NULL;
-    }
     SDL_memcpy(out + used, doc + from, len - from);
     used += len - from;
+    if (prv_indent_at(doc, len) >= 0) {
+        out[used++] = '\n';
+    }
     out[used] = '\0';
     *out_len  = used;
     return out;
