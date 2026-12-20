@@ -29,6 +29,7 @@ import {
     TAB_H,
     UI_BLACK,
     UI_LIGHT_GREY,
+    WIDE_W,
 } from './config.js';
 import { flagList } from './flags.js';
 import { clamp, modKey, status, tileH, tileW } from './helpers.js';
@@ -54,8 +55,12 @@ export const STRIP_MAX_ZOOM = 8;
 const STRIP_FIT_CELL = 32;
 /** Width of the strip's scrollbar. */
 const STRIP_BAR_W = size.bar;
-/** The SHEET pane's width: a sheet 128 pixels wide shows whole at 2x. */
-export const SHEET_PANE_W = 256 + STRIP_BAR_W + 2 * size.inner;
+/** The least room for the sheet across its pane: one 128 pixels wide shows whole at 2x. */
+const SHEET_W = 256;
+/** The most on a wide screen, where that sheet shows at 3x, and on one of VAST_W, at 4x. */
+const SHEET_WIDE_W = 384;
+const SHEET_VAST_W = 512;
+const VAST_W = 1800;
 
 /** The hover box shows the sprite this many pixels a side, or as near below it as a whole zoom is. */
 const HOVER_PIC = 64;
@@ -98,12 +103,32 @@ export function sheetRows(): number {
     return Math.floor(gfx.sheetH() / tileH());
 }
 
+/** The most room there can be for the sheet across its pane on this screen. */
+function mostSheetW(): number {
+    const wide = sys.width();
+    return wide >= VAST_W ? SHEET_VAST_W : wide >= WIDE_W ? SHEET_WIDE_W : SHEET_W;
+}
+
+/**
+ * The room for the sheet across its pane: what it takes at the zoom that the
+ * strip chooses, so that a wide screen gives the pane no more than shows the
+ * sheet larger. A zoom chosen by hand does not move the pane's edge.
+ */
+function sheetRoomW(): number {
+    return clamp(sheetCols() * tileW() * fitZoom(), SHEET_W, mostSheetW());
+}
+
+/** The SHEET pane's width: the sheet, its scrollbar and the margins. */
+export function sheetPaneW(): number {
+    return sheetRoomW() + STRIP_BAR_W + 2 * size.inner;
+}
+
 /**
  * The zoom the strip chooses: the largest at which every column of the sheet
  * shows and a sprite is STRIP_FIT_CELL pixels a side or less.
  */
 function fitZoom(): number {
-    const room = SHEET_PANE_W - 2 * size.inner - STRIP_BAR_W;
+    const room = mostSheetW();
     const cols = Math.max(1, sheetCols());
     let zoom = Math.max(1, Math.floor(STRIP_FIT_CELL / Math.max(tileW(), tileH())));
     while (zoom > 1 && cols * tileW() * zoom > room) zoom--;
@@ -154,7 +179,7 @@ function viewNode(): DithrUiNode {
 
 /** Whether the sheet is wider than the SHEET pane, which then has a bar at its foot. */
 function paneOverflows(): boolean {
-    return sheetCols() * stripCellW() > SHEET_PANE_W - 2 * size.inner - STRIP_BAR_W;
+    return sheetCols() * stripCellW() > sheetRoomW();
 }
 
 /**
@@ -184,7 +209,7 @@ export function sheetNode(): DithrUiNode {
 
 /** What a tab's layout depends on in the sheet, for its cache key. */
 export function sheetPaneKey(): string {
-    return paneOverflows() ? 'wide' : '';
+    return `${sheetRoomW()}:${paneOverflows()}`;
 }
 
 /** Whole columns and rows of sprites that show in the strip's sprite area. */
