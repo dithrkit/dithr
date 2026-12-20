@@ -60,6 +60,7 @@ import {
     watchFailed,
 } from './save.js';
 import { drawFileTabs, drawEditor } from './draw.js';
+import { updateFolds } from './fold.js';
 import { drawNewColors, loadPaletteText, newColorsOpen } from './palette.js';
 import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
 import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settings_screen.js';
@@ -426,6 +427,7 @@ function restTab(dt: number): void {
 
 function updateEditor(dt: number): void {
     clearHint();
+    updateFolds();
     escTaken = false;
     // Whatever was being moved on the tab left is put down: it is saved as shown
     if (st.activeTab !== shownTab) {

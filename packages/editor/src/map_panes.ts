@@ -3,7 +3,9 @@
 // What these panes of the map tab show, and the presses on them. What a press
 // asks for is given back, for map_editor.ts to do once everything is drawn.
 
-import { SIDE_SHUT_W } from './config.js';
+import { TAB_MAP } from './config.js';
+import { columnPane } from './fold_pane.js';
+import type { Column } from './fold_pane.js';
 import { flagList } from './flags.js';
 import { MOD_NAME, tileH, tileW } from './helpers.js';
 import { beginContent, endContent } from './layout.js';
@@ -19,7 +21,6 @@ import type { Brush } from './map_tiles.js';
 import { paneRow } from './pane_layout.js';
 import { files } from './project.js';
 import { sheetCols, sheetRows } from './sheet_strip.js';
-import { FOLD_ICON, UNFOLD_ICON } from './side.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
@@ -107,8 +108,11 @@ function footRow(body: DithrRect): DithrRect {
 
 // ─── MAPS ────────────────────────────────────────────────────────────────────
 
+/** The column of MAPS and LAYERS. */
+const LEFT: Column = { tab: TAB_MAP, side: 'left' };
+
 /** What a press on MAPS asks for: a map to show by its slot, or something of the one shown. */
-export type MapsAsk = number | 'new' | 'settings' | 'rename' | 'duplicate' | 'delete' | 'fold';
+export type MapsAsk = number | 'new' | 'settings' | 'rename' | 'duplicate' | 'delete';
 
 /** Draw MAPS: the project's maps and their sizes. */
 export function drawMapsPane(rect: DithrRect, disabled: boolean): MapsAsk | null {
@@ -119,7 +123,7 @@ export function drawMapsPane(rect: DithrRect, disabled: boolean): MapsAsk | null
     const full = !mapRoom();
     let asked: MapsAsk | null = null;
 
-    const pane = kit.pane('mapMaps', rect, 'MAPS', {
+    const pane = columnPane('mapMaps', rect, 'MAPS', LEFT, {
         disabled,
         menu: [
             { label: 'Rename…' },
@@ -127,12 +131,10 @@ export function drawMapsPane(rect: DithrRect, disabled: boolean): MapsAsk | null
             'line',
             { label: 'Delete…', disabled: mapsLoaded() < 2 },
         ],
-        after: [foldButton(disabled)],
     });
     if (pane.picked === 0) asked = 'rename';
     if (pane.picked === 1) asked = 'duplicate';
     if (pane.picked === 3) asked = 'delete';
-    if (pane.pressed === 'fold') asked = 'fold';
 
     const list = kit.list(
         'mapList',
@@ -190,30 +192,13 @@ export function drawMapsPane(rect: DithrRect, disabled: boolean): MapsAsk | null
     return asked;
 }
 
-/** The arrow in the title of the upper pane, which folds both away. */
-function foldButton(disabled: boolean): kit.PaneButton {
-    return { id: 'fold', icon: FOLD_ICON, name: 'Hide maps and layers', disabled };
-}
-
-/** Draw the strip that MAPS and LAYERS are when folded away; true when its arrow is pressed. */
-export function drawMapSideShut(rect: DithrRect, disabled: boolean): boolean {
-    const top = rect.y + ((kit.size.title - kit.size.ctrl) >> 1);
-
-    kit.fill(rect, kit.theme.panel);
-    return kit.button('mapUnfold', { x: rect.x, y: top, w: SIDE_SHUT_W, h: kit.size.ctrl }, '', {
-        icon: UNFOLD_ICON,
-        name: 'Maps and layers',
-        disabled,
-    }).pressed;
-}
-
 // ─── LAYERS ──────────────────────────────────────────────────────────────────
 
 /** What a press on LAYERS asks for; `at` is a layer's index, as the map numbers them. */
 export type LayersAsk =
     | { kind: 'choose' | 'show' | 'hide'; at: number }
     | { kind: 'move'; from: number; to: number }
-    | { kind: 'tiles' | 'objects' | 'rename' | 'duplicate' | 'delete' | 'fold' };
+    | { kind: 'tiles' | 'objects' | 'rename' | 'duplicate' | 'delete' };
 
 /**
  * Draw LAYERS: the layers of the map shown, the one drawn last, over the
@@ -231,7 +216,7 @@ export function drawLayersPane(
     const at = st.mapLayer;
     let asked: LayersAsk | null = null;
 
-    const pane = kit.pane('mapLayers', rect, `LAYERS · ${map.current()}`, {
+    const opts: kit.PaneOpts = {
         disabled,
         menu: [
             { label: 'Rename…', key: 'F2', does: 'Rename the layer' },
@@ -246,14 +231,16 @@ export function drawLayersPane(
             'line',
             { label: 'Delete…', disabled: count < 2 },
         ],
-        after: alone ? [foldButton(disabled)] : [],
-    });
+    };
+    const title = `LAYERS · ${map.current()}`;
+    const pane = alone
+        ? columnPane('mapLayers', rect, title, LEFT, opts)
+        : kit.pane('mapLayers', rect, title, opts);
     if (pane.picked === 0) asked = { kind: 'rename' };
     if (pane.picked === 1) asked = { kind: 'duplicate' };
     if (pane.picked === 2) asked = { kind: 'move', from: at, to: at + 1 };
     if (pane.picked === 3) asked = { kind: 'move', from: at, to: at - 1 };
     if (pane.picked === 5) asked = { kind: 'delete' };
-    if (pane.pressed === 'fold') asked = { kind: 'fold' };
 
     const list = kit.list(
         'mapLayerList',

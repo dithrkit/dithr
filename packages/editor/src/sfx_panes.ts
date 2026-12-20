@@ -4,8 +4,10 @@
 // presses on them. SOUNDS is in sounds_list.ts. What a press asks for is given back, for sfx_editor.ts
 // to do once everything is drawn.
 
-import { UI_BLACK, UI_GREEN, UI_LIGHT_GREY, UI_PINK, UI_WHITE } from './config.js';
+import { TAB_SFX, UI_BLACK, UI_GREEN, UI_LIGHT_GREY, UI_PINK, UI_WHITE } from './config.js';
 import { MOD_NAME } from './helpers.js';
+import { columnPane, foldW } from './fold_pane.js';
+import type { Column } from './fold_pane.js';
 import { GAP, paneRow } from './pane_layout.js';
 import {
     SOUND_NAME_MAX,
@@ -240,7 +242,8 @@ export function drawBrushPane(
 ): BrushAsk | null {
     const chosen = selectedNotes();
     const title = chosen ? `NOTES ${noteNumber(chosen.from)} to ${noteNumber(chosen.to)}` : 'BRUSH';
-    const { body } = kit.pane('sfxBrush', rect, title);
+    const column: Column = { tab: TAB_SFX, side: 'right' };
+    const { body } = columnPane('sfxBrush', rect, title, column, { disabled });
     const line = kit.size.line;
     const value = (field: NoteField, brush: number) =>
         chosen ? commonField(data, chosen.from, chosen.to, field) : brush;
@@ -248,7 +251,7 @@ export function drawBrushPane(
     let top = body.y;
 
     kit.label(
-        { x: body.x, y: rect.y, w: body.w, h: kit.size.title },
+        { x: body.x, y: rect.y, w: body.w - foldW(column), h: kit.size.title },
         chosen ? 'what is selected' : 'what a click draws',
         { kind: 'dim', align: 'right' },
     );

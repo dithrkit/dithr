@@ -23,7 +23,8 @@
 // for or a file last changed, not every frame, and stops at MOST matches.
 
 import { st } from './state.js';
-import { MATCHBG } from './config.js';
+import { MATCHBG, TAB_CODE } from './config.js';
+import { isShut } from './fold.js';
 import { openFile, pushUndo, selOrdered } from './buffer.js';
 import { askFirst } from './file_ops.js';
 import { projectFiles } from './files_pane.js';
@@ -378,7 +379,7 @@ export function stepSearch(dir: number): void {
 
 /** Whether the SEARCH pane shows. */
 function showing(): boolean {
-    return !st.sideShut && st.sideTab === SIDE_SEARCH;
+    return !isShut(TAB_CODE, 'left') && st.sideTab === SIDE_SEARCH;
 }
 
 /** Whether one of the pane's fields has the keys. */

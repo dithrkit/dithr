@@ -25,6 +25,8 @@
 import { st } from './state.js';
 import { openFile } from './buffer.js';
 import { listFolder, writeStamp } from './fileio.js';
+import { TAB_CODE } from './config.js';
+import { isShut } from './fold.js';
 import { modKey } from './helpers.js';
 import {
     askDelete,
@@ -345,7 +347,7 @@ function unsaved(path: string): boolean {
 
 /** Ask for a new name for the row that is lit in the tree, or the file the code shows (F2). */
 export function renameShown(): void {
-    const treeShown = st.sideTab === SIDE_FILES && !st.sideShut;
+    const treeShown = st.sideTab === SIDE_FILES && !isShut(TAB_CODE, 'left');
     const lit =
         treeShown && pickFor === st.fname
             ? fileRows().find((row) => row.path === pickPath)

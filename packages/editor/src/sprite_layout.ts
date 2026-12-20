@@ -5,15 +5,17 @@
 // rects here are the panes and the rows inside them; each pane draws its own
 // title.
 //
-// The screen is never smaller than 960 by 500, but the panel can be dragged
-// up over most of it. What has no room then is left out, from the least
+// On a narrow screen one of the side columns is folded away to a strip
+// (fold.ts). The screen is never less than 480 high, but the panel can be
+// dragged up over most of it. What has no room then is left out, from the least
 // used: the animation folds, then SPRITE goes.
 
 import { st } from './state.js';
-import { TAB_H } from './config.js';
+import { TAB_H, TAB_SPRITES } from './config.js';
+import { foldKey } from './fold.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
-import { GAP, paneNode } from './pane_layout.js';
+import { GAP, paneNode, sideNodes } from './pane_layout.js';
 import { railW } from './rail.js';
 import { SHEET_PANE_W, sheetCols, sheetNode, sheetPaneKey, sheetRows } from './sheet_strip.js';
 import type { SheetBlocks } from './sprite_frames.js';
@@ -79,13 +81,19 @@ export interface PaletteView {
     max: number;
 }
 
-/** Where the palette's swatches are in the PALETTE pane. */
+/** Where the palette's swatches are in the PALETTE pane; nowhere while it is folded away. */
 export function paletteView(shell: Shell): PaletteView {
     const { palRoom } = shell;
+    const shows = palRoom.w > 0;
     const grid = palGrid();
     const rows = Math.ceil(dev.paletteSize() / grid.cols);
     const vis = Math.min(rows, Math.max(1, Math.floor(palRoom.h / grid.cellH)));
-    const pal = { x: palRoom.x, y: palRoom.y, w: grid.cols * grid.cellW, h: vis * grid.cellH };
+    const pal = {
+        x: palRoom.x,
+        y: palRoom.y,
+        w: shows ? grid.cols * grid.cellW : 0,
+        h: shows ? vis * grid.cellH : 0,
+    };
     const bar = {
         x: palRoom.x + palRoom.w - kit.size.bar,
         y: palRoom.y,
@@ -103,6 +111,7 @@ export function animFolded(): boolean {
 /**
  * The sprite tab's rects. The panes are `palPane`, `canvasPane`, `sheetPane`,
  * `spritePane`, `animPane` and `previewPane`, and the `rail` is between two.
+ * A side folded away is the strip `leftShut` or `rightShut`.
  * In them: `palRoom` for the swatches, `colour` for the colours on the two
  * mouse buttons and `colourBar` for the pane's buttons;
  * the `canvas`; the sheet's own (sheetNode).
@@ -114,7 +123,10 @@ export function spriteShell(): Shell {
     const row = kit.size.ctrl;
     const rail = railW(sideH, RAIL_TOOLS, RAIL_SWITCHES);
 
-    return screenLayout(`sprites:${animH}:${noSprite}:${rail}:${sheetPaneKey()}`, () => ({
+    const folds = foldKey(TAB_SPRITES);
+    const key = `sprites:${folds}:${animH}:${noSprite}:${rail}:${sheetPaneKey()}`;
+
+    return screenLayout(key, () => ({
         dir: 'col',
         children: [
             { id: 'tabs', h: TAB_H },
@@ -130,23 +142,27 @@ export function spriteShell(): Shell {
                         grow: 1,
                         gap: GAP,
                         children: [
-                            paneNode(
-                                'palPane',
-                                [
-                                    { id: 'palRoom', basis: 0, grow: 1 },
-                                    { h: kit.size.inner },
-                                    { id: 'colour', h: row },
-                                    { h: GAP },
-                                    { id: 'colourBar', h: row },
-                                ],
-                                { w: PALETTE_W },
+                            ...sideNodes(
+                                TAB_SPRITES,
+                                'left',
+                                paneNode(
+                                    'palPane',
+                                    [
+                                        { id: 'palRoom', basis: 0, grow: 1 },
+                                        { h: kit.size.inner },
+                                        { id: 'colour', h: row },
+                                        { h: GAP },
+                                        { id: 'colourBar', h: row },
+                                    ],
+                                    { w: PALETTE_W },
+                                ),
                             ),
                             { id: 'rail', w: rail },
                             paneNode('canvasPane', [{ id: 'canvas', basis: 0, grow: 1 }], {
                                 basis: 0,
                                 grow: 1,
                             }),
-                            {
+                            ...sideNodes(TAB_SPRITES, 'right', {
                                 dir: 'col',
                                 w: SHEET_PANE_W,
                                 gap: GAP,
@@ -154,7 +170,7 @@ export function spriteShell(): Shell {
                                     paneNode('sheetPane', [sheetNode()], { basis: 0, grow: 1 }),
                                     { id: 'spritePane', h: SPRITE_H, hidden: noSprite },
                                 ],
-                            },
+                            }),
                         ],
                     },
                     {

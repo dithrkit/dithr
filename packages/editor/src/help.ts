@@ -8,6 +8,7 @@
 // code's editing keys and what the mouse does, is in the tables below. A line
 // of a table gives way to a control on screen that declares the same key.
 
+import { isNarrow } from './fold.js';
 import { st } from './state.js';
 import {
     TAB_CODE,
@@ -389,7 +390,7 @@ export function helpBoxes(tab: number, own: kit.KeyEntry[], shell: kit.KeyEntry[
 
 /** The scroll area the list is in. */
 const HELP_ID = 'helpKeys';
-/** A column is as wide as this or more, and there are this many or more. */
+/** A column is as wide as this or more, and there are this many or more: one less on a narrow screen. */
 const COLUMN_W = 310;
 const COLUMNS_MIN = 3;
 /** The most characters of a line the keys take, before they wrap. */
@@ -450,7 +451,8 @@ export function drawHelp(own: kit.KeyEntry[], shell: kit.KeyEntry[]): void {
     const body = { ...whole, y: whole.y + title, h: Math.max(whole.h - title, 0) };
     const boxes = helpBoxes(st.activeTab, own, shell);
     const room = body.w - 2 * gap - kit.size.bar;
-    const count = Math.max(COLUMNS_MIN, Math.min(boxes.length, Math.floor(room / COLUMN_W)));
+    const least = isNarrow() ? COLUMNS_MIN - 1 : COLUMNS_MIN;
+    const count = Math.max(least, Math.min(boxes.length, Math.floor(room / COLUMN_W)));
     const wide = Math.floor((room - (count - 1) * gap) / count);
     const chars = Math.floor((wide - 2 * inner) / kit.charW());
     const ends: number[] = new Array(count).fill(0);

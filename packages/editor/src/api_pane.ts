@@ -14,8 +14,10 @@ import { ApiBlock, ApiLink, ApiPlace, apiPage, findInApi, inApi, placeText } fro
 import { callsHere } from './call_hint.js';
 import { typedAt } from './complete.js';
 import { chosenName, madeHere } from './complete_list.js';
+import { TAB_CODE } from './config.js';
+import { setShut } from './fold.js';
+import { UNFOLD_ICON, drawFolded } from './fold_pane.js';
 import { wordEnd } from './helpers.js';
-import { FOLD_ICON, UNFOLD_ICON } from './side.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
@@ -316,8 +318,7 @@ export function drawApiPane(rect: DithrRect, disabled: boolean): void {
     const rest = { x: rect.x, y: top, w: rect.w, h: rect.y + rect.h - top };
 
     if (head.pressed === 'fold') {
-        if (apiFocused()) kit.setFocus(null);
-        st.apiShut = true;
+        setShut(TAB_CODE, 'right', true);
         return;
     }
     // Under the help, the settings or a question the field takes no key
@@ -350,18 +351,5 @@ export function drawApiPane(rect: DithrRect, disabled: boolean): void {
 
 /** Draw the strip the column is when folded away, in `rect`. */
 export function drawApiShut(rect: DithrRect, disabled: boolean): void {
-    const box = {
-        x: rect.x,
-        y: rect.y + ((kit.size.title - kit.size.ctrl) >> 1),
-        w: rect.w,
-        h: kit.size.ctrl,
-    };
-
-    kit.fill(rect, kit.theme.panel);
-    const { pressed } = kit.button('api:unfold', box, '', {
-        icon: FOLD_ICON,
-        name: 'API help',
-        disabled,
-    });
-    if (pressed) st.apiShut = false;
+    drawFolded(rect, { tab: TAB_CODE, side: 'right' }, { name: 'API help', disabled });
 }

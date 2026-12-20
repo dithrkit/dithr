@@ -33,6 +33,12 @@ Press **F1**, or HELP, for a tour of the tab you are on.
 
 Rest the pointer on a button for its name, its key and what it does.
 
+**In a narrow window** the text keeps its size, and the editor makes room: beside
+what you work on there is one side of panes, and the other is folded away to a
+strip at the edge. The arrow on the strip opens it, and the side that was open
+folds in its place. The arrow in a pane's title folds it too, for more room still.
+In a wider window both sides are back as you left them.
+
 ![The tour of the Sprites tab, at its fifth card](editor/help.png)
 
 **HELP** (F1) walks you through the tab. It lights one part at a time, and a

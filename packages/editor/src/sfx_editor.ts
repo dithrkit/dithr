@@ -8,11 +8,13 @@
 
 import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
-import { CW, FG, FOOTBG, FOOTFG, TAB_MUSIC, textMid } from './config.js';
+import { TAB_MUSIC, TAB_SFX } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
 import { choosePattern } from './music_play.js';
-import { drawStatus, hintOver } from './hint.js';
-import { fillRect, inRect } from './layout.js';
+import { drawFooterText, hintOver } from './hint.js';
+import { inRect } from './layout.js';
+import { setShut } from './fold.js';
+import { drawFolded } from './fold_pane.js';
 import type { Shell } from './layout.js';
 import { drawRail } from './rail.js';
 import type { RailButton } from './rail.js';
@@ -546,6 +548,13 @@ function cutKeys(): boolean {
     return true;
 }
 
+/** Give the sound's name the keys, from the next frame on, or say that SOUND has no room. */
+function nameSound(): void {
+    setShut(TAB_SFX, 'right', false);
+    if (sfxShell().soundPane.h > 0) kit.setFocus(NAME_FIELD, true);
+    else status('No room for SOUND: make the panel smaller to name it');
+}
+
 /** The keys without Ctrl. */
 function plainKeys(shift: boolean): void {
     if (key.btnp(key.SPACE)) {
@@ -554,9 +563,7 @@ function plainKeys(shift: boolean): void {
         return;
     }
     if (key.btnp(key.F2)) {
-        // The field has the keys from the next frame on
-        if (sfxShell().soundPane.h > 0) kit.setFocus(NAME_FIELD, true);
-        else status('No room for SOUND: make the panel smaller to name it');
+        nameSound();
         return;
     }
     if (key.btnr(key.LEFT)) moveCursor(st.sfxNote - 1, shift);
@@ -800,7 +807,6 @@ function buttonsText(): string {
 
 /** The status bar: the sound, the cursor and its note, what the buttons do. */
 function drawFooter(footer: DithrRect, data: SfxData): void {
-    const textY = textMid(footer.y, footer.h);
     const chosen = selectedNotes();
     const parts = [shortText(st.sfxSel, sfxNames[st.sfxSel])];
     parts.push(targetText());
@@ -808,11 +814,7 @@ function drawFooter(footer: DithrRect, data: SfxData): void {
     if (!chosen) parts.push(noteText(note, waveText(note.waveform), effects));
     const text = parts.join(' · ');
 
-    fillRect(footer, FOOTBG);
-    kit.print(text, footer.x + CW, textY, FG);
-    kit.print(buttonsText(), footer.x + kit.textW(text) + 3 * CW, textY, FOOTFG);
-    // The status message, or the hint, at the right
-    drawStatus(footer);
+    drawFooterText(footer, text, buttonsText());
 }
 
 /**
@@ -839,12 +841,22 @@ export function drawSfxEditor(covered: boolean): void {
     if (!covered && !kit.blocked() && !kit.overlayOpen() && !drag) drawAim(board);
 
     // The panes; what they ask for is done after the drawing
-    const sounds = drawSounds('sfxSounds', soundsPane, { list: 'sfxList', disabled: covered });
+    drawFolded(shell.leftShut, { tab: TAB_SFX, side: 'left' }, { disabled: covered });
+    drawFolded(shell.rightShut, { tab: TAB_SFX, side: 'right' }, { disabled: covered });
+    const sounds =
+        soundsPane.h > 0
+            ? drawSounds('sfxSounds', soundsPane, {
+                  tab: TAB_SFX,
+                  side: 'left',
+                  list: 'sfxList',
+                  disabled: covered,
+              })
+            : {};
     const keys = keysPane.h > 0 ? drawKeysPane(keysPane, covered) : {};
     const tools = SFX_TOOLS.map((item, at) => ({ ...item, key: '', on: at === st.sfxTool }));
     const rail = drawRail('sfxTools', shell.rail, tools, railSwitches(), covered);
     const head = drawSfxHead(shell.head, covered);
-    const brush = drawBrushPane(brushPane, data, waves, effects, covered);
+    const brush = brushPane.h > 0 ? drawBrushPane(brushPane, data, waves, effects, covered) : null;
     const sound =
         soundPane.h > 0 ? drawSoundPane(soundPane, data, patternsWith(st.sfxSel), covered) : {};
     drawFooter(shell.footer, data);
@@ -862,5 +874,5 @@ export function drawSfxEditor(covered: boolean): void {
     if (head.pattern) togglePattern();
     if (head.choose !== undefined) choose(head.choose);
     if (sounds.choose !== undefined) choose(sounds.choose);
-    if (sounds.opened && soundPane.h > 0) kit.setFocus(NAME_FIELD, true);
+    if (sounds.opened) nameSound();
 }

@@ -4,6 +4,7 @@
 // under a key and rebuilt only when the framebuffer size, the panel's height
 // or the code font's size changes, so callers can ask for it every frame.
 
+import { isShut } from './fold.js';
 import { st } from './state.js';
 import {
     TAB_H,
@@ -23,6 +24,7 @@ import {
     CODE_CW,
     MINIMAP_W,
     SCROLLBAR_W,
+    TAB_CODE,
     UI_NONE,
     useFoot,
 } from './config.js';
@@ -161,9 +163,9 @@ export function tabBar(): DithrRect {
  */
 export function codeShell(): Shell {
     // The left column is as wide as the pane it shows, or a strip when folded away
-    const wide = st.sideShut ? SIDE_SHUT_W : st.sideTab === 1 ? SEARCH_W : FILES_W;
+    const wide = isShut(TAB_CODE, 'left') ? SIDE_SHUT_W : st.sideTab === 1 ? SEARCH_W : FILES_W;
 
-    const apiW = st.apiShut ? SIDE_SHUT_W : API_W;
+    const apiW = isShut(TAB_CODE, 'right') ? SIDE_SHUT_W : API_W;
 
     return tabLayout(`code:${wide}:${apiW}`, () => ({
         dir: 'row',

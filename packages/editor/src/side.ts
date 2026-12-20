@@ -4,8 +4,11 @@
 // as tabs at its head. An arrow at the head's right folds the column away to
 // a strip, and Mod+B does the same; the arrow on the strip brings it back.
 
-import { st } from './state.js';
+import { TAB_CODE } from './config.js';
+import { isShut, setShut } from './fold.js';
+import { FOLD_ICON, drawFolded } from './fold_pane.js';
 import { MOD_NAME } from './helpers.js';
+import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
 /** What Mod+B does, for the list of keys. */
@@ -18,36 +21,15 @@ export const SIDE_SEARCH = 1;
 /** The SEARCH pane's field for what to find: it has the keys when its tab is pressed. */
 export const SEARCH_FIELD = 'search:text';
 
-/** The arrow that folds the column away, and the one that brings it back. */
-export const FOLD_ICON: kit.Icon = [
-    [7, 3, 1],
-    [6, 4, 2],
-    [5, 5, 3],
-    [4, 6, 4],
-    [5, 7, 3],
-    [6, 8, 2],
-    [7, 9, 1],
-];
-export const UNFOLD_ICON: kit.Icon = [
-    [4, 3, 1],
-    [4, 4, 2],
-    [4, 5, 3],
-    [4, 6, 4],
-    [4, 7, 3],
-    [4, 8, 2],
-    [4, 9, 1],
-];
-
 /** Show a pane of the column, folded away or not. */
 export function showSide(tab: number): void {
     st.sideTab = tab;
-    st.sideShut = false;
+    setShut(TAB_CODE, 'left', false);
 }
 
 /** Fold the column away, or bring it back (Mod+B). The keys of a control in it are the code's. */
 export function foldSide(): void {
-    st.sideShut = !st.sideShut;
-    if (st.sideShut) kit.setFocus(null);
+    setShut(TAB_CODE, 'left', !isShut(TAB_CODE, 'left'));
 }
 
 /**
@@ -95,23 +77,9 @@ export function sideHead(
 
 /** Draw the strip the column is when folded away, in `rect`. */
 export function drawSideShut(rect: DithrRect, disabled: boolean): void {
-    const box = {
-        x: rect.x,
-        y: rect.y + ((kit.size.title - kit.size.ctrl) >> 1),
-        w: rect.w,
-        h: kit.size.ctrl,
-    };
-
-    kit.fill(rect, kit.theme.panel);
-    if (
-        kit.button('files:pane:unfold', box, '', {
-            icon: UNFOLD_ICON,
-            name: 'Files and search',
-            key: `${MOD_NAME}+B`,
-            does: FOLD_DOES,
-            disabled,
-        }).pressed
-    ) {
-        foldSide();
-    }
+    drawFolded(
+        rect,
+        { tab: TAB_CODE, side: 'left' },
+        { name: 'Files and search', key: `${MOD_NAME}+B`, does: FOLD_DOES, disabled },
+    );
 }

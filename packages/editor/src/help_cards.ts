@@ -7,6 +7,8 @@
 
 import { TAB_CODE, TAB_FONT, TAB_MAP, TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js';
 import type { TourStep } from './editui/tour.js';
+import { isShut } from './fold.js';
+import type { Side } from './fold.js';
 import { chosenFont } from './font_data.js';
 import { fontShell } from './font_layout.js';
 import { gameShell } from './game.js';
@@ -32,6 +34,12 @@ function foldable(text: string, isShut: boolean, arrow = 'the arrow'): string {
     return isShut ? `${text} It is folded away now: ${arrow} opens it.` : text;
 }
 
+/** The card of a pane in a column that folds: it is at the strip, and says so, while that is folded. */
+function inColumn(tab: number, side: Side, strip: DithrRect, card: TourStep): TourStep {
+    if (!isShut(tab, side)) return card;
+    return { ...card, rect: strip, text: foldable(card.text, true) };
+}
+
 /** The panel, on the tabs whose work goes on in it. */
 function panelCard(text: string, keys: TourStep['keys']): TourStep {
     // Shut, it is the end of the status bar, with its button and the counts
@@ -52,7 +60,7 @@ function codeCards(): TourStep[] {
             rect: files,
             text: foldable(
                 'FILES has every file of the project. A dot marks one with changes that are not saved. The three dots rename, move and delete. SEARCH finds a word in every file, and can replace it. The sprites, the maps, the sounds and the music are edited on their own tabs.',
-                st.sideShut,
+                isShut(TAB_CODE, 'left'),
             ),
             keys: [
                 ['Click', 'open the file'],
@@ -101,7 +109,7 @@ function codeCards(): TourStep[] {
             rect: api,
             text: foldable(
                 "dithr's own functions, explained. Put the caret on one in your code, or between its brackets, and this says what it does and what each argument is, with the one you are at lit. Under it are the functions that go with it, and every part of the API. The field at the top searches all of it.",
-                st.apiShut,
+                isShut(TAB_CODE, 'right'),
             ),
             keys: [
                 ['Click a name', 'read about it'],
@@ -113,11 +121,14 @@ function codeCards(): TourStep[] {
 }
 
 function fontCards(): TourStep[] {
-    const { fontsPane, fontPane, canvasPane, lettersPane, letterPane, tryPane, gamePane } =
-        fontShell(chosenFont() !== null);
+    const shell = fontShell(chosenFont() !== null);
+    const { fontsPane, fontPane, canvasPane, lettersPane, letterPane, tryPane, gamePane } = shell;
     const none = { x: 0, y: 0, w: 0, h: 0 };
+    // With no font there is FONTS alone, and nothing folds
+    const column = (side: Side, card: TourStep): TourStep =>
+        canvasPane ? inColumn(TAB_FONT, side, shell[`${side}Shut`], card) : card;
     return [
-        {
+        column('left', {
             title: 'FONTS',
             rect: fontsPane,
             text: "The fonts of the cart, each a file of its own. + NEW makes one, with no letters yet or as a copy of a font of dithr's own. The three dots rename, copy and delete the one chosen. A font has one size: make another for a title.",
@@ -125,13 +136,13 @@ function fontCards(): TourStep[] {
                 ['F2', 'name the font'],
                 [`${MOD}+Up and Down`, 'the font before, and after'],
             ],
-        },
-        {
+        }),
+        column('left', {
             title: 'FONT',
             rect: fontPane ?? none,
             text: 'What goes for every letter. With VARIABLE an i is narrower than an m. With MONO they are all as wide, so that columns line up. Gap is the space after a letter. DRAWN gives the font bold letters of their own to draw, and SLANT an italic made from the regular ones.',
             keys: [],
-        },
+        }),
         {
             title: 'TOOLS',
             rect: canvasPane ? railUsed() : none,
@@ -155,7 +166,7 @@ function fontCards(): TourStep[] {
                 ['Tab', 'the next style'],
             ],
         },
-        {
+        column('right', {
             title: 'LETTERS',
             rect: lettersPane ?? none,
             text: 'The 95 characters that a font has. The grey ones are not drawn yet: a game shows a box with an X for them, or the capital of a small letter.',
@@ -163,8 +174,8 @@ function fontCards(): TourStep[] {
                 ['Arrows', 'the next letter, that way'],
                 ['N', 'go to a letter by typing it'],
             ],
-        },
-        {
+        }),
+        column('right', {
             title: 'LETTER',
             rect: letterPane ?? none,
             text: 'What is done to the whole letter. FIT makes it as wide as what is drawn. COPY FROM starts it from another: an m from an n.',
@@ -174,7 +185,7 @@ function fontCards(): TourStep[] {
                 [`${MOD}+C, ${MOD}+V`, 'copy the letter, and paste it'],
                 ['Delete', 'clear it'],
             ],
-        },
+        }),
         {
             title: 'TRY IT',
             rect: tryPane ?? none,
@@ -192,8 +203,9 @@ function fontCards(): TourStep[] {
 
 function spriteCards(): TourStep[] {
     const { palPane, canvasPane, sheetPane, spritePane, animPane, previewPane } = spriteShell();
+    const { leftShut, rightShut } = spriteShell();
     return [
-        {
+        inColumn(TAB_SPRITES, 'left', leftShut, {
             title: 'PALETTE',
             rect: palPane,
             text: "The cart's colours. A left click puts a colour on the left mouse button, L, and a right click puts it on the right one, R. Colour 0 is see-through. EDIT changes a colour and + NEW adds one. S, M and L are the size of the swatches.",
@@ -202,7 +214,7 @@ function spriteCards(): TourStep[] {
                 [', and .', 'the colour before, and after'],
                 ['X', 'swap L and R'],
             ],
-        },
+        }),
         {
             title: 'TOOLS',
             rect: railUsed(),
@@ -230,7 +242,7 @@ function spriteCards(): TourStep[] {
                 ['Esc', 'give up a shape'],
             ],
         },
-        {
+        inColumn(TAB_SPRITES, 'right', rightShut, {
             title: 'SHEET',
             rect: sheetPane,
             text: 'Every sprite of the cart. Click one to draw it. The Map tab shows the same sheet, to paint with.',
@@ -240,8 +252,8 @@ function spriteCards(): TourStep[] {
                 [`${MOD}+wheel`, 'zoom'],
                 ['Tab', 'the whole sheet'],
             ],
-        },
-        {
+        }),
+        inColumn(TAB_SPRITES, 'right', rightShut, {
             title: 'SPRITE',
             rect: spritePane,
             text: 'The sprite you draw: its number, its size in tiles, and its flags. A larger size puts up to 4x4 tiles on the canvas as one picture. A flag is a yes or a no that your game reads by its number, such as solid. A click sets it on every tile of the sprite; a striped one is on some of them. NAMES… names the 16 flags.',
@@ -250,7 +262,7 @@ function spriteCards(): TourStep[] {
                 ['Shift+H or V', 'flip'],
                 ['Shift+R', 'rotate'],
             ],
-        },
+        }),
         {
             title: 'ANIMATION',
             rect: animPane,
@@ -291,35 +303,30 @@ function mapCards(): TourStep[] {
     }
     const shell = mapShell();
     const objects = isObjectLayer(st.mapLayer);
-    const { mapsPane, layersPane, sideShut, view, miniPane, sheetPane, tilePane } = shell;
+    const { mapsPane, layersPane, view, miniPane, sheetPane, tilePane, leftShut, rightShut } =
+        shell;
     return [
-        {
+        inColumn(TAB_MAP, 'left', leftShut, {
             title: 'MAPS',
-            rect: either(mapsPane, sideShut),
-            text: foldable(
-                'The maps of the cart, each with its size in tiles. The flag marks the one your game starts on, and map.load goes to another by its name. SETTINGS has the name and the size of the map shown, and can start the game on it.',
-                st.mapSideShut,
-            ),
+            rect: mapsPane,
+            text: 'The maps of the cart, each with its size in tiles. The flag marks the one your game starts on, and map.load goes to another by its name. SETTINGS has the name and the size of the map shown, and can start the game on it.',
             keys: [
                 ['Click', 'open a map'],
                 ['+ NEW', 'add a map'],
                 [`${MOD}+Shift+R`, 'name and size'],
             ],
-        },
-        {
+        }),
+        inColumn(TAB_MAP, 'left', leftShut, {
             title: 'LAYERS',
-            rect: either(layersPane, sideShut),
-            text: foldable(
-                'The layers of this map, the top one drawn last. A tile layer has tiles. An object layer has rectangles with a name that your game looks for, such as a door. The dot hides a layer here, not in the game.',
-                st.mapSideShut,
-            ),
+            rect: layersPane,
+            text: 'The layers of this map, the top one drawn last. A tile layer has tiles. An object layer has rectangles with a name that your game looks for, such as a door. The dot hides a layer here, not in the game.',
             keys: [
                 ['[ and ]', 'the layer below, and above'],
                 ['Drag', 'put a layer higher or lower'],
                 ['F2', 'rename the layer'],
                 [`${MOD}+Shift+O`, 'a new object layer'],
             ],
-        },
+        }),
         {
             title: 'TOOLS',
             rect: railUsed(),
@@ -370,52 +377,63 @@ function mapCards(): TourStep[] {
                 ['M', 'hide it, or show it'],
             ],
         },
-        objects
-            ? {
-                  title: 'SHEET',
-                  rect: sheetPane,
-                  text: 'The sprites, the same as on the Sprites tab. They are to paint with on a tile layer: an object has no picture, only its rectangle.',
-                  keys: [
-                      [`${MOD}+wheel`, 'zoom'],
-                      ['Tab', 'the whole sheet'],
-                  ],
-              }
-            : {
-                  title: 'SHEET',
-                  rect: sheetPane,
-                  text: 'The sprites, the same as on the Sprites tab. The one you click is what the left button paints, and a right click puts one on the right button.',
-                  keys: [
-                      ['Click', 'choose a tile'],
-                      ['Shift+drag', 'choose a stamp of several'],
-                      [`${MOD}+wheel`, 'zoom'],
-                      ['Tab', 'the whole sheet'],
-                  ],
-              },
-        objects
-            ? {
-                  title: 'OBJECT',
-                  rect: tilePane,
-                  text: 'The object you chose on the map: its name, its type, its place and its size in pixels. Your game finds it by its name, with map.object. On a tile layer this pane is TILE.',
-                  keys: [
-                      ['Drag', 'draw an object on an empty place, or move one'],
-                      ['Shift+click', 'a copy of the one chosen'],
-                      ['Delete', 'delete it'],
-                  ],
-              }
-            : {
-                  title: 'TILE',
-                  rect: tilePane,
-                  text: 'What each mouse button paints, the size of the stamp, the flags of the tile, and the tiles you used last. On an object layer this pane is OBJECT: the name, the type and the place of the object you chose.',
-                  keys: [
-                      ['X', 'swap L and R'],
-                      ['Click a recent', 'paint with it again'],
-                  ],
-              },
+        inColumn(
+            TAB_MAP,
+            'right',
+            rightShut,
+            objects
+                ? {
+                      title: 'SHEET',
+                      rect: sheetPane,
+                      text: 'The sprites, the same as on the Sprites tab. They are to paint with on a tile layer: an object has no picture, only its rectangle.',
+                      keys: [
+                          [`${MOD}+wheel`, 'zoom'],
+                          ['Tab', 'the whole sheet'],
+                      ],
+                  }
+                : {
+                      title: 'SHEET',
+                      rect: sheetPane,
+                      text: 'The sprites, the same as on the Sprites tab. The one you click is what the left button paints, and a right click puts one on the right button.',
+                      keys: [
+                          ['Click', 'choose a tile'],
+                          ['Shift+drag', 'choose a stamp of several'],
+                          [`${MOD}+wheel`, 'zoom'],
+                          ['Tab', 'the whole sheet'],
+                      ],
+                  },
+        ),
+        inColumn(
+            TAB_MAP,
+            'right',
+            rightShut,
+            objects
+                ? {
+                      title: 'OBJECT',
+                      rect: tilePane,
+                      text: 'The object you chose on the map: its name, its type, its place and its size in pixels. Your game finds it by its name, with map.object. On a tile layer this pane is TILE.',
+                      keys: [
+                          ['Drag', 'draw an object on an empty place, or move one'],
+                          ['Shift+click', 'a copy of the one chosen'],
+                          ['Delete', 'delete it'],
+                      ],
+                  }
+                : {
+                      title: 'TILE',
+                      rect: tilePane,
+                      text: 'What each mouse button paints, the size of the stamp, the flags of the tile, and the tiles you used last. On an object layer this pane is OBJECT: the name, the type and the place of the object you chose.',
+                      keys: [
+                          ['X', 'swap L and R'],
+                          ['Click a recent', 'paint with it again'],
+                      ],
+                  },
+        ),
     ];
 }
 
 function sfxCards(): TourStep[] {
-    const { soundsPane, keysPane, head, board, brushPane, soundPane } = sfxShell();
+    const { soundsPane, keysPane, head, board, brushPane, soundPane, leftShut, rightShut } =
+        sfxShell();
     const { rows, pitches, volumes } = sfxBoard(board);
     const across = (part: DithrRect): DithrRect => ({
         x: board.x,
@@ -424,7 +442,7 @@ function sfxCards(): TourStep[] {
         h: part.h > 0 ? part.h + 4 : 0,
     });
     return [
-        {
+        inColumn(TAB_SFX, 'left', leftShut, {
             title: 'SOUNDS',
             rect: soundsPane,
             text: 'The 128 sounds of the cart. Click one to work on it. The dots beside a name are its notes, the high ones higher, and a green note marks a sound that the music uses.',
@@ -433,8 +451,8 @@ function sfxCards(): TourStep[] {
                 [`${MOD}+D`, 'copy it to the next empty one'],
                 [`${MOD}+Up and Down`, 'the sound before, and after'],
             ],
-        },
-        {
+        }),
+        inColumn(TAB_SFX, 'left', leftShut, {
             title: 'KEYS',
             rect: keysPane,
             text: 'Your keyboard is a piano. A letter plays its note and writes it at the cursor, in the octave shown here.',
@@ -443,7 +461,7 @@ function sfxCards(): TourStep[] {
                 ['S D G H J', 'the black keys'],
                 ['[ and ]', 'an octave down, and up'],
             ],
-        },
+        }),
         {
             title: 'TOOLS',
             rect: railUsed(),
@@ -486,7 +504,7 @@ function sfxCards(): TourStep[] {
             text: 'How loud each note is, from 0 to 7. Draw here as you do the pitches.',
             keys: [['0 to 7', 'the volume, with the cursor on Note or Vol']],
         },
-        {
+        inColumn(TAB_SFX, 'right', rightShut, {
             title: 'BRUSH',
             rect: brushPane,
             text: 'What a click draws: a wave, a volume and an effect. While notes are selected this pane shows those, and a click here changes them. Under Yours are eight waves you draw yourself: click an empty one to draw it, and later its pen to change it.',
@@ -494,8 +512,8 @@ function sfxCards(): TourStep[] {
                 ['W', 'the next wave'],
                 ['E', 'the next effect'],
             ],
-        },
-        {
+        }),
+        inColumn(TAB_SFX, 'right', rightShut, {
             title: 'SOUND',
             rect: soundPane,
             text: 'What belongs to the whole sound: its name, its speed, its loop and its envelope. Your code plays a sound by its name: sfx.play("jump"). A lower speed plays faster. The envelope is how loud each note is from its start to its end: drag its handles. At the foot are the patterns of the music that use it.',
@@ -505,20 +523,17 @@ function sfxCards(): TourStep[] {
                 [`${MOD}+Shift+L`, 'the loop ends at the cursor'],
                 [`${MOD}+Shift+E`, 'export a WAV file'],
             ],
-        },
+        }),
     ];
 }
 
 function musicCards(): TourStep[] {
-    const { songPane, songShut, head, board, soundsPane, patternPane } = musShell();
+    const { songPane, head, board, soundsPane, patternPane, leftShut, rightShut } = musShell();
     return [
-        {
+        inColumn(TAB_MUSIC, 'left', leftShut, {
             title: 'SONG',
-            rect: either(songPane, songShut),
-            text: foldable(
-                'The 128 patterns of the cart, one a row, with the sound on each of its four channels. They play from the top down. A green bracket is a loop.',
-                st.musSongShut,
-            ),
+            rect: songPane,
+            text: 'The 128 patterns of the cart, one a row, with the sound on each of its four channels. They play from the top down. A green bracket is a loop.',
             keys: [
                 ['Click a cell', 'put the chosen sound in'],
                 ['Right click', 'clear the cell'],
@@ -526,7 +541,7 @@ function musicCards(): TourStep[] {
                 ['Drag down', 'fill a column'],
                 ['Up and Down', 'the pattern before, and after'],
             ],
-        },
+        }),
         {
             title: 'PLAY',
             rect: head,
@@ -547,7 +562,7 @@ function musicCards(): TourStep[] {
                 ['Tab', 'its sound, on the SFX tab'],
             ],
         },
-        {
+        inColumn(TAB_MUSIC, 'right', rightShut, {
             title: 'SOUNDS',
             rect: soundsPane,
             text: 'The sounds of the cart, the same list as on the SFX tab. The lit one is what a click puts in the song. A green note marks one that a pattern uses.',
@@ -556,8 +571,8 @@ function musicCards(): TourStep[] {
                 ['Enter', 'hear the sound in the cell'],
                 ['Double-click', 'open it on the SFX tab'],
             ],
-        },
-        {
+        }),
+        inColumn(TAB_MUSIC, 'right', rightShut, {
             title: 'PATTERN',
             rect: patternPane,
             text: 'The pattern shown: its name, and what the music does when it ends. Your code plays from it by its name: mus.play("theme"). At its end the music can go on to the next, start a loop, go back to where the loop starts, or stop. A pattern lasts as long as its slowest sound.',
@@ -567,7 +582,7 @@ function musicCards(): TourStep[] {
                 [`${MOD}+Shift+I`, 'insert a pattern here'],
                 [`${MOD}+D`, 'duplicate it'],
             ],
-        },
+        }),
     ];
 }
 

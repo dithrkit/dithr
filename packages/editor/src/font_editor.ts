@@ -8,7 +8,7 @@
 import { openFile } from './buffer.js';
 import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
-import { CW, FG, FOOTBG, FOOTFG, TAB_CODE, textMid } from './config.js';
+import { TAB_CODE, TAB_FONT } from './config.js';
 import {
     chooseFont,
     chooseNext,
@@ -71,10 +71,11 @@ import {
 } from './fonts.js';
 import type { Font, Letter, Style } from './fonts.js';
 import { clamp, modKey, status } from './helpers.js';
-import { drawStatus, hintOver } from './hint.js';
+import { drawFooterText, hintOver } from './hint.js';
 import { ICONS } from './icons.js';
-import { fillRect } from './layout.js';
 import type { Shell } from './layout.js';
+import { setShut } from './fold.js';
+import { drawFolded } from './fold_pane.js';
 import { titleRight } from './pane_layout.js';
 import { drawRail } from './rail.js';
 import type { RailButton } from './rail.js';
@@ -274,10 +275,11 @@ function askGo(): void {
     });
 }
 
-/** Give the name the keys, or ask for it where FONT has no room. */
+/** Give the name the keys, or say that FONT has no room for it. */
 function rename(): void {
     const font = chosenFont();
     if (!font) return;
+    setShut(TAB_FONT, 'left', false);
     if (fontShell(true).fontPane.h > 0) kit.setFocus(NAME_FIELD, true);
     else status('No room for FONT: make the panel smaller to name it');
 }
@@ -635,13 +637,18 @@ function canvasPresses(shell: Shell, font: Font): void {
 
 // ─── Update ──────────────────────────────────────────────────────────────────
 
-/** Leaving the tab ends what is being drawn. */
-export function leaveFonts(): void {
+/** End the typing of a name, which FONT does itself while it is drawn. */
+function leaveName(): void {
     const name = endName();
 
+    if (name !== null) strokeFont((font) => ({ ...font, name }));
+}
+
+/** Leaving the tab ends what is being drawn. */
+export function leaveFonts(): void {
     dropButtons(buttons);
     drag = null;
-    if (name !== null) strokeFont((font) => ({ ...font, name }));
+    leaveName();
     settleFont();
 }
 
@@ -650,6 +657,8 @@ export function updateFontEditor(): void {
     const font = chosenFont();
     const shell = fontShell(font !== null);
 
+    // Before another font can be chosen: the name is this one's
+    if (shell.fontPane.h === 0) leaveName();
     busy = kit.typing() || kit.overlayOpen();
     // Once neither the mouse nor the keys are changing the font, the change is one step back
     if (!drag && !mouse.btn(mouse.LEFT) && !kit.typing()) settleFont();
@@ -695,18 +704,13 @@ function buttonsText(): string {
 
 /** The status bar: the font, the letter, the pixel under the pointer, what the buttons do. */
 function drawFooter(footer: DithrRect, font: Font | null, aim: Point | null): void {
-    const textY = textMid(footer.y, footer.h);
-
-    fillRect(footer, FOOTBG);
-    if (font) {
-        const parts = [font.name, charText(st.fontChar)];
-        if (aim) parts.push(`${aim.x},${aim.y}`);
-        const text = parts.join(' · ');
-        kit.print(text, footer.x + CW, textY, FG);
-        kit.print(buttonsText(), footer.x + kit.textW(text) + 3 * CW, textY, FOOTFG);
+    if (!font) {
+        drawFooterText(footer, '', '');
+        return;
     }
-    // The status message, or the hint, at the right
-    drawStatus(footer);
+    const parts = [font.name, charText(st.fontChar)];
+    if (aim) parts.push(`${aim.x},${aim.y}`);
+    drawFooterText(footer, parts.join(' · '), buttonsText());
 }
 
 /** The pixel under the pointer, when it is on the letter. */
@@ -833,7 +837,7 @@ function drawNone(rect: DithrRect, disabled: boolean): void {
 export function drawFontEditor(covered: boolean): void {
     const font = chosenFont();
     const shell = fontShell(font !== null);
-    const fonts = drawFontsPane(shell.fontsPane, covered);
+    const fonts = shell.fontsPane.h > 0 ? drawFontsPane(shell.fontsPane, covered) : {};
 
     if (!font) {
         drawNone(shell.nonePane, covered);
@@ -847,7 +851,9 @@ export function drawFontEditor(covered: boolean): void {
     const rail = drawRail('fontTools', shell.rail, tools, railSwitches(), covered);
     const { fontPane, lettersPane, letterPane, tryPane, gamePane } = shell;
     const about = fontPane.h > 0 ? drawFontPane(fontPane, font, covered) : {};
-    const letters = drawLettersPane(lettersPane, font, style, covered);
+    const letters = lettersPane.h > 0 ? drawLettersPane(lettersPane, font, style, covered) : {};
+    drawFolded(shell.leftShut, { tab: TAB_FONT, side: 'left' }, { disabled: covered });
+    drawFolded(shell.rightShut, { tab: TAB_FONT, side: 'right' }, { disabled: covered });
     const letter =
         letterPane.h > 0 ? drawLetterPane(letterPane, font, style, colsOf(font), covered) : {};
     let copied = false;

@@ -42,6 +42,8 @@ import {
     tabLayout,
 } from './layout.js';
 import type { Shell } from './layout.js';
+import { columnPane, foldW } from './fold_pane.js';
+import type { Column } from './fold_pane.js';
 import { titleRight } from './pane_layout.js';
 import * as kit from './uikit/index.js';
 import { size } from './uikit/index.js';
@@ -214,8 +216,9 @@ export function updateStrip(id: string, shell: Shell, scroll: StripScroll): Stri
     if (modKey() && wheel !== 0 && inRect(strip, mouse.x(), mouse.y())) {
         st.stripZoom = clamp(stripZoom() + (wheel > 0 ? 1 : -1), 1, STRIP_MAX_ZOOM);
     }
-    clampScroll(tiles, scroll);
-    if (!modKey()) {
+    // Folded away it keeps its place, and is asked about still: a press on it may go on
+    if (tiles.h > 0) clampScroll(tiles, scroll);
+    if (!modKey() && tiles.h > 0) {
         const vis = visible(tiles);
         if (!shift) {
             scroll.y = ui.scroll(`${id}Y`, tiles, scroll.y, {
@@ -254,7 +257,8 @@ export function overStrip(shell: Shell): boolean {
 /** Scroll the strip the least that shows the block of `w` by `h` sprites at `index`. */
 export function showInStrip(shell: Shell, scroll: StripScroll, index: number, w = 1, h = 1): void {
     const cols = sheetCols();
-    if (cols <= 0) return;
+    // One folded away is scrolled when it opens
+    if (cols <= 0 || shell.stripTiles.h <= 0) return;
     const vis = visible(shell.stripTiles);
     const col = index % cols;
     const row = Math.floor(index / cols);
@@ -438,13 +442,20 @@ export function drawStripHover(shell: Shell, scroll: StripScroll): void {
  * Draw the SHEET pane of a tab, `note` dim in its title and the stepper of
  * its zoom, whose press is `<id>Zoom`. The sheet itself is drawStrip's.
  */
-export function drawSheetPane(id: string, shell: Shell, disabled: boolean, note = ''): void {
+export function drawSheetPane(
+    id: string,
+    shell: Shell,
+    tab: number,
+    disabled: boolean,
+    note = '',
+): void {
     const { sheetPane } = shell;
-    const at = titleRight(sheetPane, kit.stepperW(1));
+    const column: Column = { tab, side: 'right' };
+    const at = titleRight(sheetPane, kit.stepperW(1), foldW(column));
     const labelW = kit.textW('Zoom') + size.gap;
     const noteX = sheetPane.x + size.inner + kit.textW('SHEET') + size.inner;
 
-    kit.pane(id, sheetPane, 'SHEET');
+    columnPane(id, sheetPane, 'SHEET', column, { disabled });
     kit.label({ x: noteX, y: sheetPane.y, w: at.x - labelW - noteX, h: size.title }, note, {
         kind: 'dim',
     });

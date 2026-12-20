@@ -131,9 +131,14 @@ typedef struct dtr_host {
 } dtr_host_t;
 
 #if DEV_BUILD
-/** \brief          The editor's smallest screen, in editor pixels; also its size at scale 1 */
-#define DTR_HOST_EDITOR_MIN_W 960
-#define DTR_HOST_EDITOR_MIN_H 500
+/** \brief          The editor's smallest screen, in editor pixels */
+#define DTR_HOST_EDITOR_MIN_W 640
+#define DTR_HOST_EDITOR_MIN_H 480
+
+/** \brief          The size its window opens at, at scale 1; in a narrower one, side panes fold
+ * away */
+#define DTR_HOST_EDITOR_OPEN_W 960
+#define DTR_HOST_EDITOR_OPEN_H 500
 
 /** \brief          The largest UI scale */
 #define DTR_HOST_MAX_UI_SCALE 8
@@ -387,7 +392,7 @@ void dtr_host_moved(dtr_host_t *host, const dtr_console_t *con, const char *from
 /**
  * \brief           The UI scale the editor's window opens at on a display
  *
- * The largest at which DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H editor
+ * The largest at which DTR_HOST_EDITOR_OPEN_W by DTR_HOST_EDITOR_OPEN_H editor
  * pixels fit the display's usable area: a whole number from 2 to
  * DTR_HOST_MAX_UI_SCALE, or below 2 a quarter step (1, 1.25, 1.5 or 1.75).
  * Pure.
@@ -402,9 +407,12 @@ float dtr_host_auto_ui_scale(float usable_w, float usable_h);
  *
  * The scale is \p scale when the smallest screen fits the window at it.
  * Otherwise, and when \p scale is 0, the window chooses: the largest whole
- * scale that fits when 2 or more fits, and below that the fraction at which
- * the smallest screen fills the window, never less than 1. The scale is more
- * when the screen would be larger than the renderer's largest texture. The
+ * scale at which DTR_HOST_EDITOR_OPEN_W by DTR_HOST_EDITOR_OPEN_H fits when
+ * that is 2 or more. In a smaller window it is 2 as long as the smallest
+ * screen fits at that, and then the fraction at which a screen
+ * DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_OPEN_H fills the window, never
+ * less than 1. The scale is more when the screen
+ * would be larger than the renderer's largest texture. The
  * screen fills the window at that scale and is never smaller than
  * DTR_HOST_EDITOR_MIN_W by DTR_HOST_EDITOR_MIN_H. Pure.
  *

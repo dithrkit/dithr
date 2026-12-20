@@ -4,7 +4,15 @@
 // the presses on them. What a press asks for is given back, for font_editor.ts
 // to do once everything is drawn.
 
-import { UI_BLACK, UI_BLUE, UI_FONT, UI_LIGHT_GREY, UI_WHITE, UI_YELLOW } from './config.js';
+import {
+    TAB_FONT,
+    UI_BLACK,
+    UI_BLUE,
+    UI_FONT,
+    UI_LIGHT_GREY,
+    UI_WHITE,
+    UI_YELLOW,
+} from './config.js';
 import { chosenEntry, chosenFont, fontList, fontsMax, nameWrong } from './font_data.js';
 import type { FontEntry } from './font_data.js';
 import { GRID_COLS, letterGrid } from './font_layout.js';
@@ -22,6 +30,8 @@ import {
 } from './fonts.js';
 import type { Font, Style } from './fonts.js';
 import { MOD_NAME } from './helpers.js';
+import { columnPane, foldW } from './fold_pane.js';
+import type { Column } from './fold_pane.js';
 import { paneRow, titleRight } from './pane_layout.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
@@ -53,7 +63,7 @@ export function drawFontsPane(rect: DithrRect, disabled: boolean): FontsAsk {
     const fonts = fontList();
     const isFull = fonts.length >= fontsMax();
     const none = chosenFont() === null;
-    const pane = kit.pane('fontFonts', rect, 'FONTS', {
+    const opts: kit.PaneOpts = {
         disabled,
         buttons: [
             {
@@ -77,7 +87,11 @@ export function drawFontsPane(rect: DithrRect, disabled: boolean): FontsAsk {
             'line',
             { label: 'Delete…', disabled: chosenEntry() === null },
         ],
-    });
+    };
+    // With no font to show the pane is alone, and does not fold
+    const pane = none
+        ? kit.pane('fontFonts', rect, 'FONTS', opts)
+        : columnPane('fontFonts', rect, 'FONTS', { tab: TAB_FONT, side: 'left' }, opts);
     if (pane.pressed === 'new') ask.picked = 'new';
     if (pane.picked === 0) ask.picked = 'rename';
     if (pane.picked === 1) ask.picked = 'duplicate';
@@ -231,7 +245,8 @@ export function drawLettersPane(
 ): LettersAsk {
     const ask: LettersAsk = {};
     const letters = lettersOf(font, style);
-    const pane = kit.pane('fontLetters', rect, 'LETTERS', {
+    const column: Column = { tab: TAB_FONT, side: 'right' };
+    const pane = columnPane('fontLetters', rect, 'LETTERS', column, {
         disabled,
         menu: [
             { label: 'Go to a letter…', key: 'N', does: 'Go to a letter' },
@@ -244,7 +259,7 @@ export function drawLettersPane(
     const picks: Record<number, LettersAsk['picked']> = { 0: 'go', 2: 'fit', 3: 'up', 4: 'down' };
     if (pane.picked !== null) ask.picked = picks[pane.picked];
     kit.label(
-        { x: rect.x, y: rect.y, w: rect.w - 2 * kit.size.ctrl, h: kit.size.title },
+        { x: rect.x, y: rect.y, w: rect.w - 2 * kit.size.ctrl - foldW(column), h: kit.size.title },
         `${letters.size} of ${CHARS.length} drawn`,
         { kind: 'dim', align: 'right' },
     );

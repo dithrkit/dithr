@@ -5,14 +5,16 @@
 // rects here are the panes; each draws its own title. Where things are on the
 // canvas is in font_view.ts.
 //
-// The screen is never smaller than 960 by 500, but the panel can be dragged
-// up over most of it. What has no room then is left out, from the least
+// On a narrow screen one of the side columns is folded away to a strip
+// (fold.ts). The screen is never less than 480 high, but the panel can be
+// dragged up over most of it. What has no room then is left out, from the least
 // used: the foot, then LETTER and FONT.
 
-import { TAB_H } from './config.js';
+import { TAB_FONT, TAB_H } from './config.js';
+import { foldKey } from './fold.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
-import { GAP } from './pane_layout.js';
+import { GAP, sideNodes } from './pane_layout.js';
 import { railW } from './rail.js';
 import * as kit from './uikit/index.js';
 
@@ -48,7 +50,8 @@ const MIN_MAIN_H = 200;
  * The FONT tab's rects: the panes `fontsPane`, `fontPane`, `canvasPane`,
  * `lettersPane`, `letterPane`, `tryPane` and `gamePane`, and the `rail`. With
  * no font to show there are `fontsPane` and `nonePane` alone. A pane with no
- * room has no height.
+ * room has no height, and a side folded away is the strip `leftShut` or
+ * `rightShut`.
  */
 export function fontShell(isShown: boolean): Shell {
     const room = bodyRect().h - 2 * GAP;
@@ -57,7 +60,7 @@ export function fontShell(isShown: boolean): Shell {
     const noFont = high - GAP - FONT_H < MIN_LIST_H;
     const noLetter = high - GAP - LETTER_H < MIN_GRID_H;
     const rail = railW(high, RAIL_TOOLS, RAIL_SWITCHES);
-    const key = isShown ? `${noFoot}:${noFont}:${noLetter}:${rail}` : 'none';
+    const key = isShown ? `${foldKey(TAB_FONT)}:${noFoot}:${noFont}:${noLetter}:${rail}` : 'none';
 
     return screenLayout(`font:${key}`, () => ({
         dir: 'col',
@@ -108,7 +111,7 @@ function mainRow(noFont: boolean, noLetter: boolean, rail: number): DithrUiNode 
         grow: 1,
         gap: GAP,
         children: [
-            {
+            ...sideNodes(TAB_FONT, 'left', {
                 dir: 'col',
                 w: SIDE_W,
                 gap: GAP,
@@ -116,10 +119,10 @@ function mainRow(noFont: boolean, noLetter: boolean, rail: number): DithrUiNode 
                     { id: 'fontsPane', basis: 0, grow: 1 },
                     { id: 'fontPane', h: FONT_H, hidden: noFont },
                 ],
-            },
+            }),
             { id: 'rail', w: rail },
             { id: 'canvasPane', basis: 0, grow: 1 },
-            {
+            ...sideNodes(TAB_FONT, 'right', {
                 dir: 'col',
                 w: RIGHT_W,
                 gap: GAP,
@@ -127,7 +130,7 @@ function mainRow(noFont: boolean, noLetter: boolean, rail: number): DithrUiNode 
                     { id: 'lettersPane', basis: 0, grow: 1 },
                     { id: 'letterPane', h: LETTER_H, hidden: noLetter },
                 ],
-            },
+            }),
         ],
     };
 }

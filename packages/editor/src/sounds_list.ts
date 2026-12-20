@@ -5,6 +5,8 @@
 // the same on both tabs.
 
 import { UI_GREEN } from './config.js';
+import { columnPane, foldW } from './fold_pane.js';
+import type { Column } from './fold_pane.js';
 import { hasNotes, sfxNames, sfxNumber, sfxPitches } from './sfx_data.js';
 import { NUM_NOTES, NUM_SFX } from './sfx_notes.js';
 import { heardSound } from './sfx_play.js';
@@ -67,8 +69,8 @@ function drawShape(pitches: number[], x: number, y: number, col: number): void {
     });
 }
 
-/** How the pane differs between the tabs. */
-export interface SoundsOpts {
+/** How the pane differs between the tabs, and the column of the tab it is at the head of. */
+export interface SoundsOpts extends Column {
     /** The list's id. */
     list: string;
     /** Each sound has an arrow that plays it; its press is `<list>:hear:<n>`. */
@@ -80,11 +82,11 @@ export interface SoundsOpts {
 
 /** Draw SOUNDS in a pane `id`. */
 export function drawSounds(id: string, rect: DithrRect, opts: SoundsOpts): SoundsAsk {
-    const { body } = kit.pane(id, rect, 'SOUNDS');
     const { disabled } = opts;
+    const { body } = columnPane(id, rect, 'SOUNDS', opts, { disabled });
     const inMusic = new Set(st.musPatterns?.flatMap((pattern) => pattern.ch));
     const ask: SoundsAsk = {};
-    const used = { x: body.x, y: rect.y, w: body.w, h: kit.size.title };
+    const used = { x: body.x, y: rect.y, w: body.w - foldW(opts), h: kit.size.title };
     const numberAt = opts.hear ? 11 : 2;
 
     let count = 0;

@@ -71,7 +71,7 @@ const GAP = 4;
 const ROW_GAP = 5;
 /** How tall a setting's row is: its control, and the space to the next. */
 const ROW_H = kit.size.ctrl + ROW_GAP;
-/** Where the controls of a row start, and where it says whom it is for. */
+/** Where the controls of a row start, and where it says whom it is for, at the most (ownerX). */
 const CONTROL_X = 92;
 const OWNER_X = 560;
 /** Where the paths at the foot start. */
@@ -257,16 +257,23 @@ function drawBar(bar: DithrRect, disabled: boolean): void {
     if (shut.pressed) toggleSettings();
 }
 
+/** Where a row as wide as `wide` says whom its setting is for: sooner in one with no room after OWNER_X. */
+function ownerX(wide: number): number {
+    const labels = Object.values(OWNERS).map(({ label }) => kit.textW(label));
+    return Math.min(OWNER_X, wide - Math.max(...labels));
+}
+
 /** A setting's row, `at` among them all. */
 function drawRow(row: Row, at: number, rect: DithrRect, disabled: boolean): void {
+    const ownX = ownerX(rect.w);
     const control = {
         x: rect.x + CONTROL_X,
         y: rect.y,
-        w: OWNER_X - CONTROL_X - kit.size.group,
+        w: ownX - CONTROL_X - kit.size.group,
         h: kit.size.ctrl,
     };
     const chosen = at === st.settingsRow;
-    const owner = { x: rect.x + OWNER_X, y: rect.y, w: rect.w - OWNER_X, h: control.h };
+    const owner = { x: rect.x + ownX, y: rect.y, w: rect.w - ownX, h: control.h };
 
     // The one the keys change is marked at the pane's edge
     if (chosen) {
