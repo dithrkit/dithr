@@ -35,7 +35,14 @@ import {
 } from './config.js';
 import { MOD_NAME, status } from './helpers.js';
 import { lastEditOf, pushAsset } from './live.js';
-import { lineEnding, loadFileState, saveOpenFile, storeFileState, textHash } from './buffer.js';
+import {
+    fileDirty,
+    lineEnding,
+    loadFileState,
+    saveOpenFile,
+    storeFileState,
+    textHash,
+} from './buffer.js';
 import { failedPaths, saveEnded, settleFailed, takeAgain } from './save_fail.js';
 import {
     clearSpriteHistory,
@@ -313,6 +320,11 @@ function ownFile(kind: SaveKind): string {
  */
 function keptPath(kind: SaveKind): string {
     return keptName(ownFile(kind)).replace('.dithr/', '.dithr/asset-');
+}
+
+/** Whether anything has edits that are not saved: a code file that is open, or an asset. */
+export function somethingToSave(): boolean {
+    return st.openFiles.some((_, at) => fileDirty(at)) || KINDS.some(isDirty);
 }
 
 /**

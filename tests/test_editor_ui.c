@@ -940,6 +940,20 @@ static void test_tabs_switch_by_key_and_click(void)
     // The top bar is 20 pixels tall and the tabs fill it
     DTR_ASSERT_EQ_STR(prv_js(con, "[areas['tab:0'].x, areas['tab:0'].y, areas['tab:0'].h].join()"),
                       "0,0,20");
+    // The six that edit stand side by side; GAME is set apart, with RUN beside it, past the
+    // room for the game's mark. The
+    // commands are at the other end of the bar: undo, redo, SAVE ALL, HELP, SETTINGS
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "{ const end = (id) => areas[id].x + areas[id].w; "
+                             "[areas['tab:5'].x - end('tab:4'), areas['tab:6'].x - end('tab:5'), "
+                             "areas['top:run'].x - end('tab:6'), "
+                             "areas['top:undo'].x - end('top:run') > 300, "
+                             "areas['top:undo'].x < areas['top:redo'].x, "
+                             "areas['top:redo'].x < areas['top:saveAll'].x, "
+                             "areas['top:saveAll'].x < areas.help.x, "
+                             "areas.help.x < areas.settings.x, "
+                             "sys.width() - end('settings')].join(); }"),
+                      "0,13,20,true,true,true,true,true,4");
 
     prv_close(con);
     DTR_PASS();
@@ -2289,6 +2303,8 @@ static void test_play_edit_and_stop(void)
     dtr_console_t *game;
     int            canvas[4];
     int            game_view[4];
+    int            run_was[4];
+    int            run_now[4];
     size_t         size;
 
     prv_write_project(CART_JSON);
@@ -2319,7 +2335,7 @@ static void test_play_edit_and_stop(void)
     DTR_ASSERT_EQ_INT(atoi(prv_js(editor, "dev.gameStats().frame")), (int)game->frame_count);
     // The game has the tab below its bar, and it starts with the editor's assets
     prv_host_frames(host, 2);
-    prv_area(editor, "gamePlay", game_view);
+    prv_area(editor, "gamePause", game_view);
     DTR_ASSERT(game_view[1] >= 20);
     DTR_ASSERT(host->programs[host->game].view.rect.y >= (float)(game_view[1] + game_view[3]));
     DTR_ASSERT(host->programs[host->game].view.rect.w > 0.0f);
@@ -2377,11 +2393,11 @@ static void test_play_edit_and_stop(void)
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_LSHIFT, 0);
     DTR_ASSERT_NULL(dtr_host_game(host));
 
-    // The GAME tab's bar: the scale, then PLAY, which is STOP while the game plays
+    // The GAME tab's bar has the scale; RUN, on the top bar, is STOP while the game plays
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.gameScale].join()"), "6,0");
     prv_host_click(host, "gameScale:2");
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.gameScale"), "2");
-    prv_host_click(host, "gamePlay");
+    prv_host_click(host, "top:run");
     prv_host_frames(host, 2);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
     DTR_ASSERT_EQ_INT(host->focus, host->game);
@@ -2402,8 +2418,27 @@ static void test_play_edit_and_stop(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.helpOverlay"), "true");
     (void)prv_js(editor, "st.helpOverlay = false; 0");
     prv_host_frames(host, 1);
-    prv_host_click(host, "gamePlay");
+    prv_host_click(host, "top:run");
     DTR_ASSERT_NULL(dtr_host_game(host));
+
+    // RUN is on the bar of every tab: from another one it plays the game and shows it, and
+    // the GAME tab's own bar has neither RUN nor STOP
+    prv_host_click(host, "tab:2");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, game.gameRuns()].join()"), "2,false");
+    prv_area(editor, "top:run", run_was);
+    prv_host_click(host, "top:run");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, game.gameRuns()].join()"), "6,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(areas.gamePlay)"), "undefined");
+    // It is STOP then, as wide as it was, and STOP from another tab leaves you there
+    prv_host_click(host, "tab:2");
+    prv_area(editor, "top:run", run_now);
+    DTR_ASSERT(run_now[0] == run_was[0] && run_now[2] == run_was[2]);
+    prv_host_click(host, "top:run");
+    DTR_ASSERT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, game.gameRuns()].join()"), "2,false");
+    prv_host_click(host, "tab:6");
 
     // F5 under the settings page closes it: the game is seen, and has the keyboard
     prv_host_click(host, "tab:0");
@@ -4378,7 +4413,7 @@ static void prv_host_click_past_error(dtr_host_t *host, const char *area)
 }
 
 /*
- * What the GAME tab shows: a line and PLAY while nothing plays; why an F5
+ * What the GAME tab shows: a line and RUN while nothing plays; why an F5
  * played nothing when the build has errors; and the error of a game whose
  * code threw, with RESTART.
  */
@@ -4438,7 +4473,7 @@ static void test_game_states(void)
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "stopped");
 
-    // PLAY in the middle of the tab plays, as the bar's does
+    // RUN in the middle of the tab plays, as the top bar's does
     prv_host_click(host, "gameStateButton");
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[game.gameState(), dev.gameStats().error].join()"),
@@ -4486,7 +4521,7 @@ static void test_game_states(void)
 
     // Stopped by hand, it is only stopped
     prv_host_click(host, "tab:6");
-    prv_host_click(host, "gamePlay");
+    prv_host_click(host, "top:run");
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.playing(), game.gameState()].join()"), "false,stopped");
 
@@ -4590,13 +4625,13 @@ static void test_play_saves_the_code(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, started), "3");
 
     // STOP gives the wait up: the end of the build then starts nothing
-    prv_host_click(host, "gamePlay");
+    prv_host_click(host, "top:run");
     prv_host_frames(host, 2);
     prv_edit_code(editor, "// five");
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "building");
-    prv_host_click(host, "gamePlay");
+    prv_host_click(host, "top:run");
     prv_build_ends(host);
     prv_host_frames(host, 3);
     DTR_ASSERT_EQ_STR(prv_js(editor, state), "stopped,false,6,false");
@@ -8723,7 +8758,7 @@ static void test_hint_line(void)
     DTR_PASS();
 }
 
-// The top bar's buttons undo and redo in the tab shown, and save everything
+// The top bar's buttons undo and redo in the tab shown, and save everything; SAVE is the code's
 static void test_top_bar_buttons(void)
 {
     dtr_console_t *con   = prv_open_tiled(8, 8, 128, 64);
@@ -8765,20 +8800,16 @@ static void test_top_bar_buttons(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, lit), "1");
 
-    // SAVE writes what the tab shows: the sheet. With nothing left to save it takes no press
+    // SAVE ALL writes the sheet and the code. With nothing left to save it takes no press
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprDirty, st.dirty].join()"), "true,true");
-    prv_click_button(con, "top:save");
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprDirty, st.dirty].join()"), "false,true");
-    (void)prv_js(con, "st.msg = ''; 0");
-    prv_click_button(con, "top:save");
-    prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "");
-
-    // SAVE ALL writes the rest: the code
     prv_click_button(con, "top:saveAll");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.dirty, st.msg].join()"), "false,All saved");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprDirty, st.dirty, st.msg].join()"),
+                      "false,false,All saved");
+    (void)prv_js(con, "st.msg = ''; 0");
+    prv_click_button(con, "top:saveAll");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "");
 
     // A button names itself and its key below the bar, once the pointer rests on it.
     // This comes after the saves: an edit saves itself while the pointer rests
@@ -8823,13 +8854,37 @@ static void test_top_bar_buttons(void)
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "false");
 
-    // The GAME tab has nothing to undo or to save
+    // The GAME tab has nothing to undo
     prv_click_button(con, "tab:6");
     prv_frames(con, 1);
     prv_click_button(con, "top:undo");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "6");
     DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
+
+    // SAVE, at the end of the row of open files, saves the file shown. With nothing to
+    // save it takes no press. Other tabs have no SAVE: what they hold saves itself
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(areas['top:save'])"), "undefined");
+    // The tile painted above has saved itself by then: nothing is left for SAVE ALL
+    DTR_ASSERT(prv_until(con, "!st.mapDirty"));
+    DTR_ASSERT_EQ_STR(prv_js(con, "somethingToSave()"), "false");
+    prv_click_button(con, "tab:0");
+    prv_frames(con, 2);
+    prv_type(con, "q");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.dirty, somethingToSave()].join()"), "true,true");
+    prv_area(con, "file:save", btn);
+    prv_area(con, "file:0", code);
+    DTR_ASSERT(btn[1] >= code[1] && btn[1] + btn[3] <= code[1] + code[3]);
+    DTR_ASSERT(btn[0] > code[0] + code[2]);
+    prv_click_button(con, "file:save");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.dirty, somethingToSave()].join()"), "false,false");
+    DTR_ASSERT(strstr(prv_js(con, "st.msg"), "Saved") != NULL);
+    (void)prv_js(con, "st.msg = ''; 0");
+    prv_click_button(con, "file:save");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "");
     prv_close(con);
     DTR_PASS();
 }
@@ -13830,24 +13885,24 @@ static void test_help_lists_the_keys(void)
     // What a button, a button of the rail and a line of a menu declare
     prv_click_button(con, "tab:0");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "1:CODE: Rename the file, or what is lit in FILES");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "CODE: Rename the file, or what is lit in FILES");
     DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Space"), "WRITING: Complete a name");
     prv_click_button(con, "tab:2");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "B"), "3:SPRITES: Pen");
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "M"), "3:SPRITES: The next block size");
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "Space"), "3:SPRITES: Play the animation, or stop it");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "B"), "SPRITES: Pen");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "M"), "SPRITES: The next block size");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Space"), "SPRITES: Play the animation, or stop it");
     prv_click_button(con, "tab:3");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "4:MAP: Rename the layer");
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Shift+O"), "4:MAP: A new object layer");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "MAP: Rename the layer");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Shift+O"), "MAP: A new object layer");
     // A key of a control that is not on screen is listed all the same
     prv_click_button(con, "tab:5");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "6:MUSIC: The cell's sound on the SFX tab");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "MUSIC: The cell's sound on the SFX tab");
     (void)prv_js(con, "st.musPatterns[0].ch[0] = 1; 0");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "6:MUSIC: The cell's sound on the SFX tab");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "MUSIC: The cell's sound on the SFX tab");
 
     // With room for all of it the list stays; under the open panel it scrolls
     prv_click_button(con, "tab:4");
@@ -13879,8 +13934,8 @@ static void test_help_lists_the_keys(void)
     // The keys of a pane that is folded away work, and are listed
     (void)prv_js(con, "st.mapSideShut = true; 0");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "4:MAP: Rename the layer");
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Shift+R"), "4:MAP: Name and size of the map");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "MAP: Rename the layer");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Shift+R"), "MAP: Name and size of the map");
     (void)prv_js(con, "st.mapSideShut = false; 0");
     // A channel that is silent does not give M a second line
     (void)prv_js(con, "st.musMute[1] = true; 0");

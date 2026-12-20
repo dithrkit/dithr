@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **The editor's top bar is in three parts.** The tabs lost their numbers; the keys
+  are the same, and a tab's tip names its key. GAME is set apart from the six tabs
+  that edit, with **RUN** beside it on every tab: it saves everything and plays the
+  game, as F5 does, and is STOP while the game plays. The GAME tab's own bar no
+  longer has PLAY and STOP. Undo and redo are pictures at the right, beside SAVE
+  ALL, which is grey when nothing has edits to save. SAVE, for the file shown, is at
+  the end of the code tab's row of open files: the other tabs save what they hold by
+  themselves, and Ctrl+S still saves it at once.
+
 ## 0.13.0
 
 ### Migrating from 0.12

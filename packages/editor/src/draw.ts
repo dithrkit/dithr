@@ -1,6 +1,7 @@
 // ─── The code tab's drawing ──────────────────────────────────────────────────
 
 import { st } from './state.js';
+import { askCommand } from './commands.js';
 import { drawStatus } from './hint.js';
 import { questionOpen } from './settings_screen.js';
 import {
@@ -51,6 +52,9 @@ import * as kit from './uikit/index.js';
 
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────
 
+/** Between SAVE and the end of the row of open files, and between it and the last tab. */
+const SAVE_PAD = 3;
+
 export function drawFileTabs() {
     const { files, api } = codeShell();
     // Not under a question or the help
@@ -82,17 +86,33 @@ export function drawFileTabs() {
 
     fillRect(fileTabs, FILETABBG);
     if (!items.length) return;
-    // More tabs than fit are cut at the row's end
-    kit.clipPush(fileTabs);
+    // SAVE, for the file shown, at the row's end
+    const saveW = kit.buttonW('SAVE');
+    const saveRect = {
+        x: fileTabs.x + fileTabs.w - saveW - SAVE_PAD,
+        y: fileTabs.y + ((fileTabs.h - kit.size.ctrl) >> 1),
+        w: saveW,
+        h: kit.size.ctrl,
+    };
+    const save = kit.button('file:save', saveRect, 'SAVE', {
+        key: `${MOD_NAME}+S`,
+        does: 'Save this file',
+        tip: 'Save this file, and build the code',
+        disabled: disabled || !st.dirty,
+    });
+    if (save.pressed) askCommand('save');
+    // More tabs than fit are cut before it
+    kit.clipPush({ ...fileTabs, w: saveRect.x - SAVE_PAD - fileTabs.x });
     const picked = kit.tabs('file', { ...fileTabs, w: kit.tabsW(items) }, items, st.fileIdx, {
         disabled,
     });
     // The middle button closes a tab too
     let shut = picked.closed;
     items.forEach((item, at) => {
-        const rect = { x: left, y: fileTabs.y, w: kit.tabW(item), h: fileTabs.h };
+        const start = left + kit.tabGap(item);
+        const rect = { x: start, y: fileTabs.y, w: kit.tabW(item), h: fileTabs.h };
         if (!disabled && ui.press(`file:${at}`, rect, mouse.MIDDLE).pressed) shut = at;
-        left += rect.w;
+        left = start + rect.w;
     });
     kit.clipPop();
     if (shut !== null) requestClose(shut);

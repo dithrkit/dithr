@@ -413,7 +413,6 @@ export function updateMusicEditor(): void {
     // A press that goes on is not taken back under itself
     if (command('undo') && !fill) step(undoSong);
     if (command('redo') && !fill) step(redoSong);
-    if (command('save')) saveMusToDisk();
 
     const { lanes } = musBoard(shell.board);
     if (!st.musSongShut) {
