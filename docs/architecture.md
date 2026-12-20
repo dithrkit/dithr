@@ -433,6 +433,21 @@ Only the editor's own picture is scaled this way. The game on its tab is
 drawn over it at a whole number of window pixels for each game pixel, from a
 corner on a whole window pixel, at any UI scale (`dtr_host_layout_view`).
 
+**A Mac's scaled display sizes.** At any display size but the panel's own, macOS
+draws a larger picture and shrinks it to the panel: "More Space" on a 14-inch
+MacBook Pro is 3600 pixels across on a panel of 3024, so a window's pixels are not
+the panel's, and whole ones come out uneven. `dtr_panel_ratio` in `panel.c` finds
+the ratio (0.84 there, and 1 on every other system), from the display's native modes; a
+display size of another shape than the panel counts as 1.
+Below 1, the host counts in panel pixels: the window's size, the scales above and
+the game's are all in them, and `dev.uiScale()` of 3 is 3 panel pixels, 3.57 of the
+window's. `prv_place_on_panel` starts the screen a whole number of panel pixels from
+the display's edge, again each time the window moves: without that, the shrinking
+smears the edges more than before. SDL's logical presentation can only centre a
+screen, so it is off here, and the host sets the render scale and adds the start to
+what it draws and takes it from the pointer. Pixel edges are smoothed, as at a
+fraction. A game in its own window and the player don't do this.
+
 When the window's size or the scale changes, the host resizes the editor's
 console (`dtr_console_resize`: the framebuffer, its overlay and the touch
 mapping), recreates its texture and sends the editor `sys:resize`

@@ -94,11 +94,11 @@ While the game has the keyboard, F5, Shift+F5, F6 and Ctrl+1 to Ctrl+7 still
 work, and so do F7 while it is paused and F11, which fills the screen. All other
 keys are the game's.
 
-**Scale** shows the game at 1X to 4X, or as large as fits. Each shows the same
-picture, also for a game in [expand mode](cart-format.md#expand-mode), which has
-the screen it has at FIT. **POP OUT** gives it
-a window of its own, which can go on a second screen. There it plays on while
-you work on other tabs, and Esc goes to the game.
+**Scale** shows the game at 1X to 4X, or as large as fits. A game in
+[expand mode](cart-format.md#expand-mode) grows to the tab's shape at FIT, as it does
+in a window of that shape; at 1X to 4X it has its own size, `display.width` by
+`display.height`. **POP OUT** gives it a window of its own, which can go on a second
+screen. There it plays on while you work on other tabs, and Esc goes to the game.
 
 **SET LABEL** puts the picture the game shows on the
 [cartridge](cart-format.md#label-art) that `dithrkit export --png` makes. PAUSE

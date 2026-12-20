@@ -657,8 +657,8 @@ export function updateFontEditor(): void {
     const font = chosenFont();
     const shell = fontShell(font !== null);
 
-    // Before another font can be chosen: the name is this one's
-    if (shell.fontPane.h === 0) leaveName();
+    // Before another font can be chosen: the name is this one's. With no font there is no FONT
+    if (!font || shell.fontPane.h === 0) leaveName();
     busy = kit.typing() || kit.overlayOpen();
     // Once neither the mouse nor the keys are changing the font, the change is one step back
     if (!drag && !mouse.btn(mouse.LEFT) && !kit.typing()) settleFont();

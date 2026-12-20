@@ -124,8 +124,13 @@ typedef struct dtr_host {
     int32_t            changed_cap;
     float              ui_scale;      /**< The editor's chosen UI scale; 0 = automatic */
     float              ui_scale_auto; /**< The scale the window opens at, from the display */
-    float              ui_scale_now;  /**< Window pixels per editor pixel now */
-    bool               refit;         /**< Fit the editor's screen again next frame */
+    float              ui_scale_now;  /**< Window pixels per editor pixel now; panel pixels where
+                                           panel_ratio is below 1 */
+    float panel_ratio;                /**< Panel pixels per window pixel (dtr_panel_ratio); 0 = 1 */
+    float panel_zoom;    /**< Window pixels per editor pixel where the editor is drawn in
+                              whole panel pixels; 0 = it is not */
+    SDL_FPoint panel_at; /**< ...and where its screen starts, in editor pixels */
+    bool       refit;    /**< Fit the editor's screen again next frame */
 #endif
     bool expand_due; /**< Size expanding screens before the next frame: a cart resized mid-frame */
 } dtr_host_t;
@@ -403,6 +408,16 @@ void dtr_host_moved(dtr_host_t *host, const dtr_console_t *con, const char *from
 float dtr_host_auto_ui_scale(float usable_w, float usable_h);
 
 /**
+ * \brief           The place nearest \p offset that is a whole number of panel
+ *                  pixels from the display's edge
+ * \param[in]       win_px: Where the window starts on its display, in window pixels
+ * \param[in]       offset: A place in the window, in window pixels
+ * \param[in]       ratio: Panel pixels per window pixel (dtr_panel_ratio)
+ * \return          The place in the window, in window pixels
+ */
+float dtr_host_panel_align(float win_px, float offset, float ratio);
+
+/**
  * \brief           The editor's screen size for a window, and the scale it shows at
  *
  * The scale is \p scale when the smallest screen fits the window at it.
@@ -523,12 +538,11 @@ void dtr_host_text_input(dtr_host_t *host, const dtr_console_t *con, bool enable
  *
  * The cart's screen is turned to the window's shape, its longer side along the window's
  * longer side, so that a game pixel is the same size whichever way a phone is held. The
- * scale is the largest whole number at which that screen fits, or \p scale when it is
- * given; the screen then grows to fill the window at that scale, up to DTR_HOST_EXPAND_MAX
- * times the cart's size on each side, and never smaller than the turned cart's size. With a
- * \p scale smaller than the one that fits, the screen has the size it has at that one, and is
- * shown smaller. A larger scale is taken while the screen would exceed the renderer's largest
- * texture. Pure.
+ * scale is the largest whole number at which that screen fits; the screen then grows to fill
+ * the window at that scale, up to DTR_HOST_EXPAND_MAX times the cart's size on each side, and
+ * never smaller than the turned cart's size. A larger scale is taken while the screen would
+ * exceed the renderer's largest texture. With a fixed \p scale the screen does not grow: it is
+ * the cart's own size. Pure.
  *
  * \param[in]       out_w: The window's width, in physical pixels
  * \param[in]       out_h: The window's height, in physical pixels
