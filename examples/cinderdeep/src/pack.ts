@@ -55,7 +55,8 @@ export function openPack(purpose: Purpose): Pack {
 function eligible(p: Pack, it: Item): boolean {
     if (p.purpose.kind === 'enchant') return canEnchant(it);
     if (p.purpose.kind === 'identify') return it !== p.purpose.scroll && unknown(it);
-    return true;
+    // A key is used by walking into its door, and the Ember only carried
+    return it.kind.category !== 'key' && it.kind.category !== 'relic';
 }
 
 function useLabel(p: Pack, it: Item): string {
@@ -95,7 +96,7 @@ function layoutPack(r: DithrRect, p: Pack, touching: boolean): Parts {
         ids.push({ id: 'use', label: useLabel(p, item), rect: ui.rect(0, 0, 0, 0) });
     if (item !== undefined && p.purpose.kind === 'browse' && item.kind.category === 'potion')
         ids.push({ id: 'throw', label: 'THROW', rect: ui.rect(0, 0, 0, 0) });
-    if (item !== undefined && p.purpose.kind === 'browse')
+    if (item !== undefined && p.purpose.kind === 'browse' && item.kind.category !== 'relic')
         ids.push({ id: 'drop', label: 'DROP', rect: ui.rect(0, 0, 0, 0) });
     ids.push({
         id: 'close',

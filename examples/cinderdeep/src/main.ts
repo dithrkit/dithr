@@ -9,11 +9,12 @@
 // . or Enter to take the stairs, I for the pack.
 //
 //   level.ts   tiles, and the flags in flags.hex that say what they do
-//   gen.ts     making a floor: rooms grown out of one another, loops and stairs
+//   gen.ts     making a floor: rooms grown out of one another, loops, stairs, vaults,
+//              and the last floor, drawn by hand
 //   fov.ts     what the player can see
 //   path.ts    which steps are allowed, and distance maps to travel by
 //   game.ts    the run and its turns
-//   monsters.ts  the creatures, and fights
+//   monsters.ts  the creatures, fights, captives and allies, and the Warden
 //   items.ts   potions, scrolls, weapons, armour and staffs, and what they do
 //   terrain.ts fire, gas and water, and what they do to whoever is in them
 //   pack.ts    the list of what the player carries
@@ -27,7 +28,7 @@
 
 import * as C from './colours';
 import { clearFx, initFx, updateFx } from './fx';
-import { article, endTurn, floor, game, monstersInView, newGame, rest, say, step } from './game';
+import { endTurn, floor, game, monstersInView, newGame, rest, say, step } from './game';
 import {
     boltReach,
     canCarry,
@@ -43,7 +44,7 @@ import {
     throwPotion,
     zap,
 } from './items';
-import { Monster } from './monsters';
+import { aName, foe, Monster } from './monsters';
 import { drawPack, openPack, Pack, PackAction, updatePack } from './pack';
 import { F_SOLID, F_STAIRS, idx, inside, Point, readTileFlags, TILE } from './level';
 import { distanceMap, downhill, frontier, route, UNREACHED } from './path';
@@ -73,7 +74,7 @@ import {
     layout,
 } from './view';
 
-type Mode = 'title' | 'play' | 'dead';
+type Mode = 'title' | 'play' | 'dead' | 'won';
 
 const DIRECTIONS: [string, number, number][] = [
     ['left', -1, 0],
@@ -139,12 +140,15 @@ let lastTurn = -1;
 // The run ends a moment after the killing blow, so that it can be seen
 let deathTime = 0;
 const BEST_KEY = 'deepest';
+const WINS_KEY = 'escapes';
 let deepestEver = 0;
+let wins = 0;
 
 export function _init(): void {
     readTileFlags();
     initFx();
     deepestEver = Number(cart.load(BEST_KEY)) || 0;
+    wins = Number(cart.load(WINS_KEY)) || 0;
     map.create(50, 28, 'floor');
     evt.on('floor', () => {
         fade = tween.start(1, 0, 0.35, 'easeOutQuad');
@@ -185,7 +189,7 @@ export function _update(dt: number): void {
     lay = layout(screenW, screenH, playerPx(), touching);
     updateFx(dt);
     updateMonsterFlash(dt);
-    if (mode === 'dead') {
+    if (mode === 'dead' || mode === 'won') {
         deathTime += dt;
         if (
             deathTime > 1 &&
@@ -208,6 +212,12 @@ export function _update(dt: number): void {
         return;
     }
     updatePlay(dt);
+    if (game.won) {
+        travel = null;
+        endRun();
+        mode = 'won';
+        return;
+    }
     if (game.turn !== lastTurn) {
         lastTurn = game.turn;
         monsterSlide = tween.start(0, 1, STEP_TIME, 'easeOutQuad');
@@ -221,11 +231,20 @@ function endRun(): void {
         deepestEver = game.deepest;
         cart.save(BEST_KEY, String(deepestEver));
     }
+    if (game.won) {
+        wins++;
+        cart.save(WINS_KEY, String(wins));
+    }
+}
+
+/** The monsters in view that fight the player, nearest first. */
+function foesInView(): Monster[] {
+    return monstersInView().filter(foe);
 }
 
 /** An awake monster the player can see, which explore and travel will not walk past. */
 function threat(): Monster | undefined {
-    return monstersInView().find((m) => m.state !== 'sleep');
+    return foesInView().find((m) => m.state !== 'sleep');
 }
 
 function playing(): boolean {
@@ -475,7 +494,7 @@ function startAim(item: Item, how: 'zap' | 'throw'): void {
 
 /** What is aimed is first aimed at the nearest creature in view. */
 function firstTarget(): Point {
-    const m = monstersInView()[0];
+    const m = foesInView()[0];
     return m !== undefined ? { x: m.x, y: m.y } : { x: game.x, y: game.y };
 }
 
@@ -494,7 +513,7 @@ function updateAim(): void {
         if (input.btnp(a) && inside(t.x + dx, t.y + dy)) aim.target = { x: t.x + dx, y: t.y + dy };
     }
     if (key.btnp(key.TAB) || button === 'next') {
-        const list = monstersInView();
+        const list = foesInView();
         if (list.length > 0) {
             const at = list.findIndex((m) => m.x === t.x && m.y === t.y);
             const m = list[(at + 1) % list.length];
@@ -580,7 +599,7 @@ function travelTo(cell: Point): void {
 function startExplore(): void {
     const m = threat();
     if (m !== undefined) {
-        say(`Not with ${article(m.kind.name)} ${m.kind.name} in view.`, C.STONE);
+        say(`Not with ${aName(m.kind)} in view.`, C.STONE);
         return;
     }
     travel = { kind: 'explore' };
@@ -609,10 +628,13 @@ function travelOnce(): void {
     }
     let dist: Uint16Array;
     if (travel.kind === 'explore') {
-        // The edge of what is known, and items seen and not yet picked up
+        // The edge of what is known, and items seen and not yet picked up: not those on
+        // altars, nor the Ember, which are the player's to choose
         const goals = frontier(f);
         for (const fi of f.items) {
-            if (fi.spotted && !fi.dropped && canCarry(fi.item)) goals.push(idx(fi.x, fi.y));
+            const chosen = fi.altar || fi.item.kind.category === 'relic';
+            if (fi.spotted && !fi.dropped && !chosen && canCarry(fi.item))
+                goals.push(idx(fi.x, fi.y));
         }
         dist = distanceMap(f, goals);
         if (goals.length === 0 || dist[idx(game.x, game.y)] === UNREACHED) {
@@ -736,6 +758,29 @@ export function _draw(): void {
     }
     if (held?.kind === 'map' && known) drawLoupe(lay, cell, held.x, held.y, screenW);
     if (mode === 'dead') drawDeath();
+    if (mode === 'won') drawWin();
+}
+
+function drawWin(): void {
+    gfx.fillp(0x5a5a);
+    gfx.rectfill(0, 0, screenW - 1, screenH - 1, C.BLACK);
+    gfx.fillp(0);
+    const w = Math.min(240, screenW - 16);
+    const h = 92;
+    const x = math.flr((screenW - w) / 2);
+    const y = math.flr((screenH - h) / 2);
+    gfx.rectfill(x, y, x + w - 1, y + h - 1, C.NIGHT);
+    gfx.rect(x, y, x + w - 1, y + h - 1, C.YELLOW);
+    gfx.spr(59, x + 10, y + 10);
+    gfx.spr(59, x + w - 18, y + 10);
+    gfx.font('lg', 'mavee', 'bold');
+    centre('You escaped!', y + 8, C.YELLOW);
+    gfx.font('xs');
+    centre('You came out of Cinderdeep with the Eternal Ember.', y + 32, C.PALE);
+    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 44, C.STONE);
+    centre(wins === 1 ? 'Your first escape' : `Escapes so far: ${wins}`, y + 56, C.ORANGE);
+    if (deathTime > 1)
+        centre(touching ? 'Tap to go on' : 'Press Enter to go on', y + 74, C.LIGHT_STONE);
 }
 
 function drawDeath(): void {

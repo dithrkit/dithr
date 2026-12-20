@@ -142,6 +142,26 @@ export function initFx(): void {
     evt.on('alert', (e: Point) => {
         floaters.push({ x: e.x, y: e.y, text: '!', col: C.ORANGE, age: 0 });
     });
+    // Steam rises where water douses the Warden
+    evt.on('douse', (e: Point) => {
+        particles.emit({
+            x: originX + e.x * TILE + 4,
+            y: originY + e.y * TILE + 2,
+            count: 18,
+            vx: 0,
+            vy: -1,
+            spread: 0.9,
+            speedMin: 10,
+            speedMax: 30,
+            drag: 0.4,
+            life: 0.9,
+            color: C.PALE,
+            color1: C.STONE,
+        });
+    });
+    evt.on('freed', (e: Point) => {
+        floaters.push({ x: e.x, y: e.y, text: 'free', col: C.LIGHT_GREEN, age: 0 });
+    });
 }
 
 /** Sparks that fly up from fire. */

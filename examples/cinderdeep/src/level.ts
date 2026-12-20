@@ -29,6 +29,11 @@ export const T_ASH = 15 + 1;
 export const T_SHALLOW = 16 + 1;
 export const T_DEEP = 17 + 1;
 export const T_VENT = 19 + 1;
+export const T_VAULT_FLOOR = 22 + 1;
+export const T_VAULT_DOOR = 23 + 1;
+export const T_ALTAR = 24 + 1;
+export const T_CAGE = 25 + 1;
+export const T_HEARTH = 26 + 1;
 
 // Sprites drawn in place of a tile's own
 export const S_WALL_FACE = 2;
@@ -37,6 +42,13 @@ export const S_DOOR_OPEN = 6;
 export const S_PLAYER = 32;
 export const S_DEEP_2 = 18;
 export const S_FIRE = 20;
+export const S_ALTAR = 24;
+export const S_CAGE = 25;
+export const S_HEARTH_2 = 27;
+export const S_EMBERS = 28;
+export const S_SHACKLES = 29;
+export const S_ALLY = 30;
+export const S_WARDEN_DOUSED = 45;
 
 // Sprite flags, as named in cart.json
 export const F_SOLID = 0;
@@ -50,6 +62,21 @@ export const F_DEEP = 6;
 export interface Point {
     x: number;
     y: number;
+}
+
+/** A locked room of three items on altars, of which the player may take one. */
+export interface Vault {
+    door: Point;
+    altars: Point[];
+    /** Whether the cages are down over the altars the player did not take from. */
+    caged: boolean;
+}
+
+/** Where the Warden lies fallen, and the turn it rises again. */
+export interface Embers {
+    x: number;
+    y: number;
+    turn: number;
 }
 
 export interface Floor {
@@ -69,6 +96,12 @@ export interface Floor {
     methane: Float32Array;
     /** Where methane seeps up. */
     vents: Point[];
+    vault: Vault | null;
+    /** The last floor's hall, where the Ember is: no monster is put there at the start. */
+    hall: { x0: number; y0: number; x1: number; y1: number } | null;
+    embers: Embers | null;
+    /** Where the Ember lies, on the last floor. */
+    hearth?: Point;
 }
 
 // Every tile's flags, read once from the sprite sheet: tiles of floors that are not in

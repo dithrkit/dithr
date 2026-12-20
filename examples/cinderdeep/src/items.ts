@@ -8,9 +8,23 @@
 
 import * as C from './colours';
 import { article, enterFloor, floor, game, say, sees, updateSight } from './game';
-import { F_SOLID, Floor, H, idx, inside, Point, T_DOWN, T_UP, tileHas, W } from './level';
+import {
+    F_SOLID,
+    Floor,
+    H,
+    idx,
+    inside,
+    Point,
+    T_ALTAR,
+    T_CAGE,
+    T_DOWN,
+    T_UP,
+    tileHas,
+    W,
+} from './level';
 import {
     damageMonster,
+    emberTaken,
     makeMonster,
     Monster,
     monsterAt,
@@ -23,7 +37,7 @@ import { floorDistanceMap, lineCells, UNREACHED } from './path';
 import { burst, gasCloud, ignite, setAlight } from './terrain';
 import { hashText, Rng } from './rng';
 
-export type Category = 'potion' | 'scroll' | 'weapon' | 'armour' | 'staff';
+export type Category = 'potion' | 'scroll' | 'weapon' | 'armour' | 'staff' | 'key' | 'relic';
 
 /** How a weapon strikes. */
 export type Shape = 'sneak' | 'plain' | 'line' | 'sweep';
@@ -61,6 +75,10 @@ export interface Item {
     recharge: number;
     /** Turns it has been used, until it is known. */
     used: number;
+    /** For an item taken from a vault, the floor of that vault. */
+    vault?: number;
+    /** For a key, the floor of the vault it opens. */
+    opens?: number;
 }
 
 export interface FloorItem {
@@ -71,6 +89,8 @@ export interface FloorItem {
     spotted: boolean;
     /** The player put it down, so exploring leaves it be. */
     dropped?: boolean;
+    /** It lies on a vault's altar. */
+    altar?: boolean;
 }
 
 const K = (k: ItemKind): ItemKind => k;
@@ -324,6 +344,24 @@ export const KINDS: Record<string, ItemKind> = {
         colour: C.PURPLE,
         about: 'The first creature in its path moves at half speed for a while.',
     }),
+
+    // Found, not made
+    key: K({
+        id: 'key',
+        category: 'key',
+        name: 'vault key',
+        sprite: 58,
+        weight: 0,
+        about: 'An iron key. It opens the vault on its floor.',
+    }),
+    ember: K({
+        id: 'ember',
+        category: 'relic',
+        name: 'Eternal Ember',
+        sprite: 59,
+        weight: 0,
+        about: 'It burns, but not your hand. Carry it up and out of Cinderdeep.',
+    }),
 };
 
 export const PACK_SIZE = 20;
@@ -457,6 +495,11 @@ export function itemName(item: Item, withArticle = true): string {
     if (k.category === 'staff') {
         return `${withArticle ? 'a ' : ''}staff of ${k.name} [${item.charges}/${item.ench}]`;
     }
+    if (k.category === 'relic') return withArticle ? `the ${k.name}` : k.name;
+    if (k.category === 'key') {
+        const where = `(depth ${item.opens})`;
+        return `${withArticle ? 'a ' : ''}${k.name} ${where}`;
+    }
     const bonus = item.known ? `${item.ench >= 0 ? '+' : ''}${item.ench} ` : '';
     if (k.category === 'armour') return `${bonus}${k.name}`;
     // "a +1 sword", "an axe"
@@ -589,12 +632,64 @@ export function placeItems(f: Floor, rng: Rng): void {
             break;
         }
     }
+    if (f.vault !== null) fillVault(f, rng, start);
+    if (f.hearth !== undefined) {
+        f.items.push({ item: makeItem(KINDS.ember, null), ...f.hearth, spotted: false });
+    }
+}
+
+/**
+ * A vault holds a weapon, an armour and a staff, each better than most, and all known. Its key
+ * lies far from its door.
+ */
+function fillVault(f: Floor, rng: Rng, start: Uint16Array): void {
+    const v = f.vault;
+    const categories = shuffle<Category>(['weapon', 'armour', 'staff'], rng);
+    v.altars.forEach((a, n) => {
+        const item = makeItem(pickKind(rng, categories[n]), null, f.depth);
+        if (item.kind.category === 'staff') {
+            item.ench = 3;
+            item.charges = 3;
+        } else {
+            item.ench = rng.range(1, 2);
+        }
+        f.items.push({ item, x: a.x, y: a.y, spotted: false, altar: true });
+    });
+    const door = floorDistanceMap(f, [idx(v.door.x, v.door.y)]);
+    for (let tries = 0; tries < 400; tries++) {
+        const x = rng.int(W);
+        const y = rng.int(H);
+        const i = idx(x, y);
+        if (start[i] === UNREACHED || door[i] === UNREACHED || !openCell(f, x, y)) continue;
+        // Far from the door, unless there is nowhere far
+        if (door[i] < 14 - Math.floor(tries / 40)) continue;
+        const key = makeItem(KINDS.key, null);
+        key.opens = f.depth;
+        f.items.push({ item: key, x, y, spotted: false });
+        return;
+    }
+}
+
+/** The player carries the Ember. */
+export function hasEmber(): boolean {
+    return game.pack.some((it) => it.kind.id === 'ember');
+}
+
+/** What may be stolen or lost from the pack: not what is in use, a key, nor the Ember. */
+export function loose(): Item[] {
+    return game.pack.filter(
+        (it) =>
+            it !== game.weapon &&
+            it !== game.armour &&
+            it.kind.category !== 'relic' &&
+            it.kind.category !== 'key',
+    );
 }
 
 function openCell(f: Floor, x: number, y: number): boolean {
     if (!inside(x, y)) return false;
     const t = f.tiles[idx(x, y)];
-    if (tileHas(t, F_SOLID) || t === T_UP || t === T_DOWN) return false;
+    if (tileHas(t, F_SOLID) || t === T_UP || t === T_DOWN || t === T_ALTAR) return false;
     return itemAt(f, x, y) === undefined;
 }
 
@@ -632,7 +727,47 @@ export function pickUp(f: Floor): void {
     }
     f.items = f.items.filter((o) => o !== fi);
     const kept = addToPack(fi.item);
+    if (kept.kind.category === 'relic') {
+        say(
+            'You lift the Eternal Ember from the hearth. It is warm, but it does not burn.',
+            C.YELLOW,
+        );
+        emberTaken(f);
+        return;
+    }
     say(`You now have ${itemName(kept)} (${letterOf(kept)}).`, C.PALE);
+    if (fi.altar) takeFromAltar(f, kept);
+}
+
+/** The cages come down over the other altars of a vault when one item is taken. */
+function takeFromAltar(f: Floor, item: Item): void {
+    item.vault = f.depth;
+    const v = f.vault;
+    if (v === null || v.caged) return;
+    v.caged = true;
+    for (const a of v.altars) if (itemAt(f, a.x, a.y) !== undefined) setTile(f, a, T_CAGE);
+    say('The cages come down over the other altars.', C.LIGHT_STONE, true);
+    say('Put it back on its altar to lift them again.', C.STONE);
+}
+
+/** An item from a vault, put back on one of its altars, lifts the cages. */
+function backOnAltar(f: Floor, item: Item): boolean {
+    const v = f.vault;
+    if (v === null || !v.caged || item.vault !== f.depth) return false;
+    if (f.tiles[idx(game.x, game.y)] !== T_ALTAR) return false;
+    for (const a of v.altars) if (f.tiles[idx(a.x, a.y)] === T_CAGE) setTile(f, a, T_ALTAR);
+    v.caged = false;
+    item.vault = undefined;
+    say('You put it back on the altar, and the cages lift.', C.LIGHT_STONE);
+    return true;
+}
+
+/** Change a cell's tile, in what the player remembers and in the engine's map too. */
+export function setTile(f: Floor, p: Point, t: number): void {
+    const i = idx(p.x, p.y);
+    f.tiles[i] = t;
+    if (f.seen[i] !== 0) f.seen[i] = t;
+    if (f === floor()) map.set(p.x, p.y, t);
 }
 
 /** Whether the pack has room for an item. */
@@ -706,14 +841,24 @@ export function equip(item: Item): void {
 
 export function drop(item: Item): boolean {
     const f = floor();
+    if (item.kind.category === 'relic') {
+        say('You will not let go of the Ember.', C.ORANGE);
+        return false;
+    }
     if (itemAt(f, game.x, game.y) !== undefined) {
         say('There is already something there.', C.STONE);
         return false;
     }
+    const onAltar = f.tiles[idx(game.x, game.y)] === T_ALTAR;
+    if (onAltar && item.vault !== f.depth) {
+        say('Only what came from this vault goes on its altars.', C.STONE);
+        return false;
+    }
     // A stack is dropped whole
     removeFromPack(item);
-    f.items.push({ item, x: game.x, y: game.y, spotted: true, dropped: true });
-    say(`You drop ${itemName(item)}.`, C.PALE);
+    const back = backOnAltar(f, item);
+    f.items.push({ item, x: game.x, y: game.y, spotted: true, dropped: !back, altar: onAltar });
+    if (!back) say(`You drop ${itemName(item)}.`, C.PALE);
     return true;
 }
 
@@ -819,8 +964,9 @@ export function read(item: Item): ReadResult {
             break;
         }
         case 'aggravate':
+            // All but the Warden, which stirs only for the Ember, or a blow
             for (const m of f.monsters) {
-                if (m.state !== 'flee') wake(m);
+                if (m.state !== 'flee' && !m.kind.guards) wake(m);
             }
             say(
                 'The scroll lets out a piercing shriek that echoes through the floor!',
@@ -1062,7 +1208,12 @@ export function zap(staff: Item, to: Point): void {
         const [lo, hi] = staffDamage(staff);
         const what = staff.kind.id === 'firebolt' ? 'The bolt of fire' : 'The lightning';
         say(`${what} hits ${the(m)}.`, C.PALE);
-        damageMonster(f, m, game.rng.range(lo, hi), 'bolt');
+        damageMonster(
+            f,
+            m,
+            game.rng.range(lo, hi),
+            staff.kind.id === 'firebolt' ? 'firebolt' : 'bolt',
+        );
         if (staff.kind.id === 'firebolt' && m.hp > 0) setAlight(m);
     }
     // Fire lights the grass it passes over, and any methane

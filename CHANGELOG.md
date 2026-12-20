@@ -16,8 +16,13 @@
   strike in their own shapes, armour may be better or worse than it looks, staffs are aimed
   and recharge, and scrolls of enchanting make one item better each. Fire spreads through
   grass and burns doors to ash, caustic gas spreads and poisons, methane from vents explodes
-  when lit, and lakes of deep water put fire out but may take what you carry. The Ember
-  itself comes in a later version.
+  when lit, and lakes of deep water put fire out but may take what you carry. Half the
+  floors have a vault, opened by a key found elsewhere on the floor, with three items on
+  altars, of which you may take one. Some hold a captive who fights beside you once freed,
+  and follows you up and down the stairs. The last floor is drawn by hand: the Eternal Ember
+  lies in its hearth, guarded by the Warden, which fire cannot hurt, which leaves fire where it
+  walks and is slowed by water, and which rises again after it falls. Carry the Ember out to
+  win.
 
 ### Changed
 

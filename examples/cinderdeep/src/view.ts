@@ -7,7 +7,7 @@
 // sideways under the player instead.
 
 import * as C from './colours';
-import { article, floor, game, Message, monstersInView, sees } from './game';
+import { floor, game, Message, monstersInView, sees } from './game';
 import { FloorItem, Item, itemAbout, itemAt, itemName, playerArmour, weaponDamage } from './items';
 import { drawItemSprite } from './pack';
 import {
@@ -16,24 +16,36 @@ import {
     idx,
     isWall,
     Point,
+    S_ALLY,
+    S_ALTAR,
+    S_CAGE,
     S_DEEP_2,
     S_DOOR_OPEN,
+    S_EMBERS,
     S_FIRE,
+    S_HEARTH_2,
     S_PLAYER,
+    S_SHACKLES,
+    S_WARDEN_DOUSED,
     S_WALL_FACE,
     S_WALL_MOSS,
+    T_ALTAR,
     T_ASH,
     T_BONES,
+    T_CAGE,
     T_DEEP,
     T_DOOR,
     T_DOWN,
     T_EXIT,
     T_GRASS,
     T_GRASS2,
+    T_HEARTH,
     T_PEBBLE,
     T_RUBBLE,
     T_SHALLOW,
     T_UP,
+    T_VAULT_DOOR,
+    T_VAULT_FLOOR,
     T_VENT,
     T_WALL,
     tileAt,
@@ -42,7 +54,7 @@ import {
     W,
 } from './level';
 import { drawFx, shakeOffset } from './fx';
-import { Monster, monsterAt, seenAs } from './monsters';
+import { aName, doused, Monster, monsterAt, seenAs } from './monsters';
 import { hashCell } from './rng';
 
 export const MAP_W = W * TILE;
@@ -203,6 +215,9 @@ function spriteFor(x: number, y: number, tile: number): number {
     // Deep water moves: each cell between two frames, out of step with its neighbours
     if (tile === T_DEEP && (math.flr(sys.time() * 1.5) + hashCell(x, y, 3)) % 2 === 1)
         return S_DEEP_2;
+    // A cage stands over an altar, and is drawn over what lies on it
+    if (tile === T_CAGE) return S_ALTAR;
+    if (tile === T_HEARTH && math.flr(sys.time() * 4) % 2 === 1) return S_HEARTH_2;
     return tile - 1;
 }
 
@@ -233,6 +248,7 @@ export function drawFloor(
         if (fi.spotted && game.visible[idx(fi.x, fi.y)] === 0)
             gfx.spr(fi.item.kind.sprite, lay.ox + fi.x * TILE, lay.oy + fi.y * TILE);
     }
+    drawOver(lay, false);
     gfx.pal();
 
     // What the player sees: bright near the lantern, a shade darker beyond its reach
@@ -257,6 +273,7 @@ export function drawFloor(
         if (game.visible[idx(fi.x, fi.y)] === 1)
             drawItemSprite(fi.item, lay.ox + fi.x * TILE, lay.oy + fi.y * TILE);
     }
+    drawOver(lay, true);
 
     // Fire and gas in sight
     for (let y = 0; y < H; y++) {
@@ -309,12 +326,41 @@ export function drawFloor(
     gfx.clip();
 }
 
+/**
+ * What stands over the floor and its items: the cages of a vault, and the embers the Warden
+ * fell into. In sight, or remembered.
+ */
+function drawOver(lay: Layout, inSight: boolean): void {
+    const f = floor();
+    const shown = (x: number, y: number): boolean =>
+        inSight ? sees(x, y) : f.seen[idx(x, y)] !== 0 && !sees(x, y);
+    if (f.vault !== null) {
+        for (const a of f.vault.altars) {
+            const t = inSight ? f.tiles[idx(a.x, a.y)] : f.seen[idx(a.x, a.y)];
+            if (t === T_CAGE && shown(a.x, a.y))
+                gfx.spr(S_CAGE, lay.ox + a.x * TILE, lay.oy + a.y * TILE);
+        }
+    }
+    const e = f.embers;
+    if (e !== null && shown(e.x, e.y)) {
+        // The embers glow brighter as the Warden's time to rise comes near
+        const soon = e.turn - game.turn < 20 && math.flr(sys.time() * 6) % 2 === 0;
+        if (soon && inSight) gfx.pal(C.DARK_RED, C.ORANGE_RED);
+        gfx.spr(S_EMBERS, lay.ox + e.x * TILE, lay.oy + e.y * TILE);
+        if (soon && inSight) gfx.pal();
+    }
+}
+
 function drawMonster(m: Monster, px: number, py: number): void {
     if (m.flash > 0) for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.WHITE);
     // A spirit blade about to fade flickers
     const fading = m.expires - game.turn <= 3 && math.flr(sys.time() * 10) % 2 === 0;
-    if (!fading) gfx.spr(seenAs(m).sprite, px, py);
+    const sprite =
+        doused(m) && game.effects.hallucination <= 0 ? S_WARDEN_DOUSED : seenAs(m).sprite;
+    if (!fading) gfx.spr(sprite, px, py);
     gfx.pal();
+    if (m.state === 'captive') gfx.spr(S_SHACKLES, px, py);
+    if (m.ally) gfx.spr(S_ALLY, px, py - 1);
     if (m.burning > 0) drawFlame(px, py - 3, m.x, m.y);
     if (m.state === 'sleep') {
         // A z that rises and comes again
@@ -380,6 +426,11 @@ const NAMES: Record<number, string> = {
     [T_SHALLOW]: 'Shallow water. It puts out fire.',
     [T_DEEP]: 'Deep water. You can swim it, but things may slip from your pack.',
     [T_VENT]: 'A vent in the floor. Methane seeps from it.',
+    [T_VAULT_FLOOR]: 'The floor of a vault, laid with care.',
+    [T_VAULT_DOOR]: 'An iron door, locked. Its key lies somewhere on this floor.',
+    [T_ALTAR]: 'An altar. Of the three in a vault, you may take from one.',
+    [T_CAGE]: 'A cage over an altar. Put back what you took to lift it.',
+    [T_HEARTH]: 'The hearth. Its fire has burned since before the first floor was dug.',
 };
 
 export function describe(cell: Point): string {
@@ -389,15 +440,20 @@ export function describe(cell: Point): string {
     const m = monsterAt(f, cell.x, cell.y);
     if (m !== undefined && sees(m.x, m.y)) {
         const k = seenAs(m);
-        const what =
-            m.state === 'sleep'
+        const what = m.ally
+            ? 'your ally'
+            : m.state === 'captive'
+              ? 'in shackles. Walk into it twice to free it, and it will fight for you'
+              : m.state === 'sleep'
                 ? 'asleep'
                 : m.state === 'wander'
                   ? 'wandering'
                   : m.state === 'flee'
                     ? 'running away'
-                    : 'hunting you';
-        const name = capital(`${article(k.name)} ${k.name}`);
+                    : doused(m)
+                      ? 'doused, and slowed'
+                      : 'hunting you';
+        const name = capital(aName(k));
         if (game.effects.hallucination > 0) return `${name}, ${what}. Or is it?`;
         const carrying = m.carried !== null ? ` It has your ${itemName(m.carried, false)}!` : '';
         return `${name}, ${what}. ${k.about} It hits for ${k.dmg[0]}-${k.dmg[1]}.${carrying}`;
@@ -409,7 +465,11 @@ export function describe(cell: Point): string {
         const name = `${capital(itemName(fi.item))}.`;
         return sees(cell.x, cell.y) ? `${name} ${itemAbout(fi.item)}` : `${name} (remembered)`;
     }
-    const name = NAMES[t] ?? 'The stone floor.';
+    const e = f.embers;
+    const name =
+        e !== null && e.x === cell.x && e.y === cell.y
+            ? 'A heap of glowing embers. The Warden will rise from them.'
+            : (NAMES[t] ?? 'The stone floor.');
     if (!sees(cell.x, cell.y)) return `${name} (remembered)`;
     // What is in the air, or burning, comes first
     const over: string[] = [];
@@ -459,20 +519,25 @@ export function drawSide(lay: Layout, hoverText: string): void {
         const k = seenAs(m);
         gfx.spr(k.sprite, x, y);
         const name = k.name;
-        const hunting = m.state === 'hunt' || m.state === 'flee';
-        gfx.print(name, x + 11, y + 1, hunting ? C.ORANGE : C.PALE);
+        const hunting = !m.ally && (m.state === 'hunt' || m.state === 'flee');
+        gfx.print(name, x + 11, y + 1, m.ally ? C.LIGHT_GREEN : hunting ? C.ORANGE : C.PALE);
         const barY = y + 9;
         gfx.rectfill(x, barY, x + w - 1, barY + 1, C.DARK_SLATE);
         gfx.rectfill(x, barY, x + math.flr(((w - 1) * m.hp) / m.maxHp), barY + 1, C.ORANGE_RED);
         // Its state, where there is room; the name's colour says it anyway
-        const tag =
-            m.state === 'sleep'
-                ? 'asleep'
-                : m.state === 'wander'
-                  ? 'wandering'
-                  : m.state === 'flee'
-                    ? 'fleeing'
-                    : 'hunting';
+        const tag = m.ally
+            ? 'ally'
+            : m.state === 'captive'
+              ? 'shackled'
+              : doused(m)
+                ? 'doused'
+                : m.state === 'sleep'
+                  ? 'asleep'
+                  : m.state === 'wander'
+                    ? 'wandering'
+                    : m.state === 'flee'
+                      ? 'fleeing'
+                      : 'hunting';
         if (11 + gfx.textWidth(name) + 6 + gfx.textWidth(tag) <= w) {
             gfx.print(tag, x + w - gfx.textWidth(tag), y + 1, C.STONE);
         }

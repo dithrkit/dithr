@@ -5,6 +5,8 @@
 // lose a chaser in. From the second floor down there may be lakes, placed only where
 // they cut no part of the floor off from the rest, with shallows around them; deeper,
 // vents that seep methane. The stairs are set into walls, the way down far from the way up.
+// Half the floors between have a vault, a locked room set into the rock off a corridor.
+// The last floor is drawn by hand: the Hearth Hall, where the Ember is.
 
 import {
     DIRS8,
@@ -29,8 +31,13 @@ import {
     T_SHALLOW,
     T_UP,
     T_VENT,
+    T_ALTAR,
+    T_HEARTH,
+    T_VAULT_DOOR,
+    T_VAULT_FLOOR,
     T_WALL,
     tileHas,
+    Vault,
     W,
 } from './level';
 import { Rng } from './rng';
@@ -48,6 +55,7 @@ const DX4 = [0, 1, 0, -1];
 const DY4 = [-1, 0, 1, 0];
 
 export function makeFloor(depth: number, rng: Rng): Floor {
+    if (depth === FLOORS) return hearthFloor(rng);
     const tiles = new Uint8Array(W * H).fill(T_WALL);
 
     // The first room, in the middle third
@@ -83,6 +91,7 @@ export function makeFloor(depth: number, rng: Rng): Floor {
         down = stairsSite(tiles, rng, up);
         tiles[idx(down.x, down.y)] = T_DOWN;
     }
+    const vault = depth >= 2 && rng.chance(0.5) ? addVault(tiles, rng) : null;
 
     return {
         depth,
@@ -96,6 +105,96 @@ export function makeFloor(depth: number, rng: Rng): Floor {
         caustic: new Float32Array(W * H),
         methane: new Float32Array(W * H),
         vents,
+        vault,
+        hall: null,
+        embers: null,
+    };
+}
+
+// ---------------------------------------------------------------------
+// The last floor
+// ---------------------------------------------------------------------
+
+// The Hearth Hall is on the right, with the hearth against its far wall. A channel of
+// water runs across it, so that the way back from the hearth always goes through water.
+const HEARTH_FLOOR = [
+    '##################################################',
+    '##################################################',
+    '###..........####.;.;,.,;.;.######################',
+    '###.,,.......####..;,.,;.;,.......################',
+    '###.,,,.........+.;,.,;.;,...####.################',
+    '###.,.....,..#######+############+################',
+    '###......,,,.#######.########,,.,...---.........##',
+    '###..........#######.########,,.....---.........##',
+    '######+#############.########..#....-~-....#....##',
+    '######.########.........#####.......-~-.........##',
+    '######.########.........#####.......---..#....:.##',
+    '##........#####..#...#..#####..#....---.....%:..##',
+    '##........#####.........#####.......---.........##',
+    '#<............+.............+.......---.......H.##',
+    '##........#####.........#####.......---.........##',
+    '##........#####.........#####.......---.....:%..##',
+    '##........#####..#...#..#####..#....---.......:.##',
+    '######.########.........#####.......---..#......##',
+    '######.########.........#####.......-~-.........##',
+    '######+#############.########..#....-~-....#....##',
+    '###...........######+########,......---.........##',
+    '###.%......:..##...........##,,.,...---.........##',
+    '###......%....##...-----...######+################',
+    '###............+...-~~~-..........################',
+    '###..:......%.##...-----...#######################',
+    '###...........##...........#######################',
+    '##################################################',
+    '##################################################',
+];
+
+const HEARTH_TILES: Record<string, number> = {
+    '#': T_WALL,
+    '.': T_FLOOR,
+    ',': T_GRASS,
+    ';': T_GRASS2,
+    '-': T_SHALLOW,
+    '~': T_DEEP,
+    '+': T_DOOR,
+    '<': T_UP,
+    H: T_HEARTH,
+    ':': T_RUBBLE,
+    '%': T_BONES,
+};
+
+/** Where the Warden sleeps, before the hearth. */
+export const WARDEN_SPOT: Point = { x: 44, y: 13 };
+
+function hearthFloor(rng: Rng): Floor {
+    const tiles = new Uint8Array(W * H);
+    let up: Point = { x: 1, y: 1 };
+    let hearth: Point = { x: 1, y: 1 };
+    for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+            const c = HEARTH_FLOOR[y][x];
+            let t = HEARTH_TILES[c];
+            if (t === T_FLOOR && rng.chance(0.04)) t = T_PEBBLE;
+            tiles[idx(x, y)] = t;
+            if (c === '<') up = { x, y };
+            if (c === 'H') hearth = { x, y };
+        }
+    }
+    return {
+        depth: FLOORS,
+        tiles,
+        seen: new Uint8Array(W * H),
+        up,
+        down: null,
+        monsters: [],
+        items: [],
+        fire: new Uint8Array(W * H),
+        caustic: new Float32Array(W * H),
+        methane: new Float32Array(W * H),
+        vents: [],
+        vault: null,
+        hall: { x0: 29, y0: 6, x1: 47, y1: 21 },
+        embers: null,
+        hearth,
     };
 }
 
@@ -579,6 +678,70 @@ function connected(tiles: Uint8Array): boolean {
         }
     }
     return queue.length === total;
+}
+
+// ---------------------------------------------------------------------
+// Vaults
+// ---------------------------------------------------------------------
+
+/** How far into the rock a vault goes from its door, and how wide it is. */
+const VAULT_DEEP = 3;
+const VAULT_WIDE = 5;
+
+/**
+ * A vault: a room of 5 by 3 set into solid rock, its locked door in the wall of a corridor or
+ * a room, with three altars along its far wall. It is made last, so that nothing else (a
+ * loop, a lake, the stairs) opens into it.
+ */
+function addVault(tiles: Uint8Array, rng: Rng): Vault | null {
+    findClear(tiles);
+    const half = Math.floor(VAULT_WIDE / 2);
+    for (let tries = 0; tries < 3000; tries++) {
+        const wx = rng.range(1, W - 2);
+        const wy = rng.range(1, H - 2);
+        if (tiles[idx(wx, wy)] !== T_WALL) continue;
+        // Open on one side only, onto plain floor
+        let dir = -1;
+        let sides = 0;
+        for (let d = 0; d < 4; d++) {
+            if (isOpen(tiles, wx - DX4[d], wy - DY4[d])) {
+                sides++;
+                dir = d;
+            }
+        }
+        if (sides !== 1) continue;
+        const dx = DX4[dir];
+        const dy = DY4[dir];
+        if (!lakeable(tiles[idx(wx - dx, wy - dy)])) continue;
+        // Across the door
+        const sx = dy;
+        const sy = dx;
+        let fits = true;
+        for (let a = 1; a <= VAULT_DEEP && fits; a++) {
+            for (let b = -half; b <= half; b++) {
+                const x = wx + dx * a + sx * b;
+                const y = wy + dy * a + sy * b;
+                if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1 || !clear[idx(x, y)]) {
+                    fits = false;
+                    break;
+                }
+            }
+        }
+        if (!fits) continue;
+        const altars: Point[] = [];
+        for (let a = 1; a <= VAULT_DEEP; a++) {
+            for (let b = -half; b <= half; b++) {
+                const x = wx + dx * a + sx * b;
+                const y = wy + dy * a + sy * b;
+                const altar = a === VAULT_DEEP && b % 2 === 0;
+                tiles[idx(x, y)] = altar ? T_ALTAR : T_VAULT_FLOOR;
+                if (altar) altars.push({ x, y });
+            }
+        }
+        tiles[idx(wx, wy)] = T_VAULT_DOOR;
+        return { door: { x: wx, y: wy }, altars, caged: false };
+    }
+    return null;
 }
 
 /** A vent in the middle of a room, where methane will gather. */

@@ -10,7 +10,7 @@
 
 import * as C from './colours';
 import { floor, game, hurtPlayer, say, sees } from './game';
-import { dropAt, itemName, removeFromPack } from './items';
+import { dropAt, itemName, loose, removeFromPack } from './items';
 import {
     DIRS8,
     F_DOOR,
@@ -93,7 +93,7 @@ function setPlayerAlight(): void {
 }
 
 export function setAlight(m: Monster): void {
-    if (isWater(floor().tiles[idx(m.x, m.y)])) return;
+    if (m.kind.fireImmune || isWater(floor().tiles[idx(m.x, m.y)])) return;
     if (m.burning === 0 && sees(m.x, m.y)) say(`${The(m)} catches fire!`, C.ORANGE);
     m.burning = BURN_TURNS;
 }
@@ -303,9 +303,9 @@ function playerTerrain(f: Floor): void {
     }
     // Swimming, the pack may lose something
     if (isDeep(t) && game.rng.chance(0.5)) {
-        const loose = game.pack.filter((it) => it !== game.weapon && it !== game.armour);
-        if (loose.length > 0) {
-            const it = game.rng.pick(loose);
+        const can = loose();
+        if (can.length > 0) {
+            const it = game.rng.pick(can);
             removeFromPack(it);
             dropAt(f, it, game.x, game.y);
             say(
@@ -391,6 +391,7 @@ export function gasCloud(f: Floor, x: number, y: number): void {
 /** What a monster steers clear of: deep water, fire, and caustic gas it isn't already in. */
 export function hazardFor(f: Floor, m: Monster, x: number, y: number): boolean {
     const i = idx(x, y);
-    if (isDeep(f.tiles[i]) || f.fire[i] > 0) return true;
+    if (isDeep(f.tiles[i])) return true;
+    if (f.fire[i] > 0 && !m.kind.fireImmune) return true;
     return f.caustic[i] >= 1 && f.caustic[idx(m.x, m.y)] < 1;
 }

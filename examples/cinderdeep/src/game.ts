@@ -19,10 +19,15 @@ import {
     T_DOWN,
     T_EXIT,
     T_UP,
+    T_VAULT_DOOR,
+    T_VAULT_FLOOR,
     tileAt,
     W,
 } from './level';
 import {
+    aName,
+    freeCaptive,
+    freeNear,
     maybeSpawnWanderer,
     Monster,
     monsterAt,
@@ -32,6 +37,7 @@ import {
 } from './monsters';
 import {
     addToPack,
+    hasEmber,
     Item,
     KINDS,
     learnGear,
@@ -41,6 +47,8 @@ import {
     pickUp,
     placeItems,
     rechargeStaffs,
+    removeFromPack,
+    setTile,
     spotItems,
 } from './items';
 import { canStep, floorDistanceMap, UNREACHED } from './path';
@@ -99,6 +107,8 @@ export interface Game {
     nextSpawn: number;
     /** What killed the player, or '' while they live. */
     killedBy: string;
+    /** The player has come out with the Ember. */
+    won: boolean;
     /**
      * The turn each monster was last seen. One is named again only after a while out of sight,
      * so a monster that slips in and out of view behind a pillar doesn't fill the journal.
@@ -151,6 +161,7 @@ export function newGame(seed: string): void {
         resting: false,
         nextSpawn: 150,
         killedBy: '',
+        won: false,
         lastSeen: new Map(),
     };
     game.weapon = addToPack(makeItem(KINDS.dagger, null));
@@ -275,47 +286,116 @@ export function updateSight(): Point[] {
     return found;
 }
 
-export type StepResult = 'moved' | 'blocked' | 'floor' | 'attacked';
+/** What a step did: moved, or not; went to another floor; or took a turn where it stood. */
+export type StepResult = 'moved' | 'blocked' | 'floor' | 'acted';
 
 /** Step by dx, dy, which passes a turn. Stairs take the player to another floor. */
 export function step(dx: number, dy: number): StepResult {
     const f = floor();
-    if (!canStep(f, game.x, game.y, dx, dy)) return 'blocked';
     const nx = game.x + dx;
     const ny = game.y + dy;
     const t = tileAt(f, nx, ny);
+    if (t === T_VAULT_DOOR && (dx === 0 || dy === 0)) return unlockVault(f, nx, ny);
+    if (!canStep(f, game.x, game.y, dx, dy)) return 'blocked';
+    const i = idx(nx, ny);
     const m = monsterAt(f, nx, ny);
-    if (m !== undefined) {
+    if (m !== undefined && m.state === 'captive') {
+        // Freed on a second try, so that a captive is not freed by walking into it
+        if (game.confirm !== i) {
+            game.confirm = i;
+            say(
+                `The ${m.kind.name} is in shackles. Move into it again to free it, and it will fight for you.`,
+                C.YELLOW,
+                true,
+            );
+            return 'blocked';
+        }
+        game.confirm = -1;
+        freeCaptive(m);
+        endTurn();
+        return 'acted';
+    }
+    if (m !== undefined && !m.ally) {
         playerAttacks(f, m);
         endTurn();
-        return 'attacked';
+        return 'acted';
     }
     if (t === T_EXIT) {
+        if (hasEmber()) {
+            game.won = true;
+            say('You climb out into the daylight, with the Eternal Ember!', C.YELLOW);
+            return 'floor';
+        }
         say("Daylight, far above. You can't leave without the Ember.", C.PALE_YELLOW);
         return 'blocked';
     }
     // Into fire, gas or deep water only on a second try
     const warning = hazardWarning(f, nx, ny);
-    const i = idx(nx, ny);
     if (warning !== '' && game.confirm !== i) {
         game.confirm = i;
         say(`${warning} Move there again to go on.`, C.YELLOW, true);
         return 'blocked';
     }
     game.confirm = -1;
+    // An ally in the way changes places with the player
+    if (m !== undefined) {
+        m.fromX = m.x;
+        m.fromY = m.y;
+        m.x = game.x;
+        m.y = game.y;
+    }
     game.x = nx;
     game.y = ny;
     pickUp(f);
     endTurn();
-    if (t === T_DOWN) {
-        enterFloor(game.depth + 1, 'down');
-        return 'floor';
-    }
-    if (t === T_UP) {
-        enterFloor(game.depth - 1, 'up');
+    if (t === T_DOWN || t === T_UP) {
+        const party = followers(f);
+        enterFloor(game.depth + (t === T_DOWN ? 1 : -1), t === T_DOWN ? 'down' : 'up');
+        bringAlong(party);
         return 'floor';
     }
     return 'moved';
+}
+
+/** A vault's door opens to the key found on its floor, which it keeps. */
+function unlockVault(f: Floor, x: number, y: number): StepResult {
+    const key = game.pack.find((it) => it.kind.id === 'key' && it.opens === game.depth);
+    if (key === undefined) {
+        say('The vault door is locked. Its key lies somewhere on this floor.', C.STONE);
+        return 'blocked';
+    }
+    removeFromPack(key);
+    setTile(f, { x, y }, T_VAULT_FLOOR);
+    say('The key turns, and the vault door swings open.', C.YELLOW);
+    endTurn();
+    return 'acted';
+}
+
+/** Allies near the player, who see them go, follow them up or down the stairs. */
+function followers(f: Floor): Monster[] {
+    const party = f.monsters.filter(
+        (m) =>
+            m.ally &&
+            m.hp > 0 &&
+            Math.max(Math.abs(m.x - game.x), Math.abs(m.y - game.y)) <= 3 &&
+            sees(m.x, m.y),
+    );
+    f.monsters = f.monsters.filter((m) => !party.includes(m));
+    return party;
+}
+
+function bringAlong(party: Monster[]): void {
+    const f = floor();
+    for (const m of party) {
+        const spot = freeNear(f, game.x, game.y);
+        if (spot === null) continue;
+        m.x = spot.x;
+        m.y = spot.y;
+        m.fromX = spot.x;
+        m.fromY = spot.y;
+        m.next = game.time;
+        f.monsters.push(m);
+    }
 }
 
 function hazardWarning(f: Floor, x: number, y: number): string {
@@ -389,12 +469,18 @@ const FORGET_TURNS = 10;
 /** Say so, and stop travelling, when a monster comes into view. */
 export function noticeMonsters(f: Floor): void {
     for (const m of f.monsters) {
-        if (!sees(m.x, m.y)) continue;
+        if (m.ally || !sees(m.x, m.y)) continue;
         const last = game.lastSeen.get(m.id);
         if (last === undefined || game.turn - last > FORGET_TURNS) {
             const how =
-                m.state === 'sleep' ? ', asleep' : m.state === 'wander' ? ', wandering' : '';
-            say(`You see ${article(m.kind.name)} ${m.kind.name}${how}.`, C.ORANGE, true);
+                m.state === 'sleep'
+                    ? ', asleep'
+                    : m.state === 'wander'
+                      ? ', wandering'
+                      : m.state === 'captive'
+                        ? ', in shackles'
+                        : '';
+            say(`You see ${aName(m.kind)}${how}.`, C.ORANGE, true);
         }
         game.lastSeen.set(m.id, game.turn);
     }
