@@ -6,7 +6,7 @@
 // musBoard, and what is in SONG by songGrid.
 //
 // On a narrow screen one of the side columns is folded away to a strip
-// (fold.ts). The screen is never less than 500 high, but the panel can be
+// (fold.ts). The screen is never less than 480 high, but the panel can be
 // dragged up over most of it. PATTERN has no room then, and a lane's head loses its
 // lines from the last one up.
 

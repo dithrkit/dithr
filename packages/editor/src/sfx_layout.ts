@@ -6,7 +6,7 @@
 // each note, is placed by sfxBoard.
 //
 // On a narrow screen one of the side columns is folded away to a strip
-// (fold.ts). The screen is never less than 500 high, but the panel can be
+// (fold.ts). The screen is never less than 480 high, but the panel can be
 // dragged up over most of it. What has no room then is left out: KEYS, SOUND, and on
 // the board the volumes, then the pitches.
 

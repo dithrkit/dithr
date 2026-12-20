@@ -6,7 +6,7 @@
 // canvas is in font_view.ts.
 //
 // On a narrow screen one of the side columns is folded away to a strip
-// (fold.ts). The screen is never less than 500 high, but the panel can be
+// (fold.ts). The screen is never less than 480 high, but the panel can be
 // dragged up over most of it. What has no room then is left out, from the least
 // used: the foot, then LETTER and FONT.
 

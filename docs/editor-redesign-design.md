@@ -135,7 +135,7 @@ cart sounds, so they are better done before a release than after it.
     - Side panes that can be dragged wider or narrower, each between a least
       and a greatest width, so that a wide window gives room to more than the
       canvas, the map or the text.
-    - Narrow windows. Below 960×500 at 2×, the screen gets narrower, to 640,
+    - Narrow windows. Below 960×500 at 2×, the screen gets smaller, to 640×480,
       before its text gets smaller, and under 800 one side of each tab folds
       away to a strip: the sheet's side on Sprites, not the palette's. Opening it
       folds the other, so that nothing is covered. _Built._
@@ -242,7 +242,7 @@ little chunky too.
 ## 2. Screen size and scale
 
 - The editor's smallest screen becomes **960×500**. Nothing folds at a smaller
-  size. (Since then it is 640×500: see "Narrow windows" in section 1.)
+  size. (Since then it is 640×480: see "Narrow windows" in section 1.)
 - The window opens at 960×500 times the scale, as it opens at 800×450 times
   the scale today. It cannot be made smaller than 960×500 window pixels.
 - **Scale.** When the window is too small for 2×, the host scales the 960×500

@@ -187,7 +187,7 @@ originals. This one rule gives both behaviours people expect:
 - **Editor size.** The editor's screen buffer resizes with the window and fills
   it at any aspect ratio, so a 4:3 or taller window gives the extra space to the
   editor. 800×450 editor pixels was both the default and the minimum; the
-  editor redesign made the default 960×500 and the minimum 640×500.
+  editor redesign made the default 960×500 and the minimum 640×480.
 - **UI scale.** Each editor pixel is drawn at a whole-number scale, chosen
   automatically and adjustable. Since the editor redesign, a window with no
   room for 960×500 at 2× shows a narrower screen at 2×, and one with no room for

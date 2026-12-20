@@ -4122,11 +4122,11 @@ static void test_screen_follows_window(void)
         prv_js(editor, "[sys.width(), sys.height(), settings.scaleText(dev.uiScale())].join()"),
         "968,500,1.41x");
     // One pixel short of 2x is not 2x: it is not shown as 2x, nor offered
-    prv_resize_window(host, 1919, 999);
+    prv_resize_window(host, 1279, 1370);
     DTR_ASSERT_EQ_STR(prv_js(editor,
                              "[sys.width(), sys.height(), settings.scaleText(dev.uiScale()),"
                              " settings.scalesUpTo(settings.largestFit()).join(' ')].join()"),
-                      "960,500,1.998x,1 1.25 1.5 1.75");
+                      "640,685,1.998x,1 1.25 1.5 1.75");
     // Too narrow alone, the screen is narrower at 2x, down to 640; then its pixels shrink
     prv_resize_window(host, 1919, 1000);
     DTR_ASSERT_EQ_STR(prv_js(editor,
@@ -4152,7 +4152,7 @@ static void test_screen_follows_window(void)
     DTR_ASSERT(SDL_GetTextureScaleMode(host->programs[DTR_HOST_MAIN].texture, &filter));
     DTR_ASSERT_EQ_INT((int)filter, (int)SDL_SCALEMODE_NEAREST);
 
-    // A scale the window cannot fit at 640x500 gives way to the fraction that fits
+    // A scale the window cannot fit at 640x480 gives way to the fraction that fits
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.uiScale(2)"), "1");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), sys.height(), dev.uiScale()].join()"),
@@ -4215,7 +4215,7 @@ static void test_screen_follows_window(void)
         prv_host_frames(host, 1);
         DTR_ASSERT(SDL_GetWindowMinimumSize(host->window, &min_w, &min_h));
         DTR_ASSERT_EQ_INT(min_w, 640);
-        DTR_ASSERT_EQ_INT(min_h, 500);
+        DTR_ASSERT_EQ_INT(min_h, 480);
         DTR_ASSERT_NEAR(host->ui_scale_auto, 1.0f, 0.0001f);
         DTR_ASSERT_EQ_STR(prv_js(editor, "[sys.width(), dev.uiScale()].join()"), "1000,2");
     }
@@ -16160,7 +16160,7 @@ static void test_narrow_folds_a_column(void)
     DTR_ASSERT(dtr_console_resize(con, 800, 500));
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "fold.isNarrow()"), "false");
-    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    DTR_ASSERT(dtr_console_resize(con, 640, 480));
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, folded), "left,right,left,right,right,right");
 
@@ -16191,7 +16191,7 @@ static void test_narrow_folds_a_column(void)
     // Every control of the tab is on the screen, with the one that folds a column
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "Object.entries(areas).filter(([, a]) => a.w > 0 && (a.x < 0"
-                             " || a.x + a.w > 640 || a.y + a.h > 500)).map(([id]) => id).join()"),
+                             " || a.x + a.w > 640 || a.y + a.h > 480)).map(([id]) => id).join()"),
                       "");
     prv_press(con, "sprPalette:fold");
     DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(2, 'left'), fold.isShut(2, 'right')].join()"),
@@ -16207,7 +16207,7 @@ static void test_narrow_folds_a_column(void)
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[st.sideShut, st.apiShut, st.mapSideShut, st.musSongShut].join()"),
         "false,false,false,false");
-    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    DTR_ASSERT(dtr_console_resize(con, 640, 480));
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, folded), "left,right,,right,right,right");
     prv_close_fonts(con);
@@ -16220,7 +16220,7 @@ static void test_narrow_keeps_what_was_folded(void)
     dtr_console_t *con = prv_open();
 
     (void)prv_js(con, "st.sideShut = true; 0");
-    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    DTR_ASSERT(dtr_console_resize(con, 640, 480));
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(0, 'left'), fold.isShut(0, 'right')].join()"),
                       "true,false");
@@ -16237,7 +16237,7 @@ static void test_narrow_keys_open_a_column(void)
 {
     dtr_console_t *con = prv_open_fonts();
 
-    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    DTR_ASSERT(dtr_console_resize(con, 640, 480));
     prv_frames(con, 2);
     // On the code tab the search opens over the API's help, and takes the keys from its field
     prv_press(con, "tab:0");
@@ -16301,7 +16301,7 @@ static void test_narrow_ends_what_goes_on(void)
     dtr_console_t *con = prv_open_fonts();
     int            pos[2];
 
-    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    DTR_ASSERT(dtr_console_resize(con, 640, 480));
     prv_frames(con, 2);
     // A name that the other font has is not this one's, whichever is chosen next
     prv_tap(con, SDL_SCANCODE_F2);
@@ -16325,7 +16325,7 @@ static void test_narrow_ends_what_goes_on(void)
     prv_move(con, pos[0], pos[1]);
     prv_button(con, SDL_BUTTON_LEFT, true);
     prv_frames(con, 1);
-    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    DTR_ASSERT(dtr_console_resize(con, 640, 480));
     prv_frames(con, 2);
     prv_button(con, SDL_BUTTON_LEFT, false);
     prv_frames(con, 1);
@@ -16366,7 +16366,7 @@ static void test_narrow_help(void)
     char           code[64];
 
     prv_give_map(con);
-    DTR_ASSERT(dtr_console_resize(con, 640, 500));
+    DTR_ASSERT(dtr_console_resize(con, 640, 480));
     prv_frames(con, 2);
     for (int tab = 0; tab < 6; ++tab) {
         snprintf(code, sizeof(code), "tab:%d", tab);
