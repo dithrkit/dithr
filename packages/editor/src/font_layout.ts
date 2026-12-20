@@ -15,12 +15,17 @@ import { foldKey } from './fold.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
 import { GAP, sideNodes } from './pane_layout.js';
+import { columnW, defineColumns, widthKey } from './pane_width.js';
 import { railW } from './rail.js';
 import * as kit from './uikit/index.js';
 
 /** The widths of the two side columns: LETTERS has twelve letters across. */
 const SIDE_W = 171;
 const RIGHT_W = 276;
+
+/** The most that they are dragged to. */
+const SIDE_MAX_W = 340;
+const RIGHT_MAX_W = 520;
 
 /** The letters in a row of LETTERS, and its rows. */
 export const GRID_COLS = 12;
@@ -46,6 +51,9 @@ const MIN_LIST_H = 60;
 const MIN_GRID_H = kit.size.title + GRID_ROWS * CELL_MIN + kit.size.inner;
 const MIN_MAIN_H = 200;
 
+/** The rects the tab had last. */
+let shown: Shell = {};
+
 /**
  * The FONT tab's rects: the panes `fontsPane`, `fontPane`, `canvasPane`,
  * `lettersPane`, `letterPane`, `tryPane` and `gamePane`, and the `rail`. With
@@ -60,9 +68,11 @@ export function fontShell(isShown: boolean): Shell {
     const noFont = high - GAP - FONT_H < MIN_LIST_H;
     const noLetter = high - GAP - LETTER_H < MIN_GRID_H;
     const rail = railW(high, RAIL_TOOLS, RAIL_SWITCHES);
-    const key = isShown ? `${foldKey(TAB_FONT)}:${noFoot}:${noFont}:${noLetter}:${rail}` : 'none';
+    const key = isShown
+        ? `${foldKey(TAB_FONT)}:${widthKey(TAB_FONT)}:${noFoot}:${noFont}:${noLetter}:${rail}`
+        : 'none';
 
-    return screenLayout(`font:${key}`, () => ({
+    shown = screenLayout(`font:${key}`, () => ({
         dir: 'col',
         children: [
             { id: 'tabs', h: TAB_H },
@@ -82,7 +92,7 @@ export function fontShell(isShown: boolean): Shell {
                               hidden: noFoot,
                               children: [
                                   { id: 'tryPane', basis: 0, grow: 1 },
-                                  { id: 'gamePane', w: RIGHT_W },
+                                  { id: 'gamePane', w: columnW(TAB_FONT, 'right') },
                               ],
                           },
                       ],
@@ -94,14 +104,21 @@ export function fontShell(isShown: boolean): Shell {
                       pad: GAP,
                       gap: GAP,
                       children: [
-                          { id: 'fontsPane', w: SIDE_W },
+                          { id: 'fontsPane', w: columnW(TAB_FONT, 'left') },
                           { id: 'nonePane', basis: 0, grow: 1 },
                       ],
                   },
             footNode(),
         ],
     }));
+    return shown;
 }
+
+defineColumns(TAB_FONT, {
+    left: { id: () => 'fonts', start: () => SIDE_W, min: () => SIDE_W, max: SIDE_MAX_W },
+    right: { id: () => 'letters', start: () => RIGHT_W, min: () => RIGHT_W, max: RIGHT_MAX_W },
+    rect: (side) => shown[side === 'left' ? 'leftCol' : 'rightCol'],
+});
 
 /** What is over the foot. */
 function mainRow(noFont: boolean, noLetter: boolean, rail: number): DithrUiNode {
@@ -113,7 +130,7 @@ function mainRow(noFont: boolean, noLetter: boolean, rail: number): DithrUiNode 
         children: [
             ...sideNodes(TAB_FONT, 'left', {
                 dir: 'col',
-                w: SIDE_W,
+                w: columnW(TAB_FONT, 'left'),
                 gap: GAP,
                 children: [
                     { id: 'fontsPane', basis: 0, grow: 1 },
@@ -124,7 +141,7 @@ function mainRow(noFont: boolean, noLetter: boolean, rail: number): DithrUiNode 
             { id: 'canvasPane', basis: 0, grow: 1 },
             ...sideNodes(TAB_FONT, 'right', {
                 dir: 'col',
-                w: RIGHT_W,
+                w: columnW(TAB_FONT, 'right'),
                 gap: GAP,
                 children: [
                     { id: 'lettersPane', basis: 0, grow: 1 },

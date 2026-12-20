@@ -16,13 +16,17 @@ import { foldKey } from './fold.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
 import type { Shell } from './layout.js';
 import { GAP, paneNode, sideNodes } from './pane_layout.js';
+import { columnW, defineColumns, widthKey } from './pane_width.js';
 import { railW } from './rail.js';
-import { sheetCols, sheetNode, sheetPaneKey, sheetPaneW, sheetRows } from './sheet_strip.js';
+import { sheetCols, sheetNode, sheetColumn, sheetPaneKey, sheetRows } from './sheet_strip.js';
 import type { SheetBlocks } from './sprite_frames.js';
 import * as kit from './uikit/index.js';
 
 /** The PALETTE pane's width: four of its largest swatches, the bar and the margins. */
 const PALETTE_W = 171;
+
+/** The most that PALETTE is dragged to. */
+const PALETTE_MAX_W = 340;
 
 /** The PREVIEW pane's width. */
 const PREVIEW_W = 166;
@@ -65,9 +69,14 @@ export function swatchSize(): number {
     return count <= SWATCH_AUTO[2] ? 2 : count <= SWATCH_AUTO[1] ? 1 : 0;
 }
 
-/** The palette's grid: swatches a row, and a swatch's width and height with the gap after it. */
+/**
+ * The palette's grid: swatches a row, and a swatch's width and height with the
+ * gap after it. A pane that was made wider has more in a row.
+ */
 export function palGrid(): { cols: number; cellW: number; cellH: number } {
-    return SWATCHES[swatchSize()];
+    const { cols, cellW, cellH } = SWATCHES[swatchSize()];
+    const room = columnW(TAB_SPRITES, 'left') - 2 * kit.size.inner - kit.size.bar;
+    return { cols: Math.max(cols, Math.floor(room / cellW)), cellW, cellH };
 }
 
 /** The palette as it is laid out: whole rows, and the bar beside them. */
@@ -103,6 +112,17 @@ export function paletteView(shell: Shell): PaletteView {
     return { pal, bar, rows, vis, max: rows - vis };
 }
 
+defineColumns(TAB_SPRITES, {
+    left: {
+        id: () => 'palette',
+        start: () => PALETTE_W,
+        min: () => PALETTE_W,
+        max: PALETTE_MAX_W,
+    },
+    right: sheetColumn,
+    rect: (side) => spriteShell()[side === 'left' ? 'palPane' : 'rightCol'],
+});
+
 /** Whether ANIMATION and PREVIEW show only their titles: folded, or with no room for more. */
 export function animFolded(): boolean {
     return st.animShut || bodyRect().h - 3 * GAP - ANIM_H < MIN_MAIN_H;
@@ -124,7 +144,7 @@ export function spriteShell(): Shell {
     const rail = railW(sideH, RAIL_TOOLS, RAIL_SWITCHES);
 
     const folds = foldKey(TAB_SPRITES);
-    const key = `sprites:${folds}:${animH}:${noSprite}:${rail}:${sheetPaneKey()}`;
+    const key = `sprites:${folds}:${widthKey(TAB_SPRITES)}:${animH}:${noSprite}:${rail}:${sheetPaneKey()}`;
 
     return screenLayout(key, () => ({
         dir: 'col',
@@ -154,7 +174,7 @@ export function spriteShell(): Shell {
                                         { h: GAP },
                                         { id: 'colourBar', h: row },
                                     ],
-                                    { w: PALETTE_W },
+                                    { w: columnW(TAB_SPRITES, 'left') },
                                 ),
                             ),
                             { id: 'rail', w: rail },
@@ -164,7 +184,7 @@ export function spriteShell(): Shell {
                             }),
                             ...sideNodes(TAB_SPRITES, 'right', {
                                 dir: 'col',
-                                w: sheetPaneW(),
+                                w: columnW(TAB_SPRITES, 'right'),
                                 gap: GAP,
                                 children: [
                                     paneNode('sheetPane', [sheetNode()], { basis: 0, grow: 1 }),

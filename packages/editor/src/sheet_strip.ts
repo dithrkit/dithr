@@ -28,6 +28,8 @@ import {
     SCROLLFG,
     TAB_H,
     UI_BLACK,
+    TAB_MAP,
+    TAB_SPRITES,
     UI_LIGHT_GREY,
     WIDE_W,
 } from './config.js';
@@ -45,6 +47,8 @@ import {
 import type { Shell } from './layout.js';
 import { columnPane, foldW } from './fold_pane.js';
 import type { Column } from './fold_pane.js';
+import { columnW, isDragged } from './pane_width.js';
+import type { ColumnSpec } from './pane_width.js';
 import { titleRight } from './pane_layout.js';
 import * as kit from './uikit/index.js';
 import { size } from './uikit/index.js';
@@ -61,6 +65,8 @@ const SHEET_W = 256;
 const SHEET_WIDE_W = 384;
 const SHEET_VAST_W = 512;
 const VAST_W = 1800;
+/** The most room that the pane's edge is dragged to: that sheet shows at 6x. */
+const SHEET_MAX_W = 768;
 
 /** The hover box shows the sprite this many pixels a side, or as near below it as a whole zoom is. */
 const HOVER_PIC = 64;
@@ -109,30 +115,47 @@ function mostSheetW(): number {
     return wide >= VAST_W ? SHEET_VAST_W : wide >= WIDE_W ? SHEET_WIDE_W : SHEET_W;
 }
 
+/** Beside the sheet in its pane: the scrollbar and the margins. */
+const BESIDE_W = STRIP_BAR_W + 2 * size.inner;
+
 /**
- * The room for the sheet across its pane: what it takes at the zoom that the
- * strip chooses, so that a wide screen gives the pane no more than shows the
- * sheet larger. A zoom chosen by hand does not move the pane's edge.
+ * The column the SHEET pane is in, on both tabs that have it, with one width.
+ * It starts at what the sheet takes at the zoom that the strip chooses, so that
+ * a wide screen gives the pane no more than shows the sheet larger. A zoom
+ * chosen by hand does not move the pane's edge.
  */
+export const sheetColumn: ColumnSpec = {
+    id: () => 'sheet',
+    start: () => clamp(sheetCols() * tileW() * startZoom(), SHEET_W, mostSheetW()) + BESIDE_W,
+    min: () => SHEET_W + BESIDE_W,
+    max: SHEET_MAX_W + BESIDE_W,
+};
+
+/** The tab whose column the sheet is in. */
+function sheetTab(): number {
+    return st.activeTab === TAB_MAP ? TAB_MAP : TAB_SPRITES;
+}
+
+/** The room for the sheet across its pane. */
 function sheetRoomW(): number {
-    return clamp(sheetCols() * tileW() * fitZoom(), SHEET_W, mostSheetW());
+    return columnW(sheetTab(), 'right') - BESIDE_W;
 }
 
-/** The SHEET pane's width: the sheet, its scrollbar and the margins. */
-export function sheetPaneW(): number {
-    return sheetRoomW() + STRIP_BAR_W + 2 * size.inner;
+/** The largest zoom up to `most` at which every column of the sheet shows in `room`. */
+function zoomIn(room: number, most: number): number {
+    const fit = Math.floor(room / (Math.max(1, sheetCols()) * tileW()));
+    return clamp(fit, 1, Math.max(1, most));
 }
 
-/**
- * The zoom the strip chooses: the largest at which every column of the sheet
- * shows and a sprite is STRIP_FIT_CELL pixels a side or less.
- */
+/** The zoom in a pane as wide as it starts, where a sprite is no larger than STRIP_FIT_CELL. */
+function startZoom(): number {
+    return zoomIn(mostSheetW(), Math.floor(STRIP_FIT_CELL / Math.max(tileW(), tileH())));
+}
+
+/** The zoom the strip chooses. A pane that was dragged wider shows the sheet as large as it can. */
 function fitZoom(): number {
-    const room = mostSheetW();
-    const cols = Math.max(1, sheetCols());
-    let zoom = Math.max(1, Math.floor(STRIP_FIT_CELL / Math.max(tileW(), tileH())));
-    while (zoom > 1 && cols * tileW() * zoom > room) zoom--;
-    return zoom;
+    if (!isDragged(sheetTab(), 'right')) return startZoom();
+    return zoomIn(sheetRoomW(), STRIP_MAX_ZOOM);
 }
 
 /** The largest zoom at which the sheet view shows the whole sheet; 1 when none does. */
