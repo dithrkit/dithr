@@ -208,8 +208,9 @@ If only one is set, the other follows the framebuffer's aspect ratio. A size
 that is not a multiple of the framebuffer, or has a different aspect ratio, is
 fine: integer and letterbox modes show bars around the image.
 
-- **Native:** the initial window size. Players can still resize the window,
-  and `--window WxH` or `sys.windowSize(w, h)` change it.
+- **Native:** the initial window size. On a display it doesn't fit, the window opens
+  at the largest whole multiple of the framebuffer that does. Players can still
+  resize the window, and `--window WxH` or `sys.windowSize(w, h)` change it.
 - **Web, top-level page** (your own site, GitHub Pages): the most the canvas
   grows to. It shrinks to fit smaller browser windows.
 - **Web, inside an iframe** (itch.io, Poki, or any embed): the canvas fills the
