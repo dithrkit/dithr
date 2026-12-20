@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
 
 ### Migrating from 0.12
 
@@ -102,10 +102,12 @@ Each is described in full below.
   low 8, so a mask over 255 now sets flags it used not to.
 - `synth.set` takes a `waveform` up to 15 for a cart's own waves. It used to read a
   number over 7 as 7.
+- A game's window opens no larger than the display. One that doesn't fit, such as the
+  1920×1440 a 640×480 game gets by default, opens at the largest whole multiple of the
+  game's screen that does. A size given with `--window` is kept.
 - SONG in the Music tab no longer marks patterns that repeat a name in yellow, as a
   song often has several called `chorus`. PATTERN still says which of them
   `mus.play` plays.
-
 - New projects have a `.prettierignore`, so that `npm run format:check` passes with the
   files the editor saves. Copy it to an older project from a new one.
 - `dithrkit export` warns of each file `cart.json` names that is not in the cart.

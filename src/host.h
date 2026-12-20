@@ -541,6 +541,32 @@ int32_t dtr_host_fit_expand(int32_t  out_w,
                             int32_t *width,
                             int32_t *height);
 
+/** \brief          Room left for a title bar where the system doesn't say how tall it is */
+#define DTR_HOST_TITLE_BAR 40
+
+/**
+ * \brief           Make a window's size fit the display it opens on
+ *
+ * A size that fits is left as it is. Otherwise it becomes the largest whole multiple of the
+ * cart's screen that fits the display and is no larger than the size asked for, or, where even
+ * the screen itself is too large, the largest size of the screen's shape. Pure; all sizes are
+ * in physical pixels.
+ *
+ * \param[in]       avail_w: The room the display has for the window, across
+ * \param[in]       avail_h: The room it has, down
+ * \param[in]       base_w: The cart's screen width (display.width)
+ * \param[in]       base_h: The cart's screen height (display.height)
+ * \param[in,out]   width: The window's width
+ * \param[in,out]   height: The window's height
+ * \return          `true` when the size was changed
+ */
+bool dtr_host_fit_window(int32_t  avail_w,
+                         int32_t  avail_h,
+                         int32_t  base_w,
+                         int32_t  base_h,
+                         int32_t *width,
+                         int32_t *height);
+
 /**
  * \brief           Place a program's screen in a panel (pure; used by dtr_host_set_view)
  *

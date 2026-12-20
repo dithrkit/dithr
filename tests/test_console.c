@@ -3181,16 +3181,17 @@ static void test_console_loads_map_json(void)
 static void test_console_cart_window_size(void)
 {
     const char *cart_path = "test_console_window_cart.json";
-    const char *json      = "{\"display\":{\"windowWidth\":1000,\"windowHeight\":800}}";
+    const char *json      = "{\"display\":{\"windowWidth\":1000,\"windowHeight\":700}}";
     dtr_host_t *host;
 
     DTR_ASSERT(SDL_SaveFile(cart_path, json, SDL_strlen(json)));
 
-    // Without options the cart window size is used as-is, even when not an integer multiple
+    // Without options the cart window size is used as-is where it fits the display, even when not
+    // an integer multiple
     host = dtr_host_create(cart_path, NULL);
     DTR_ASSERT_NOT_NULL(host);
     DTR_ASSERT_EQ_INT(host->win_width, 1000);
-    DTR_ASSERT_EQ_INT(host->win_height, 800);
+    DTR_ASSERT_EQ_INT(host->win_height, 700);
 
     dtr_host_destroy(host);
     SDL_RemovePath(cart_path);
