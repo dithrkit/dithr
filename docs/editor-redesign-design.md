@@ -318,7 +318,10 @@ keep a thin edge. Each tab has one bright button.
 ## 4. The shell
 
 - **Top bar.** Six tabs (GAME is new, on Ctrl+6), UNDO and REDO, SAVE and
-  SAVE ALL, HELP and SETTINGS. HELP shows the tab's keys, as F1 does today.
+  SAVE ALL, HELP and SETTINGS. _Changed on 2026-12-19, after a look at how the
+  editor is laid out: the tabs lost their numbers, GAME is set apart with RUN
+  (STOP while a game plays) beside it, undo and redo are pictures at the right
+  with SAVE ALL, and SAVE moved to the code tab's row of open files._ HELP shows the tab's keys, as F1 does today.
   HISTORY waits for its own step. The GAME label carries the game's mark:
   playing, or failed.
 - **Status bar.** Where you are, one short hint, the counts of errors and

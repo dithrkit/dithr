@@ -1062,7 +1062,7 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Save sprite sheet to disk (Ctrl+S)
-    if ((ctrl && key.btnp(key.S)) || command('save')) {
+    if (ctrl && key.btnp(key.S)) {
         saveSpritesToDisk();
     }
 

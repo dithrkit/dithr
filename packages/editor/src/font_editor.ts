@@ -656,7 +656,6 @@ export function updateFontEditor(): void {
 
     if (command('undo')) undoFont();
     if (command('redo')) redoFont();
-    if (command('save')) saveFontToDisk();
 
     hintOver(shell.fontsPane, 'Click: choose  Double-click: name');
     if (font) hintOver(shell.lettersPane, 'Click or arrows: choose  N: go to one');

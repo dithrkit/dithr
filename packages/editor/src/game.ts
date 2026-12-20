@@ -17,7 +17,7 @@
 // built (build_wait.ts). A game that is playing plays on until then.
 //
 // The room shows one of five things (gameState): the game while it plays or is
-// paused; a line and PLAY while there is none; a line while the code is built;
+// paused; a line and RUN while there is none; a line while the code is built;
 // "Not started", the first error and SHOW PROBLEMS after an F5 that the build's
 // errors stopped; and the error and RESTART when the game's code threw. The GAME
 // tab's label carries a mark for playing, for paused and for the last two, which
@@ -54,7 +54,7 @@ const BAR_H = 22;
 const DASH = 4;
 
 /** The pictures of PLAY and of STOP. */
-const PLAY_ICON: kit.Icon = [
+export const PLAY_ICON: kit.Icon = [
     [3, 2, 1],
     [3, 3, 3],
     [3, 4, 5],
@@ -63,7 +63,7 @@ const PLAY_ICON: kit.Icon = [
     [3, 7, 3],
     [3, 8, 1],
 ];
-const STOP_ICON: kit.Icon = [2, 3, 4, 5, 6, 7, 8].map((row) => [3, row, 7]);
+export const STOP_ICON: kit.Icon = [2, 3, 4, 5, 6, 7, 8].map((row) => [3, row, 7]);
 
 const PAUSE_ICON: kit.Icon = [2, 3, 4, 5, 6, 7, 8].flatMap((row): kit.Icon => [
     [3, row, 2],
@@ -174,6 +174,11 @@ export function play(): void {
     uncoverGame();
     // With no game on it, the tab says so itself
     if (dev.playing() || dev.popOut()) status('Building the code');
+}
+
+/** Whether STOP has something to stop: a game plays or stands still, or one waits for its build. */
+export function gameRuns(): boolean {
+    return dev.gameStats() !== null || gameState() === 'building';
 }
 
 /** Play the project as it is on disk, restarting a game already playing, and show it. */
@@ -474,31 +479,9 @@ export function drawGameTab(covered: boolean): void {
     let said = '';
     let saidCol = FOOTFG;
 
-    // ── The bar: Play or Stop, Pause, Step, Restart, the scale, then the game's own window ──
+    // ── The bar: Pause, Step, Restart, the scale, then the game's own window ──
+    // RUN and STOP are on the top bar, on every tab
     kit.fill(bar, kit.theme.panel);
-    const playLabel = playing || building ? 'STOP' : 'PLAY';
-    const playOpts: kit.ButtonOpts =
-        playing || building
-            ? {
-                  kind: 'danger',
-                  icon: STOP_ICON,
-                  key: 'Shift+F5',
-                  key2: `${MOD_NAME}+.`,
-                  tip: 'Stop the game',
-              }
-            : {
-                  kind: 'accent',
-                  icon: PLAY_ICON,
-                  key: 'F5',
-                  key2: `${MOD_NAME}+R`,
-                  tip: 'Save, and play from the start',
-              };
-    const playRect = { x: left, y: top, w: kit.buttonW(playLabel, playOpts), h: kit.size.ctrl };
-    if (kit.button('gamePlay', playRect, playLabel, { ...playOpts, disabled: off }).pressed) {
-        if (playing || building) stop();
-        else play();
-    }
-    left += playRect.w + kit.size.gap;
 
     // PAUSE is as wide as RESUME: the buttons after it stay where they are
     const pauseOpts: kit.ButtonOpts = still
@@ -681,9 +664,9 @@ export function drawGameTab(covered: boolean): void {
         // between the game and the editor once it does
         const start = kit.emptyState('gameStateButton', game, 'The game is not playing', {
             detail: out
-                ? 'F5 plays it in its own window, from any tab. Shift+F5 stops it.'
-                : 'F5 plays it, from any tab. It has the keys then: Esc, or a click on the editor, takes them back. Shift+F5 stops it.',
-            button: 'PLAY',
+                ? 'RUN, or F5, plays it in its own window, from any tab. Shift+F5 stops it.'
+                : 'RUN, or F5, plays it, from any tab. It has the keys then: Esc, or a click on the editor, takes them back. Shift+F5 stops it.',
+            button: 'RUN',
             icon: PLAY_ICON,
             key: 'F5',
             key2: `${MOD_NAME}+R`,
