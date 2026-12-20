@@ -185,8 +185,19 @@ static dtr_console_t *prv_open_tiled(int tile_w, int tile_h, int sheet_w, int sh
 static void           prv_host_tap(dtr_host_t *host, SDL_Scancode code);
 static void           prv_host_ctrl(dtr_host_t *host, SDL_Scancode code, bool shift);
 
+static const char *prv_js(dtr_console_t *con, const char *code);
+
+/*
+ * The editor catches what its own code throws and lists it in the console, so
+ * that the session goes on: a test has to look for it.
+ */
+#define EDITOR_ERRORS                                                                              \
+    "typeof consoleEntries === 'undefined' ? '' : consoleEntries().map((entry) => entry.text)"     \
+    ".filter((text) => /^editor (init|update|draw):/.test(text)).join()"
+
 static void prv_close(dtr_console_t *con)
 {
+    DTR_ASSERT_EQ_STR(prv_js(con, EDITOR_ERRORS), "");
     dtr_console_destroy(con);
 }
 
@@ -6155,6 +6166,7 @@ static void test_exceptions_and_questions(void)
     prv_frames(con, 2);
     prv_type(con, "z");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0][0]"), "z");
+    (void)prv_js(con, "clearConsole(); 0");
     prv_close(con);
 
     // A path outside the project in an editor setting is a missing file, not a crash
