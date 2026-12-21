@@ -54,6 +54,8 @@ test("the selector lists every cart file by the title in its cart.json", (t) => 
     assert.match(html, /<title>Examples<\/title>/);
     assert.ok(html.indexOf("dithr-web.js") < html.indexOf('src="dithr.js"'));
     assert.ok(fs.existsSync(path.join(dir, "dithr-web.js")));
+    // The site holds the player, so the notices of what is in it
+    assert.match(fs.readFileSync(path.join(dir, "NOTICES.txt"), "utf-8"), /QuickJS-NG/);
     // Under dithr's logo, and with its icon in the tab and on a phone's home screen
     assert.match(html, /<h1><img src="logo\.svg" alt="dithr"[^>]*>Examples<\/h1>/);
     assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="icon\.svg" \/>/);
