@@ -3431,6 +3431,210 @@ static void test_cart_page_web(void)
     DTR_PASS();
 }
 
+// What was written to a stream opened to be read too, from its start; writing goes on after it
+static const char *prv_written(FILE *stream)
+{
+    static char text[8192];
+    size_t      len;
+
+    (void)fflush(stream);
+    (void)fseek(stream, 0, SEEK_SET);
+    len       = fread(text, 1, sizeof(text) - 1, stream);
+    text[len] = '\0';
+    (void)fseek(stream, 0, SEEK_END);
+    return text;
+}
+
+// An answer of dithrkit dev's, as the channel's reader would have read it; then two frames
+static void prv_reply(dtr_host_t *host, const char *line)
+{
+    DTR_ASSERT(dtr_dev_channel_put(host->channel, line, SDL_strlen(line)));
+    prv_host_frames(host, 2);
+}
+
+// The last line written to a stream opened to be read too, without its newline
+static const char *prv_last_written(FILE *stream)
+{
+    static char line[8192];
+    const char *text = prv_written(stream);
+    size_t      len  = SDL_strlen(text);
+    size_t      from;
+
+    if (len > 0 && text[len - 1] == '\n') {
+        --len;
+    }
+    for (from = len; from > 0 && text[from - 1] != '\n'; --from) {}
+    SDL_memcpy(line, text + from, len - from);
+    line[len - from] = '\0';
+    return line;
+}
+
+/*
+ * EXPORT on the CART page: the editor asks dithrkit dev, which is not there
+ * until it says so, and each row says how its export went, or what it needs.
+ */
+static void test_cart_page_export(void)
+{
+    static const char           hello[] = "{\"reply\":{\"hello\":[\"export\",\"can-export\"]}}\n";
+    static const char           asked[] = "test_editor_ui_requests.txt";
+    const char                 *shown   = "cartPage.cartExportShown()";
+    const char                 *cart    = "cartPage.cartExportShown().split('|')[0]";
+    const char                 *web     = "cartPage.cartExportShown().split('|')[2]";
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    FILE          *input;
+    FILE          *output;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    output = fopen(asked, "w+b");
+    DTR_ASSERT_NOT_NULL(output);
+    dtr_host_ask_on(host, output);
+    prv_ctrl(editor, SDL_SCANCODE_COMMA);
+    prv_click_button(editor, "settings:page:1");
+
+    // An editor that dithrkit dev did not start says so, and asks for nothing
+    DTR_ASSERT_EQ_STR(prv_js(editor, shown),
+                      "Start the editor with dithrkit dev to export from here|"
+                      "cart:idle:build/|png:idle:build/|web:idle:build/web/|"
+                      "desktop:idle:build/desktop/");
+    prv_click_button(editor, "cart:export:cart");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_written(output), "");
+
+    // dithrkit dev says what it can be asked for: the line goes
+    input = fopen("test_editor_ui_input.txt", "w+b");
+    DTR_ASSERT_NOT_NULL(input);
+    DTR_ASSERT(fputs(hello, input) >= 0);
+    rewind(input);
+    DTR_ASSERT(dtr_host_listen(host, input));
+    for (int idx = 0; idx < 200 && !dtr_dev_channel_ended(host->channel); ++idx) {
+        SDL_Delay(10);
+    }
+    DTR_ASSERT(dtr_dev_channel_ended(host->channel));
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, shown),
+                      "cart:idle:build/|png:idle:build/|web:idle:build/web/|"
+                      "desktop:idle:build/desktop/");
+
+    // The page asks, when it opens, what each export needs installed: a row that
+    // needs something says what, and exports nothing
+    prv_ctrl(editor, SDL_SCANCODE_COMMA);
+    prv_ctrl(editor, SDL_SCANCODE_COMMA);
+    DTR_ASSERT_EQ_STR(prv_last_written(output), "dithr-request: {\"id\":1,\"do\":\"can-export\"}");
+    prv_reply(host,
+              "{\"reply\":{\"id\":1,\"ok\":true,"
+              "\"needs\":{\"web\":\"npm install @dithrkit/wasm\"}}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, web), "web:needs:Needs npm install @dithrkit/wasm");
+    prv_click_button(editor, "cart:export:web");
+    DTR_ASSERT_EQ_STR(prv_last_written(output), "dithr-request: {\"id\":1,\"do\":\"can-export\"}");
+
+    // A press writes a title being typed, then asks; no second export starts before the answer
+    prv_click_button(editor, "cart:title");
+    prv_ctrl(editor, SDL_SCANCODE_A);
+    prv_type(editor, "Coins");
+    prv_click_button(editor, "cart:export:cart");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"title\": \"Coins\"") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:working:Exporting\xE2\x80\xA6");
+    prv_click_button(editor, "cart:export:cart");
+    prv_click_button(editor, "cart:export:png");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":2,\"do\":\"export\",\"target\":\"cart\"}");
+
+    // An answer to another request changes nothing; its own says what was written
+    prv_reply(host, "{\"reply\":{\"id\":9,\"ok\":true,\"dir\":\"x\",\"files\":[\"y\"]}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:working:Exporting\xE2\x80\xA6");
+    prv_reply(host,
+              "{\"reply\":{\"id\":2,\"ok\":true,\"dir\":\"build\","
+              "\"files\":[\"coins.dithr\"],\"bytes\":14336}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:done:build/coins.dithr, 14 KB");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Exported: build/coins.dithr, 14 KB");
+
+    // After an export the page asks again what is needed: the package is there now
+    DTR_ASSERT_EQ_STR(prv_last_written(output), "dithr-request: {\"id\":3,\"do\":\"can-export\"}");
+    prv_reply(host, "{\"reply\":{\"id\":3,\"ok\":true,\"needs\":{}}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, web), "web:idle:build/web/");
+
+    // Several files are named as their folder
+    prv_click_button(editor, "cart:export:web");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":4,\"do\":\"export\",\"target\":\"web\"}");
+    prv_reply(host,
+              "{\"reply\":{\"id\":4,\"ok\":true,\"dir\":\"build/web\","
+              "\"files\":[\"index.html\",\"dithr.js\"],\"bytes\":1400000}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, web), "web:done:build/web/, 2 files, 1.3 MB");
+    // The cart file's row still says what its own export came to
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:done:build/coins.dithr, 14 KB");
+
+    // Code that does not build: the row says so, and the bar where the reasons are
+    prv_click_button(editor, "cart:export:cart");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":6,\"do\":\"export\",\"target\":\"cart\"}");
+    prv_reply(host,
+              "{\"reply\":{\"id\":6,\"ok\":false,\"reason\":\"build\","
+              "\"error\":\"The build failed, so nothing was exported.\"}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:failed:Not exported: the code does not build");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"),
+                      "Not exported: PROBLEMS on the CODE tab lists what stops the build");
+
+    // Any other reason is given as it came, and what to do about it on the bar
+    prv_click_button(editor, "cart:export:desktop");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":8,\"do\":\"export\",\"target\":\"desktop\"}");
+    prv_reply(host,
+              "{\"reply\":{\"id\":8,\"ok\":false,"
+              "\"error\":\"build/desktop already holds old.dithr: delete it first\","
+              "\"hint\":\"The player runs the only cart file in its folder\"}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[3]"),
+                      "desktop:failed:Not exported: build/desktop already holds old.dithr: "
+                      "delete it first");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "The player runs the only cart file in its folder");
+
+    // Sizes as a person reads them
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[812, 1024, 1400000].map(cartExport.sizeText).join()"),
+                      "812 bytes,1 KB,1.3 MB");
+
+    // No answer: the wait ends, and another export can start
+    prv_click_button(editor, "cart:export:png");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":10,\"do\":\"export\",\"target\":\"png\"}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
+                      "png:working:Exporting\xE2\x80\xA6");
+    prv_frames(editor, 30 * 60);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
+                      "png:failed:Not exported: no answer from dithrkit dev");
+    // Its answer, late, is dropped
+    prv_reply(host, "{\"reply\":{\"id\":10,\"ok\":true,\"dir\":\"build\",\"files\":[\"z\"]}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
+                      "png:failed:Not exported: no answer from dithrkit dev");
+    prv_click_button(editor, "cart:export:png");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":12,\"do\":\"export\",\"target\":\"png\"}");
+    prv_reply(host,
+              "{\"reply\":{\"id\":12,\"ok\":true,\"dir\":\"build\","
+              "\"files\":[\"coins.dithr.png\"],\"bytes\":812}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
+                      "png:done:build/coins.dithr.png, 812 bytes");
+
+    // dithrkit dev gone, so that the request cannot be written: the row says so at once
+    dtr_host_ask_on(host, NULL);
+    prv_click_button(editor, "cart:export:cart");
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart),
+                      "cart:failed:Not exported: dithrkit dev could not be asked");
+
+    dtr_host_destroy(host);
+    (void)fclose(input);
+    (void)fclose(output);
+    (void)SDL_RemovePath("test_editor_ui_input.txt");
+    (void)SDL_RemovePath(asked);
+    DTR_PASS();
+}
+
 static void test_cart_page_text_before_play(void)
 {
     dtr_console_t *con = prv_open();
@@ -8837,6 +9041,199 @@ static bool prv_is_colour(dtr_console_t *con, int pos_x, int pos_y, const char *
     return strcmp(prv_js(con, code), "true") == 0;
 }
 
+// The flags of the tiles, shown on the map: each flag in its colour, and the list of them
+static void test_map_flags_shown(void)
+{
+    dtr_console_t *con    = prv_open_level("world", 60, 32);
+    const char    *pink   = "mapFlags.flagInk(0)";
+    const char    *orange = "mapFlags.flagInk(1)";
+    const char    *state  = "[st.mapFlags, st.mapFlagMask, st.mapTool].join()";
+    int            view[4];
+    int            line[4];
+    int            cell[4];
+    int            pink_ink;
+    int            inside;
+
+    prv_map_tab(con);
+    (void)prv_js(con, "st.mapZoom = 3; st.mapGridOn = false; st.mapTool = 0; 0");
+    // Sprite 4 has flag 0, sprite 5 flag 8, sprite 6 flags 0 and 1, and sprite 7 has none
+    (void)prv_js(con,
+                 "gfx.fset(4, 1); gfx.fset(5, 0x100); gfx.fset(6, 3); gfx.fset(7, 0);"
+                 "map.set(2, 2, 5); map.set(4, 2, 6); map.set(6, 2, 7); map.set(8, 2, 8); 0");
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+    pink_ink = SDL_atoi(prv_js(con, pink));
+    cell[1]  = view[1] + 2 * 24;
+    cell[2]  = 24;
+    cell[3]  = 24;
+
+    // How a tile is divided among its flags, and which of a sprite's flags are shown
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(mapFlags.flagBands(24, 1))"),
+                      "[{\"x\":0,\"w\":24}]");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFlags.flagBands(8, 3).map((b) => b.x + ':' + b.w).join()"),
+                      "0:2,2:3,5:3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFlags.flagBands(4, 5).map((b) => b.x + ':' + b.w).join()"),
+                      "0:2,2:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFlags.flagsIn(0x8105, 0xfffe).join()"), "2,8,15");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFlags.flagsIn(0x8105, 0).join()"), "");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[mapFlags.flagInk(8) === mapFlags.flagInk(0),"
+                             " mapFlags.flagHollow(7), mapFlags.flagHollow(8)].join()"),
+                      "true,false,true");
+
+    // Nothing is marked until the switch is on
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,65535,0");
+    DTR_ASSERT(!prv_is_colour(con, view[0] + 2 * 24, cell[1], pink));
+    prv_click_button(con, "mapTools:flags");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,65535,0");
+
+    // Flag 0: an edge round the tile and dots in it
+    cell[0] = view[0] + 2 * 24;
+    DTR_ASSERT(prv_is_colour(con, cell[0], cell[1], pink));
+    DTR_ASSERT(prv_is_colour(con, cell[0] + 23, cell[1] + 23, pink));
+    inside = prv_count_in(con->graphics->overlay, cell, pink_ink);
+    DTR_ASSERT(inside > 92);
+    DTR_ASSERT(inside < 24 * 24 / 2);
+    // Flag 8 has the same colour, and the edge alone
+    cell[0] = view[0] + 4 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 92);
+    // Two flags share the tile: the first has its left half
+    cell[0] = view[0] + 6 * 24;
+    DTR_ASSERT(prv_is_colour(con, cell[0], cell[1] + 5, pink));
+    DTR_ASSERT(prv_is_colour(con, cell[0] + 11, cell[1], pink));
+    DTR_ASSERT(prv_is_colour(con, cell[0] + 12, cell[1], orange));
+    DTR_ASSERT(prv_is_colour(con, cell[0] + 23, cell[1] + 5, orange));
+    // A tile whose sprite has no flag, and a cell with no tile, have no mark
+    cell[0] = view[0] + 8 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 0);
+    cell[0] = view[0] + 10 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 0);
+
+    // The line at the foot of the view opens the list, and a press on it paints nothing
+    prv_area(con, "mapFlagLine", line);
+    DTR_ASSERT(line[2] > 0);
+    DTR_ASSERT_EQ_INT(line[0], view[0]);
+    DTR_ASSERT_EQ_INT(line[1] + line[3], view[1] + view[3]);
+    prv_click(con, line[0] + 4, line[1] + line[3] / 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const v = areas.mapView; const size = 24;"
+                             "return map.get(0, Math.floor((v.h - 4) / size)); })()"),
+                      "0");
+    // A flag picked there is no longer shown, and the list stays for the next
+    prv_click_button(con, "mapFlagList:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,65534,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "true");
+    cell[0] = view[0] + 2 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 0);
+    // ... and the tile with two flags is the other's alone
+    DTR_ASSERT(prv_is_colour(con, view[0] + 6 * 24, cell[1] + 5, orange));
+    // Flag 8 is still shown: it is another flag with the same colour
+    cell[0] = view[0] + 4 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 92);
+    // ALL FLAGS shows them all, and none when all are shown
+    prv_click_button(con, "mapFlagList:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,65535,0");
+    prv_click_button(con, "mapFlagList:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,0,0");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 0);
+    prv_click_button(con, "mapFlagList:10");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,256,0");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 92);
+    // Esc closes the list, and the map is painted on again
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,256,0");
+    prv_click(con, view[0] + 12 * 24 + 5, view[1] + 6 * 24 + 5);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(12, 6)"), "1");
+    // A list left open on the way to another tab is not open on the way back
+    prv_click(con, line[0] + 4, line[1] + line[3] / 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "true");
+    (void)prv_js(con, "st.activeTab = 0; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "false");
+    prv_map_tab(con);
+    (void)prv_js(con, "st.mapZoom = 3; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "false");
+
+    // The tiles of a selection that is being moved have their own flags, over the map's
+    // (it is three rows, so that its outline is not on the row looked at)
+    (void)prv_js(con,
+                 "st.mapFlagMask = 0xffff;"
+                 "(() => { const tiles = new Int32Array(33); tiles[12] = 8; tiles[20] = 5;"
+                 " st.mapSelFloat = { x: 1, y: 1, w: 11, h: 3, tiles }; })(); 0");
+    prv_frames(con, 2);
+    cell[0] = view[0] + 2 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 0);
+    cell[0] = view[0] + 10 * 24;
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, cell, pink_ink) > 92);
+    // ... and where it has no tile, the map's tile shows with its flags
+    cell[0] = view[0] + 4 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 92);
+    (void)prv_js(con, "st.mapSelFloat = null; st.mapFlagMask = 256; 0");
+    prv_frames(con, 2);
+
+    // Shift+F is the switch's key, and not the fill tool's
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,256,0");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 0);
+    // Without the line, a press where it was paints
+    prv_click(con, line[0] + 4, line[1] + line[3] / 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const v = areas.mapView; const size = 24;"
+                             "return map.get(0, Math.floor((v.h - 4) / size)); })()"),
+                      "1");
+    prv_tap(con, SDL_SCANCODE_F);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,256,2");
+
+    // What is shown is kept when the editor's code is loaded again
+    (void)prv_js(con, "st.mapFlags = true; globalThis.kept = _save(); st.mapFlags = false; 0");
+    (void)prv_js(con, "st.mapFlagMask = 1; _restore(kept); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapFlags, st.mapFlagMask].join()"), "true,256");
+
+    // A name too long for the line is cut: it does not run on over the minimap beside it
+    DTR_ASSERT(dtr_console_resize(con, 640, 480));
+    (void)prv_js(con,
+                 "files.flagNames[15] = 'a'.repeat(60); st.mapFlagMask = 0x8000;"
+                 "st.mapTool = 0; st.mapMinimap = true; 0");
+    prv_move(con, 5, 5);
+    prv_frames(con, 3);
+    prv_area(con, "mapView", view);
+    prv_area(con, "mapFlagLine", line);
+    DTR_ASSERT(line[2] > 100);
+    DTR_ASSERT(line[2] < view[2]);
+    DTR_ASSERT(
+        prv_count_in(con->graphics->overlay, line, SDL_atoi(prv_js(con, "uikit.theme.text"))) > 0);
+    cell[0] = line[0] + line[2];
+    cell[1] = line[1];
+    cell[2] = 4;
+    cell[3] = line[3];
+    DTR_ASSERT_EQ_INT(
+        prv_count_in(con->graphics->overlay, cell, SDL_atoi(prv_js(con, "uikit.theme.text"))), 0);
+
+    // The rail has room for all its buttons where the tab is low: none lies on the view
+    DTR_ASSERT(dtr_console_resize(con, 960, 360));
+    (void)prv_js(con, "st.panelOpen = true; st.panelH = 160; 0");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "['pen', 'object', 'grid', 'flags', 'minimap'].every((id) => {"
+                             " const b = areas['mapTools:' + id];"
+                             " return b.x + b.w <= areas.mapView.x; })"),
+                      "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sys.height() - areas.mapView.h > 190"), "true");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // A room size of the map: where its rooms are shown
 static void test_map_rooms_shown(void)
 {
@@ -9950,7 +10347,7 @@ static void test_tool_buttons(void)
                    "[rail.length, new Set(rail.map((at) => at.x + ',' + at.y)).size, "
                    "rail.every((at) => at.x + at.w <= cv.x && at.x >= 175 && "
                    "at.y + at.h <= cv.y + cv.h + 8)].join(); }"),
-            "11,11,true");
+            "13,13,true");
     }
     (void)prv_js(con, "st.panelH = 330; 0");
     prv_frames(con, 2);
@@ -12818,6 +13215,162 @@ static const char *prv_play_frames(dtr_console_t *con, const char *done)
         SDL_Delay(5);
     }
     return prv_js(con, done);
+}
+
+// Where the sprite canvas draws its sprite of `size` pixels a side: its zoom, and its corner
+static void prv_canvas_place(dtr_console_t *con, int size, int span, int place[3])
+{
+    int canvas[4];
+    int zoom_w;
+    int zoom_h;
+
+    prv_area(con, "sprCanvas", canvas);
+    zoom_w   = (canvas[2] - 2) / (size * span);
+    zoom_h   = (canvas[3] - 2) / (size * span);
+    place[0] = zoom_w < zoom_h ? zoom_w : zoom_h;
+    place[1] = canvas[0] + (canvas[2] - place[0] * size) / 2;
+    place[2] = canvas[1] + (canvas[3] - place[0] * size) / 2;
+}
+
+// The tiled view and onion skin: what the canvas shows round the sprite, and under it
+static void test_sprite_tiled_and_onion(void)
+{
+    dtr_console_t        *con   = prv_open_tiled(8, 8, 128, 64);
+    const dtr_graphics_t *gfx   = con->graphics;
+    const char           *state = "[st.sprTiled, st.sprOnion, st.sprTool].join()";
+    const char           *under = "[onionUnder().sprite, onionUnder().text].join('|')";
+    int                   place[3];
+    int                   wide[3];
+    int                   cell[4];
+    int                   zoom;
+
+    prv_ctrl(con, SDL_SCANCODE_3);
+    // Sprite 2 has one pixel of colour 5 in its corner
+    (void)prv_js(con,
+                 "for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) gfx.sset(x, y, 0);"
+                 "gfx.sset(16, 0, 5); st.sprSel = 2; st.sprTool = 0; st.sprZoom = 0; 0");
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    prv_canvas_place(con, 8, 1, wide);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,false,0");
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(wide[2] + 2) * gfx->width + wide[1] + 2], 5);
+
+    // The tiled view: the sprite a third as large, with a copy of it at every side
+    prv_click_button(con, "sprTools:tiled");
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,false,0");
+    prv_canvas_place(con, 8, 3, place);
+    zoom = place[0];
+    DTR_ASSERT(zoom >= 2 && zoom <= wide[0] / 3);
+    for (int row = -1; row <= 1; ++row) {
+        for (int col = -1; col <= 1; ++col) {
+            int pos_x = place[1] + col * 8 * zoom;
+            int pos_y = place[2] + row * 8 * zoom;
+
+            DTR_ASSERT_EQ_INT(gfx->framebuffer[(pos_y + 1) * gfx->width + pos_x + 1], 5);
+            DTR_ASSERT(gfx->framebuffer[(pos_y + 1) * gfx->width + pos_x + zoom + 1] != 5);
+        }
+    }
+    // The one that is drawn on has a line round it, and the copies have none
+    DTR_ASSERT(prv_is_colour(con, place[1] - 1, place[2] + 4 * zoom, "10"));
+    DTR_ASSERT(prv_is_colour(con, place[1] + 8 * zoom, place[2] + 4 * zoom, "10"));
+    DTR_ASSERT(!prv_is_colour(con, place[1] - 8 * zoom - 1, place[2] + 4 * zoom, "10"));
+    // A press on a copy paints nothing; one on the sprite paints it and all its copies
+    (void)prv_js(con, "st.sprCol = 9; 0");
+    prv_click(con, place[1] + 8 * zoom + 3 * zoom + 1, place[2] + 3 * zoom + 1);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[gfx.sget(19, 3), st.sprDirty].join()"), "0,false");
+    prv_click(con, place[1] + 3 * zoom + 1, place[2] + 3 * zoom + 1);
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sget(19, 3)"), "9");
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(place[2] + 3 * zoom + 1) * gfx->width + place[1] +
+                                       8 * zoom + 3 * zoom + 1],
+                      9);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(place[2] - 8 * zoom + 3 * zoom + 1) * gfx->width +
+                                       place[1] - 8 * zoom + 3 * zoom + 1],
+                      9);
+    // A sprite of 4 by 4 tiles is small there: it has no grid over it, which would hide it,
+    // and corners in place of the line, which would lie on its copies' pixels
+    DTR_ASSERT(!prv_is_colour(con, place[1] + zoom, place[2] + 1, "0"));
+    (void)prv_js(con, "st.sprSel = 0; st.sprSizeW = 4; st.sprSizeH = 4; 0");
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    prv_canvas_place(con, 32, 3, place);
+    DTR_ASSERT(place[0] >= 1 && place[0] < 4);
+    DTR_ASSERT(prv_is_colour(con, place[1] + place[0], place[2] + 1, "0"));
+    DTR_ASSERT(prv_is_colour(con, place[1] - 1, place[2] - 1, "10"));
+    DTR_ASSERT(prv_is_colour(con, place[1] + 32 * place[0], place[2] + 32 * place[0], "10"));
+    DTR_ASSERT(!prv_is_colour(con, place[1] - 1, place[2] + 12 * place[0], "10"));
+    (void)prv_js(con, "st.sprSel = 2; st.sprSizeW = 1; st.sprSizeH = 1; 0");
+    prv_frames(con, 2);
+    // T is its key: the sprite fills the canvas again
+    prv_tap(con, SDL_SCANCODE_T);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,false,0");
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(wide[2] + 2) * gfx->width + wide[1] + 2], 5);
+    DTR_ASSERT(gfx->framebuffer[(wide[2] + 2) * gfx->width + wide[1] - 8 * wide[0] + 2] != 5);
+
+    // Onion skin. Sprites 4 to 6 are an animation: 4 has colour 5 in two pixels of its top
+    // row, and 5, the one chosen, has colour 6 in the second of them and in a third
+    (void)prv_js(con,
+                 "gfx.sset(32, 0, 5); gfx.sset(34, 0, 5); gfx.sset(42, 0, 6); gfx.sset(43, 0, 6);"
+                 "st.sprAnimFrom = 4; st.sprAnimTo = 6; st.sprSel = 5; 0");
+    prv_frames(con, 2);
+    zoom    = wide[0];
+    cell[0] = wide[1];
+    cell[1] = wide[2];
+    cell[2] = zoom;
+    cell[3] = zoom;
+    DTR_ASSERT_EQ_INT(prv_count_in(gfx, cell, 5), 0);
+    prv_click_button(con, "sprTools:onion");
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,true,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "4|Onion skin · sprite 4 under 5");
+    // Where the sprite is empty, the frame before shows as every other pixel
+    // (a square of an odd side has a pixel more or less, by where it begins)
+    DTR_ASSERT(prv_count_in(gfx, cell, 5) >= zoom * zoom / 2);
+    DTR_ASSERT(prv_count_in(gfx, cell, 5) <= (zoom * zoom + 1) / 2);
+    // ... and where the sprite has a pixel, nothing of it does
+    cell[0] = wide[1] + 2 * zoom;
+    DTR_ASSERT_EQ_INT(prv_count_in(gfx, cell, 5), 0);
+    DTR_ASSERT_EQ_INT(prv_count_in(gfx, cell, 6), zoom * zoom);
+    // Where both are empty there is nothing
+    cell[0] = wide[1] + 5 * zoom;
+    DTR_ASSERT_EQ_INT(prv_count_in(gfx, cell, 5) + prv_count_in(gfx, cell, 6), 0);
+
+    // The frame before the first is the last of one that goes round, the second of one that
+    // goes there and back, and none of one that plays once
+    (void)prv_js(con, "st.sprSel = 4; st.sprAnimLoop = true; st.sprAnimBack = false; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "6|Onion skin · sprite 6 under 4");
+    (void)prv_js(con, "st.sprAnimBack = true; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "5|Onion skin · sprite 5 under 4");
+    (void)prv_js(con, "st.sprAnimLoop = false; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "-1|Onion skin · the first frame");
+    // A sprite that is no frame has none, and neither has the only frame
+    (void)prv_js(con, "st.sprSel = 9; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "-1|Onion skin · sprite 9 is not a frame");
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.sprAnimFrom = 9; st.sprAnimTo = 9; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "-1|Onion skin · one frame");
+    prv_frames(con, 2);
+
+    // Shift+O is its key, and not the circle's; O alone is the circle's, and not its
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,false,0");
+    prv_tap(con, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,false,5");
+
+    // Both are kept when the editor's code is loaded again
+    (void)prv_js(con, "st.sprTiled = true; st.sprOnion = true; globalThis.kept = _save(); 0");
+    (void)prv_js(con, "st.sprTiled = false; st.sprOnion = false; _restore(kept); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,true,5");
+    prv_close(con);
+    DTR_PASS();
 }
 
 // ANIMATION and PREVIEW: the frames, playing them, and folding the two away
@@ -18358,6 +18911,7 @@ int main(void)
     DTR_RUN_TEST(test_cart_page_buttons);
     DTR_RUN_TEST(test_cart_web_text);
     DTR_RUN_TEST(test_cart_page_web);
+    DTR_RUN_TEST(test_cart_page_export);
     DTR_RUN_TEST(test_cart_page_text_before_play);
     DTR_RUN_TEST(test_play_edit_and_stop);
     DTR_RUN_TEST(test_cart_page_restart);
@@ -18388,6 +18942,7 @@ int main(void)
     DTR_RUN_TEST(test_layers_pane);
     DTR_RUN_TEST(test_map_view_overlays);
     DTR_RUN_TEST(test_map_minimap_hides);
+    DTR_RUN_TEST(test_map_flags_shown);
     DTR_RUN_TEST(test_map_rooms_shown);
     DTR_RUN_TEST(test_map_rooms_grow);
     DTR_RUN_TEST(test_empty_states);
@@ -18427,6 +18982,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_palette_pane);
     DTR_RUN_TEST(test_sprite_pane);
     DTR_RUN_TEST(test_sprite_animation);
+    DTR_RUN_TEST(test_sprite_tiled_and_onion);
     DTR_RUN_TEST(test_sprite_two_colours);
     DTR_RUN_TEST(test_sprite_flag_names);
     DTR_RUN_TEST(test_map_tile_flags);

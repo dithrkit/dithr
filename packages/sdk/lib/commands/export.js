@@ -4,21 +4,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { getBinaryPath, hasBinary, platformPackage } = require("../binary.js");
-const { buildSync } = require("../build-helper.js");
-const { checkScreen, missingFiles, readCartJson } = require("../cart-files.js");
-const { cartFileList, cartFileName, writeCartFile } = require("../cart-writer.js");
-const { drawCartridge, readLabel } = require("../cartridge.js");
-const { writeDesktopArchive, writeDesktopExport } = require("../desktop-export.js");
-const { NOTICES_NAME, noticesPath } = require("../notices.js");
+const { checkScreen, readCartJson } = require("../cart-files.js");
+const { ExportError, exportProject } = require("../export-project.js");
 const { getRuntimeBinary, resolveTargets, targetTable } = require("../runtime-source.js");
-const { copyFileSafe, prepareOutDir, writeFileSafe } = require("../safe-path.js");
-const {
-    initializeShell,
-    renderShell,
-    resolveShellPath,
-    webHelperPath,
-} = require("../web-shell.js");
-const { resolveWebConfig, webConfigScript } = require("../web-config.js");
+const { initializeShell } = require("../web-shell.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
 function usage(exitCode = 1) {
@@ -195,158 +184,23 @@ if (desktopTargets.length > 0) {
 }
 
 function run(runtimes) {
-    // Export the code as it is in src/ now, not whatever an earlier build left in dist/
-    if (!buildSync(path.dirname(cartJson), { minify: !source })) {
-        console.error("The build failed, so nothing was exported.");
-        process.exit(1);
-    }
-
-    // Say what goes into the cart, so a stray file shows up before it is shared
     try {
-        const shipped = cartFileList(path.dirname(cartJson), { source });
-        console.log(`Files in the cart (${shipped.length}):`);
-        for (const file of shipped) console.log(`  ${file}`);
-        for (const file of missingFiles(cart, shipped)) {
-            console.error(`Warning: cart.json names ${file}, which is not in the cart.`);
-        }
+        exportProject(path.dirname(cartJson), {
+            targets,
+            source,
+            outDir,
+            webShell,
+            desktopTargets,
+            runtimes,
+            log: (line) => console.log(line),
+            warn: (line) => console.error(line),
+        });
     } catch (error) {
+        if (!(error instanceof ExportError)) throw error;
         console.error(error.message);
-        if (/entry point|Runtime path/.test(error.message)) {
-            console.error('If the entry point is a build output, run "dithrkit build" first.');
-        }
+        if (error.hint) console.error(error.hint);
         process.exit(1);
     }
-
-    if (targets.has("cart")) exportCart(cart, outDir || path.resolve("build"));
-    if (targets.has("png")) exportCart(cart, outDir || path.resolve("build"), { png: true });
-    if (targets.has("web")) exportWeb(cart, outDir || path.resolve("build", "web"), webShell);
-    if (targets.has("desktop") && desktopTargets.length === 0) {
-        exportDesktop(cart, outDir || path.resolve("build", "desktop"));
-    }
-    if (desktopTargets.length > 0) {
-        exportDesktopTargets(cart, outDir || path.resolve("build", "desktop"), runtimes);
-    }
-}
-
-function exportCart(cart, out, { png = false } = {}) {
-    let data;
-    try {
-        const dir = path.dirname(cartJson);
-        const picture = png ? drawCartridge(cart, readLabel(dir, cart)) : undefined;
-        data = writeCartFile(dir, { source, picture });
-    } catch (error) {
-        console.error(error.message);
-        if (/entry point|Runtime path/.test(error.message)) {
-            console.error('If the entry point is a build output, run "dithrkit build" first.');
-        }
-        process.exit(1);
-    }
-    const file = path.join(out, cartFileName(cart.title, { source, png }));
-    try {
-        prepareOutDir(path.dirname(cartJson), out);
-        writeFileSafe(file, data);
-    } catch (error) {
-        console.error(error.message);
-        process.exit(1);
-    }
-    const shown = path.relative(process.cwd(), file);
-    console.log(
-        `${png ? "Cartridge picture" : "Cart file"} created: ${shown.startsWith("..") ? file : shown}`,
-    );
-}
-
-function exportWeb(cart, out, shellOverride) {
-    let webConfig;
-    try {
-        webConfig = resolveWebConfig(cart);
-    } catch (error) {
-        console.error(error.message);
-        process.exit(1);
-    }
-
-    // Resolve WASM runtime
-    let wasmPkg;
-    try {
-        wasmPkg = require("@dithrkit/wasm");
-    } catch {
-        console.error("@dithrkit/wasm is not installed.");
-        console.error("Install it: npm install @dithrkit/wasm");
-        process.exit(1);
-    }
-
-    if (!fs.existsSync(wasmPkg.jsPath) || !fs.existsSync(wasmPkg.wasmPath)) {
-        console.error("WASM runtime files not found in @dithrkit/wasm.");
-        console.error("The package may not have been built yet.");
-        process.exit(1);
-    }
-
-    // The player page plays only the cart file beside it
-    let data;
-    try {
-        data = writeCartFile(path.dirname(cartJson));
-    } catch (error) {
-        console.error(error.message);
-        process.exit(1);
-    }
-    const cartName = cartFileName(cart.title);
-    const title = typeof cart.title === "string" ? cart.title : "";
-    const scripts = [
-        webConfigScript({ ...webConfig, carts: [{ url: cartName, title }] }),
-        '<script src="dithr-web.js"></script>',
-        '<script async src="dithr.js"></script>',
-    ].join("\n");
-    let html;
-    try {
-        const shellPath = resolveShellPath(cartJson, cart, shellOverride);
-        html = renderShell(shellPath, cart.title, scripts);
-    } catch (error) {
-        console.error(error.message);
-        process.exit(1);
-    }
-
-    try {
-        prepareOutDir(path.dirname(cartJson), out);
-        copyFileSafe(wasmPkg.jsPath, path.join(out, "dithr.js"));
-        copyFileSafe(wasmPkg.wasmPath, path.join(out, "dithr.wasm"));
-        copyFileSafe(webHelperPath, path.join(out, "dithr-web.js"));
-        copyFileSafe(noticesPath, path.join(out, NOTICES_NAME));
-        writeFileSafe(path.join(out, cartName), data);
-        writeFileSafe(path.join(out, "index.html"), html);
-        // What earlier exports wrote, which this player never reads. Removing a
-        // link removes the link, never what it points to.
-        for (const stale of ["dithr.data", "dithr.data.js"]) {
-            fs.rmSync(path.join(out, stale), { force: true });
-        }
-    } catch (error) {
-        console.error(error.message);
-        process.exit(1);
-    }
-
-    console.log(`Web export created in ${out}/`);
-    console.log("Files:");
-    console.log("  index.html");
-    console.log("  dithr.js");
-    console.log("  dithr.wasm");
-    console.log("  dithr-web.js");
-    console.log(`  ${cartName}`);
-    console.log(`  ${NOTICES_NAME}`);
-}
-
-function exportDesktop(cart, out) {
-    const binary = getBinaryPath();
-    let written;
-    try {
-        written = writeDesktopExport(path.dirname(cartJson), out, binary, { title: cart.title });
-    } catch (error) {
-        console.error(error.message);
-        process.exit(1);
-    }
-
-    console.log(`Desktop export created in ${out}/`);
-    console.log("Files:");
-    console.log(`  ${written.binaryName}`);
-    console.log(`  ${written.cartName}`);
-    console.log(`  ${NOTICES_NAME}`);
 }
 
 async function fetchRuntimes() {
@@ -359,23 +213,4 @@ async function fetchRuntimes() {
         runtimes.push(runtime);
     }
     return runtimes;
-}
-
-function exportDesktopTargets(cart, out, runtimes) {
-    const written = [];
-    try {
-        desktopTargets.forEach((target, idx) => {
-            written.push(
-                writeDesktopArchive(path.dirname(cartJson), out, target, runtimes[idx].data, {
-                    title: cart.title,
-                }),
-            );
-        });
-    } catch (error) {
-        console.error(error.message);
-        process.exit(1);
-    }
-    console.log(`Desktop export created in ${out}/`);
-    console.log("Files:");
-    for (const item of written) console.log(`  ${path.basename(item.file)}`);
 }

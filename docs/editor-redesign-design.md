@@ -152,7 +152,7 @@ cart sounds, so they are better done before a release than after it.
     - A hint with the arguments of the call you are in, as you type them. _Built._
 - Sprites
     - 16 flags, with names. _Cart. Built._
-    - Onion skin, and the tiled view.
+    - Onion skin, and the tiled view. _Built._
     - A palette that is loaded: say that its first colour is seen through, and
       offer to put one in before it.
 - Map
@@ -161,7 +161,7 @@ cart sounds, so they are better done before a release than after it.
     - The map that the game starts on. _Cart. Built._
     - `map.levels()` and `map.currentLevel()` are named after maps: they are
       `map.list()` and `map.current()`. _Cart. Built._
-    - Flags shown on the map.
+    - Flags shown on the map. _Built._
     - An object's properties, with the types and names the cart uses offered.
 - SFX and Music
     - A loop plays what is before it once, then goes round. _Cart. Built._

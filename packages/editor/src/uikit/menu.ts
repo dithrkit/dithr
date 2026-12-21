@@ -27,6 +27,8 @@ export type MenuItem =
           label: string;
           /** It is a switch: ticked when true, room left for the tick when false. */
           tick?: boolean;
+          /** A square of a colour before its label: what the line stands for. An outline when hollow. */
+          swatch?: { ink: number; hollow?: boolean };
           /** Its key as text, shown at its right. */
           key?: string;
           /** What its key does, in the list of keys, where its label does not say it. */
@@ -49,6 +51,10 @@ const RULE_H = 5;
 
 /** The room for a tick, and between a label and its key. */
 const TICK_W = 12;
+
+/** The side of a line's square of colour, and its room. */
+const SWATCH = 5;
+const SWATCH_W = 9;
 const KEY_GAP = 12;
 
 /** The line the keys are on, and where the pointer was, to tell when it moves. */
@@ -85,6 +91,7 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
     const fresh = appeared(id);
     const adv = charW();
     const ticks = items.some((item) => item !== 'line' && item.tick !== undefined);
+    const swatches = items.some((item) => item !== 'line' && item.swatch !== undefined);
     let labelW = 0;
     let keyW = 0;
     let tall = 2;
@@ -94,7 +101,8 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
         labelW = Math.max(labelW, textW(item.label));
         keyW = Math.max(keyW, textW(item.key ?? ''));
     }
-    const wide = 2 + 2 * size.pad + (ticks ? TICK_W : 0) + labelW + (keyW ? KEY_GAP + keyW : 0);
+    const marks = (ticks ? TICK_W : 0) + (swatches ? SWATCH_W : 0);
+    const wide = 2 + 2 * size.pad + marks + labelW + (keyW ? KEY_GAP + keyW : 0);
     const under = anchor.y + anchor.h + 1;
     const box = {
         x: Math.max(0, anchor.x + wide <= sys.width() ? anchor.x : anchor.x + anchor.w - wide),
@@ -159,6 +167,17 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
                 gfx.line(left + 2, row.y + 8, left + 6, row.y + 4, theme.good);
             }
             if (ticks) left += TICK_W;
+            if (item.swatch) {
+                const square = {
+                    x: left,
+                    y: row.y + ((row.h - SWATCH) >> 1),
+                    w: SWATCH,
+                    h: SWATCH,
+                };
+                if (item.swatch.hollow) edge(square, item.swatch.ink);
+                else fill(square, item.swatch.ink);
+            }
+            if (swatches) left += SWATCH_W;
             print(item.label, left, midY, col);
             if (item.key) {
                 const keyX = row.x + row.w - size.pad - item.key.length * adv;

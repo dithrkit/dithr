@@ -45,7 +45,9 @@ import { typedCall } from './call_hint.js';
 import { typedText } from './complete_list.js';
 import { scrollCode, updateEdit } from './edit.js';
 import { updateGameKeys, drawGameTab, hideGame, settleGame } from './game.js';
+import { watchExport } from './cart_export.js';
 import { takeMessages, reportEditorError } from './console_panel.js';
+import { takeReplies } from './dev_ask.js';
 import { drawPanel, drawPanelButton, syncPanel, updatePanelKeys } from './panel.js';
 import { updateProblemKeys } from './problems.js';
 import { drawTopBar } from './shell.js';
@@ -267,6 +269,8 @@ export function _save() {
         sprFilled: st.sprFilled,
         sprMirrorX: st.sprMirrorX,
         sprMirrorY: st.sprMirrorY,
+        sprTiled: st.sprTiled,
+        sprOnion: st.sprOnion,
         sprPalScrollY: st.sprPalScrollY,
         sprZoom: st.sprZoom,
         sprPanX: st.sprPanX,
@@ -283,6 +287,8 @@ export function _save() {
         mapTool: st.mapTool,
         mapGridOn: st.mapGridOn,
         mapRooms: st.mapRooms,
+        mapFlags: st.mapFlags,
+        mapFlagMask: st.mapFlagMask,
         mapZoom: st.mapZoom,
         mapFit: st.mapFit,
         mapGhostLayers: st.mapGhostLayers,
@@ -362,6 +368,8 @@ export function _restore(s: any): void {
     st.sprFilled = s.sprFilled || false;
     st.sprMirrorX = s.sprMirrorX || false;
     st.sprMirrorY = s.sprMirrorY || false;
+    st.sprTiled = s.sprTiled === true;
+    st.sprOnion = s.sprOnion === true;
     st.sprPalScrollY = s.sprPalScrollY || 0;
     st.sprZoom = s.sprZoom || 0;
     st.sprPanX = s.sprPanX || 0;
@@ -378,6 +386,8 @@ export function _restore(s: any): void {
     st.mapTool = s.mapTool || 0;
     st.mapGridOn = s.mapGridOn !== undefined ? s.mapGridOn : true;
     st.mapRooms = s.mapRooms !== undefined ? s.mapRooms : true;
+    st.mapFlags = s.mapFlags === true;
+    st.mapFlagMask = typeof s.mapFlagMask === 'number' ? s.mapFlagMask & 0xffff : 0xffff;
     st.mapZoom = s.mapZoom || mapOpenZoom();
     st.mapFit = s.mapFit || false;
     st.mapGhostLayers = s.mapGhostLayers || false;
@@ -481,6 +491,8 @@ function updateEditor(dt: number): void {
     // The engine gets every pattern edit and every name, whichever tab made it,
     // and edits are saved a moment after they stop.
     takeMessages();
+    takeReplies();
+    watchExport();
     syncPanel();
     syncMusic();
     syncNames();

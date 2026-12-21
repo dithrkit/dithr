@@ -55,7 +55,8 @@ import {
     renameLayer,
     showLayer,
 } from './map_layers.js';
-import { holdMinimap, mapShell } from './map_layout.js';
+import { drawFlagLine, flagLine } from './map_flags.js';
+import { flagRoom, holdMinimap, mapShell } from './map_layout.js';
 import {
     deleteObject,
     dropObjectEdit,
@@ -183,6 +184,15 @@ function railSwitches(): RailButton[] {
             on: !st.mapGhostLayers,
         },
         {
+            id: 'flags',
+            icon: ICONS.flags,
+            name: 'Flags',
+            key: 'Shift+F',
+            does: 'Show the flags of the tiles, or not',
+            tip: 'Mark the tiles whose sprite has a flag, each flag in its color',
+            on: st.mapFlags,
+        },
+        {
             id: 'minimap',
             icon: ICONS.minimap,
             name: 'Minimap',
@@ -210,6 +220,7 @@ function pressRail(id: string): void {
         st.mapRooms = !st.mapRooms;
         if (dev.roomSize().w === 0) status('This map has no rooms: SETTINGS… gives it some', 4);
     } else if (id === 'ghost') st.mapGhostLayers = !st.mapGhostLayers;
+    else if (id === 'flags') st.mapFlags = !st.mapFlags;
     else if (id === 'minimap') st.mapMinimap = !st.mapMinimap;
     else chooseTool(MAP_TOOLS.findIndex((tool) => tool.id === id));
 }
@@ -866,6 +877,7 @@ export function updateMapEditor() {
             : 'Alt+click: pick up  Space+drag: pan',
     );
     hintOver(zoomBox, `${MOD_NAME}+wheel: zoom`);
+    hintOver(flagLine(view, flagRoom(shell)), 'Click: choose the flags to show');
     const rooms = roomsShown() !== null;
     hintOver(minimap, rooms ? 'Click: go to that room  Drag: pan' : 'Click or drag: go there');
     hintOver(shell.layersPane, 'Click: choose  Dot: show or hide  F2: rename');
@@ -1050,6 +1062,7 @@ export function updateMapEditor() {
     // ── The switches ──
     if (tapped(key.G) && !ctrl) pressRail(shift ? 'rooms' : 'grid');
     if (tapped(key.H) && !ctrl) pressRail('ghost');
+    if (tapped(key.F) && shift && !ctrl) pressRail('flags');
     if (tapped(key.M) && !ctrl) pressRail('minimap');
 
     // ── The selection ──
@@ -1071,7 +1084,7 @@ export function updateMapEditor() {
     if (tapped(key.B) && !ctrl) chooseTool(TOOL_PEN);
     if (tapped(key.E) && !ctrl) chooseTool(TOOL_ERA);
     if (tapped(key.E) && ctrl && !shift) editTile();
-    if (tapped(key.F) && !ctrl) chooseTool(TOOL_FILL);
+    if (tapped(key.F) && !ctrl && !shift) chooseTool(TOOL_FILL);
     if (tapped(key.R) && !ctrl && !shift) chooseTool(TOOL_RECT);
     if ((tapped(key.S) || tapped(key.V)) && !ctrl) chooseTool(TOOL_SEL);
     if (tapped(key.O) && !ctrl) chooseTool(TOOL_OBJ);
@@ -1364,6 +1377,7 @@ export function drawMapEditor(covered: boolean): void {
     drawMapView(shell);
     const zoom = drawZoomBox(shell, MAP_ZOOM_MAX, covered);
     drawMinimap(shell);
+    drawFlagLine(shell.view, flagRoom(shell), covered);
 
     // ── The panes; what they ask for is done after the drawing ──
     let mapsAsk: MapsAsk | null = null;

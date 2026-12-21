@@ -10,7 +10,7 @@
 // (problems.ts), `game` the GAME tab (game.ts), `filesPane` the code tab's tree of files (files_pane.ts), `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
-// `setEditorNumber` its edit of cart.json (`jsonEdit` the module), `cartForm` what the settings' CART page holds (cart_form.ts), `cartPage` the page (cart_page.ts), `cartButtons` the game's buttons on it (cart_buttons.ts), `cartWeb` its web page (cart_web.ts), and `openFile` opens a code file.
+// `setEditorNumber` its edit of cart.json (`jsonEdit` the module), `cartForm` what the settings' CART page holds (cart_form.ts), `cartPage` the page (cart_page.ts), `cartExport` what its EXPORT pane asks for (cart_export.ts), `cartButtons` the game's buttons on it (cart_buttons.ts), `cartWeb` its web page (cart_web.ts), and `openFile` opens a code file.
 // `sheetStrip` is the sheet of the sprite and map tabs,
 // `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `fontData`, `fonts`, `fontLayout` and `fontView` are the FONT tab's, `shownNewFont` its pop-up for a new one, `fold` which side columns are folded away (fold.ts), `paneWidth` how wide they are (pane_width.ts), `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
@@ -45,6 +45,7 @@ import {
 import * as cartButtons from "../../packages/editor/src/cart_buttons.js";
 import * as cartWeb from "../../packages/editor/src/cart_web.js";
 import * as cartForm from "../../packages/editor/src/cart_form.js";
+import * as cartExport from "../../packages/editor/src/cart_export.js";
 import * as cartPage from "../../packages/editor/src/cart_page.js";
 import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
 import * as jsonEdit from "../../packages/editor/src/json_edit.js";
@@ -56,7 +57,7 @@ import * as sfxData from "../../packages/editor/src/sfx_data.js";
 import * as soundNames from "../../packages/editor/src/sound_names.js";
 import * as sfxLayout from "../../packages/editor/src/sfx_layout.js";
 import * as sfxView from "../../packages/editor/src/sfx_view.js";
-import { settleSprites } from "../../packages/editor/src/sprite_editor.js";
+import { onionUnder, settleSprites } from "../../packages/editor/src/sprite_editor.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import * as problems from "../../packages/editor/src/problems.js";
 import { codeSaved, conflictOpen, somethingToSave } from "../../packages/editor/src/save.js";
@@ -84,6 +85,7 @@ import { shownColour } from "../../packages/editor/src/color_picker.js";
 import { shownRemoval } from "../../packages/editor/src/color_remove.js";
 import { mapHist } from "../../packages/editor/src/map_history.js";
 import { whereText } from "../../packages/editor/src/map_rooms.js";
+import * as mapFlags from "../../packages/editor/src/map_flags.js";
 import * as mapObjects from "../../packages/editor/src/map_objects.js";
 import { flagText } from "../../packages/editor/src/map_panes.js";
 import * as mapTiles from "../../packages/editor/src/map_tiles.js";
@@ -168,8 +170,10 @@ Object.assign(globalThis, {
     cartButtons,
     cartWeb,
     cartForm,
+    cartExport,
     cartPage,
     settleSprites,
+    onionUnder,
     musNames,
     saveMusToDisk,
     files,
@@ -208,5 +212,6 @@ Object.assign(globalThis, {
     mapTiles,
     mapView,
     whereText,
+    mapFlags,
     kitScene,
 });

@@ -113,7 +113,8 @@ in a window of that shape; at 1X to 4X it has its own size, `display.width` by
 screen. There it plays on while you work on other tabs, and Esc goes to the game.
 
 **SET LABEL** puts the picture the game shows on the
-[cartridge](cart-format.md#label-art) that `dithrkit export --png` makes. PAUSE
+[cartridge](cart-format.md#label-art) that the Cartridge row of EXPORT makes, on
+the CART page of SETTINGS (or `dithrkit export --png`). PAUSE
 and STEP first, to choose the frame. The picture is saved as the file `cart.json`
 names as its `label`, or as `label.png`, which `cart.json` then names. The editor
 asks before it replaces one. A game in [expand mode](cart-format.md#expand-mode)
@@ -247,6 +248,18 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
   adds a color, and the three dots delete one.
 - **ANIMATION** plays a run of sprites, to see how they look in motion. Your
   code chooses its own frames.
+- **The tiled view** (T, on the rail) shows the sprite with copies of itself at
+  every side, to see how a tile meets itself. You draw on the one in the
+  middle, which is marked, and the copies follow.
+- **Onion skin** (Shift+O, on the rail) shows the frame before, where the
+  sprite is empty, as every other pixel. The frames are those of ANIMATION, and
+  the top of CANVAS says which one is under the sprite. The frame before the
+  first is the last when the animation goes round, and the second when it goes
+  back and forth.
+
+![The tiled view: a wall tile among copies of itself](editor/sprites-tiled.png)
+
+![Onion skin: the feet of the frame before show under the sprite](editor/sprites-onion.png)
 
 ## Map
 
@@ -280,6 +293,13 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
   whole room. `+ LEFT`, `+ RIGHT`, `+ UP` and `+ DOWN` make the map a room larger
   at that side. Shift+G hides the guides. They restrict nothing: your code reads
   the size from `map.data()`.
+- **Flags** (Shift+F, the flag on the rail) marks the tiles whose sprite has a
+  flag, so that you see where the walls are, or what hurts. Each flag has a
+  color: an edge round the tile, with dots in it for flags 0 to 7. A tile with
+  several flags is divided among them. The line at the foot of the map names
+  the flags that are shown: click it to show some and not others.
+
+![The flags of the tiles shown on the map, with the list of them open](editor/map-flags.png)
 
 ## Sound effects
 
@@ -383,6 +403,28 @@ built-in one until CUSTOMIZE gives the project a copy to change,
 `web/shell.html`, which FILES on the CODE tab then lists. After that the row
 has the file's path, and DEFAULT goes back to the built-in page and keeps the
 file. A file the project already has there is used as it is, not written over.
+
+**EXPORT** makes the game into something to share, without a terminal. Each
+row is one of the things [`dithrkit export`](cli.md) makes, written where the
+command writes it:
+
+| Row       | Writes                                                              | For                                                       |
+| --------- | ------------------------------------------------------------------- | --------------------------------------------------------- |
+| Cart file | `build/<title>.dithr`                                               | Anyone who has dithr: one file with the whole game        |
+| Cartridge | `build/<title>.dithr.png`                                           | The same file in a picture of a cartridge, with the label |
+| Web page  | `build/web/`, a folder with the page, the player and the game       | A website: the game plays in the browser                  |
+| Desktop   | `build/desktop/`, the player for the system you are on and the game | People on that system, with nothing to install            |
+
+A press saves everything first, as RUN does, and the row then says what was
+written and how large it is, or why nothing was. Code that does not build is
+not exported: PROBLEMS on the CODE tab lists what stops it. A game that is
+playing plays on, and its code is not touched. The web page and the desktop
+program are made with players that are packages of their own, which come with
+the SDK: a row whose package is not there says what to install, and can be
+pressed once it is. A desktop program for another system is the command's:
+`dithrkit export --desktop --target`. The export is the work of
+`dithrkit dev`, which started the editor; an editor started any other way says
+so in the pane.
 
 While `cart.json` is open on the CODE tab with edits that are not saved, the
 form waits: SAVE CART.JSON on the page saves them.

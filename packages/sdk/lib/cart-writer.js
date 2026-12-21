@@ -237,17 +237,28 @@ function writeZip(entries, front = Buffer.alloc(0)) {
  * from its end.
  *
  * @param {string} cartDir  Directory containing cart.json
- * @param {{ source?: boolean, picture?: Buffer }} [options]
+ * @param {{ source?: boolean, picture?: Buffer, code?: Buffer }} [options]  `code`
+ *   is put in the cart in place of the code entry's file (cart.json's `code`,
+ *   default dist/main.js), for a build kept out of the project's dist/
  * @returns {Buffer}
  */
 function writeCartFile(cartDir, options = {}) {
     const root = path.resolve(cartDir);
+    // As the list names it: cart.json may spell the path another way (dist//main.js)
+    const codeEntry = options.code
+        ? path
+              .relative(root, path.resolve(root, String(readCartJson(root).code ?? "dist/main.js")))
+              .split(path.sep)
+              .join("/")
+        : null;
     const entries = cartFileList(root, options).map((name) => ({
         name,
         data:
             name === "cart.json"
                 ? Buffer.from(exportedCartJson(root, options), "utf-8")
-                : fs.readFileSync(path.join(root, ...name.split("/"))),
+                : name === codeEntry
+                  ? options.code
+                  : fs.readFileSync(path.join(root, ...name.split("/"))),
     }));
     const file = writeZip(entries, options.picture);
     const size = file.length - (options.picture?.length ?? 0);

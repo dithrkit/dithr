@@ -69,6 +69,27 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   two for sounds. The village's tune is there twice, step for step, and `mus.current` lets
   it go on from the same step in the other arrangement when the hour turns. M turns the
   music off or on.
+- **A tiled view and onion skin on the Sprites tab.** Two new switches on the rail. The
+  tiled view (T) shows the sprite with copies of itself at every side, to see how a tile
+  meets itself; you draw on the one in the middle. Onion skin (Shift+O) shows the frame
+  before under the sprite, where the sprite is empty, as every other pixel: the frames
+  are those of ANIMATION, and the top of CANVAS says which one it is. O alone is still
+  the circle. The canvas no longer draws its grid where a pixel of the sprite is less
+  than 6 pixels of the screen: there the lines hid more of the sprite than they showed.
+- **The Map tab shows the flags of the tiles.** A new switch on the rail (Shift+F)
+  marks every tile whose sprite has a flag: an edge in the flag's colour, with dots in
+  it for flags 0 to 7, and a tile with several flags divided among them. A line at the
+  foot of the map names the flags shown, and a click on it opens the list of all 16, to
+  show some and not others. F alone is still the fill tool.
+
+- **EXPORT in the editor.** The CART page of SETTINGS has an EXPORT pane with a row for
+  each thing `dithrkit export` makes: the cart file, the cartridge picture, the web page
+  and the desktop program for the system you are on. Each is written where the command
+  writes it, under `build/`, without a terminal. A press saves everything first; the row
+  then says what was written and how large it is, or why nothing was. A row whose player
+  is not installed says what to install. The export is made by `dithrkit dev`, which the
+  editor now asks for it, and it does not touch the `dist/main.js` a playing game runs
+  from. A desktop program for another system is still the command's (`--target`).
 
 - **Exports carry the notices of what is in the player.** The web export, the desktop
   export and each desktop archive now have a `NOTICES.txt` with the licenses of dithr,

@@ -22,6 +22,11 @@
 // it to change, web/shell.html, and after that the file cart.json names
 // (cart_web.ts).
 //
+// EXPORT makes what `dithrkit export` makes, a row for each thing (the cart
+// file, the cartridge picture, the web page, the desktop program), and says
+// on the row how it went. The work is `dithrkit dev`'s, which the editor asks
+// (cart_export.ts): in an editor it did not start, the pane says so.
+//
 // cart.json is a file of the project like any other, so the page gives way to
 // the code tab: while the file is open there with edits that are not saved,
 // the form waits for them to be saved.
@@ -68,6 +73,14 @@ import {
     tooLong,
     withValues,
 } from './cart_form.js';
+import {
+    EXPORT_ROWS,
+    canExport,
+    checkExports,
+    exportState,
+    exporting,
+    startExport,
+} from './cart_export.js';
 import {
     SHELL_FILE,
     TOOLBAR_LABELS,
@@ -290,6 +303,7 @@ export function openCartPage(): void {
     capturing = null;
     deleting = null;
     look();
+    checkExports();
 }
 
 /** Whether the page waits for a binding, or asks: Esc is then its own. */
@@ -946,6 +960,75 @@ function drawWeb(rect: DithrRect, off: boolean): number {
     return tall;
 }
 
+// ─── EXPORT ──────────────────────────────────────────────────────────────────
+
+/** How wide the names of the rows of EXPORT are. */
+const EXPORT_LABEL_W = 64;
+/** What the pane says in place of exporting, in an editor that dithrkit dev did not start. */
+const NO_EXPORT = 'Start the editor with dithrkit dev to export from here';
+
+/** What the EXPORT pane showed when it was last drawn: each row as `cart:idle:build/`. */
+let exportShown = '';
+
+/** What the EXPORT pane last showed, a row after a row with `|` between. */
+export function cartExportShown(): string {
+    return exportShown;
+}
+
+/** How tall the EXPORT pane is: its rows, under a line when nothing can be exported. */
+function exportPaneH(): number {
+    const lines = EXPORT_ROWS.length + (canExport() ? 0 : 1);
+
+    return kit.size.title + lines * ROW_H - ROW_GAP + kit.size.inner;
+}
+
+/** The EXPORT pane, at the top of `rect`; gives how tall it is. */
+function drawExport(rect: DithrRect, off: boolean): number {
+    const tall = exportPaneH();
+    const { body } = kit.pane('cart:pane:EXPORT', { ...rect, h: tall }, 'EXPORT');
+    const able = canExport();
+    const wide = kit.buttonW('EXPORT');
+    const said: string[] = [];
+    let top = body.y;
+
+    if (!able) {
+        kit.label({ x: body.x, y: top, w: body.w, h: kit.size.ctrl }, NO_EXPORT, {
+            kind: 'warning',
+        });
+        said.push(NO_EXPORT);
+        top += ROW_H;
+    }
+    for (const row of EXPORT_ROWS) {
+        const line = kit.formRow(
+            { x: body.x, y: top, w: body.w, h: kit.size.ctrl },
+            row.label,
+            EXPORT_LABEL_W,
+        );
+        const state = exportState(row);
+        const note = { ...line, x: line.x + wide + 2 * kit.size.gap };
+        const pressed = kit.button(`cart:export:${row.target}`, { ...line, w: wide }, 'EXPORT', {
+            name: `Export: ${row.label}`,
+            tip: row.tip,
+            disabled: off || !able || exporting() || state.phase === 'needs',
+        }).pressed;
+
+        note.w = line.x + line.w - note.x;
+        if (state.phase === 'done') kit.label(note, state.text, { col: kit.theme.good });
+        else if (state.phase === 'failed') kit.label(note, state.text, { kind: 'error' });
+        else if (state.phase === 'needs') kit.label(note, state.text, { kind: 'warning' });
+        else kit.label(note, state.text, { kind: state.phase === 'idle' ? 'dim' : 'plain' });
+        said.push(`${row.target}:${state.phase}:${state.text}`);
+        if (pressed) {
+            // The export is made from the files: a text being typed is written first
+            settleCartPage();
+            startExport(row);
+        }
+        top += ROW_H;
+    }
+    exportShown = said.join('|');
+    return tall;
+}
+
 /** The frame a question was last open over the wait for a binding. */
 let askedOver = -2;
 
@@ -1159,7 +1242,7 @@ export function drawCartPage(area: DithrRect, disabled: boolean, close: () => vo
 
     if (sizeWas && sameSize(sizeWas, now)) sizeWas = null;
     const leftH = panesH + (sizeWas || stale ? NOTICE_H + GAP : 0);
-    const rightH = buttonsPaneH(right) + GAP + webPaneH() + GAP;
+    const rightH = buttonsPaneH(right) + GAP + webPaneH() + GAP + exportPaneH() + GAP;
     const allH = waitH + (beside ? Math.max(leftH, rightH) : leftH + rightH) - GAP;
 
     kit.scrollArea('cart:page', area, allH, (inner) => {
@@ -1180,7 +1263,8 @@ export function drawCartPage(area: DithrRect, disabled: boolean, close: () => vo
             : { x: inner.x, y: top, w: right, h: 0 };
 
         side.y += drawButtons(side, off) + GAP;
-        drawWeb(side, off);
+        side.y += drawWeb(side, off) + GAP;
+        drawExport(side, off);
     });
     if (capturing !== null) drawCapture(capturing, disabled);
     else if (deleting !== null) drawDeleting(deleting);

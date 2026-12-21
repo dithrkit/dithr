@@ -219,7 +219,7 @@ function spriteCards(): TourStep[] {
             title: 'TOOLS',
             rect: railUsed(),
             badge: 'below',
-            text: 'The tools are at the top, from the pen to select. Under the line is how they draw: filled shapes, a pattern of dots, and a mirror each way. An orange mark says that one of these is on.',
+            text: 'The tools are at the top, from the pen to select. Under the line is how they draw: filled shapes, a pattern of dots, and a mirror each way. The last two are what the canvas shows: copies of the sprite round it, to see it as a tile, and the frame before it in the animation, seen through it. An orange mark says that one of these is on.',
             keys: [
                 ['B E F', 'pen, eraser, fill'],
                 ['R L O', 'rectangle, line, circle'],
@@ -227,6 +227,8 @@ function spriteCards(): TourStep[] {
                 ['G', 'filled shapes'],
                 ['D', 'the next pattern'],
                 ['Shift+X or Y', 'mirror'],
+                ['T', 'the tiled view'],
+                ['Shift+O', 'onion skin'],
             ],
         },
         {
@@ -332,7 +334,7 @@ function mapCards(): TourStep[] {
             title: 'TOOLS',
             rect: railUsed(),
             badge: 'below',
-            text: 'The tools are at the top: pen, eraser, fill, rectangle, select, and the one for objects. Under the line is what the view shows: the grid, the room guides, the other layers, and the minimap, which hides while the whole map is in view. An orange mark says that one of these is on.',
+            text: 'The tools are at the top: pen, eraser, fill, rectangle, select, and the one for objects. Under the line is what the view shows: the grid, the room guides, the other layers, the flags of the tiles, and the minimap, which hides while the whole map is in view. An orange mark says that one of these is on.',
             keys: [
                 ['B E F', 'pen, eraser, fill'],
                 ['R S', 'rectangle, select'],
@@ -340,6 +342,7 @@ function mapCards(): TourStep[] {
                 ['G', 'the grid'],
                 ['Shift+G', 'the room guides'],
                 ['H', 'the other layers'],
+                ['Shift+F', 'the flags of the tiles'],
                 ['M', 'the minimap'],
             ],
         },
@@ -597,7 +600,7 @@ function gameCards(): TourStep[] {
         {
             title: 'THE BAR',
             rect: bar,
-            text: 'PAUSE keeps the game on one frame, and STEP then runs one frame at a time, to look at a jump or an animation. RESTART plays it again from the start. To start and to end it, RUN is on the top bar, beside the GAME tab on every tab: it saves everything, your code too, and plays the project from the start. It is STOP while the game plays: that ends the game, and what it changed is gone. FIT shows the game as large as it goes. POP OUT gives it a window of its own, where it plays on while you work on other tabs. SET LABEL puts the picture on the cartridge that dithrkit export --png makes.',
+            text: 'PAUSE keeps the game on one frame, and STEP then runs one frame at a time, to look at a jump or an animation. RESTART plays it again from the start. To start and to end it, RUN is on the top bar, beside the GAME tab on every tab: it saves everything, your code too, and plays the project from the start. It is STOP while the game plays: that ends the game, and what it changed is gone. FIT shows the game as large as it goes. POP OUT gives it a window of its own, where it plays on while you work on other tabs. SET LABEL puts the picture on the cartridge that EXPORT makes, on the CART page of SETTINGS.',
             keys: [
                 ['F5', 'save, and play from the start'],
                 ['Shift+F5', 'stop'],
