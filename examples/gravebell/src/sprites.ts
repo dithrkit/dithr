@@ -1,19 +1,19 @@
 // What is where on the sprite sheet, the sprite flags, and the palette's colours.
 
-/** A tile and a sprite are 16 pixels square. */
-export const TILE = 16;
+/** A tile and a sprite are 8 pixels square. Large things are several sprites side by side. */
+export const TILE = 8;
 
 // Sprites, counted along the sheet's rows of 16
 export const S_DUG_HOLE = 7;
 export const S_WEEDS_CUT = 9;
-export const S_SPADE_STUCK = 29;
-export const S_PLAYER_DOWN = 48;
-export const S_PLAYER_UP = 50;
-export const S_PLAYER_SIDE = 52;
-export const S_SPADE_V = 54;
-export const S_SPADE_H = 55;
-export const S_FLAME = 64;
-export const S_FLAME_OUT = 65;
+export const S_SPADE_STUCK = 20;
+export const S_SPADE_V = 21;
+export const S_SPADE_H = 22;
+export const S_FLAME = 23;
+export const S_FLAME_OUT = 24;
+export const S_PLAYER_DOWN = 32;
+export const S_PLAYER_UP = 34;
+export const S_PLAYER_SIDE = 36;
 
 // Sprite flags, as cart.json names them
 export const FLAG_SOLID = 0;

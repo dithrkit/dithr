@@ -17,8 +17,8 @@
     "sheet": "sprites.hex",
     "flags": "flags.hex",
     "flagNames": ["solid", "dig", "cut", "grave"],
-    "tileW": 16,
-    "tileH": 16
+    "tileW": 8,
+    "tileH": 8
   },
   "input": {
     "default_mappings": {

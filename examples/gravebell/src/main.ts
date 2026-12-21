@@ -145,21 +145,21 @@ function updatePlay(dt: number): void {
 function pickUp(): void {
     if (!spadeAt) return;
     const stands = standsAt();
-    if (math.dist(stands.x, stands.y, spadeAt.x + 8, spadeAt.y + 10) > 11) return;
+    if (math.dist(stands.x, stands.y, spadeAt.x + 4, spadeAt.y + 5) > 7) return;
     spadeAt = null;
     player.hasSpade = true;
     showHint('The spade. Z swings it', 4);
 }
 
 function spadeLanded(struck: Struck, cx: number, cy: number): void {
-    const x = cx * TILE + 8;
-    const y = cy * TILE + 9;
+    const x = cx * TILE + 4;
+    const y = cy * TILE + 5;
     switch (struck) {
         case 'cut':
-            throwBits(x, y, 9, [15, 16, 14]);
+            throwBits(x, y, 7, [15, 16, 14]);
             break;
         case 'dug':
-            throwBits(x, y, 7, [10, 11, 9]);
+            throwBits(x, y, 6, [10, 11, 9]);
             showHint('Nothing but earth');
             break;
         case 'grave':
@@ -173,10 +173,10 @@ function spadeLanded(struck: Struck, cx: number, cy: number): void {
 function throwBits(x: number, y: number, count: number, colours: number[]): void {
     for (let i = 0; i < count; i++) {
         bits.push({
-            x: x + math.rnd(10) - 5,
-            y: y + math.rnd(6) - 3,
-            vx: math.rnd(60) - 30,
-            vy: -20 - math.rnd(40),
+            x: x + math.rnd(6) - 3,
+            y: y + math.rnd(4) - 2,
+            vx: math.rnd(40) - 20,
+            vy: -15 - math.rnd(30),
             life: 0.3 + math.rnd(0.25),
             colour: colours[math.rndInt(colours.length)],
         });
@@ -187,7 +187,7 @@ function updateBits(dt: number): void {
     for (const bit of bits) {
         bit.x += bit.vx * dt;
         bit.y += bit.vy * dt;
-        bit.vy += 220 * dt;
+        bit.vy += 160 * dt;
         bit.life -= dt;
     }
     bits = bits.filter((bit) => bit.life > 0);

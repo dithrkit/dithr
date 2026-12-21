@@ -32,13 +32,15 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 ### Added
 
 - **Gravebell, an example top-down adventure**, in place of the `platformer` example. Its
-  village is one map of rooms, each a screen of 20 by 10 tiles: the view holds on a room and
-  slides to the next when you walk off an edge, and the game reads the room size from the
-  map, where MAP SETTINGS keeps it. The map uses all six layers a map may have: the ground,
-  what stands on it, one layer for each of the two hours the village will have, what is drawn
-  over the player, and the objects. What is solid, what the spade cuts and where it digs are
-  sprite flags. It is begun, not finished: so far there are the eight rooms of the lower
-  graveyard, the spade, and the three open graves the game is about.
+  village is one map of rooms, each a screen of 40 by 20 tiles of 8 pixels: the view holds on
+  a room and slides to the next when you walk off an edge, and the game reads the room size
+  from the map, where MAP SETTINGS keeps it. The map uses all six layers a map may have: the
+  ground, what stands on it, one layer for each of the two hours the village will have, what
+  is drawn over the player, and the objects. Its sprites are 8×8, and the large things (the
+  hut, a tree, an open grave) are blocks of them side by side on the sheet. What is solid,
+  what the spade cuts and where it digs are sprite flags. It is begun, not finished: so far
+  there are the eight rooms of the lower graveyard, the spade, and the three open graves the
+  game is about.
 
 - **Exports carry the notices of what is in the player.** The web export, the desktop
   export and each desktop archive now have a `NOTICES.txt` with the licenses of dithr,

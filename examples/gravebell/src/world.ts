@@ -33,8 +33,8 @@ interface World {
 export const world: World = {
     w: 0,
     h: 0,
-    roomW: 20,
-    roomH: 10,
+    roomW: 40,
+    roomH: 20,
     ground: 0,
     props: 1,
     waking: 2,
@@ -55,8 +55,8 @@ export function readWorld(): void {
 
     world.w = map.width();
     world.h = map.height();
-    world.roomW = data?.roomW ?? 20;
-    world.roomH = data?.roomH ?? 10;
+    world.roomW = data?.roomW ?? 40;
+    world.roomH = data?.roomH ?? 20;
     world.ground = layerNamed('ground', 0);
     world.props = layerNamed('props', 1);
     world.waking = layerNamed('waking', 2);

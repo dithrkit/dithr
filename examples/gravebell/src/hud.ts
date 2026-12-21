@@ -53,13 +53,13 @@ export function drawHud(runTime: number, buried: number): void {
 
     // Health: a candle for each, lit or burnt out
     for (let i = 0; i < player.healthMax; i++) {
-        gfx.spr(i < player.health ? S_FLAME : S_FLAME_OUT, 2 + i * 12, 1);
+        gfx.spr(i < player.health ? S_FLAME : S_FLAME_OUT, 4 + i * 10, 6);
     }
 
     // What is in hand
-    gfx.rect(94, 1, 111, 17, COL_SLATE);
-    if (player.hasSpade) gfx.spr(S_SPADE_V, 95, 1);
-    gfx.print('Z', 114, 7, COL_GREY_BLUE);
+    gfx.rect(96, 3, 109, 16, COL_SLATE);
+    if (player.hasSpade) gfx.spr(S_SPADE_V, 99, 6);
+    gfx.print('Z', 113, 7, COL_GREY_BLUE);
 
     // The three graves: a headstone for each, pale once it is filled
     for (let i = 0; i < GRAVES; i++) {

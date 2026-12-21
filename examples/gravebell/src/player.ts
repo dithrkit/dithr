@@ -16,12 +16,12 @@ import {
 } from './sprites';
 import { solidAt, spriteAt, world } from './world';
 
-const SPEED = 64; // pixels per second
+const SPEED = 48; // pixels per second
 const SWING_TIME = 0.26;
 /** How far in front of the apprentice the spade lands, in pixels. */
-const REACH = 12;
+const REACH = 7;
 /** How many pixels of a corner the apprentice steps round without being steered. */
-const CORNER = 5;
+const CORNER = 3;
 
 export type Dir = 'down' | 'up' | 'left' | 'right';
 
@@ -68,15 +68,15 @@ export function resetPlayer(x: number, y: number): void {
 
 /** The middle of the apprentice's feet: where they stand. */
 export function standsAt(): { x: number; y: number } {
-    return { x: player.x + 8, y: player.y + 12 };
+    return { x: player.x + 4, y: player.y + 6 };
 }
 
-// The feet: a box 10 wide and 7 tall at the bottom of the sprite
+// The feet: a box 6 wide and 4 tall at the bottom of the sprite
 function blocked(x: number, y: number): boolean {
-    const left = x + 3;
-    const right = x + 12;
-    const top = y + 9;
-    const bottom = y + 15;
+    const left = x + 1;
+    const right = x + 6;
+    const top = y + 4;
+    const bottom = y + 7;
     return (
         solidAt(left, top) || solidAt(right, top) || solidAt(left, bottom) || solidAt(right, bottom)
     );
@@ -140,12 +140,12 @@ function roundCorner(moveX: number, moveY: number): number {
 
 /** The cell the spade lands in. */
 function struckCell(): { cx: number; cy: number } {
-    let px = player.x + 8;
-    let py = player.y + 10;
+    let px = player.x + 4;
+    let py = player.y + 5;
     if (player.dir === 'left') px -= REACH;
     if (player.dir === 'right') px += REACH;
     if (player.dir === 'up') py -= REACH;
-    if (player.dir === 'down') py += REACH + 2;
+    if (player.dir === 'down') py += REACH;
     return { cx: math.flr(px / TILE), cy: math.flr(py / TILE) };
 }
 
@@ -180,16 +180,16 @@ function drawSpade(x: number, y: number): void {
     const raised = player.swing > SWING_TIME / 2;
     switch (player.dir) {
         case 'right':
-            gfx.spr(S_SPADE_H, x + (raised ? 8 : 11), y + (raised ? -5 : 2));
+            gfx.spr(S_SPADE_H, x + (raised ? 4 : 6), y + (raised ? -3 : 1));
             break;
         case 'left':
-            gfx.spr(S_SPADE_H, x - (raised ? 8 : 11), y + (raised ? -5 : 2), 1, 1, true);
+            gfx.spr(S_SPADE_H, x - (raised ? 4 : 6), y + (raised ? -3 : 1), 1, 1, true);
             break;
         case 'down':
-            gfx.spr(S_SPADE_V, x + (raised ? 6 : 0), y + (raised ? 7 : 11));
+            gfx.spr(S_SPADE_V, x + (raised ? 4 : 0), y + (raised ? 3 : 6));
             break;
         case 'up':
-            gfx.spr(S_SPADE_V, x - (raised ? 6 : 0), y - (raised ? 8 : 12), 1, 1, false, true);
+            gfx.spr(S_SPADE_V, x - (raised ? 4 : 0), y - (raised ? 4 : 7), 1, 1, false, true);
             break;
     }
 }
