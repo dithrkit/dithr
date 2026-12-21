@@ -18,6 +18,7 @@ import {
 } from './config.js';
 import { drawDividers, updateDividers } from './dividers.js';
 import { closeSheetView } from './sheet_strip.js';
+import { settleCartPage } from './cart_page.js';
 import { clearCommand, command } from './commands.js';
 import { clearHint } from './hint.js';
 import {
@@ -181,6 +182,8 @@ function initEditor(): void {
     evt.on('text:input', onTextInput);
     // The last save, as the window closes
     evt.on('sys:quit', () => {
+        // A text being typed on the settings' CART page is cart.json's
+        settleCartPage();
         saveAssets(true);
         // Code is not written over the file without being asked: it is kept for next time
         keepUnsavedCode();

@@ -2061,6 +2061,84 @@ static void test_cart_json_edit(void)
     DTR_PASS();
 }
 
+// withValue's result for a cart.json's text, as JSON: a value of the settings' CART page changed
+static const char *
+prv_cart_value(dtr_console_t *con, const char *text, const char *field, const char *value)
+{
+    char code[512];
+
+    snprintf(
+        code, sizeof(code), "JSON.stringify(cartForm.withValue(%s, '%s', %s))", text, field, value);
+    return prv_js(con, code);
+}
+
+static void test_cart_json_values(void)
+{
+    static const char BASE[] = "'{\\n  \"title\": \"A\",\\n  \"code\": \"x\"\\n}\\n'";
+    static const char TIMING[] =
+        "'{\\n  \"title\": \"A\",\\n  \"timing\": { \"ups\": 120 },\\n  \"code\": \"x\"\\n}\\n'";
+    dtr_console_t *con = prv_open();
+
+    // Only the value changes, and what is in it is written as JSON
+    DTR_ASSERT_EQ_STR(prv_cart_value(con, BASE, "title", "'B \"q\"'"),
+                      "\"{\\n  \\\"title\\\": \\\"B \\\\\\\"q\\\\\\\"\\\",\\n  \\\"code\\\": "
+                      "\\\"x\\\"\\n}\\n\"");
+    // One the file does not have goes after those that come before it on the page
+    DTR_ASSERT_EQ_STR(prv_cart_value(con, BASE, "author", "'Me'"),
+                      "\"{\\n  \\\"title\\\": \\\"A\\\",\\n  \\\"author\\\": \\\"Me\\\",\\n  "
+                      "\\\"code\\\": \\\"x\\\"\\n}\\n\"");
+    DTR_ASSERT_EQ_STR(prv_cart_value(con, BASE, "id", "'com.me'"),
+                      "\"{\\n  \\\"title\\\": \\\"A\\\",\\n  \\\"id\\\": \\\"com.me\\\",\\n  "
+                      "\\\"code\\\": \\\"x\\\"\\n}\\n\"");
+    // ... or last, with none of them there
+    DTR_ASSERT_EQ_STR(prv_cart_value(con, "'{\\n  \"code\": \"x\"\\n}\\n'", "title", "'T'"),
+                      "\"{\\n  \\\"code\\\": \\\"x\\\",\\n  \\\"title\\\": \\\"T\\\"\\n}\\n\"");
+    DTR_ASSERT_EQ_STR(prv_cart_value(con, "'{}'", "title", "'T'"),
+                      "\"{ \\\"title\\\": \\\"T\\\" }\"");
+    // A value of a section: the section is made for it, or it joins the others there
+    DTR_ASSERT_EQ_STR(prv_cart_value(con, BASE, "fps", "30"),
+                      "\"{\\n  \\\"title\\\": \\\"A\\\",\\n  \\\"code\\\": \\\"x\\\",\\n  "
+                      "\\\"timing\\\": { \\\"fps\\\": 30 }\\n}\\n\"");
+    DTR_ASSERT_EQ_STR(prv_cart_value(con, TIMING, "fps", "30"),
+                      "\"{\\n  \\\"title\\\": \\\"A\\\",\\n  \\\"timing\\\": { \\\"ups\\\": 120, "
+                      "\\\"fps\\\": 30 },\\n  \\\"code\\\": \\\"x\\\"\\n}\\n\"");
+    DTR_ASSERT_EQ_STR(prv_cart_value(con, TIMING, "ups", "90"),
+                      "\"{\\n  \\\"title\\\": \\\"A\\\",\\n  \\\"timing\\\": { \\\"ups\\\": 90 },"
+                      "\\n  \\\"code\\\": \\\"x\\\"\\n}\\n\"");
+    // Something else where the section should be, or text that is not a JSON object, is left alone
+    DTR_ASSERT_EQ_STR(prv_cart_value(con, "'{ \"timing\": 5 }'", "fps", "30"), "null");
+    DTR_ASSERT_EQ_STR(prv_cart_value(con, "'[1]'", "title", "'T'"), "null");
+    DTR_ASSERT_EQ_STR(prv_cart_value(con, "'{ oops'", "title", "'T'"), "null");
+
+    // What the page shows is what the game has: the engine's value where the file has none,
+    // what the engine makes of one of another kind, a number whole and within its limits
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[cartForm.textOf({}, 'title'), cartForm.textOf({title: null}, 'title'),"
+               " cartForm.textOf({title: 5}, 'title'), cartForm.textOf({}, 'author'),"
+               " cartForm.textOf({timing: 4}, 'title')].join()"),
+        "Untitled,Untitled,5,,Untitled");
+    // A text is not cut to what the engine keeps, which is counted in bytes: it is said
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[cartForm.textOf({version: 'v'.repeat(40)}, 'version').length,"
+                             " cartForm.tooLong('version', 'v'.repeat(31)),"
+                             " cartForm.tooLong('version', 'v'.repeat(32)),"
+                             " cartForm.tooLong('version', '\\u00e9'.repeat(15)),"
+                             " cartForm.tooLong('version', '\\u00e9'.repeat(16)),"
+                             " cartForm.tooLong('version', '\\u{1f600}'.repeat(8))].join()"),
+                      "40,false,true,false,true,true");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[{}, {timing: 4}, {timing: {fps: null}}, {timing: {fps: 'x'}},"
+                             " {timing: {fps: '30'}}, {timing: {fps: 500}}, {timing: {fps: 2}},"
+                             " {timing: {fps: 29.7}}]"
+                             ".map((cart) => cartForm.numberOf(cart, 'fps')).join()"),
+                      "60,60,60,15,30,60,15,29");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartForm.numberOf({timing: {ups: 500}}, 'ups')"), "240");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_settings_screen(void)
 {
     static const char WITH_3[] = "{\n"
@@ -2303,6 +2381,183 @@ static void prv_host_click(dtr_host_t *host, const char *area)
     prv_host_send(host, SDL_EVENT_MOUSE_MOTION, rect[0] + 2, rect[1] + 2);
     prv_host_send(host, SDL_EVENT_MOUSE_BUTTON_DOWN, rect[0] + 2, rect[1] + 2);
     prv_host_send(host, SDL_EVENT_MOUSE_BUTTON_UP, rect[0] + 2, rect[1] + 2);
+}
+
+static void test_cart_page(void)
+{
+    static const char TITLED[] = "{\n"
+                                 "  \"title\": \"coin room\",\n"
+                                 "  \"code\": \"dist/main.js\"\n"
+                                 "}\n";
+    static const char AUTHOR[] = "{\n"
+                                 "  \"title\": \"coin room\",\n"
+                                 "  \"author\": \"me\",\n"
+                                 "  \"code\": \"dist/main.js\"\n"
+                                 "}\n";
+    static const char BROKEN[] = "{ oops";
+    static const char LONG[] =
+        "{ \"version\": \"01234567890123456789012345678901234567890123456789\" }";
+    const char    *said = "uikit.emptyShown().join('|')";
+    dtr_console_t *con  = prv_open();
+
+    // CART is the second page of the settings, and stays the one shown
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsPage"), "0");
+    prv_click_button(con, "settings:page:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsPage"), "1");
+    // The arrows are not the editor's settings' there
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.settingsRow, config.CODE_FONT].join()"), "0,sm");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), CART_JSON);
+
+    // A title typed is written on Enter, not before, and nothing else in the file changes
+    prv_click_button(con, "cart:title");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "coin room");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), CART_JSON);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), TITLED);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Title: coin room, in cart.json");
+
+    // Esc in a field puts back what it had and leaves the page open
+    prv_click_button(con, "cart:author");
+    prv_type(con, "zz");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), TITLED);
+    // A text is written too when the keys go to another control
+    prv_click_button(con, "cart:author");
+    prv_type(con, "me");
+    prv_click_button(con, "cart:version");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), AUTHOR);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Author: me, in cart.json");
+    // ... or the page closes, by its cross or for the other page, whose bar says so
+    prv_type(con, "2");
+    prv_click_button(con, "settings:page:0");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "  \"version\": \"2\",\n") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Version: 2, in cart.json");
+    prv_click_button(con, "settings:page:1");
+    prv_click_button(con, "cart:description");
+    prv_type(con, "a room");
+    prv_click_button(con, "settings:close");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "false");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "  \"description\": \"a room\",\n") != NULL);
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsPage"), "1");
+
+    // An app id has no spaces; a title with nothing in it is the one the game would have
+    prv_click_button(con, "cart:id");
+    prv_type(con, "com.me my");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "  \"id\": \"com.memy\",\n") != NULL);
+    prv_click_button(con, "cart:title");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "  \"title\": \"Untitled\",\n") != NULL);
+
+    // The frame rate is stepped or typed, within what the engine takes; Esc while a number is
+    // typed is the number's
+    prv_click_button(con, "cart:fps:minus");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "  \"timing\": { \"fps\": 59 }\n") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Frames a second: 59, in cart.json");
+    prv_set_stepper(con, "cart:fps:value", "30");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"timing\": { \"fps\": 30 }") != NULL);
+    prv_set_stepper(con, "cart:fps:value", "5");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"timing\": { \"fps\": 15 }") != NULL);
+    prv_set_stepper(con, "cart:ups:value", "999");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"timing\": { \"fps\": 15, \"ups\": 240 }") != NULL);
+    prv_set_stepper(con, "cart:ups:value", "20");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"ups\": 240 }") != NULL);
+
+    // While cart.json is open on the code tab with edits that are not saved, the form waits,
+    // and has the button that saves them
+    (void)prv_js(con, "openFile('cart.json'); st.dirty = true; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.msg = ''; 0");
+    prv_click_button(con, "cart:fps:plus");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"fps\": 15,") != NULL);
+    // Its controls take no press: nothing was tried, so nothing is said of it
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "");
+    prv_click_button(con, "cart:save");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.dirty"), "false");
+    prv_click_button(con, "cart:fps:plus");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"fps\": 16,") != NULL);
+    // ... and the open copy has what the form wrote
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf.some((line) => line.includes('\"fps\": 16'))"), "true");
+
+    // A text the file has longer than the game keeps is shown whole and kept whole: a letter
+    // taken from it is one letter fewer in the file
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", LONG, strlen(LONG)));
+    prv_frames(con, 40);
+    prv_click_button(con, "cart:version");
+    prv_tap(con, SDL_SCANCODE_END);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"),
+                      "{ \"version\": \"0123456789012345678901234567890123456789012345678\" }");
+
+    // A file changed by another program is read again
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", CART_JSON, strlen(CART_JSON)));
+    prv_frames(con, 40);
+    prv_click_button(con, "cart:fps:minus");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"timing\": { \"fps\": 59 }") != NULL);
+
+    // One that is not JSON has no form, but the way to the file
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", BROKEN, strlen(BROKEN)));
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, said), "cart.json does not read as JSON");
+    prv_click_button(con, "cart:broken");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.settingsOpen, st.activeTab, st.fname].join()"),
+                      "false,0,cart.json");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), BROKEN);
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+static void test_cart_page_text_before_play(void)
+{
+    dtr_console_t *con = prv_open();
+
+    // The game reads cart.json: a title still being typed is written before it is played
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    prv_click_button(con, "settings:page:1");
+    prv_click_button(con, "cart:title");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "late");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), CART_JSON);
+    (void)prv_js(con, "game.play(); 0");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"title\": \"late\"") != NULL);
+    prv_close(con);
+
+    // ... and before the window closes
+    con = prv_open();
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    prv_click_button(con, "settings:page:1");
+    prv_click_button(con, "cart:author");
+    prv_type(con, "me");
+    (void)prv_js(con, "evt.emit('sys:quit'); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"author\": \"me\"") != NULL);
+
+    prv_close(con);
+    DTR_PASS();
 }
 
 static void test_play_edit_and_stop(void)
@@ -16794,7 +17049,10 @@ int main(void)
     DTR_RUN_TEST(test_api_help);
     DTR_RUN_TEST(test_complete_other_files);
     DTR_RUN_TEST(test_cart_json_edit);
+    DTR_RUN_TEST(test_cart_json_values);
     DTR_RUN_TEST(test_settings_screen);
+    DTR_RUN_TEST(test_cart_page);
+    DTR_RUN_TEST(test_cart_page_text_before_play);
     DTR_RUN_TEST(test_play_edit_and_stop);
     DTR_RUN_TEST(test_game_pop_out);
     DTR_RUN_TEST(test_game_states);
