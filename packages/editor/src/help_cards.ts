@@ -332,7 +332,7 @@ function mapCards(): TourStep[] {
             title: 'TOOLS',
             rect: railUsed(),
             badge: 'below',
-            text: 'The tools are at the top: pen, eraser, fill, rectangle, select, and the one for objects. Under the line is what the view shows: the grid, the room guides, the other layers, and the minimap, which hides while the whole map is in view. An orange mark says that one of these is on.',
+            text: 'The tools are at the top: pen, eraser, fill, rectangle, select, and the one for objects. Under the line is what the view shows: the grid, the room guides, the other layers, the flags of the tiles, and the minimap, which hides while the whole map is in view. An orange mark says that one of these is on.',
             keys: [
                 ['B E F', 'pen, eraser, fill'],
                 ['R S', 'rectangle, select'],
@@ -340,6 +340,7 @@ function mapCards(): TourStep[] {
                 ['G', 'the grid'],
                 ['Shift+G', 'the room guides'],
                 ['H', 'the other layers'],
+                ['Shift+F', 'the flags of the tiles'],
                 ['M', 'the minimap'],
             ],
         },

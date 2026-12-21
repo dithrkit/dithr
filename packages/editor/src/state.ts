@@ -115,6 +115,8 @@ export const st = {
     mapTool: 0, // 0=pen, 1=eraser, 2=fill, 3=rect
     mapGridOn: true,
     mapRooms: true, // show where the map's rooms end
+    mapFlags: false, // mark the tiles whose sprite has a flag
+    mapFlagMask: 0xffff, // the flags that are marked, a bit each
     // The tiles and stamps painted with last, the latest first: the top-left tile and the size in tiles
     mapRecent: [] as Brush[],
     /** The folders open in the code tab's FILES pane, by path. Kept with the editor's settings. */

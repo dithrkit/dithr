@@ -161,7 +161,7 @@ cart sounds, so they are better done before a release than after it.
     - The map that the game starts on. _Cart. Built._
     - `map.levels()` and `map.currentLevel()` are named after maps: they are
       `map.list()` and `map.current()`. _Cart. Built._
-    - Flags shown on the map.
+    - Flags shown on the map. _Built._
     - An object's properties, with the types and names the cart uses offered.
 - SFX and Music
     - A loop plays what is before it once, then goes round. _Cart. Built._

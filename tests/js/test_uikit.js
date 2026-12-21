@@ -1722,6 +1722,59 @@ function fillIndex(x, y, col) {
     frame(scene);
 })();
 
+// A line of a menu may have a square of colour before its label
+(function () {
+    var anchor = ui.rect(100, 100, 40, 14);
+    var plain = [
+        { label: "Solid", tick: true },
+        { label: "Lamp", tick: false },
+    ];
+    var marked = [
+        { label: "Solid", tick: true, swatch: { ink: 16 } },
+        { label: "Lamp", tick: false, swatch: { ink: 12, hollow: true } },
+    ];
+    var items = plain;
+    var scene = function () {
+        return kit.menu("sw", anchor, items);
+    };
+    var widthOf = function () {
+        var found = null;
+        drawn.forEach(function (op) {
+            if (op[0] === "edge" && op[5] === T.popEdge) found = op[3] - op[1];
+        });
+        return found;
+    };
+    var ops = function (kind, col) {
+        return drawn
+            .filter(function (op) {
+                return op[0] === kind && op[5] === col;
+            })
+            .map(function (op) {
+                return op.slice(1, 5).join();
+            })
+            .join(" ");
+    };
+    var wide;
+
+    point(600, 400);
+    frame(scene);
+    wide = widthOf();
+    assertEq(ops("fill", 16), "", "no square without a swatch");
+    hit(key.ESCAPE, scene);
+    frame(function () {});
+
+    // The menu is wider by the square's room, and the label comes after it
+    items = marked;
+    frame(scene);
+    assertEq(widthOf(), wide + 9);
+    // A square of 5 pixels in the middle of its line, after the tick's room
+    assertEq(ops("fill", 16), "118,120,122,124", "the first line's square is filled");
+    assertEq(ops("edge", 12), "118,134,122,138", "the second line's is an outline");
+    assertEq(ops("fill", 12), "");
+    hit(key.ESCAPE, scene);
+    frame(function () {});
+})();
+
 // A button that opens a menu keeps whether it is open
 (function () {
     var res;

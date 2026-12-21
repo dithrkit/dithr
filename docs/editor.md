@@ -280,6 +280,13 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
   whole room. `+ LEFT`, `+ RIGHT`, `+ UP` and `+ DOWN` make the map a room larger
   at that side. Shift+G hides the guides. They restrict nothing: your code reads
   the size from `map.data()`.
+- **Flags** (Shift+F, the flag on the rail) marks the tiles whose sprite has a
+  flag, so that you see where the walls are, or what hurts. Each flag has a
+  color: an edge round the tile, with dots in it for flags 0 to 7. A tile with
+  several flags is divided among them. The line at the foot of the map names
+  the flags that are shown: click it to show some and not others.
+
+![The flags of the tiles shown on the map, with the list of them open](editor/map-flags.png)
 
 ## Sound effects
 

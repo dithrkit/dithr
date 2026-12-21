@@ -28,7 +28,7 @@ const SIDE_MAX_W = 340;
 
 /** The buttons of the rail, as many as MAP_TOOLS and railSwitches() of map_editor.ts have. */
 const RAIL_TOOLS = 6;
-const RAIL_SWITCHES = 4;
+const RAIL_SWITCHES = 5;
 
 /** The TILE pane's height: the tile, the size, the flags, the recent ones and the button. */
 const TILE_H = 132;
@@ -117,6 +117,11 @@ function miniSize(viewH: number): { w: number; h: number } {
         h: Math.max(Math.floor(tall * scale), 6),
     };
     return viewH - mini.h - kit.size.title - kit.size.inner < MIN_OVER_MINI ? { w: 0, h: 0 } : mini;
+}
+
+/** The width the line of the flags shown may have: the view's, less the minimap's pane. */
+export function flagRoom(shell: Shell): number {
+    return shell.view.w - (shell.miniPane.w > 0 ? shell.miniPane.w + kit.size.gap : 0);
 }
 
 /**

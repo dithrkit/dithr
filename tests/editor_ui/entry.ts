@@ -84,6 +84,7 @@ import { shownColour } from "../../packages/editor/src/color_picker.js";
 import { shownRemoval } from "../../packages/editor/src/color_remove.js";
 import { mapHist } from "../../packages/editor/src/map_history.js";
 import { whereText } from "../../packages/editor/src/map_rooms.js";
+import * as mapFlags from "../../packages/editor/src/map_flags.js";
 import * as mapObjects from "../../packages/editor/src/map_objects.js";
 import { flagText } from "../../packages/editor/src/map_panes.js";
 import * as mapTiles from "../../packages/editor/src/map_tiles.js";
@@ -208,5 +209,6 @@ Object.assign(globalThis, {
     mapTiles,
     mapView,
     whereText,
+    mapFlags,
     kitScene,
 });
