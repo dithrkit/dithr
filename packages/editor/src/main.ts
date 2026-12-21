@@ -283,6 +283,8 @@ export function _save() {
         mapTool: st.mapTool,
         mapGridOn: st.mapGridOn,
         mapRooms: st.mapRooms,
+        mapFlags: st.mapFlags,
+        mapFlagMask: st.mapFlagMask,
         mapZoom: st.mapZoom,
         mapFit: st.mapFit,
         mapGhostLayers: st.mapGhostLayers,
@@ -378,6 +380,8 @@ export function _restore(s: any): void {
     st.mapTool = s.mapTool || 0;
     st.mapGridOn = s.mapGridOn !== undefined ? s.mapGridOn : true;
     st.mapRooms = s.mapRooms !== undefined ? s.mapRooms : true;
+    st.mapFlags = s.mapFlags === true;
+    st.mapFlagMask = typeof s.mapFlagMask === 'number' ? s.mapFlagMask & 0xffff : 0xffff;
     st.mapZoom = s.mapZoom || mapOpenZoom();
     st.mapFit = s.mapFit || false;
     st.mapGhostLayers = s.mapGhostLayers || false;
