@@ -11,6 +11,8 @@ tests/editor_ui/project/sfx.json
 examples/lamplighter/map.json
 examples/lamplighter/music.json
 examples/lamplighter/sfx.json
-examples/tilemap/map.json
+# In the editor's format too, so that saving them in the editor changes nothing
+examples/cinderdeep/music.json
+examples/cinderdeep/sfx.json
 # The editor bundle, written by dithrkit dev and the Run Editor task in a checkout
 packages/sdk/editor/

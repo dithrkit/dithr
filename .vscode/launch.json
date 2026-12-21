@@ -35,11 +35,11 @@
       "preLaunchTask": "Build (Debug)"
     },
     {
-      "name": "Tilemap",
+      "name": "Cinderdeep",
       "type": "cppvsdbg",
       "request": "launch",
       "program": "${workspaceFolder}/build/debug/Debug/dithr.exe",
-      "args": ["${workspaceFolder}/examples/tilemap/cart.json"],
+      "args": ["${workspaceFolder}/examples/cinderdeep/cart.json"],
       "cwd": "${workspaceFolder}",
       "environment": [],
       "console": "integratedTerminal",
@@ -64,7 +64,7 @@
       "description": "Select cart to run",
       "options": [
         "${workspaceFolder}/examples/hello_world/cart.json",
-        "${workspaceFolder}/examples/tilemap/cart.json",
+        "${workspaceFolder}/examples/cinderdeep/cart.json",
         "${workspaceFolder}/examples/platformer/cart.json"
       ],
       "default": "${workspaceFolder}/examples/hello_world/cart.json"

@@ -78,7 +78,7 @@ lands on a smaller codebase.
   performance benchmark), `synth_demo` and `touch_demo`. The `editor` example
   moved into `packages/editor` in milestone 2. `touch_demo` was added during
   milestone 1 to replace `postfx_demo` as the cart the browser touch test runs
-  on. The other seventeen are removed: `audio_demo`, `collision_demo`, `drawlist_demo`,
+  on. In December 2026 `cinderdeep`, a roguelike, replaced `tilemap`. The other seventeen are removed: `audio_demo`, `collision_demo`, `drawlist_demo`,
   `event_demo`, `gauntlet_clone`, `input_demo`, `map_demo`, `palette_fx`,
   `particles_demo`, `persistence`, `postfx_demo`, `raycaster`,
   `sprite_animation`, `sys_explorer`, `transition_demo`, `tween_showcase` and

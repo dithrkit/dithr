@@ -80,8 +80,8 @@ npx dithrkit run
 ```
 
 `examples/hello_world` is a complete version of this cart. Larger examples in
-`examples/` show synth sound (`synth_demo`), tilemaps (`tilemap`), and touch
-input (`touch_demo`).
+`examples/` show synth sound (`synth_demo`), maps made in code (`cinderdeep`),
+and touch input (`touch_demo`).
 
 ---
 

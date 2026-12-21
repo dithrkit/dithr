@@ -35,7 +35,7 @@ jobs:
                   mkdir -p site/carts
                   # The SDK bundles with its own esbuild, not the example's
                   npm ci --ignore-scripts --prefix packages/sdk
-                  for example in lamplighter hello_world tilemap platformer spritemark synth_demo touch_demo; do
+                  for example in lamplighter hello_world cinderdeep platformer spritemark synth_demo touch_demo; do
                     (
                       cd "examples/$example"
                       npm ci --ignore-scripts

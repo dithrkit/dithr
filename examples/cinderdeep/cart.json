@@ -1,0 +1,49 @@
+{
+  "title": "Cinderdeep",
+  "author": "dithr",
+  "version": "0.1.0",
+  "description": "Go down eight floors for the Eternal Ember, then climb back out with it.",
+  "display": {
+    "palette": "palette.hex",
+    "width": 640,
+    "height": 360,
+    "windowWidth": 1280,
+    "windowHeight": 720,
+    "scaleMode": "expand",
+    "pauseKey": false
+  },
+  "timing": {
+    "fps": 60
+  },
+  "sprites": {
+    "sheet": "sprites.hex",
+    "flags": "flags.hex",
+    "flagNames": ["solid", "opaque", "door", "stairs", "flammable", "water", "deep"],
+    "tileW": 16,
+    "tileH": 16
+  },
+  "audio": {
+    "channels": 4,
+    "sfx": "sfx.json",
+    "music": "music.json"
+  },
+  "input": {
+    "default_mappings": {
+      "left": ["KEY_LEFT", "KEY_A", "PAD_LEFT"],
+      "right": ["KEY_RIGHT", "KEY_D", "PAD_RIGHT"],
+      "up": ["KEY_UP", "KEY_W", "PAD_UP"],
+      "down": ["KEY_DOWN", "KEY_S", "PAD_DOWN"],
+      "upleft": ["KEY_Q"],
+      "upright": ["KEY_E"],
+      "downleft": ["KEY_Z"],
+      "downright": ["KEY_C"],
+      "rest": ["KEY_SPACE", "PAD_A"],
+      "explore": ["KEY_X", "PAD_X"],
+      "stairs": ["KEY_PERIOD", "KEY_ENTER", "PAD_Y"],
+      "cancel": ["KEY_ESCAPE", "PAD_B"],
+      "items": ["KEY_I", "PAD_START"],
+      "map": ["KEY_V", "PAD_SELECT"]
+    }
+  },
+  "code": "dist/main.js"
+}
