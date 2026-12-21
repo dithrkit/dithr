@@ -178,7 +178,9 @@ When adding or changing a function in a namespace (or a new namespace):
   `test_editor_ui` checks that the editor saves them back unchanged: change
   them through the editor (or in its exact format), never by reformatting.
 - SDK templates in `packages/sdk/templates/` mirror the public API — keep them
-  compiling when the API changes.
+  compiling when the API changes. After a change to `templates/shell.html`, run
+  `node packages/sdk/scripts/build-shell-text.js`: the editor holds a copy of the
+  page (`packages/editor/src/shell_text.ts`), and an SDK test checks it.
 
 ## Git, commits, PRs
 

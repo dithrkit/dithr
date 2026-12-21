@@ -55,6 +55,8 @@ test("custom web shell resolution and validation use the cart directory", (t) =>
 
     const cart = { web: { shell: "web/custom.html" } };
     assert.equal(resolveShellPath(cartPath, cart), shellPath);
+    // A path written on Windows names the same file on every system, as it does for the engine
+    assert.equal(resolveShellPath(cartPath, { web: { shell: "web\\custom.html" } }), shellPath);
     assert.match(renderShell(shellPath, "Custom", "<script></script>"), /Custom/);
 });
 
@@ -132,4 +134,14 @@ test("web shell initialization writes Prettier-formatted cart.json", (t) => {
     const updated = initializeShell(cartPath, cart, false);
     assert.equal(fs.readFileSync(cartPath, "utf-8"), formatJson(updated));
     assert.match(fs.readFileSync(cartPath, "utf-8"), /"jump": \["Space", "Z"\]/);
+});
+
+test("the editor's copy of the page is the page", async () => {
+    const { SHELL, TEXT, read, shellText } = require("../scripts/build-shell-text.js");
+
+    assert.equal(
+        read(TEXT),
+        await shellText(read(SHELL)),
+        "shell_text.ts is not up to date: run node packages/sdk/scripts/build-shell-text.js",
+    );
 });

@@ -53,7 +53,8 @@ function resolveShellPath(cartPath, cart, overridePath) {
     if (configured) {
         // From cart.json, which a stranger may have written: stay in the project
         const projectDir = path.resolve(path.dirname(cartPath));
-        const shell = path.resolve(projectDir, configured);
+        // A `\` is between two names, as for the engine and the editor, on every system
+        const shell = path.resolve(projectDir, configured.replace(/\\/g, "/"));
         if (!isLinkFreeInside(projectDir, shell) || shell === projectDir) {
             throw new Error(
                 `web.shell in cart.json must be a file inside the project, not reached through a link: ${configured}`,
