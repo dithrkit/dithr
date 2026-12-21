@@ -4,7 +4,7 @@ dithr exposes **19 namespaces** to cart code. All functions are
 available as globals on their namespace object (e.g. `gfx.cls()`).
 
 A `?` marks an argument that can be left out. Passing `undefined` is the same as
-leaving it out: `gfx.print("HI", 4, 4, undefined, 2)` prints in the current colour.
+leaving it out: `gfx.print("HI", 4, 4, undefined, 2)` prints in the current color.
 
 ## Quick Start
 
@@ -21,7 +21,7 @@ both; this is the smallest version.
     // The bundled entry point, built from src/main.ts
     "code": "dist/main.js",
 
-    // The colours, the logical resolution, and the window size it is scaled into
+    // The colors, the logical resolution, and the window size it is scaled into
     "display": {
         "palette": "palette.hex",
         "width": 320,
@@ -32,10 +32,10 @@ both; this is the smallest version.
 }
 ```
 
-**`palette.hex`** is one `rrggbb` colour per line, and line _n_ is colour _n_.
-The code below uses colours 7 and 8, so the file needs at least nine lines.
+**`palette.hex`** is one `rrggbb` color per line, and line _n_ is color _n_.
+The code below uses colors 7 and 8, so the file needs at least nine lines.
 Without `display.palette` a cart has only black (0) and white (1). This is the
-start of the 16-colour palette that `npm create @dithrkit` writes:
+start of the 16-color palette that `npm create @dithrkit` writes:
 
 ```text
 000000
@@ -145,7 +145,7 @@ function _restore(s) {
 
 | Function   | Parameters                           | Returns | Description                                           |
 | ---------- | ------------------------------------ | ------- | ----------------------------------------------------- |
-| `cls`      | `col?`                               | —       | Clear the screen. Default colour 0                    |
+| `cls`      | `col?`                               | —       | Clear the screen. Default color 0                     |
 | `pset`     | `x?, y?, col?`                       | —       | Set a pixel                                           |
 | `pget`     | `x?, y?`                             | `int`   | Get the palette index at a pixel                      |
 | `line`     | `x0?, y0?, x1?, y1?, col?`           | —       | Draw a line                                           |
@@ -158,9 +158,9 @@ function _restore(s) {
 | `poly`     | `pts, col?`                          | —       | Polygon outline from flat `[x0,y0, x1,y1, ...]` array |
 | `polyfill` | `pts, col?`                          | —       | Filled convex polygon (fan-of-triangles)              |
 
-All colour parameters default to the current draw colour (set with
-`gfx.color()`). Omitting a colour passes `-1` internally, which resolves to
-the active colour.
+All color parameters default to the current draw color (set with
+`gfx.color()`). Omitting a color passes `-1` internally, which resolves to
+the active color.
 
 ```js
 // Draw a HUD panel with a border
@@ -183,7 +183,7 @@ gfx.print("HP: 100", 2, 5, 7);
 | `font`           | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in font at `xs`                                                                                                           |
 
 ```js
-// Centre a label on screen
+// Center a label on screen
 const msg = "GAME OVER";
 const w = gfx.textWidth(msg);
 gfx.print(msg, (320 - w) / 2, 87, 7);
@@ -222,7 +222,7 @@ gfx.font("xs");
 ```
 
 In `mavee` each letter has its own width: `i` is narrow and `m` is wide. It suits
-dialogue and menus: most text takes about a sixth less room, and words with many
+dialog and menus: most text takes about a sixth less room, and words with many
 narrow letters a quarter less. It has `sm` to
 `xl`, with the line heights above, and no `xs`.
 
@@ -273,7 +273,7 @@ gfx.font("xs");
 | `sprBatch`  | `data, count?`                                       | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`. Draws what `spr` draws for each                               |
 | `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?`             | —       | Stretch-blit a region of the spritesheet. `sw`/`sh` default to 8                                                                                    |
 | `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`            | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched |
-| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`). Pivot −1 (the default) = centre of the sprite                                   |
+| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`). Pivot −1 (the default) = center of the sprite                                   |
 | `sprAffine` | `idx?, x?, y?, origin_x?, origin_y?, rot_x?, rot_y?` | —       | Draw sprite with 2×2 affine transform. `rot_x`/`rot_y` = basis vectors (default identity)                                                           |
 
 ```js
@@ -283,12 +283,12 @@ gfx.spr(8, player.x, player.y, 2, 1, player.facing < 0, false);
 
 ### Indexed tilemap
 
-| Function  | Parameters                                  | Returns | Description                                                                                                                                                                                                     |
-| --------- | ------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tilemap` | `tiles, mapW, mapH, colors, tileW?, tileH?` | —       | Render an indexed-colour tilemap. `tiles` and `colors` are flat arrays (a `Uint8Array` is drawn without a copy); tile size defaults to 8×8; `mapW` and `mapH` are at most 4096 and `tileW`, `tileH` at most 256 |
+| Function  | Parameters                                  | Returns | Description                                                                                                                                                                                                    |
+| --------- | ------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tilemap` | `tiles, mapW, mapH, colors, tileW?, tileH?` | —       | Render an indexed-color tilemap. `tiles` and `colors` are flat arrays (a `Uint8Array` is drawn without a copy); tile size defaults to 8×8; `mapW` and `mapH` are at most 4096 and `tileW`, `tileH` at most 256 |
 
 `tiles` is a flat array of tile indices (one per cell, row-major). `colors`
-maps each tile index to a palette colour. Tiles outside the palette range are
+maps each tile index to a palette color. Tiles outside the palette range are
 skipped.
 
 ```js
@@ -320,7 +320,7 @@ gfx.tilemap(tiles, 4, 2, colors);
 if (gfx.sheetW() === 0) gfx.sheetCreate(128, 128, 8, 8);
 
 // Read and modify a pixel on the spritesheet
-var old = gfx.sget(16, 8); // get colour at (16, 8) on sheet
+var old = gfx.sget(16, 8); // get color at (16, 8) on sheet
 gfx.sset(16, 8, 7); // set it to white
 ```
 
@@ -349,23 +349,23 @@ Direct pixel read/write that bypasses the camera, clipping rectangle and
 palette remapping. Addresses run from 0 to `screenW * screenH - 1`, in
 row-major order.
 
-| Function | Parameters  | Returns | Description                                       |
-| -------- | ----------- | ------- | ------------------------------------------------- |
-| `poke`   | `addr, col` | —       | Write palette colour `col` at framebuffer address |
-| `peek`   | `addr`      | `int`   | Read palette index at framebuffer address         |
+| Function | Parameters  | Returns | Description                                      |
+| -------- | ----------- | ------- | ------------------------------------------------ |
+| `poke`   | `addr, col` | —       | Write palette color `col` at framebuffer address |
+| `peek`   | `addr`      | `int`   | Read palette index at framebuffer address        |
 
 ### Palette
 
-| Function | Parameters            | Returns | Description                                                                                                                                                |
-| -------- | --------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pal`    | `src?, dst?, screen?` | —       | Remap a colour. No arguments resets all remappings. `screen` 0 = draw palette, 1 = screen palette                                                          |
-| `palt`   | `col?, transparent?`  | —       | Mark a colour as transparent. No arguments resets all                                                                                                      |
-| `palSet` | `index, rgb`          | —       | Set the colour of palette slot `index` to `rgb`, written `0xRRGGBB`. Throws a `TypeError` unless both are numbers; an index outside the palette is ignored |
+| Function | Parameters            | Returns | Description                                                                                                                                               |
+| -------- | --------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pal`    | `src?, dst?, screen?` | —       | Remap a color. No arguments resets all remappings. `screen` 0 = draw palette, 1 = screen palette                                                          |
+| `palt`   | `col?, transparent?`  | —       | Mark a color as transparent. No arguments resets all                                                                                                      |
+| `palSet` | `index, rgb`          | —       | Set the color of palette slot `index` to `rgb`, written `0xRRGGBB`. Throws a `TypeError` unless both are numbers; an index outside the palette is ignored |
 
-The palette's colours come from the cart's `palette.hex` (see
+The palette's colors come from the cart's `palette.hex` (see
 [Cart Format](cart-format.md#palette)). `gfx.palSet` changes them while the
-game runs, for fades and colour cycling. `gfx.pal` remaps which colour a slot
-draws as, without changing any colour.
+game runs, for fades and color cycling. `gfx.pal` remaps which color a slot
+draws as, without changing any color.
 
 ```js
 // Fade slot 7 from white to black over the first 60 frames
@@ -375,13 +375,13 @@ gfx.palSet(7, (level << 16) | (level << 8) | level);
 
 ### State
 
-| Function | Parameters       | Returns | Description                                                                                                                                                |
-| -------- | ---------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `camera` | `x?, y?`         | —       | Set the camera offset. Default (0, 0)                                                                                                                      |
-| `clip`   | `x?, y?, w?, h?` | —       | Set the clipping rectangle. No arguments resets to the full framebuffer                                                                                    |
-| `fillp`  | `pattern?`       | —       | Set a 4×4 fill pattern as a 16-bit bitmask (default 0 = solid)                                                                                             |
-| `color`  | `col?`           | —       | Set the current draw colour. With no argument it sets colour 7 (the drawing colour starts as the palette's lightest colour, white without a `palette.hex`) |
-| `cursor` | `x?, y?`         | —       | Set the text cursor position                                                                                                                               |
+| Function | Parameters       | Returns | Description                                                                                                                                            |
+| -------- | ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `camera` | `x?, y?`         | —       | Set the camera offset. Default (0, 0)                                                                                                                  |
+| `clip`   | `x?, y?, w?, h?` | —       | Set the clipping rectangle. No arguments resets to the full framebuffer                                                                                |
+| `fillp`  | `pattern?`       | —       | Set a 4×4 fill pattern as a 16-bit bitmask (default 0 = solid)                                                                                         |
+| `color`  | `col?`           | —       | Set the current draw color. With no argument it sets color 7 (the drawing color starts as the palette's lightest color, white without a `palette.hex`) |
+| `cursor` | `x?, y?`         | —       | Set the text cursor position                                                                                                                           |
 
 ### Draw list (sprite batch)
 
@@ -620,7 +620,7 @@ which pad to query.
 
 `pad.LX` `pad.LY` `pad.RX` `pad.RY` `pad.TL` `pad.TR`
 
-`pad.TL` and `pad.TR` are the left and right analogue triggers.
+`pad.TL` and `pad.TR` are the left and right analog triggers.
 
 ```js
 // Move with the left stick, jump with A
@@ -1111,12 +1111,12 @@ entries.
 
 ### Profiling
 
-| Function    | Parameters | Returns                | Description                                                                                                                                                                                     |
-| ----------- | ---------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `perf`      |            | `object`               | Returns `{cpu, fixed_update_ms, update_ms, draw_ms, fps, frame, markers}`. `fixed_update_ms` is the time spent in `_fixedUpdate` last frame. `markers` is a label→ms map of user perf markers   |
-| `perfBegin` | `label`    | —                      | Start timing a named section (up to 16 markers per frame)                                                                                                                                       |
-| `perfEnd`   | `label`    | `float` or `undefined` | Stop timing, returns elapsed ms. Appears in `perf().markers`                                                                                                                                    |
-| `drawFps`   |            | —                      | Draw a colour-coded FPS counter with graph in the top-right corner, on top of the frame in the editor's colours whatever the cart's palette and camera. Green ≥ 90 %, orange ≥ 50 %, red < 50 % |
+| Function    | Parameters | Returns                | Description                                                                                                                                                                                   |
+| ----------- | ---------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `perf`      |            | `object`               | Returns `{cpu, fixed_update_ms, update_ms, draw_ms, fps, frame, markers}`. `fixed_update_ms` is the time spent in `_fixedUpdate` last frame. `markers` is a label→ms map of user perf markers |
+| `perfBegin` | `label`    | —                      | Start timing a named section (up to 16 markers per frame)                                                                                                                                     |
+| `perfEnd`   | `label`    | `float` or `undefined` | Stop timing, returns elapsed ms. Appears in `perf().markers`                                                                                                                                  |
+| `drawFps`   |            | —                      | Draw a color-coded FPS counter with graph in the top-right corner, on top of the frame in the editor's colors whatever the cart's palette and camera. Green ≥ 90 %, orange ≥ 50 %, red < 50 % |
 
 ```js
 // Show FPS and frame budget
@@ -1164,20 +1164,20 @@ and `particles.CIRCLE` (2).
 
 Fields of the `emit` config. All are optional:
 
-| Field                  | Default            | Description                                                          |
-| ---------------------- | ------------------ | -------------------------------------------------------------------- |
-| `x`, `y`               | 0                  | Where the particles start                                            |
-| `vx`, `vy`             | 0                  | Initial velocity in pixels per second                                |
-| `ax`, `ay`             | 0                  | Constant acceleration                                                |
-| `drag`                 | 0                  | How fast it slows down: 1 loses about two thirds of its speed in 1 s |
-| `life`                 | 1                  | Lifetime in seconds                                                  |
-| `color`                | the current colour | Palette index at birth                                               |
-| `color1`               | `color`            | Palette index at death; the colour is interpolated between the two   |
-| `size`                 | 1                  | Size in pixels                                                       |
-| `kind`                 | `particles.PIXEL`  | `particles.PIXEL`, `particles.RECT` or `particles.CIRCLE`            |
-| `count`                | 1                  | Burst size. Above 1, `spread`, `speedMin` and `speedMax` apply       |
-| `spread`               | 0                  | Cone half-angle in radians around the direction of `vx, vy`          |
-| `speedMin`, `speedMax` | 0                  | Random speed range for a burst; used when `speedMax > speedMin`      |
+| Field                  | Default           | Description                                                          |
+| ---------------------- | ----------------- | -------------------------------------------------------------------- |
+| `x`, `y`               | 0                 | Where the particles start                                            |
+| `vx`, `vy`             | 0                 | Initial velocity in pixels per second                                |
+| `ax`, `ay`             | 0                 | Constant acceleration                                                |
+| `drag`                 | 0                 | How fast it slows down: 1 loses about two thirds of its speed in 1 s |
+| `life`                 | 1                 | Lifetime in seconds                                                  |
+| `color`                | the current color | Palette index at birth                                               |
+| `color1`               | `color`           | Palette index at death; the color is interpolated between the two    |
+| `size`                 | 1                 | Size in pixels                                                       |
+| `kind`                 | `particles.PIXEL` | `particles.PIXEL`, `particles.RECT` or `particles.CIRCLE`            |
+| `count`                | 1                 | Burst size. Above 1, `spread`, `speedMin` and `speedMax` apply       |
+| `spread`               | 0                 | Cone half-angle in radians around the direction of `vx, vy`          |
+| `speedMin`, `speedMax` | 0                 | Random speed range for a burst; used when `speedMax > speedMin`      |
 
 ```js
 particles.emit({
@@ -1221,14 +1221,14 @@ if (col.rect(player.x, player.y, 8, 8, coin.x, coin.y, 8, 8)) {
 
 ## `ui` — UI Layout Helpers
 
-Rectangle-based layout utilities for building menus, HUDs, and dialogue
+Rectangle-based layout utilities for building menus, HUDs, and dialog
 boxes. Rects are `{x, y, w, h}` objects.
 
 | Function    | Parameters                     | Returns                   | Description                                             |
 | ----------- | ------------------------------ | ------------------------- | ------------------------------------------------------- |
 | `rect`      | `x, y, w, h`                   | `{x, y, w, h}`            | Create a rect from position and size                    |
 | `inset`     | `rect, n`                      | `{x, y, w, h}`            | Shrink a rect on all four sides by `n` pixels           |
-| `anchor`    | `ax, ay, w, h`                 | `{x, y, w, h}`            | Position a rect using normalised 0–1 screen anchors     |
+| `anchor`    | `ax, ay, w, h`                 | `{x, y, w, h}`            | Position a rect using normalized 0–1 screen anchors     |
 | `hsplit`    | `rect, t?, gap?`               | `[left, right]`           | Split a rect horizontally at fraction `t` (default 0.5) |
 | `vsplit`    | `rect, t?, gap?`               | `[top, bottom]`           | Split a rect vertically at fraction `t` (default 0.5)   |
 | `hstack`    | `rect, n, gap?`                | `[{x,y,w,h}, ...]`        | Divide a rect into `n` equal columns (max 64)           |
@@ -1600,7 +1600,7 @@ thumb, or `null`) and `dragging`.
   trackpad are carried over to the next frame, so slow scrolling still moves
   a list that steps a row at a time.
 - A press on `bar` drags the thumb, with the same hold rules as `ui.press`. A
-  press beside the thumb centres the thumb on the pointer first. The thumb
+  press beside the thumb centers the thumb on the pointer first. The thumb
   runs along the height of `bar`, or its width for `"row"`.
 - Inside `ui.withGroup` or `ui.groupPush`, the wheel only works where `view`
   overlaps the group.
@@ -1788,7 +1788,7 @@ in `_update()` for smooth tracking.
 
 ```js
 function _update(dt) {
-    // Smoothly follow the player, centred on screen
+    // Smoothly follow the player, centered on screen
     cam.follow(player.x - 160, player.y - 90, 0.08);
 }
 ```

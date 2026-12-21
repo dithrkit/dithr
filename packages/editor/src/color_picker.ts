@@ -284,7 +284,7 @@ function drawPicker(): boolean {
     moveKeys(pick);
     mixColours(pick);
     const high = kit.size.title + SQUARE + kit.size.group + kit.size.ctrl + kit.size.inner + 1;
-    const res = kit.popup('colour', `EDIT COLOUR ${pick.index}`, POP_W, high, (body) => {
+    const res = kit.popup('colour', `EDIT COLOR ${pick.index}`, POP_W, high, (body) => {
         drawSquare(pick, body.x, body.y);
         const hueX = body.x + SQUARE + 8;
         drawHues(pick, hueX, body.y);
@@ -306,6 +306,6 @@ function drawPicker(): boolean {
     });
     if (res.closed || quit) return true;
     if (!done) return false;
-    if (!setColor(pick.index, pick.rgb)) status(`Could not change colour ${pick.index}`);
+    if (!setColor(pick.index, pick.rgb)) status(`Could not change color ${pick.index}`);
     return true;
 }

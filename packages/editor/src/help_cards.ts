@@ -169,7 +169,7 @@ function fontCards(): TourStep[] {
         column('right', {
             title: 'LETTERS',
             rect: lettersPane ?? none,
-            text: 'The 95 characters that a font has. The grey ones are not drawn yet: a game shows a box with an X for them, or the capital of a small letter.',
+            text: 'The 95 characters that a font has. The gray ones are not drawn yet: a game shows a box with an X for them, or the capital of a small letter.',
             keys: [
                 ['Arrows', 'the next letter, that way'],
                 ['N', 'go to a letter by typing it'],
@@ -208,10 +208,10 @@ function spriteCards(): TourStep[] {
         inColumn(TAB_SPRITES, 'left', leftShut, {
             title: 'PALETTE',
             rect: palPane,
-            text: "The cart's colours. A left click puts a colour on the left mouse button, L, and a right click puts it on the right one, R. Colour 0 is see-through. EDIT changes a colour and + NEW adds one. S, M and L are the size of the swatches.",
+            text: "The cart's colors. A left click puts a color on the left mouse button, L, and a right click puts it on the right one, R. Color 0 is see-through. EDIT changes a color and + NEW adds one. S, M and L are the size of the swatches.",
             keys: [
-                ['0 to 9', 'colours 0 to 9, on L'],
-                [', and .', 'the colour before, and after'],
+                ['0 to 9', 'colors 0 to 9, on L'],
+                [', and .', 'the color before, and after'],
                 ['X', 'swap L and R'],
             ],
         }),
@@ -232,9 +232,9 @@ function spriteCards(): TourStep[] {
         {
             title: 'CANVAS',
             rect: canvasPane,
-            text: 'The sprite, enlarged. The left button draws in L and the right button in R. R starts as colour 0, which is see-through, so the right button erases.',
+            text: 'The sprite, enlarged. The left button draws in L and the right button in R. R starts as color 0, which is see-through, so the right button erases.',
             keys: [
-                ['Alt+click', 'pick up a colour'],
+                ['Alt+click', 'pick up a color'],
                 ['Wheel', 'zoom'],
                 ['Middle drag', 'move the view'],
                 ['Shift+arrows', 'nudge the picture'],
@@ -245,7 +245,7 @@ function spriteCards(): TourStep[] {
         inColumn(TAB_SPRITES, 'right', rightShut, {
             title: 'SHEET',
             rect: sheetPane,
-            text: 'Every sprite of the cart. Click one to draw it. The Map tab shows the same sheet, to paint with.',
+            text: 'Every sprite of the cart. Click one to draw it. The three dots go to a sprite by its number, and export the sheet as a PNG. The Map tab shows the same sheet, to paint with.',
             keys: [
                 ['Arrows', 'the next sprite, that way'],
                 ['N', 'go to a sprite by its number'],
@@ -491,7 +491,7 @@ function sfxCards(): TourStep[] {
         {
             title: 'PITCHES',
             rect: across(pitches),
-            text: 'The same notes as bars: a taller one is higher, and there is a line at each C. Draw here with the mouse. The cap of a bar has the colour of its wave, and the mark over it is its effect.',
+            text: 'The same notes as bars: a taller one is higher, and there is a line at each C. Draw here with the mouse. The cap of a bar has the color of its wave, and the mark over it is its effect.',
             keys: [
                 ['Drag', 'draw notes with the brush'],
                 ['Right drag', 'clear them'],

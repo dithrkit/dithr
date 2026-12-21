@@ -489,6 +489,8 @@ export function drawStripHover(shell: Shell, scroll: StripScroll): void {
 /**
  * Draw the SHEET pane of a tab, `note` dim in its title and the stepper of
  * its zoom, whose press is `<id>Zoom`. The sheet itself is drawStrip's.
+ * `menu` is the pane's three-dots menu, for a tab that has one: the line
+ * picked this frame is given back, or null.
  */
 export function drawSheetPane(
     id: string,
@@ -496,14 +498,16 @@ export function drawSheetPane(
     tab: number,
     disabled: boolean,
     note = '',
-): void {
+    menu?: kit.MenuItem[],
+): number | null {
     const { sheetPane } = shell;
     const column: Column = { tab, side: 'right' };
-    const at = titleRight(sheetPane, kit.stepperW(1), foldW(column));
+    const menuW = menu ? size.ctrl + size.gap : 0;
+    const at = titleRight(sheetPane, kit.stepperW(1), foldW(column) + menuW);
     const labelW = kit.textW('Zoom') + size.gap;
     const noteX = sheetPane.x + size.inner + kit.textW('SHEET') + size.inner;
 
-    columnPane(id, sheetPane, 'SHEET', column, { disabled });
+    const { picked } = columnPane(id, sheetPane, 'SHEET', column, { disabled, menu });
     kit.label({ x: noteX, y: sheetPane.y, w: at.x - labelW - noteX, h: size.title }, note, {
         kind: 'dim',
     });
@@ -515,6 +519,7 @@ export function drawSheetPane(
         disabled,
     });
     if (zoom.changed) st.stripZoom = zoom.value;
+    return picked;
 }
 
 // ─── The sheet view ──────────────────────────────────────────────────────────

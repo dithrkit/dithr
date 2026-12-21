@@ -387,7 +387,7 @@ export function drawPatternPane(rect: DithrRect, disabled: boolean): PatternAsk 
         menu: [
             { label: 'Insert one here', key: `${MOD_NAME}+Shift+I`, does: 'Insert a pattern here' },
             { label: 'Duplicate', key: `${MOD_NAME}+D`, does: 'Duplicate the pattern' },
-            { label: 'Take it out' },
+            { label: 'Delete' },
             'line',
             { label: 'Clear…', key: `${MOD_NAME}+Shift+Del`, does: 'Clear the pattern' },
         ],

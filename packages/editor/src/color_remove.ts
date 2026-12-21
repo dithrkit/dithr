@@ -1,8 +1,8 @@
-// ─── Removing a colour ───────────────────────────────────────────────────────
+// ─── Deleting a colour ───────────────────────────────────────────────────────
 //
-// The pop-up that asks which colour takes the place of one removed from the
+// The pop-up that asks which colour takes the place of one deleted from the
 // palette. It has the palette in it: a press on a colour, or an arrow key,
-// chooses that one. REMOVE or Enter removes the colour.
+// chooses that one. DELETE or Enter deletes the colour.
 
 import { beginContent, endContent } from './layout.js';
 import { askWith } from './tab_ask.js';
@@ -40,9 +40,9 @@ export function askRemoval(index: number, run: Removal['run']): void {
 /** Which colour numbers change when colour idx of size is removed. */
 function renumberNote(idx: number, size: number): string {
     const last = size - 1;
-    if (idx >= last) return 'No other colour changes number.';
-    if (idx + 1 === last) return `Colour ${last} becomes ${last - 1}.`;
-    return `Colours ${idx + 1}-${last} become ${idx}-${last - 1}.`;
+    if (idx >= last) return 'No other color changes number.';
+    if (idx + 1 === last) return `Color ${last} becomes ${last - 1}.`;
+    return `Colors ${idx + 1}-${last} become ${idx}-${last - 1}.`;
 }
 
 /** The grid for so many colours: the largest swatches that all fit. */
@@ -126,13 +126,13 @@ function drawRemoval(): boolean {
 
     const res = kit.popup(
         'colourGone',
-        `REMOVE COLOUR ${ask.index}`,
+        `DELETE COLOR ${ask.index}`,
         POP_W,
         high + kit.size.ctrl + kit.size.inner + 1,
         (body) => {
             const line = { x: body.x, y: body.y, w: body.w, h: kit.size.ctrl };
             drawGrid(ask, body.x, body.y + 18, fresh);
-            const text = `Its pixels become colour ${ask.replacement}`;
+            const text = `Its pixels become color ${ask.replacement}`;
             const sample = { ...line, x: line.x + kit.textW(text) + 6, w: SAMPLE_W };
             kit.label(line, text);
             beginContent(sample, ask.replacement);
@@ -142,10 +142,10 @@ function drawRemoval(): boolean {
             kit.label({ ...line, y: notes, h: kit.size.line }, renumberNote(ask.index, size));
             kit.label(
                 { ...line, y: notes + kit.size.line, h: kit.size.line },
-                'Code that uses colour numbers is not changed.',
+                'Code that uses color numbers is not changed.',
                 { kind: 'dim' },
             );
-            const foot = kit.popupFoot('colourGone', body, 'REMOVE', { kind: 'danger' });
+            const foot = kit.popupFoot('colourGone', body, 'DELETE', { kind: 'danger' });
             done ||= foot.done;
             quit = foot.quit;
         },

@@ -138,12 +138,12 @@ function answerNewColors(add: boolean): void {
     const fit = newColorsFit();
     if (add && fit > 0) {
         if (!dev.setPalette([...dev.palette(), ...newColors.slice(0, fit)])) {
-            status('Could not add the colours');
+            status('Could not add the colors');
         } else {
             paletteEdited(false);
             const loaded = dev.loadSheet(files.sheet);
             if (loaded) pushAsset('sheet');
-            const added = `Added ${fit} colour${fit === 1 ? '' : 's'} to the palette`;
+            const added = `Added ${fit} color${fit === 1 ? '' : 's'} to the palette`;
             status(loaded ? added : `${added}; could not load ${files.sheet} again`);
         }
     }
@@ -159,7 +159,7 @@ export function drawNewColors(): void {
     if (!newColorsOpen()) return;
     const fit = newColorsFit();
     const count = newColors.length;
-    const have = `${files.sheet} has ${count} colour${count === 1 ? '' : 's'}`;
+    const have = `${files.sheet} has ${count} color${count === 1 ? '' : 's'}`;
     const nearest = { label: 'USE THE NEAREST', code: key.N, key: 'N' };
 
     if (fit === 0) {

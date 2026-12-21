@@ -64,7 +64,7 @@ export function cartFilesIn(text: string): CartFile[] {
         list.push({ path: normalPath(path), what, loss, at, named: named === path });
     };
 
-    add(files.palette, 'the palette', 'the game has the standard colours', ['display', 'palette']);
+    add(files.palette, 'the palette', 'the game has the standard colors', ['display', 'palette']);
     add(files.sheet, 'the sprite sheet', 'the game has no sprites', ['sprites', 'sheet']);
     add(files.flags, 'the sprite flags', 'no sprite has a flag', ['sprites', 'flags']);
     add(files.sfx, 'the sounds', 'the game has no sounds', ['audio', 'sfx']);

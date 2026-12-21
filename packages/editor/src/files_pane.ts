@@ -377,7 +377,7 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
     const off = disabled && !tourOpen();
     const head = sideHead(rect, off, [
         {
-            label: 'Rename',
+            label: 'Rename…',
             key: 'F2',
             does: 'Rename the file, or what is lit in FILES',
             disabled: !free,
@@ -385,7 +385,7 @@ export function drawFilesPane(rect: DithrRect, disabled: boolean): void {
         { label: 'Duplicate', disabled: !target || target.dir },
         { label: 'Move to…', disabled: !free },
         'line',
-        { label: 'Delete', disabled: !free },
+        { label: 'Delete…', disabled: !free },
     ]);
     const picked = head.picked;
     // + NEW is under the tree

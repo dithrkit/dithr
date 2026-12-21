@@ -84,7 +84,7 @@ interface DithrSynthSfx {
 interface DithrTweenHandle {
     /** Its number, which `tween.val` takes in place of the handle. */
     id: number;
-    /** A Promise for its end, rejected when it is cancelled. */
+    /** A Promise for its end, rejected when it is canceled. */
     done: Promise<void>;
 }
 
@@ -114,16 +114,16 @@ interface DithrPerfResult {
 // ---------------------------------------------------------------------------
 
 /**
- * Drawing: shapes, text, sprites and the palette. Colours are places in the palette, and one that
- * is left out is the drawing colour of `gfx.color`.
+ * Drawing: shapes, text, sprites and the palette. Colors are places in the palette, and one that
+ * is left out is the drawing color of `gfx.color`.
  */
 interface DithrGfx {
     // Drawing primitives
-    /** Clear the whole screen to colour `col`, 0 unless given. */
+    /** Clear the whole screen to color `col`, 0 unless given. */
     cls(col?: number): void;
     /** Draw one pixel at x, y. */
     pset(x?: number, y?: number, col?: number): void;
-    /** The colour of the pixel at x, y. 0 outside the screen. */
+    /** The color of the pixel at x, y. 0 outside the screen. */
     pget(x?: number, y?: number): number;
     /** Draw a line from x0, y0 to x1, y1, both ends included. */
     line(x0?: number, y0?: number, x1?: number, y1?: number, col?: number): void;
@@ -271,7 +271,7 @@ interface DithrGfx {
     ): void;
     /**
      * Draw sprite `idx` turned by `angle`, in radians, clockwise. `cx, cy` is the point of the
-     * sprite that it turns around, its centre unless given, and x, y is where that point goes.
+     * sprite that it turns around, its center unless given, and x, y is where that point goes.
      */
     sprRot(idx?: number, x?: number, y?: number, angle?: number, cx?: number, cy?: number): void;
     /**
@@ -292,8 +292,8 @@ interface DithrGfx {
 
     // Indexed tilemap
     /**
-     * Draw a grid of single-colour tiles. `tiles` has a number for each cell, row by row, and
-     * `colors` the colour of each number. `mapW` and `mapH` are the cells across and down, and a
+     * Draw a grid of single-color tiles. `tiles` has a number for each cell, row by row, and
+     * `colors` the color of each number. `mapW` and `mapH` are the cells across and down, and a
      * tile is 8 by 8 pixels unless `tileW` and `tileH` say so. For a map of sprites, use
      * `map.draw`.
      */
@@ -317,10 +317,10 @@ interface DithrGfx {
     fset(n: number, bit: number, val: number): void;
 
     // Spritesheet pixel access
-    /** The colour of a pixel of the sprite sheet. */
+    /** The color of a pixel of the sprite sheet. */
     sget(x?: number, y?: number): number;
     /**
-     * Set the colour of a pixel of the sprite sheet, while the game runs. The file does not change.
+     * Set the color of a pixel of the sprite sheet, while the game runs. The file does not change.
      */
     sset(x?: number, y?: number, col?: number): void;
     /** The width of the sprite sheet in pixels. 0 without one. */
@@ -359,30 +359,30 @@ interface DithrGfx {
     // Raw framebuffer access
     /**
      * Set a pixel of the screen by its place, counted from 0 along each row: `y * sys.width() + x`.
-     * The camera, the clip and the colours that `pal` changes for drawing do not apply.
+     * The camera, the clip and the colors that `pal` changes for drawing do not apply.
      */
     poke(addr: number, col: number): void;
-    /** The colour of a pixel of the screen by its place, counted as in `poke`. */
+    /** The color of a pixel of the screen by its place, counted as in `poke`. */
     peek(addr: number): number;
 
     // Palette
     /**
-     * Draw colour `dst` wherever colour `src` is drawn, from now on. With `screen` 1 it is the
-     * whole screen that shows so, what is drawn already included. With no arguments, every colour
+     * Draw color `dst` wherever color `src` is drawn, from now on. With `screen` 1 it is the
+     * whole screen that shows so, what is drawn already included. With no arguments, every color
      * is itself again.
      */
     pal(src?: number, dst?: number, screen?: number): void;
     /**
-     * Choose whether a colour of a sprite is left out, so that what is behind shows through:
-     * `transparent` is true unless given. At the start that is colour 0 alone, and it is again with
+     * Choose whether a color of a sprite is left out, so that what is behind shows through:
+     * `transparent` is true unless given. At the start that is color 0 alone, and it is again with
      * no arguments.
      */
     palt(col?: number, transparent?: boolean): void;
     /**
-     * Set the colour of palette slot `index` to `rgb`, written as 0xRRGGBB.
-     * Use it to fade or cycle colours. Throws a TypeError unless both
+     * Set the color of palette slot `index` to `rgb`, written as 0xRRGGBB.
+     * Use it to fade or cycle colors. Throws a TypeError unless both
      * arguments are numbers; an index outside the palette is ignored. The
-     * palette.hex colours come back when the cart's assets reload.
+     * palette.hex colors come back when the cart's assets reload.
      */
     palSet(index: number, rgb: number): void;
 
@@ -402,7 +402,7 @@ interface DithrGfx {
      * from the lowest bit, and a pixel whose bit is 0 is not drawn. 0 is no pattern.
      */
     fillp(pattern?: number): void;
-    /** Set the drawing colour: the one used where a colour is left out. With no argument, 7. */
+    /** Set the drawing color: the one used where a color is left out. With no argument, 7. */
     color(col?: number): void;
     /** Set where `print` writes when it is given no place. */
     cursor(x?: number, y?: number): void;
@@ -705,7 +705,7 @@ interface DithrMouse {
     dx(): number;
     /** How far the pointer moved down since the last frame. */
     dy(): number;
-    /** How far the wheel turned in this frame: above 0 away from you, below 0 towards you. */
+    /** How far the wheel turned in this frame: above 0 away from you, below 0 toward you. */
     wheel(): number;
     /** Whether a button is held down, `mouse.LEFT` unless given. */
     btn(button?: number): boolean;
@@ -1281,7 +1281,7 @@ interface DithrSys {
     // HUD
     /**
      * Draw an FPS counter and graph in the top-right corner. It is drawn over
-     * the frame in the editor's colours, whatever the cart's palette and
+     * the frame in the editor's colors, whatever the cart's palette and
      * camera.
      */
     drawFps(): void;
@@ -1307,14 +1307,14 @@ interface DithrCol {
         w2: number,
         h2: number,
     ): boolean;
-    /** Whether two circles overlap, each with its centre and its radius. */
+    /** Whether two circles overlap, each with its center and its radius. */
     circ(x1: number, y1: number, r1: number, x2: number, y2: number, r2: number): boolean;
     /**
      * Whether the point px, py is in a rectangle. Only whole pixels count: what is after the point
      * is left off.
      */
     pointRect(px: number, py: number, rx: number, ry: number, rw: number, rh: number): boolean;
-    /** Whether the point px, py is in a circle with its centre at cx, cy. */
+    /** Whether the point px, py is in a circle with its center at cx, cy. */
     pointCirc(px: number, py: number, cx: number, cy: number, r: number): boolean;
     /** Whether a circle and a rectangle overlap. The circle comes first. */
     circRect(
@@ -1719,7 +1719,7 @@ interface DithrTween {
      * The number a tween is at now. `defaultVal`, 0 unless given, is for a tween that is no more.
      */
     val(handle_or_id: DithrTweenHandle | number, defaultVal?: number): number;
-    /** Whether a tween has reached its end, or was cancelled. */
+    /** Whether a tween has reached its end, or was canceled. */
     done(handle_or_id: DithrTweenHandle | number): boolean;
     /** Stop a tween. Its Promise is rejected. */
     cancel(handle_or_id: DithrTweenHandle | number): void;
@@ -1877,7 +1877,7 @@ interface DithrParticleSpawn {
     drag?: number;
     /** Lifetime in seconds (default 1). */
     life?: number;
-    /** Palette index at birth (default: the current drawing colour). */
+    /** Palette index at birth (default: the current drawing color). */
     color?: number;
     /** Optional palette index at death (interpolates from `color`). */
     color1?: number;
