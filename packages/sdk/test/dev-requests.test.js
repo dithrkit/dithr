@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { PassThrough } = require("node:stream");
@@ -14,6 +15,7 @@ const { exportNeeds } = require("../lib/export-project.js");
 const {
     answerRequest,
     folderOpener,
+    pageOpener,
     SHOWN_FOLDERS,
     helloLine,
     onRequests,
@@ -44,7 +46,7 @@ test("the prefix of a request is the engine's", () => {
     // A reply starts with what the engine looks for, whatever it holds
     const prefix = /#define DTR_DEV_REPLY_PREFIX (".*")/.exec(header);
     assert.ok(replyLine({ id: 1 }).startsWith(JSON.parse(prefix[1])));
-    assert.equal(helloLine(), '{"reply":{"hello":["export","can-export","show"]}}\n');
+    assert.equal(helloLine(), '{"reply":{"hello":["export","can-export","show","try"]}}\n');
 });
 
 test("requests are taken out of what the runtime prints, and the rest is passed on", () => {
@@ -437,4 +439,223 @@ test("work that throws is answered, and the next request still is", async (t) =>
         ],
     );
     assert.deepEqual(errors, ["dithrkit dev failed: broken"]);
+});
+
+/** A project with a web export that is one page, and what the page says. */
+function makeWebExport(t, text = "<p>one</p>") {
+    const dir = makeProject(t);
+    const web = path.join(dir, "build", "web");
+    fs.mkdirSync(web, { recursive: true });
+    fs.writeFileSync(path.join(web, "index.html"), text);
+    return dir;
+}
+
+/** What a server on this machine answers for its first page: status and text. */
+function getPage(url, host) {
+    const port = Number(new URL(url).port);
+    return new Promise((resolve, reject) => {
+        http.get({ host: "127.0.0.1", port, path: "/", headers: host ? { host } : {} }, (res) => {
+            let text = "";
+            res.setEncoding("utf8");
+            res.on("data", (chunk) => (text += chunk));
+            res.on("end", () => resolve({ status: res.statusCode, text }));
+        }).on("error", reject);
+    });
+}
+
+test("the web page is tried: served on this machine and opened in the browser", async (t) => {
+    const dir = makeWebExport(t);
+    const served = {};
+    t.after(() => served.server?.close());
+    const { start, started } = fakeStart();
+    const lines = [];
+    const ask = (id) =>
+        answerRequest(dir, { id, do: "try" }, (line) => lines.push(line), {
+            start,
+            served,
+            port: 0,
+        });
+
+    const reply = await ask(1);
+    assert.equal(reply.ok, true, reply.error);
+    // By number: localhost can be another address, where another program has the port
+    assert.match(reply.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.deepEqual(reply, { id: 1, ok: true, url: reply.url });
+    assert.equal(started.length, 1);
+    const opener = pageOpener(reply.url);
+    assert.equal(started[0].command, opener.command);
+    assert.deepEqual(started[0].args, opener.args);
+    assert.deepEqual(started[0].options, { cwd: undefined, detached: true, stdio: "ignore" });
+    assert.deepEqual(await getPage(reply.url), { status: 200, text: "<p>one</p>" });
+    // Only under a name of this machine: a page elsewhere cannot read it
+    assert.equal((await getPage(reply.url, "elsewhere.example")).status, 403);
+    assert.equal(served.server.address().address, "127.0.0.1");
+
+    // Again: the same server, the browser once more, and the files as they are now
+    fs.writeFileSync(path.join(dir, "build", "web", "index.html"), "<p>two</p>");
+    assert.deepEqual(await ask(2), { id: 2, ok: true, url: reply.url });
+    assert.equal(started.length, 2);
+    assert.deepEqual(await getPage(reply.url), { status: 200, text: "<p>two</p>" });
+    assert.deepEqual(lines, [`Serving build/web at ${reply.url} until dithrkit dev ends`]);
+
+    assert.deepEqual(pageOpener("http://127.0.0.1:8080", "darwin"), {
+        command: "open",
+        args: ["http://127.0.0.1:8080"],
+    });
+    assert.deepEqual(pageOpener("http://127.0.0.1:8080", "win32"), {
+        command: "explorer.exe",
+        args: ["http://127.0.0.1:8080"],
+    });
+    assert.deepEqual(pageOpener("http://127.0.0.1:8080", "linux"), {
+        command: "xdg-open",
+        args: ["http://127.0.0.1:8080"],
+    });
+});
+
+test("two presses at once share one server", async (t) => {
+    const dir = makeWebExport(t);
+    const served = {};
+    t.after(() => served.server?.close());
+    const { start } = fakeStart();
+    const ask = (id) => answerRequest(dir, { id, do: "try" }, () => {}, { start, served, port: 0 });
+
+    const [one, two] = await Promise.all([ask(1), ask(2)]);
+    assert.equal(one.ok && two.ok, true);
+    assert.equal(one.url, two.url);
+});
+
+test("a port that another server has is left for a free one", async (t) => {
+    const dir = makeWebExport(t);
+    const other = http.createServer(() => {});
+    await new Promise((resolve) => other.listen(0, "127.0.0.1", resolve));
+    const served = {};
+    t.after(() => {
+        other.close();
+        served.server?.close();
+    });
+    const taken = other.address().port;
+
+    const reply = await answerRequest(dir, { id: 1, do: "try" }, () => {}, {
+        start: fakeStart().start,
+        served,
+        port: taken,
+    });
+    assert.equal(reply.ok, true, reply.error);
+    assert.notEqual(Number(new URL(reply.url).port), taken);
+    assert.deepEqual(await getPage(reply.url), { status: 200, text: "<p>one</p>" });
+});
+
+test("nothing is tried that is not the project's own web export", async (t) => {
+    const dir = makeProject(t);
+    const served = {};
+    t.after(() => served.server?.close());
+    const { start, started } = fakeStart();
+    const ask = () =>
+        answerRequest(dir, { id: 1, do: "try" }, () => {}, { start, served, port: 0 });
+
+    assert.deepEqual(await ask(), { id: 1, ok: false, error: "build/web is not there" });
+    fs.mkdirSync(path.join(dir, "build", "web"), { recursive: true });
+    assert.deepEqual(await ask(), {
+        id: 1,
+        ok: false,
+        error: "build/web has no page: export it first",
+    });
+
+    // A link is not served, wherever it leads
+    const elsewhere = makeWebExport(t);
+    fs.rmSync(path.join(dir, "build"), { recursive: true });
+    let linked = true;
+    try {
+        fs.symlinkSync(path.join(elsewhere, "build"), path.join(dir, "build"), "dir");
+    } catch {
+        linked = false; // Windows without the right to make links
+    }
+    if (linked) {
+        assert.deepEqual(await ask(), {
+            id: 1,
+            ok: false,
+            error: "build/web is reached by a link, which is not followed",
+        });
+    }
+    assert.equal(started.length, 0);
+    assert.equal(served.server, undefined);
+});
+
+test("a browser that does not start leaves the page served, and says where", async (t) => {
+    const dir = makeWebExport(t);
+    const child = { stdout: new PassThrough(), stdin: new PassThrough() };
+    const errors = [];
+    let answers = "";
+    child.stdin.setEncoding("utf8");
+    child.stdin.on("data", (chunk) => (answers += chunk));
+    const served = serveRequests(child, dir, {
+        log: () => {},
+        error: (line) => errors.push(line),
+        passOn: () => {},
+        start: fakeStart(true).start,
+        port: 0,
+    });
+    t.after(() => served.server?.close());
+
+    child.stdout.write('dithr-request: {"id":6,"do":"try"}\n');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const reply = JSON.parse(answers).reply;
+    const command = pageOpener("").command;
+    assert.deepEqual(reply, {
+        id: 6,
+        ok: false,
+        error: `${command} did not start: spawn ENOENT`,
+        url: reply.url,
+    });
+    assert.deepEqual(errors, [`${command} did not start: spawn ENOENT`]);
+    assert.deepEqual(await getPage(reply.url), { status: 200, text: "<p>one</p>" });
+});
+
+test("a server that could not start is tried again at the next press", async (t) => {
+    const dir = makeWebExport(t);
+    const served = {};
+    t.after(() => served.server?.close());
+    const ask = (port) =>
+        answerRequest(dir, { id: 1, do: "try" }, () => {}, {
+            start: fakeStart().start,
+            served,
+            port,
+        });
+
+    const failed = await ask(70000);
+    assert.equal(failed.ok, false);
+    assert.match(failed.error, /^The page could not be served: /);
+    assert.equal(failed.url, undefined);
+    const reply = await ask(0);
+    assert.equal(reply.ok, true, reply.error);
+    assert.deepEqual(await getPage(reply.url), { status: 200, text: "<p>one</p>" });
+});
+
+test("a link put in the folder's place while it is served is not followed", async (t) => {
+    const dir = makeWebExport(t);
+    const elsewhere = makeWebExport(t, "<p>elsewhere</p>");
+    const served = {};
+    t.after(() => served.server?.close());
+    const reply = await answerRequest(dir, { id: 1, do: "try" }, () => {}, {
+        start: fakeStart().start,
+        served,
+        port: 0,
+    });
+    assert.deepEqual(await getPage(reply.url), { status: 200, text: "<p>one</p>" });
+
+    const web = path.join(dir, "build", "web");
+    fs.rmSync(web, { recursive: true });
+    assert.equal((await getPage(reply.url)).status, 404);
+    try {
+        fs.symlinkSync(path.join(elsewhere, "build", "web"), web, "dir");
+    } catch {
+        return; // Windows without the right to make links
+    }
+    assert.equal((await getPage(reply.url)).status, 404);
+
+    // The folder back, as a new export makes it: served again
+    fs.rmSync(web);
+    fs.mkdirSync(web);
+    fs.writeFileSync(path.join(web, "index.html"), "<p>new</p>");
+    assert.deepEqual(await getPage(reply.url), { status: 200, text: "<p>new</p>" });
 });

@@ -103,9 +103,10 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   and the desktop program for the system you are on. Each is written where the command
   writes it, under `build/`, without a terminal. A press saves everything first; the row
   then says what was written and how large it is, or why nothing was. A row whose player
-  is not installed says what to install, and SHOW on a row that was written opens its
-  folder in Finder, Explorer or the system's file manager. The export is made by
-  `dithrkit dev`, which the editor now asks for it, and it does not touch the
+  is not installed says what to install. SHOW on a row that was written opens its folder
+  in Finder, Explorer or the system's file manager, and TRY on the Web page row opens
+  the page in the browser, served on this machine until the editor closes. The export is
+  made by `dithrkit dev`, which the editor now asks for it, and it does not touch the
   `dist/main.js` a playing game runs from. A desktop program for another system is still
   the command's (`--target`). [Your first game](docs/first-game.md) now shares the game
   from this pane.
