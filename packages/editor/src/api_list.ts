@@ -351,7 +351,6 @@ export const API: Record<string, string[]> = {
         'listDirs(dir?)',
         'config(path?)',
         'limit(key)',
-        'stat(n)',
         'perf()',
         'perfBegin(label)',
         'perfEnd(label)',

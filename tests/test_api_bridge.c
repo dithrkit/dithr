@@ -2608,6 +2608,25 @@ static void test_sys_version(void)
     DTR_PASS();
 }
 
+// sys.stat was a number by a number: each thing it gave has a name of its own
+static void test_sys_stat_is_gone(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_sys_api_register);
+    prv_register(tc, dtr_mouse_api_register);
+    DTR_ASSERT(prv_eval_bool(tc, "typeof sys.stat === 'undefined'"));
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "[sys.fps, sys.time, sys.perf, mouse.x, mouse.y, mouse.btn, mouse.wheel]"
+                      ".every((named) => typeof named === 'function')"));
+    DTR_ASSERT(prv_eval_bool(tc, "typeof sys.perf().cpu === 'number'"));
+    // The clock that moves within a frame is the language's own
+    DTR_ASSERT(prv_eval_bool(tc, "typeof performance.now() === 'number'"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_sys_platform(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -3808,6 +3827,7 @@ int main(void)
     DTR_RUN_TEST(test_sys_target_fps);
     DTR_RUN_TEST(test_sys_version);
     DTR_RUN_TEST(test_sys_platform);
+    DTR_RUN_TEST(test_sys_stat_is_gone);
     DTR_RUN_TEST(test_sys_pause_resume);
     DTR_RUN_TEST(test_sys_clipboard_needs_paste_shortcut);
     DTR_RUN_TEST(test_sys_clipboard_is_per_cart);

@@ -1260,12 +1260,6 @@ interface DithrSys {
      * `"max_map_layers"`, `"max_map_objects"`, `"max_fonts"` or `"palette_size"`.
      */
     limit(key: string): number;
-    /**
-     * A number about the system: 1 is the `cpu` of `sys.perf()`, 7 the frames a second,
-     * 32 and 33 where the mouse is, 34 its buttons, 36 its wheel, and 90 the milliseconds since the
-     * start.
-     */
-    stat(n: number): number | string | boolean;
 
     // Profiling
     /** How long the last frame took, part by part, and the times of your own from `perfBegin`. */
