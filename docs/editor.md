@@ -58,18 +58,22 @@ Esc closes the help, and the next time it opens where you left it.
 
 These work on every tab that has a use for them:
 
-| Key                          | What it does                          |
-| ---------------------------- | ------------------------------------- |
-| F5 or Ctrl+R                 | Save, and play from the start         |
-| Shift+F5 or Ctrl+.           | Stop the game                         |
-| F6                           | Pause the game, or go on              |
-| F7                           | One frame of the game, while paused   |
-| F8 or Alt+Down               | Go to the next problem                |
-| Shift+F8 or Alt+Up           | Go to the problem before              |
-| F1 or Ctrl+?                 | A tour of the tab, and all its keys   |
-| Ctrl+Z, Ctrl+Y               | Undo, redo                            |
-| F2, or a double-click        | Rename what is chosen                 |
-| Ctrl+Shift+= or Ctrl+Shift+- | Make the whole editor larger, smaller |
+| Key                          | What it does                                                   |
+| ---------------------------- | -------------------------------------------------------------- |
+| F5 or Ctrl+R                 | Save, and play from the start                                  |
+| Shift+F5 or Ctrl+.           | Stop the game                                                  |
+| F6                           | Pause the game, or go on                                       |
+| F7                           | One frame of the game, while paused                            |
+| F8 or Alt+Down               | Go to the next problem                                         |
+| Shift+F8 or Alt+Up           | Go to the problem before                                       |
+| F1 or Ctrl+?                 | A tour of the tab, and all its keys                            |
+| Ctrl+Z, Ctrl+Y               | Undo, redo                                                     |
+| F2, or a double-click        | Rename what is chosen                                          |
+| Ctrl+D                       | Duplicate what is chosen                                       |
+| Ctrl+Up, Ctrl+Down           | The font, layer or sound before, after                         |
+| Ctrl+E                       | Edit the tile (Map) or the cell's sound (Music) on its own tab |
+| Ctrl and the wheel           | Zoom what the pointer is on                                    |
+| Ctrl+Shift+= or Ctrl+Shift+- | Make the whole editor larger, smaller                          |
 
 ## Playing the game
 

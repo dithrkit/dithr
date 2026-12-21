@@ -276,8 +276,10 @@ function chordKeys(shift: boolean): void {
     else if (key.btnp(key.I) && shift) insertHere();
     else if ((key.btnp(key.DELETE) || key.btnp(key.BACKSPACE)) && shift) askClear();
     else if (key.btnp(key.F)) setEnd(END_NEXT);
-    else if (key.btnr(key.UP)) choosePattern(st.musSel - 8);
-    else if (key.btnr(key.DOWN)) choosePattern(st.musSel + 8);
+    else if (key.btnp(key.E) && !shift) editSound(cellSound());
+    // The sound that a click puts in, as on the SFX tab
+    else if (key.btnr(key.UP)) chooseSound(clamp(st.sfxSel - 1, 0, NUM_SFX - 1));
+    else if (key.btnr(key.DOWN)) chooseSound(clamp(st.sfxSel + 1, 0, NUM_SFX - 1));
 }
 
 /** Give the pattern's name the keys, from the next frame on, or say that PATTERN has no room. */
@@ -303,6 +305,8 @@ function plainKeys(shift: boolean): void {
     if (key.btnr(key.DOWN)) choosePattern(st.musSel + 1);
     if (key.btnr(key.LEFT)) st.musCol = Math.max(st.musCol - 1, 0);
     if (key.btnr(key.RIGHT)) st.musCol = Math.min(st.musCol + 1, NUM_CHANNELS - 1);
+    if (key.btnr(key.PAGEUP)) choosePattern(st.musSel - 8);
+    if (key.btnr(key.PAGEDOWN)) choosePattern(st.musSel + 8);
     if (key.btnp(key.HOME)) choosePattern(0);
     if (key.btnp(key.END)) choosePattern(NUM_PATTERNS - 1);
 
@@ -321,7 +325,6 @@ function plainKeys(shift: boolean): void {
     if (key.btnp(key.M)) muteChannel(st.musCol);
     if (key.btnp(key.S)) soloChannel(st.musCol);
     if (key.btnp(key.ENTER) && cellSound() >= 0) toggleSound(cellSound());
-    if (key.btnp(key.TAB)) editSound(cellSound());
 }
 
 // ─── The mouse on the cells and on the lanes ─────────────────────────────────

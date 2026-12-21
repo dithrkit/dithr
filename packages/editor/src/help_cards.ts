@@ -322,6 +322,7 @@ function mapCards(): TourStep[] {
             text: 'The layers of this map, the top one drawn last. A tile layer has tiles. An object layer has rectangles with a name that your game looks for, such as a door. The dot hides a layer here, not in the game.',
             keys: [
                 ['[ and ]', 'the layer below, and above'],
+                [`${MOD}+Up and Down`, 'the layer above, and below'],
                 ['Drag', 'put a layer higher or lower'],
                 ['F2', 'rename the layer'],
                 [`${MOD}+Shift+O`, 'a new object layer'],
@@ -425,6 +426,7 @@ function mapCards(): TourStep[] {
                       keys: [
                           ['X', 'swap L and R'],
                           ['Click a recent', 'paint with it again'],
+                          [`${MOD}+E`, 'edit the tile on the Sprites tab'],
                       ],
                   },
         ),
@@ -559,7 +561,7 @@ function musicCards(): TourStep[] {
                 ['Click a lane', 'put the chosen sound in'],
                 ['M', 'silence the channel'],
                 ['S', 'hear the channel alone'],
-                ['Tab', 'its sound, on the SFX tab'],
+                [`${MOD}+E`, 'its sound, on the SFX tab'],
             ],
         },
         inColumn(TAB_MUSIC, 'right', rightShut, {
@@ -568,6 +570,7 @@ function musicCards(): TourStep[] {
             text: 'The sounds of the cart, the same list as on the SFX tab. The lit one is what a click puts in the song. A green note marks one that a pattern uses.',
             keys: [
                 ['Its arrow', 'hear the sound'],
+                [`${MOD}+Up and Down`, 'the sound before, and after'],
                 ['Enter', 'hear the sound in the cell'],
                 ['Double-click', 'open it on the SFX tab'],
             ],

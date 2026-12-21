@@ -495,8 +495,13 @@ export function drawTilePane(rect: DithrRect, disabled: boolean): TileAsk {
 
     const edit = 'EDIT IN SPRITES';
     const foot = { ...footRow(body), w: kit.buttonW(edit) };
-    if (kit.button('mapEditTile', foot, edit, { disabled: disabled || !left }).pressed)
-        ask.edit = true;
+    const editOpts: kit.ButtonOpts = {
+        name: 'Edit the tile',
+        key: `${MOD_NAME}+E`,
+        does: 'The tile on the Sprites tab',
+        disabled: disabled || !left,
+    };
+    if (kit.button('mapEditTile', foot, edit, editOpts).pressed) ask.edit = true;
     return ask;
 }
 
