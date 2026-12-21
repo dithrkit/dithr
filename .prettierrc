@@ -15,6 +15,10 @@
         {
             "files": ["packages/sdk/templates/blank.*", "packages/sdk/templates/platformer.*"],
             "options": { "singleQuote": true }
+        },
+        {
+            "files": "docs/first-game.md",
+            "options": { "singleQuote": true }
         }
     ]
 }

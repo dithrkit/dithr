@@ -78,7 +78,8 @@ Press F5 to play. The editor goes to its GAME tab, where the game shows
   its errors.
 - **F1** walks you through the tab you are on, and lists its keys.
 
-[The Editor](editor.md) goes through each tab.
+[The Editor](editor.md) goes through each tab, and [Your first game](first-game.md)
+makes a small game with all of them.
 
 ### Trying it in a browser
 
@@ -393,6 +394,7 @@ Everyone who works on the project should update at the same time.
 
 ## Next steps
 
+- Make a small game from start to finish with [Your first game](first-game.md)
 - See what each tab of [the editor](editor.md) does
 - Browse the [API Reference](api-reference.md) for all drawing, input, audio,
   and system functions
