@@ -166,24 +166,57 @@
         "a function declared more than once",
     );
 
-    // A file that is one long line is read in time, and its first words still count
+    /*
+     * A file that is one long line: its first words still count, and each
+     * word is read with what is near it, not with all of the line before it.
+     * What the scan takes out of the text and searches back through is
+     * counted: a clock says something else on every machine.
+     */
     {
-        const long = `var first=function(){};${"function a(){const b='x';let c=1}".repeat(12000)}`;
-        const start = Date.now();
-        const got = rows(long);
-        const took = Date.now() - start;
+        const long = `var first=function(){};${"function a(){const b='x';let c=1}".repeat(3000)}`;
+        const { slice, lastIndexOf } = String.prototype;
+        let read = 0;
+        let got;
+
+        String.prototype.slice = function (...args) {
+            const out = slice.apply(this, args);
+            read += out.length;
+            return out;
+        };
+        String.prototype.lastIndexOf = function (...args) {
+            const at = lastIndexOf.apply(this, args);
+            const from = args.length > 1 ? Math.min(args[1], this.length) : this.length;
+            read += from - Math.max(at, 0);
+            return at;
+        };
+        try {
+            got = rows(long);
+        } finally {
+            String.prototype.slice = slice;
+            String.prototype.lastIndexOf = lastIndexOf;
+        }
         eq(got, ["function first 0"], "one long line");
-        if (took > 1500) throw new Error(`one long line: took ${took} ms`);
+        if (read > 40 * long.length) {
+            throw new Error(`one long line: ${read} characters read for ${long.length}`);
+        }
     }
-    // ... and so is a long file with a text in quotes on every line
+    // A long file with a text in quotes on every line: each entry is on its line
     {
         const lines = [];
         for (let i = 0; i < 6000; i++) lines.push(`function f${i}() { return "a" + 'b'; }`);
-        const start = Date.now();
         const got = outlineOf(lines);
-        const took = Date.now() - start;
-        eq([got.length, got[5999].name, got[5999].line], [6000, "f5999", 5999], "a long file");
-        if (took > 1500) throw new Error(`a long file: took ${took} ms`);
+        eq(
+            [
+                got.length,
+                got[0].line,
+                got[2999].name,
+                got[2999].line,
+                got[5999].name,
+                got[5999].line,
+            ],
+            [6000, 0, "f2999", 2999, "f5999", 5999],
+            "a long file",
+        );
     }
 
     // Only what is outside every brace
