@@ -297,3 +297,7 @@ ctest --output-on-failure
 ## License
 
 This project is licensed under the terms of the [MIT License](LICENSE).
+
+The player holds QuickJS-NG and SDL. Their licenses, with dithr's, are in
+[NOTICES.txt](packages/sdk/templates/NOTICES.txt), which goes with every copy of the
+player: the release archives, the npm packages and each game you export.
