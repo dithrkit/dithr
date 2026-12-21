@@ -11,6 +11,7 @@
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json (`jsonEdit` the module), `cartForm` what the settings' CART page holds (cart_form.ts), `cartPage` the page (cart_page.ts), `cartExport` what its EXPORT pane asks for (cart_export.ts), `cartButtons` the game's buttons on it (cart_buttons.ts), `cartWeb` its web page (cart_web.ts), and `openFile` opens a code file.
+// `live` is what tells that an asset was edited (live.ts), for a test that changes one from outside,
 // `sheetStrip` is the sheet of the sprite and map tabs,
 // `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `fontData`, `fonts`, `fontLayout` and `fontView` are the FONT tab's, `shownNewFont` its pop-up for a new one, `fold` which side columns are folded away (fold.ts), `paneWidth` how wide they are (pane_width.ts), `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
@@ -92,6 +93,7 @@ import * as mapObjects from "../../packages/editor/src/map_objects.js";
 import { flagText } from "../../packages/editor/src/map_panes.js";
 import * as mapTiles from "../../packages/editor/src/map_tiles.js";
 import * as mapView from "../../packages/editor/src/map_view.js";
+import * as live from "../../packages/editor/src/live.js";
 import { saveMapToDisk } from "../../packages/editor/src/map_editor.js";
 import * as mapFiles from "../../packages/editor/src/map_files.js";
 import * as help from "../../packages/editor/src/help.js";
@@ -215,6 +217,7 @@ Object.assign(globalThis, {
     mapObjects,
     mapTiles,
     mapView,
+    live,
     whereText,
     mapFlags,
     kitScene,

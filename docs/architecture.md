@@ -365,6 +365,7 @@ reference.
 | `dev.mapName(path)`                  | The name in a map file, without loading the map                                                               |
 | `dev.layerTiles(layer)`              | A layer's tiles as an `Int32Array`, with its width                                                            |
 | `dev.setLayerTiles(layer, tiles, w)` | Put back tiles that `dev.layerTiles` gave                                                                     |
+| `dev.tilesOver(layer, most, slot?)`  | The first cell of a layer whose tile is past a number, and how many are; the tiles stay out of the JS heap    |
 | `dev.removeMap(slot)`                | Take a map out of the project in memory; the ones after it move down a slot                                   |
 | `dev.moveLayer(from, to)`            | Put a layer of the map in use at another place in its stack                                                   |
 | `dev.roomSize()`                     | The room size of the map in use as `{ w, h }` in tiles, zeroes for a map with no rooms                        |

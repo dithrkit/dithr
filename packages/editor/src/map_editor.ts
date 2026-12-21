@@ -243,6 +243,11 @@ function tapped(code: number): boolean {
 /** The left and the right button on the map. */
 const buttons = twoButtons();
 
+/** Whether a button is held on the map: a stroke, a drag or a selection goes on. */
+export function mapDrawing(): boolean {
+    return buttons.hold !== null;
+}
+
 /** What the mouse does where nothing asks it. */
 const NO_PRESS: DithrUiPress = {
     hover: false,

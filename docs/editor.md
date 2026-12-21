@@ -364,12 +364,17 @@ may, it plays from the one with the lowest number.
 
 ## Problems and the console
 
-![The panel, with two errors and a warning](editor/problems.png)
+![The panel, with two errors and three warnings](editor/problems.png)
 
 **PROBLEMS** lists the errors and warnings of the last build, type errors, and
 files that `cart.json` names but the project does not have. It also lists a
-[screen size](cart-format.md#scaling-and-window-size) that a game can't have.
-Click one, or press F8, to go to it. Type errors do not stop the game from playing.
+[screen size](cart-format.md#scaling-and-window-size) that a game can't have,
+and what is in a map or the music but is not seen or heard: tiles that are not
+on the sprite sheet, an object drawn with such a tile, a pattern that plays a
+sound with no notes. A row that has a place says what it is in (CODE, CART, MAP
+or MUSIC) and where. Click one, or press F8, to go to it: the line of the file, the cell of
+the map with a mark around it, or the pattern. Type errors do not stop the game
+from playing.
 
 **CONSOLE** shows those as they come, with what your game logs with `sys.log`
 and the errors it throws.
