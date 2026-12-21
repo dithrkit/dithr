@@ -4,16 +4,17 @@
 
 ### Added
 
-- **A CART page in the editor's settings.** SETTINGS has two pages now: EDITOR, with what
-  it had, and CART, a form for what `cart.json` says about the game. It has the title,
-  author, version, app id and description; the size of the game and of its window, how
-  the game fills a window, and whether it starts fullscreen, Esc pauses it and it waits
-  for the display's refresh; the frames a second and the fixed updates a second. Each
-  value is written into `cart.json` as it is changed, within the limits the engine has,
-  and the rest of the file is left as it is. After the game's size is changed, the page
-  says what it was, with UNDO, and RESTART THE GAME while one plays. While `cart.json`
-  is open on the CODE tab with edits that are not saved, the form waits for them to be
-  saved.
+- **A CART page in the editor's settings.** SETTINGS has two pages now: EDITOR, with
+  what it had, and CART, a form for what `cart.json` says about the game. It has the
+  title, author, version, app id and description; the size of the game and of its
+  window, how the game fills a window, and whether it starts fullscreen, Esc pauses it
+  and it waits for the display's refresh; the frames a second and the fixed updates a
+  second; and the game's buttons, where a new binding is taken from the key, the button
+  or stick of a pad, or the mouse button that is pressed next. Each value is written
+  into `cart.json` as it is changed, within the limits the engine has, and the rest of
+  the file is left as it is. After the game's size is changed, the page says what it
+  was, with UNDO, and RESTART THE GAME while one plays. While `cart.json` is open on the
+  CODE tab with edits that are not saved, the form waits for them to be saved.
 
 ### Fixed
 
