@@ -3,7 +3,9 @@
 // EXPORT on the settings' CART page (cart_page.ts) makes what `dithrkit
 // export` makes. The work is `dithrkit dev`'s (dev_ask.ts): the editor saves
 // everything, asks, and shows how it went on the row that asked. One export
-// runs at a time.
+// runs at a time. The web page and the desktop program are made with players
+// that are packages of their own: a row whose package is not installed says
+// what to install, and exports nothing until it is.
 
 import { saveAllCode } from './buffer.js';
 import { ask, canAsk, forgetAsked, type DevReply } from './dev_ask.js';
@@ -30,10 +32,31 @@ export const EXPORT_ROWS: ExportRow[] = [
         tip: 'One file with the whole game: anyone who has dithr plays it',
         where: 'build/',
     },
+    {
+        target: 'png',
+        label: 'Cartridge',
+        tip: 'The cart file in a picture of a cartridge, with the label SET LABEL made on the GAME tab',
+        where: 'build/',
+    },
+    {
+        target: 'web',
+        label: 'Web page',
+        tip: 'A folder to put on a website: the game plays in the browser',
+        where: 'build/web/',
+    },
+    {
+        target: 'desktop',
+        label: 'Desktop',
+        tip: 'A program for this system, with the game beside it',
+        where: 'build/desktop/',
+    },
 ];
 
-/** How a row's last export went: none yet, under way, done or not done. */
-export type ExportPhase = 'idle' | 'working' | 'done' | 'failed';
+/**
+ * How a row's last export went: none yet, under way, done or not done. Or it
+ * needs something installed first, and exports nothing.
+ */
+export type ExportPhase = 'idle' | 'working' | 'done' | 'failed' | 'needs';
 
 /** What a row shows of its last export. */
 export interface ExportState {
@@ -47,6 +70,8 @@ const PATIENCE = 30 * 60;
 
 /** What each target's last export came to, by target. */
 const shown = new Map<string, ExportState>();
+/** What has to be installed before a target can be exported, by target: a command to run. */
+let needs: Record<string, unknown> = {};
 /** The target being exported, the id of its request, and the frames it has been waited for. */
 let working: { target: string; id: number; frames: number } | null = null;
 
@@ -62,8 +87,23 @@ export function exporting(): boolean {
 
 /** What a row shows now. */
 export function exportState(row: ExportRow): ExportState {
+    const need = needs[row.target];
+
     if (working?.target === row.target) return { phase: 'working', text: 'Exporting…' };
+    if (typeof need === 'string') return { phase: 'needs', text: `Needs ${need}` };
     return shown.get(row.target) ?? { phase: 'idle', text: row.where };
+}
+
+/**
+ * Ask what each export needs installed: when the page opens, and after an
+ * export, so that a row is right again once its package is there.
+ */
+export function checkExports(): void {
+    ask('can-export', {}, (reply) => {
+        const said = reply.needs;
+
+        needs = typeof said === 'object' && said !== null ? (said as Record<string, unknown>) : {};
+    });
 }
 
 /** A size as a person reads it: 812 bytes, 14 KB, 1.3 MB. */
@@ -86,6 +126,7 @@ function writtenText(reply: DevReply): string {
 /** The answer to an export is here: the row and the status bar say how it went. */
 function ended(row: ExportRow, reply: DevReply): void {
     if (working?.target === row.target) working = null;
+    checkExports();
     if (reply.ok === true) {
         const text = writtenText(reply);
 
@@ -110,7 +151,7 @@ function ended(row: ExportRow, reply: DevReply): void {
  * could not be saved, which says so or asks about it itself.
  */
 export function startExport(row: ExportRow): void {
-    if (working !== null || !canExport()) return;
+    if (working !== null || !canExport() || exportState(row).phase === 'needs') return;
     if (saveAllCode() < 0) return;
     saveAssets();
     const id = ask('export', { target: row.target }, (reply) => ended(row, reply));

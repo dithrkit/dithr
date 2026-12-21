@@ -7,7 +7,9 @@ const path = require("node:path");
 const { PassThrough } = require("node:stream");
 const test = require("node:test");
 
+const { hasBinary, platformPackage } = require("../lib/binary.js");
 const { buildSync } = require("../lib/build-helper.js");
+const { exportNeeds } = require("../lib/export-project.js");
 const {
     answerRequest,
     helloLine,
@@ -39,7 +41,7 @@ test("the prefix of a request is the engine's", () => {
     // A reply starts with what the engine looks for, whatever it holds
     const prefix = /#define DTR_DEV_REPLY_PREFIX (".*")/.exec(header);
     assert.ok(replyLine({ id: 1 }).startsWith(JSON.parse(prefix[1])));
-    assert.equal(helloLine(), '{"reply":{"hello":["export"]}}\n');
+    assert.equal(helloLine(), '{"reply":{"hello":["export","can-export"]}}\n');
 });
 
 test("requests are taken out of what the runtime prints, and the rest is passed on", () => {
@@ -161,4 +163,82 @@ test("the runtime's requests are answered on its standard input, and its other l
             assert.equal(said.error.length, 2);
         });
     });
+});
+
+test("what each export needs installed is a command to run, and nothing when it is there", (t) => {
+    const dir = makeProject(t);
+    const there = path.join(dir, "cart.json");
+    const pkg = platformPackage();
+    const gone = () => {
+        throw new Error("Cannot find module");
+    };
+
+    assert.deepEqual(
+        exportNeeds({ web: () => ({ jsPath: there, wasmPath: there }), desktop: () => there }),
+        {},
+    );
+    assert.deepEqual(exportNeeds({ web: gone, desktop: gone }), {
+        web: "npm install @dithrkit/wasm",
+        desktop: `npm install ${pkg}`,
+    });
+    // Installed, but not whole
+    const missing = path.join(dir, "none");
+    assert.deepEqual(
+        exportNeeds({ web: () => ({ jsPath: there, wasmPath: missing }), desktop: () => missing }),
+        { web: "npm install --force @dithrkit/wasm", desktop: `npm install --force ${pkg}` },
+    );
+
+    // The editor asks before it lets a row be pressed
+    const reply = answerRequest(dir, { id: 8, do: "can-export" });
+    assert.deepEqual(Object.keys(reply), ["id", "ok", "needs"]);
+    assert.equal(reply.ok, true);
+    assert.deepEqual(reply.needs, exportNeeds());
+});
+
+test("the cartridge picture is exported for the editor too", (t) => {
+    const dir = makeProject(t);
+    assert.equal(buildSync(dir), true);
+    const reply = answerRequest(dir, { id: 1, do: "export", target: "png" });
+    assert.equal(reply.ok, true);
+    assert.equal(reply.dir, "build");
+    assert.deepEqual(reply.files, ["space-game.dithr.png"]);
+    assert.equal(reply.bytes, fs.statSync(path.join(dir, "build", "space-game.dithr.png")).size);
+});
+
+test("why an export failed names files from the project's folder", (t) => {
+    const dir = makeProject(t, {
+        ...FILES,
+        "cart.json":
+            '{"title":"Space Game!","code":"dist/main.js","web":{"shell":"web/none.html"}}\n',
+    });
+    assert.equal(buildSync(dir), true);
+    const reply = answerRequest(dir, { id: 2, do: "export", target: "web" });
+    assert.equal(reply.ok, false);
+    assert.equal(reply.error.includes(dir), false, reply.error);
+});
+
+test("a desktop folder that holds another cart file says so in the editor's words", (t) => {
+    if (!hasBinary()) {
+        t.skip("no dithr runtime for this system is installed");
+        return;
+    }
+    const dir = makeProject(t);
+    assert.equal(buildSync(dir), true);
+    fs.mkdirSync(path.join(dir, "build", "desktop"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "build", "desktop", "old.dithr"), "");
+    assert.deepEqual(answerRequest(dir, { id: 3, do: "export", target: "desktop" }), {
+        id: 3,
+        ok: false,
+        error: "build/desktop already holds old.dithr: delete it first",
+        reason: "other-carts",
+        hint: "The player runs the only cart file in its folder",
+    });
+
+    // Without it, the player, the cart file and the notices
+    fs.rmSync(path.join(dir, "build", "desktop", "old.dithr"));
+    const reply = answerRequest(dir, { id: 4, do: "export", target: "desktop" });
+    assert.equal(reply.ok, true);
+    assert.equal(reply.dir, "build/desktop");
+    assert.equal(reply.files.length, 3);
+    assert.ok(reply.files.includes("space-game.dithr"));
 });
