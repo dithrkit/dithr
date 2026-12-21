@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Migrating from 0.14
+
+A game that calls `sys.stat` no longer runs: use the function that has the value by
+name.
+
+| Was            | Is now                                                     |
+| -------------- | ---------------------------------------------------------- |
+| `sys.stat(1)`  | `sys.perf().cpu`                                           |
+| `sys.stat(7)`  | `sys.fps()`, or `1 / sys.delta()` for the last frame alone |
+| `sys.stat(32)` | `mouse.x()`                                                |
+| `sys.stat(33)` | `mouse.y()`                                                |
+| `sys.stat(34)` | `mouse.btn(0)`, `mouse.btn(1)` and `mouse.btn(2)`          |
+| `sys.stat(36)` | `mouse.wheel()`                                            |
+| `sys.stat(90)` | `sys.time() * 1000`                                        |
+
 ### Added
 
 - **A CART page in the editor's settings.** SETTINGS has two pages now: EDITOR, with
@@ -53,6 +68,14 @@
 - **A `web.shell` written with `\` between its names is found on macOS and Linux.** The
   web export took `web\shell.html` for the name of one file there, and failed, where the
   engine and the editor read it as `web/shell.html`.
+
+### Removed
+
+- **Breaking:** **`sys.stat` is gone.** It gave a value by a number, as Pico-8's `stat`
+  does, and most numbers gave nothing: 0, the memory in use, was always 0, 30 and 31, the
+  key pressed, always `false` and `""`, and 80, the year, gave the milliseconds since the
+  start. Each number that worked has a function with a name, listed under Migrating
+  above.
 
 ## 0.14.0
 

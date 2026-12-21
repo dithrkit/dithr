@@ -2925,17 +2925,6 @@ export const API_TEXT: Record<string, ApiPart> = {
                         ],
                         text: '',
                     },
-                    {
-                        name: 'stat',
-                        ways: [
-                            {
-                                args: ['n: number'],
-                                gives: 'number | string | boolean',
-                                text: 'A number about the system: 1 is the `cpu` of `sys.perf()`, 7 the frames a second, 32 and 33 where the mouse is, 34 its buttons, 36 its wheel, and 90 the milliseconds since the start.',
-                            },
-                        ],
-                        text: '',
-                    },
                 ],
             },
             {

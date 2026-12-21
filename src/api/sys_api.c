@@ -534,60 +534,6 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
 }
 
 // ------------------------------------------------------------------
-// System stat query
-// ------------------------------------------------------------------
-
-static JSValue js_sys_stat(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    dtr_console_t *con;
-    int32_t        n;
-
-    (void)this_val;
-    con = dtr_api_get_console(ctx);
-    n   = dtr_api_opt_int(ctx, argc, argv, 0, 0);
-
-    switch (n) {
-        case 0:
-            // Memory usage (approximate)
-            return JS_NewFloat64(ctx, 0.0);
-        case 1:
-            // CPU usage (frame time / target)
-            return JS_NewFloat64(ctx, (double)(con->delta * (float)con->target_fps));
-        case 7:
-            // FPS
-            return JS_NewFloat64(ctx, 1.0 / (con->delta > 0.0f ? con->delta : 0.016f));
-        case 30:
-            // key pressed
-            return JS_FALSE;
-        case 31:
-            // key char
-            return JS_NewString(ctx, "");
-        case 32:
-            // mouse x
-            return JS_NewFloat64(ctx, (double)con->mouse->x);
-        case 33:
-            // mouse y
-            return JS_NewFloat64(ctx, (double)con->mouse->y);
-        case 34:
-            // mouse buttons bitmask
-            return JS_NewInt32(ctx,
-                               (con->mouse->btn_current[0] ? 1 : 0) |
-                                   (con->mouse->btn_current[1] ? 2 : 0) |
-                                   (con->mouse->btn_current[2] ? 4 : 0));
-        case 36:
-            // mouse wheel
-            return JS_NewFloat64(ctx, (double)con->mouse->wheel);
-        case 80:
-            // UTC year
-        case 90:
-            // Ticks
-            return JS_NewFloat64(ctx, (double)SDL_GetTicks());
-        default:
-            return JS_NewFloat64(ctx, 0.0);
-    }
-}
-
-// ------------------------------------------------------------------
 // Master volume
 // ------------------------------------------------------------------
 
@@ -1318,7 +1264,6 @@ static const JSCFunctionListEntry js_sys_funcs[] = {
     JS_CFUNC_DEF("windowSize", 2, js_sys_window_size),
     JS_CFUNC_DEF("config", 1, js_sys_config),
     JS_CFUNC_DEF("limit", 1, js_sys_limit),
-    JS_CFUNC_DEF("stat", 1, js_sys_stat),
     JS_CFUNC_DEF("perf", 0, js_sys_perf),
     JS_CFUNC_DEF("perfBegin", 1, js_sys_perf_begin),
     JS_CFUNC_DEF("perfEnd", 1, js_sys_perf_end),
