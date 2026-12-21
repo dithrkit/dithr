@@ -14,9 +14,7 @@ import { hit } from './touch';
 
 /** Why the pack is open: to look and use, or to choose an item for a scroll. */
 export type Purpose =
-    | { kind: 'browse' }
-    | { kind: 'enchant'; scroll: Item }
-    | { kind: 'identify'; scroll: Item };
+    { kind: 'browse' } | { kind: 'enchant'; scroll: Item } | { kind: 'identify'; scroll: Item };
 
 export type PackAction =
     | { kind: 'none' }
