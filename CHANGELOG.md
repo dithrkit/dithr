@@ -9,8 +9,10 @@
   title, author, version, app id and description; the size of the game and of its
   window, how the game fills a window, and whether it starts fullscreen, Esc pauses it
   and it waits for the display's refresh; the frames a second and the fixed updates a
-  second; and the game's buttons, where a new binding is taken from the key, the button
-  or stick of a pad, or the mouse button that is pressed next. Each value is written
+  second; the game's buttons, where a new binding is taken from the key, the button or
+  stick of a pad, or the mouse button that is pressed next; and the web export's
+  toolbar and page, where CUSTOMIZE gives the project its own copy of the built-in
+  page, `web/shell.html`. Each value is written
   into `cart.json` as it is changed, within the limits the engine has, and the rest of
   the file is left as it is. After the game's size is changed, the page says what it
   was, with UNDO, and RESTART THE GAME while one plays. While `cart.json` is open on the

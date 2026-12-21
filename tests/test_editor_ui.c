@@ -177,6 +177,7 @@ static dtr_console_t *prv_open(void)
 }
 
 static const char    *prv_file(const char *rel);
+static long           prv_file_len(const char *rel);
 static const char    *prv_json_file(const char *rel);
 static bool           prv_until(dtr_console_t *con, const char *code);
 static const char    *prv_tour(dtr_console_t *con);
@@ -3092,6 +3093,135 @@ static void test_cart_page_buttons(void)
         DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "false");
     }
 
+    prv_close(con);
+    DTR_PASS();
+}
+
+static void test_cart_web_text(void)
+{
+    dtr_console_t *con = prv_open();
+
+    (void)prv_js(con, "globalThis.PLAIN = '{\\n  \"title\": \"A\"\\n}\\n'; 0");
+    // The toolbar as the export reads it: AUTO with none, and none of the three for another value
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[{}, {web: 4}, {web: {toolbar: 'auto'}}, {web: {toolbar: true}},"
+                             " {web: {toolbar: false}}, {web: {toolbar: 'yes'}},"
+                             " {web: {toolbar: 1}}, {web: {toolbar: null}}]"
+                             ".map(cartWeb.toolbarOf).join()"),
+                      "0,0,0,1,2,-1,-1,-1");
+    // A page of its own is a text with something in it
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[{}, {web: {shell: ''}}, {web: {shell: 4}}, {web: {shell: 'a.html'}}]"
+                             ".map(cartWeb.shellOf).map(String).join()"),
+                      "null,null,null,a.html");
+    // Each is written into a `web` that is made for it, the toolbar after the page
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartWeb.withToolbar(PLAIN, 1)"),
+                      "{\n  \"title\": \"A\",\n  \"web\": { \"toolbar\": true }\n}\n");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartWeb.withToolbar(cartWeb.withToolbar(PLAIN, 1), 0)"),
+                      "{\n  \"title\": \"A\",\n  \"web\": { \"toolbar\": \"auto\" }\n}\n");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "cartWeb.withToolbar(cartWeb.withShell(PLAIN, 'web/shell.html'), 2)"),
+        "{\n  \"title\": \"A\",\n  \"web\": { \"shell\": \"web/shell.html\", \"toolbar\": false "
+        "}\n}\n");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(cartWeb.withToolbar('{ \"web\": 4 }', 1))"), "null");
+    // The built-in page again: every `shell` goes, and a `web` left empty with it
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[cartWeb.withoutShell(cartWeb.withShell(PLAIN, 'a.html')) === PLAIN,"
+                             " cartWeb.withoutShell(PLAIN) === PLAIN,"
+                             " cartWeb.withoutShell('{\"web\":{\"shell\":\"a\",\"toolbar\":true,"
+                             "\"shell\":\"b\"}}'), cartWeb.withoutShell('{\"web\":{}}'),"
+                             " cartWeb.withoutShell('{\"web\":')].join('|')"),
+                      "true|true|{\"web\":{\"toolbar\":true}}|{\"web\":{}}|");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+static void test_cart_page_web(void)
+{
+    static const char PLAIN[] = "{\n"
+                                "  \"title\": \"Score keeper\",\n"
+                                "  \"code\": \"dist/main.js\"\n"
+                                "}\n";
+    const char       *list    = "problems.problems().map(p => p.text).join('|')";
+    dtr_console_t    *con     = prv_open_project(PLAIN);
+    size_t            len     = 0;
+    char             *page    = (char *)SDL_LoadFile(
+        EDITOR_UI_EXAMPLE_DIR "/../../packages/sdk/templates/shell.html", &len);
+
+    DTR_ASSERT_NOT_NULL(page);
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    prv_click_button(con, "settings:page:1");
+
+    // The toolbar: one of three, written as the export reads it
+    prv_click_button(con, "cart:toolbar:1");
+    DTR_ASSERT(strstr(prv_file("cart.json"), ",\n  \"web\": { \"toolbar\": true }\n}") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Toolbar: ON, in cart.json");
+    prv_click_button(con, "cart:toolbar:2");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"web\": { \"toolbar\": false }") != NULL);
+    prv_click_button(con, "cart:toolbar:0");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"web\": { \"toolbar\": \"auto\" }") != NULL);
+    // A value that is none of the three has none lit, and a press puts one in its place
+    prv_save("cart.json", "{ \"web\": { \"toolbar\": \"yes\" } }");
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartWeb.toolbarOf(JSON.parse(sys.readFile('cart.json')))"),
+                      "-1");
+    prv_click_button(con, "cart:toolbar:1");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"web\": { \"toolbar\": true } }");
+
+    // CUSTOMIZE gives the project a copy of the built-in page, and cart.json names it
+    DTR_ASSERT_EQ_INT(prv_file_len("web/shell.html"), -1);
+    prv_click_button(con, "cart:shell:customize");
+    DTR_ASSERT_EQ_STR(prv_file("web/shell.html"), page);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"),
+                      "{ \"web\": { \"toolbar\": true, \"shell\": \"web/shell.html\" } }");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"),
+                      "web/shell.html is a copy of the built-in page: change it on the CODE tab");
+    DTR_ASSERT_EQ_STR(prv_js(con, list), "");
+    // The row then has the path, which can name another file: one that is not there is a problem
+    prv_frames(con, 2);
+    prv_click_button(con, "cart:shell");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "web/none.html");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"shell\": \"web/none.html\"") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Page: web/none.html, in cart.json");
+    DTR_ASSERT_EQ_STR(prv_js(con, list),
+                      "The web export's page, web/none.html, is not there: the web export fails");
+    // DEFAULT is the built-in page again, and the file stays
+    prv_click_button(con, "cart:shell:default");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"web\": { \"toolbar\": true } }");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Page: built-in, in cart.json");
+    DTR_ASSERT_EQ_STR(prv_file("web/shell.html"), page);
+    DTR_ASSERT_EQ_STR(prv_js(con, list), "");
+
+    // A page the project has is not written over: CUSTOMIZE names it as it is
+    prv_save("web/shell.html", "mine");
+    prv_frames(con, 2);
+    prv_click_button(con, "cart:shell:customize");
+    DTR_ASSERT_EQ_STR(prv_file("web/shell.html"), "mine");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"shell\": \"web/shell.html\"") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "The page is web/shell.html, which the project had");
+    // A path with nothing in it is the built-in page
+    prv_frames(con, 2);
+    prv_click_button(con, "cart:shell");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"web\": { \"toolbar\": true } }");
+
+    // A cart.json whose `web` is no section is left, and no page is made for it
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/web/shell.html"));
+    prv_save("cart.json", "{ \"web\": 4 }");
+    prv_frames(con, 40);
+    prv_click_button(con, "cart:shell:customize");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"web\": 4 }");
+    DTR_ASSERT_EQ_INT(prv_file_len("web/shell.html"), -1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Could not change cart.json as it is now");
+
+    SDL_free(page);
     prv_close(con);
     DTR_PASS();
 }
@@ -17699,6 +17829,8 @@ int main(void)
     DTR_RUN_TEST(test_cart_page_screen);
     DTR_RUN_TEST(test_cart_buttons_text);
     DTR_RUN_TEST(test_cart_page_buttons);
+    DTR_RUN_TEST(test_cart_web_text);
+    DTR_RUN_TEST(test_cart_page_web);
     DTR_RUN_TEST(test_cart_page_text_before_play);
     DTR_RUN_TEST(test_play_edit_and_stop);
     DTR_RUN_TEST(test_cart_page_restart);

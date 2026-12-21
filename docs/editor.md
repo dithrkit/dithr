@@ -336,7 +336,7 @@ in every project, you in this one, or everyone who works on the project.
 version, app id and description; the size of the game and of its window, how
 the game fills a window of another size, and whether it starts fullscreen, Esc
 pauses it and frames wait for the display; how many frames it draws a second,
-and how often `_fixedUpdate` runs; and the game's buttons.
+and how often `_fixedUpdate` runs; the game's buttons; and its web page.
 
 ![The CART page of the settings](editor/settings-cart.png)
 
@@ -359,6 +359,15 @@ gives the wait up, so Esc itself is bound in `cart.json`. The cross of a
 binding takes it out, and the red cross at the end of a row deletes the
 button. A game has 16 buttons at the most, each with up to 8 bindings, and a
 name is not a number alone.
+
+**WEB PAGE** is for a web export. Toolbar says when the bar under the game
+shows, with its Fullscreen button and the "Made with Dithr" link: AUTO shows it
+unless the page is inside another page, as on a games site; ON shows it there
+too; OFF never shows it. Page is the page the game is put on. It is the
+built-in one until CUSTOMIZE gives the project a copy to change,
+`web/shell.html`, which FILES on the CODE tab then lists. After that the row
+has the file's path, and DEFAULT goes back to the built-in page and keeps the
+file. A file the project already has there is used as it is, not written over.
 
 While `cart.json` is open on the CODE tab with edits that are not saved, the
 form waits: SAVE CART.JSON on the page saves them.

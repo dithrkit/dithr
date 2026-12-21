@@ -278,6 +278,7 @@ Every export's `cart.json` leaves out the `editor` section and gains
 
 The default web shell needs no cart configuration. `--init-shell` is intended
 for authors who want to edit the page and exits after creating the shell.
+CUSTOMIZE on [the editor's CART page](editor.md#settings) does the same.
 Canvas sizing follows `display.scaleMode`, `display.windowWidth`, and
 `display.windowHeight`, and the footer follows `web.toolbar` (see
 [Scaling and window size](cart-format.md#scaling-and-window-size)). They are

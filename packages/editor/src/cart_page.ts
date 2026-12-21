@@ -17,6 +17,11 @@
 // for a key, a button or a stick of a pad, or a button of the mouse, and takes
 // the first that is pressed.
 //
+// WEB PAGE has when the bar under the game shows on its web page, and the
+// page itself: the built-in one until CUSTOMIZE gives the project a copy of
+// it to change, web/shell.html, and after that the file cart.json names
+// (cart_web.ts).
+//
 // cart.json is a file of the project like any other, so the page gives way to
 // the code tab: while the file is open there with edits that are not saved,
 // the form waits for them to be saved.
@@ -63,12 +68,23 @@ import {
     tooLong,
     withValues,
 } from './cart_form.js';
-import { readText, writeStamp } from './fileio.js';
+import {
+    SHELL_FILE,
+    TOOLBAR_LABELS,
+    TOOLBAR_NOTES,
+    shellOf,
+    toolbarOf,
+    withShell,
+    withToolbar,
+    withoutShell,
+} from './cart_web.js';
+import { fileExists, readText, writeError, writeStamp, writeText } from './fileio.js';
 import { gameRuns, play } from './game.js';
 import { status } from './helpers.js';
 import { goToPlace } from './problems.js';
 import { cartIn } from './project.js';
 import { rewriteFile, unsavedCode } from './save.js';
+import { SHELL_HTML } from './shell_text.js';
 import * as kit from './uikit/index.js';
 
 const CART_FILE = 'cart.json';
@@ -97,6 +113,10 @@ const STICK_PUSH = 0.6;
 /** The pop-up that waits for a binding. */
 const CAPTURE_W = 280;
 const CAPTURE_H = 104;
+/** How wide the names of the rows of WEB PAGE are. */
+const WEB_LABEL_W = 52;
+/** The longest path of a page that is typed. */
+const SHELL_MAX = 127;
 /** How often the file is looked at again while the page shows, in frames. */
 const LOOK_EVERY = 30;
 
@@ -153,9 +173,20 @@ export function cartFieldId(field: Field): string {
     return `cart:${field}`;
 }
 
+/** The last path asked about, and whether the project has a file there. */
+let shellAsked: { path: string; there: boolean } | null = null;
+
+/** Whether the project has a file at a path, for the page of the web export. */
+function shellThere(path: string): boolean {
+    // Asked again when the file is read again, not in every frame: it is read to find out
+    if (shellAsked?.path !== path) shellAsked = { path, there: fileExists(path) };
+    return shellAsked.there;
+}
+
 /** Read cart.json again. */
 function look(): void {
     cart = cartIn(readText(CART_FILE));
+    shellAsked = null;
     readStamp = writeStamp();
     readFrame = sys.frame();
 }
@@ -746,6 +777,142 @@ function bindingPressed(): string | null {
     return found;
 }
 
+// ─── WEB PAGE ────────────────────────────────────────────────────────────────
+
+/** How tall the WEB PAGE pane is: the toolbar, what it does, and the page. */
+function webPaneH(): number {
+    return kit.size.title + 3 * ROW_H - ROW_GAP + kit.size.inner;
+}
+
+/** Give the project a page of its own: a copy of the built-in one, or the one it has there. */
+function customizePage(): void {
+    const had = fileExists(SHELL_FILE);
+
+    // Not for a cart.json that cannot name it
+    if (withShell(readText(CART_FILE) ?? '', SHELL_FILE) === null) {
+        status('Could not change cart.json as it is now', 4);
+        return;
+    }
+    // One that is there is not written over: it is the project's
+    if (!had && !writeText(SHELL_FILE, SHELL_HTML)) {
+        status(`Could not write ${SHELL_FILE}: ${writeError()}`, 4);
+        return;
+    }
+    if (!edit((text) => withShell(text, SHELL_FILE), `Page: ${SHELL_FILE}`)) return;
+    status(
+        had
+            ? `The page is ${SHELL_FILE}, which the project had`
+            : `${SHELL_FILE} is a copy of the built-in page: change it on the CODE tab`,
+        5,
+    );
+}
+
+/** Name the page the project's own page is, as typed: none is the built-in one. */
+function putShell(raw: string): void {
+    const path = raw.trim();
+
+    if (path === (shellOf(cart) ?? '')) return;
+    if (path === '') edit(withoutShell, 'Page: built-in');
+    else edit((text) => withShell(text, path), `Page: ${path}`);
+}
+
+/** The WEB PAGE pane, at the top of `rect`; gives how tall it is. */
+function drawWeb(rect: DithrRect, off: boolean): number {
+    const tall = webPaneH();
+    const { body } = kit.pane('cart:pane:WEB PAGE', { ...rect, h: tall }, 'WEB PAGE');
+    const row = (at: number, label: string): DithrRect =>
+        kit.formRow(
+            { x: body.x, y: body.y + at * ROW_H, w: body.w, h: kit.size.ctrl },
+            label,
+            WEB_LABEL_W,
+        );
+    const which = toolbarOf(cart);
+    const bar = row(0, 'Toolbar');
+    const chosen = kit.choice(
+        'cart:toolbar',
+        { ...bar, w: kit.choiceW(TOOLBAR_LABELS) },
+        TOOLBAR_LABELS,
+        which,
+        {
+            name: 'Toolbar',
+            tip: 'The bar under the game on its web page: FULLSCREEN and the "Made with Dithr" link',
+            disabled: off,
+        },
+    );
+
+    // One the export refuses has none lit, and says so
+    kit.label(
+        row(1, ''),
+        which < 0 ? 'Not one of these: the web export fails' : TOOLBAR_NOTES[which],
+        { kind: which < 0 ? 'warning' : 'dim' },
+    );
+    if (chosen.changed) {
+        edit((text) => withToolbar(text, chosen.value), `Toolbar: ${TOOLBAR_LABELS[chosen.value]}`);
+    }
+
+    const page = row(2, 'Page');
+    const shell = shellOf(cart);
+
+    if (shell === null) {
+        const text = 'Built-in';
+        const label = 'CUSTOMIZE';
+        const after = page.x + kit.textW(text) + 2 * kit.size.gap;
+
+        kit.label(page, text);
+        const own = kit.button(
+            'cart:shell:customize',
+            { ...page, x: after, w: kit.buttonW(label) },
+            label,
+            {
+                tip: `Give the project its own copy of the page to change: ${SHELL_FILE}`,
+                disabled: off,
+            },
+        );
+        if (own.pressed) {
+            settleCartPage();
+            customizePage();
+        }
+        return tall;
+    }
+    const label = 'DEFAULT';
+    const wide = kit.buttonW(label);
+    const id = 'cart:shell';
+    const missing = !shellThere(textNow(id, shell).trim() || shell);
+
+    typedField(
+        id,
+        { ...page, w: page.w - wide - kit.size.gap },
+        shell,
+        {
+            max: SHELL_MAX,
+            invalid: missing,
+            warn: missing ? 'not found' : undefined,
+            name: 'Page',
+            tip: missing
+                ? 'The project has no such file: the web export fails'
+                : 'The page the web export is made with, a file of the project',
+            disabled: off,
+        },
+        putShell,
+    );
+    const back = kit.button(
+        'cart:shell:default',
+        { ...page, x: page.x + page.w - wide, w: wide },
+        label,
+        {
+            tip: 'Use the built-in page again: the file is kept',
+            disabled: off,
+        },
+    );
+    if (back.pressed) {
+        // What is being typed is dropped with the path
+        typed = null;
+        kit.setFocus(null);
+        edit(withoutShell, 'Page: built-in');
+    }
+    return tall;
+}
+
 /** The frame a question was last open over the wait for a binding. */
 let askedOver = -2;
 
@@ -959,7 +1126,7 @@ export function drawCartPage(area: DithrRect, disabled: boolean, close: () => vo
 
     if (sizeWas && sameSize(sizeWas, now)) sizeWas = null;
     const leftH = panesH + (sizeWas || stale ? NOTICE_H + GAP : 0);
-    const rightH = buttonsPaneH(right) + GAP;
+    const rightH = buttonsPaneH(right) + GAP + webPaneH() + GAP;
     const allH = waitH + (beside ? Math.max(leftH, rightH) : leftH + rightH) - GAP;
 
     kit.scrollArea('cart:page', area, allH, (inner) => {
@@ -975,12 +1142,12 @@ export function drawCartPage(area: DithrRect, disabled: boolean, close: () => vo
             drawSizeChanged(sizeWas, stale, { x: inner.x, y: top, w: left, h: NOTICE_H }, off);
             top += NOTICE_H + GAP;
         }
-        drawButtons(
-            beside
-                ? { x: inner.x + left + GAP, y: columnTop, w: right, h: 0 }
-                : { x: inner.x, y: top, w: right, h: 0 },
-            off,
-        );
+        const side = beside
+            ? { x: inner.x + left + GAP, y: columnTop, w: right, h: 0 }
+            : { x: inner.x, y: top, w: right, h: 0 };
+
+        side.y += drawButtons(side, off) + GAP;
+        drawWeb(side, off);
     });
     if (capturing !== null) drawCapture(capturing, disabled);
     else if (deleting !== null) drawDeleting(deleting);
