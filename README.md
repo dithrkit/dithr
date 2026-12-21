@@ -5,24 +5,27 @@
     </picture>
 </h1>
 
-| Platform | Compiler / Toolchain   | Build                                                                                                                                                                                 | Notes                                      |
-| -------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| Windows  | MSVC (latest)          | [![windows](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)         | Native (multi-config)                      |
-| Linux    | GCC (Debug)            | [![linux-gcc-dbg](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)   | Ninja, shared libs off                     |
-| Linux    | GCC (ASan/UBSan)       | [![linux-gcc-asan](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)  | Address + UB sanitizers                    |
-| Linux    | GCC (Scalar)           | [![linux-scalar](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)    | SIMD off: scalar fallbacks                 |
-| Linux    | Clang (Debug)          | [![linux-clang](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)     | Ninja, shared libs off                     |
-| Linux    | GCC + lcov             | [![coverage](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=coverage)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)     | Line coverage ≥ 65 %                       |
-| macOS    | AppleClang (Universal) | [![macos-universal](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml) | arm64 + x86_64; x86_64 tests under Rosetta |
-| WASM     | Emscripten 5.0.6       | [![wasm](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)            | + Playwright browser smoke test            |
-| —        | clang-format-22        | [![fmt](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=format)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)            | C/H formatting check                       |
-| —        | clang-tidy             | [![tidy](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=tidy)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)             | Static analysis, warnings as errors        |
-| —        | ESLint + Prettier      | [![jslint](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=lint)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)           | Example cart TS linting                    |
+**A fantasy console for 2D pixel-art games that are written in TypeScript.** dithr is in
+the spirit of Pico-8, without its limits. One package holds everything a game needs: editors
+for code, sprites, maps, fonts, sound effects and music, with the game playing in the
+same window. A finished game exports to one cart file, the web, Windows, Linux and macOS.
 
-A game engine toolkit for building retro and pixel-art games. Write game logic in
-TypeScript, and the engine handles rendering, audio, input, and tilemaps
-through a concise built-in API. Runs natively on Windows, macOS and Linux, or
-in the browser via WebAssembly.
+**[Play the examples in your browser](https://dithrkit.github.io/dithr/)** ·
+[Getting started](docs/getting-started.md) · [The editor](docs/editor.md) ·
+[API reference](docs/api-reference.md)
+
+[![build](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@dithrkit/sdk?label=npm)](https://www.npmjs.com/package/@dithrkit/sdk)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+![The editor's map tab, with the Lamplighter example open](docs/editor/map.png)
+
+```bash
+npm create @dithrkit my-game
+cd my-game
+npm install
+npx dithrkit dev
+```
 
 dithr is not at 1.0 yet: a new version can change the API and the files of a cart.
 The [changelog](CHANGELOG.md) marks each such change as **Breaking** and says what
@@ -30,23 +33,23 @@ to do.
 
 ## Features
 
+- **Built-in editor** for code, fonts, sprites, maps, sounds and music, with the game
+  playing in the same window and edits showing in it as you make them
+- **TypeScript** games, type-checked as you write, on the QuickJS-NG runtime with async support
+- **Exports** to one `.dithr` cart file, a picture of a cartridge that holds the game,
+  a web page, and a standalone program for Windows, Linux and macOS
 - **320 x 180** screen, or the size `cart.json` gives, up to 640 x 480
 - **Up to 256 colours** from the cart's `palette.hex`, with draw palette, screen palette, and transparency
 - **Sprite sheet** rendering with flip, stretch-blit, and 16 flags for each sprite
 - **Tilemap** support with multiple maps, layers, and object queries
 - **Synth sound effects & music**, made in the built-in editor and played on 4 channels
 - **Fonts** in five sizes, and up to 16 of your own
-- **Built-in editor** for code, fonts, sprites, maps, sounds and music, with the game playing in the same window
-- **Keyboard, mouse, and gamepad** input with a virtual action-mapping layer
+- **Keyboard, mouse, gamepad and touch** input with a virtual action-mapping layer
 - **Collision helpers** — rect, circle, point-in-shape, circle-vs-rect tests
 - **Camera helpers** — set, get, reset, lerp follow
 - **Event bus** for custom game events (on / once / off / emit)
-- **Hot reload** — automatic JS reload on save (F5 manual trigger), with
+- **Hot reload** — saved code reloads the running game, with
   `_save()` / `_restore()` callbacks for state preservation
-- **QuickJS-NG** JavaScript runtime with async support
-- **Cart system** — a game is a `cart.json` plus assets, in a project folder or packed into one `.dithr` cart file
-- **WASM build** for one-click browser deployment; the examples play in your browser at
-  [dithrkit.github.io/dithr](https://dithrkit.github.io/dithr/)
 
 ## Quick Start (npm)
 
@@ -90,7 +93,7 @@ Open your project in the editor, which rebuilds the code on save:
 npx dithrkit dev
 ```
 
-![The editor's map tab, with the lamplighter example open](docs/editor/map.png)
+![The GAME tab, with Lamplighter playing in the editor](docs/editor/game.png)
 
 Press F5 to play the game on the editor's GAME tab. Edits to sprites, maps and sounds
 show in the running game at once, and saved code reloads it, keeping its state.

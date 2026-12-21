@@ -35,6 +35,25 @@ folder you pass with `-DFETCHCONTENT_SOURCE_DIR_SDL3=` or
 | `wasm`        | `build/wasm`        | Emscripten WASM release (Ninja)                         |
 | `wasm-dev`    | `build/wasm-dev`    | Emscripten WASM debug (Ninja)                           |
 
+## What CI builds
+
+Every pull request is built and tested on these, in one workflow
+([ci.yml](../.github/workflows/ci.yml)), whose state is the build badge in the README:
+
+| Platform | Compiler / Toolchain   | Notes                                      |
+| -------- | ---------------------- | ------------------------------------------ |
+| Windows  | MSVC (latest)          | Native (multi-config)                      |
+| Linux    | GCC (Debug)            | Ninja, shared libs off                     |
+| Linux    | GCC (ASan/UBSan)       | Address + UB sanitizers                    |
+| Linux    | GCC (Scalar)           | SIMD off: scalar fallbacks                 |
+| Linux    | Clang (Debug)          | Ninja, shared libs off                     |
+| Linux    | GCC + lcov             | Line coverage ≥ 65 %                       |
+| macOS    | AppleClang (Universal) | arm64 + x86_64; x86_64 tests under Rosetta |
+| WASM     | Emscripten 5.0.6       | + Playwright browser smoke test            |
+| —        | clang-format-22        | C/H formatting check                       |
+| —        | clang-tidy             | Static analysis, warnings as errors        |
+| —        | ESLint + Prettier      | Example cart TS linting                    |
+
 ## Native build
 
 ### Configure and build
