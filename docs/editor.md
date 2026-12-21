@@ -151,6 +151,14 @@ delete what is chosen. You can also drag a row onto a folder. If `cart.json`
 names a file you move, its path there is changed too. The imports in your code
 are not.
 
+![The outline under FILES, with the function the caret is in lit](editor/outline.png)
+
+**OUTLINE**, under it, lists the functions, classes and types of the file shown,
+in the order they are written. The one the caret is in is lit, and a click on
+one goes to it. A `const` is listed when its value is a function, and what is
+inside a function or a class is not. The arrow at its title folds it down, which
+leaves the column to FILES.
+
 ![Replacing a word in every file](editor/search.png)
 
 **SEARCH** (Ctrl+F) finds text in every file. Ctrl+H (Cmd+Option+F on a Mac)

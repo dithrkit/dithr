@@ -4213,7 +4213,8 @@ static void test_saving(void)
         "\"map\":\"\","
         "\"mapLayer\":0,\"sound\":0,\"brush\":[0,5,0],\"pattern\":0,"
         "\"filesOpen\":[\"src\"],"
-        "\"sideShut\":false,\"apiShut\":false,\"swatch\":0,\"animShut\":false,"
+        "\"sideShut\":false,\"apiShut\":false,\"outlineShut\":false,\"swatch\":0,"
+        "\"animShut\":false,"
         "\"mapSideShut\":false,"
         "\"musSongShut\":false,"
         "\"popOut\":false,\"gameWindow\":null}");
@@ -10964,6 +10965,8 @@ static void test_files_pane(void)
     }
     prv_save("notes/c.txt", lines);
 
+    // The tree has the column: the outline under it is folded down
+    (void)prv_js(con, "st.outlineShut = true; 0");
     // The tree is read again when a file changes on disk. A folder is shut
     // until it is opened: the one the file shown is in is open
     (void)prv_js(con, "filesPane.filesChanged(); 0");
@@ -11450,6 +11453,223 @@ static void test_search_pane(void)
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[st.sideShut, codeShell().files.w === config.SIDE_SHUT_W].join()"),
         "true,true");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
+ * The outline of the file shown, under FILES: what it lists, the entry the
+ * caret is in, a press on one, and when it is not there
+ */
+static void test_code_outline(void)
+{
+    dtr_console_t *con  = prv_open();
+    const char    *rows = "outlinePane.outlineShown().map(e => e.kind[0] + e.name + e.line).join()";
+    const char    *drawn = "['outline', 'outline:pane:fold'].map(n => n in areas).join()";
+    const char    *clear = "delete areas.outline; delete areas['outline:pane:fold']; 0";
+    const char    *on    = "uikit.theme.on";
+    char           code[64];
+    int            list[4];
+    int            files[4];
+    int            tall;
+    int            line;
+    int            at;
+
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    // The file the editor opens with has its functions listed, and not its variable
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fname"), "src/main.ts");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "faddScore3,fresetScore7");
+
+    // A text that is typed is read when the typing rests, not at every key
+    (void)prv_js(con,
+                 "st.buf.length = 0; st.buf.push('// head', \"type Mode = 'a';\", "
+                 "'const TILE = 8;', 'function one() {', '    return TILE;', '}', "
+                 "'function two() {}', 'const three = () => 3;', ...Array(60).fill(''), "
+                 "'class Last {}'); "
+                 "st.cy = 0; st.cx = 0; st.oy = 0; st.targetOy = 0; st.invalidateCaches(); 0");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "faddScore3,fresetScore7");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "tMode1,fone3,ftwo6,fthree7,cLast68");
+
+    // The pane is under FILES, in its column, and has what FILES leaves
+    prv_area(con, "outline", list);
+    prv_area(con, "files", files);
+    line = SDL_atoi(prv_js(con, "uikit.size.line"));
+    DTR_ASSERT(list[1] > files[1] + files[3]);
+    DTR_ASSERT_EQ_INT(list[0], files[0]);
+    DTR_ASSERT_EQ_INT(list[2], files[2]);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(s => [s.files.y === 0, s.files.h + config.PANE_GAP + s.outline.h, "
+                             "s.outline.y + s.outline.h].join())"
+                             "(outlinePane.splitSide({ x: 0, y: 0, w: 150, h: 300 }))"),
+                      "true,300,300");
+
+    // ... in whole rows. When the two need more than the column has, the one
+    // that needs less than half has what it needs, and neither has fewer
+    // rows than its least
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[150, 152, 200, 301, 500].map(h => (s => (s.outline.h - "
+                             "uikit.size.title - uikit.size.inner) % uikit.size.line)"
+                             "(outlinePane.splitSide({ x: 0, y: 0, w: 150, h: h + 2 }))).join()"),
+                      "0,0,0,0,0");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "(() => { const rows = (h) => (s => [Math.floor((s.files.h - 42) / 12), "
+               "(s.outline.h - 24) / 12].join('+'))"
+               "(outlinePane.splitSide({ x: 0, y: 0, w: 150, h })); "
+               "const keep = st.buf; const out = [rows(500), rows(170)]; "
+               "st.buf = Array.from({ length: 40 }, (_, i) => `function f${i}() {}`); "
+               "st.invalidateCaches(); st.fname = 'src/long.ts'; "
+               "out.push(rows(500), rows(200), rows(170)); "
+               "st.fname = 'src/main.ts'; st.buf = keep; st.invalidateCaches(); "
+               "outlinePane.outlineShown(); return out.join(); })()"),
+        "4+32,4+4,4+32,4+7,4+4");
+
+    // The entry the caret is in is lit: none over the first, then the last
+    // that starts at the caret's line or above it
+    for (at = 0; at < 5; ++at) {
+        DTR_ASSERT(!prv_is_colour(con, list[0] + 1, list[1] + (at * line) + 1, on));
+    }
+    (void)prv_js(con, "st.cy = 4; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(prv_is_colour(con, list[0] + 1, list[1] + line + 1, on));
+    DTR_ASSERT(!prv_is_colour(con, list[0] + 1, list[1] + 1, on));
+    DTR_ASSERT(!prv_is_colour(con, list[0] + 1, list[1] + (2 * line) + 1, on));
+    (void)prv_js(con, "st.cy = 30; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(prv_is_colour(con, list[0] + 1, list[1] + (3 * line) + 1, on));
+    DTR_ASSERT(!prv_is_colour(con, list[0] + 1, list[1] + line + 1, on));
+
+    // A press on an entry puts the caret at its line, with a few lines over
+    // one that was out of sight; the keys stay the code's
+    (void)prv_js(con, "st.cy = 0; st.cx = 3; st.anchor = { x: 0, y: 0 }; 0");
+    prv_click(con, list[0] + 30, list[1] + (4 * line) + 5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.cy, st.cx, st.anchor, st.oy === 68 - config.SCROLL_MARGIN, "
+                             "String(uikit.focus())].join()"),
+                      "68,0,,true,null");
+    DTR_ASSERT(prv_is_colour(con, list[0] + 1, list[1] + (4 * line) + 1, on));
+    prv_type(con, "x");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[68]"), "xclass Last {}");
+    // ... and the text typed is read again: the outline has it from the frame it rests in
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "tMode1,fone3,ftwo6,fthree7,cLast68");
+    (void)prv_js(con, "st.buf[68] = 'class Other {}'; st.invalidateCaches(); 0");
+    prv_frames(con, 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "tMode1,fone3,ftwo6,fthree7,cLast68");
+    prv_frames(con, 10);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "tMode1,fone3,ftwo6,fthree7,cOther68");
+    // ... but lines that are others, as after the file is read again from
+    // disk, are read at once
+    (void)prv_js(con,
+                 "st.buf = st.buf.slice(); st.buf[68] = 'class Last {}'; "
+                 "st.invalidateCaches(); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "tMode1,fone3,ftwo6,fthree7,cLast68");
+    prv_click(con, list[0] + 30, list[1] + 5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx, st.oy].join()"), "1,0,0");
+    // One in sight is gone to where it is: the code does not move
+    prv_click(con, list[0] + 30, list[1] + (2 * line) + 5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx, st.oy].join()"), "6,0,0");
+
+    // The arrow at its head folds it down to its title, which FILES has the
+    // room of, and that is kept with the editor's settings
+    tall = files[3];
+    prv_click_button(con, "outline:pane:fold");
+    (void)prv_js(con, clear);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.outlineShut"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, drawn), "false,true");
+    prv_area(con, "files", files);
+    DTR_ASSERT(files[3] > tall);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(s => s.outline.h === uikit.size.title)"
+                             "(outlinePane.splitSide(codeShell().files))"),
+                      "true");
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"outlineShut\":true") != NULL);
+    prv_click_button(con, "outline:pane:fold");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.outlineShut"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con, drawn), "true,true");
+    prv_area(con, "files", files);
+    DTR_ASSERT_EQ_INT(files[3], tall);
+
+    // SEARCH has the column to itself
+    prv_click_button(con, "files:pane:tab:1");
+    (void)prv_js(con, clear);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, drawn), "false,false");
+    prv_click_button(con, "files:pane:tab:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, drawn), "true,true");
+
+    // A column too low for both has FILES alone
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "(least => [least, outlinePane.splitSide({ x: 0, y: 0, w: 150, h: least - 1 })"
+               ".outline, outlinePane.splitSide({ x: 0, y: 0, w: 150, h: least }).outline.h > 0]"
+               ".join())((2 * uikit.size.title) + (7 * uikit.size.line) + uikit.size.gap + "
+               "uikit.size.ctrl + (2 * uikit.size.inner) + config.PANE_GAP)"),
+        "152,,true");
+    // ... as when the panel is dragged tall in a low window
+    DTR_ASSERT(dtr_console_resize(con, 640, 480));
+    (void)prv_js(con, "st.panelOpen = true; st.panelH = 300; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, clear);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "codeShell().files.h < 152"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, drawn), "false,false");
+    prv_area(con, "files", files);
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas['files:pane:new'].y > areas.files.y"), "true");
+    (void)prv_js(con, "st.panelOpen = false; 0");
+    DTR_ASSERT(dtr_console_resize(con, 960, 500));
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, drawn), "true,true");
+
+    // A file that is not code has nothing to list, and says so
+    prv_save("words.txt", "function inWords() {}\n");
+    (void)prv_js(con, "filesPane.filesChanged(); openFile('words.txt'); 0");
+    (void)prv_js(con, clear);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.emptyShown().join('|')"), "No functions or types");
+    DTR_ASSERT_EQ_STR(prv_js(con, drawn), "false,true");
+    // ... and another file's outline is read at once
+    prv_save("src/other.ts", "// other\nexport function inOther(): void {}\n");
+    (void)prv_js(con, "filesPane.filesChanged(); openFile('src/other.ts'); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "finOther1");
+
+    // A tree longer than the column, over an outline of one entry: the
+    // outline has its least rows and the tree the rest
+    for (at = 0; at < 16; ++at) {
+        snprintf(code, sizeof(code), "note%d.txt", at);
+        prv_save(code, "x\n");
+    }
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(s => [filesPane.fileRows().length > 16, "
+                             "Math.floor((s.files.h - 42) / 12), (s.outline.h - 24) / 12].join())"
+                             "(outlinePane.splitSide({ x: 0, y: 0, w: 150, h: 200 }))"),
+                      "true,8,3");
+
+    // With no file open there is no outline
+    (void)prv_js(con, "st.openFiles.forEach(f => { f.dirty = false; }); st.dirty = false; 0");
+    for (at = 0; at < 3; ++at) {
+        prv_ctrl(con, SDL_SCANCODE_W);
+        prv_frames(con, 2);
+    }
+    (void)prv_js(con, clear);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.openFiles.length"), "0");
+    DTR_ASSERT_EQ_STR(prv_js(con, drawn), "false,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.emptyShown().join('|')"), "No file is open");
+
     prv_close(con);
     DTR_PASS();
 }
@@ -19023,6 +19243,7 @@ int main(void)
     DTR_RUN_TEST(test_exceptions_and_questions);
     DTR_RUN_TEST(test_conflict_is_not_answered_by_typing);
     DTR_RUN_TEST(test_files_pane);
+    DTR_RUN_TEST(test_code_outline);
     DTR_RUN_TEST(test_files_new_rename_delete);
     DTR_RUN_TEST(test_files_folders);
     DTR_RUN_TEST(test_files_drag);

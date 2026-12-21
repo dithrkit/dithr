@@ -59,7 +59,7 @@ function codeCards(): TourStep[] {
             title: 'FILES AND SEARCH',
             rect: files,
             text: foldable(
-                'FILES has every file of the project. A dot marks one with changes that are not saved. The three dots rename, move and delete. SEARCH finds a word in every file, and can replace it. The sprites, the maps, the sounds and the music are edited on their own tabs.',
+                'FILES has every file of the project. A dot marks one with changes that are not saved. The three dots rename, move and delete. Under it, OUTLINE lists the functions and the types of the file shown: click one to go to it. SEARCH finds a word in every file, and can replace it. The sprites, the maps, the sounds and the music are edited on their own tabs.',
                 isShut(TAB_CODE, 'left'),
             ),
             keys: [

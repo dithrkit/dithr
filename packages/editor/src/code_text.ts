@@ -78,14 +78,27 @@ export function codeOf(text: string): {
         pieces.push(text.slice(start, past));
         from.push(start);
     };
+    // Where each piece starts in the code, counted when a place is first asked for
+    let codeFrom: number[] | null = null;
     const placeOf = (place: number) => {
-        let left = place;
-        let piece = 0;
-        while (piece < pieces.length - 1 && left > pieces[piece].length) {
-            left -= pieces[piece].length + 1;
-            piece++;
+        if (!codeFrom) {
+            codeFrom = [];
+            let sum = 0;
+            for (const piece of pieces) {
+                codeFrom.push(sum);
+                sum += piece.length + 1;
+            }
         }
-        return from[piece] + left;
+        // The last piece that starts at the place or before it: the space
+        // after a piece is that piece's end
+        let low = 0;
+        let high = Math.max(0, pieces.length - 1);
+        while (low < high) {
+            const mid = (low + high + 1) >> 1;
+            if (codeFrom[mid] <= place) low = mid;
+            else high = mid - 1;
+        }
+        return from[low] + place - (codeFrom[low] ?? 0);
     };
     const end = (open: boolean) => ({ code: pieces.join(' '), open, placeOf });
 

@@ -41,6 +41,23 @@ for (const text of ["c 'b'", "a 'b' c", "a /* b */ c", "a `b${c}d` e", "a // b\n
     const { code: left, placeOf } = CodeText.codeOf(text);
     assertEq(placeOf(left.indexOf("c")), text.indexOf("c"), text);
 }
+// ... every letter of it, in a text of many pieces, and the end of each piece
+{
+    const text = "ab 'x' cd /* y */ ef `g${hi}j` kl // m\nno \"p\" qr";
+    const { code: left, placeOf } = CodeText.codeOf(text);
+    for (const word of ["ab", "cd", "ef", "hi", "kl", "no", "qr"]) {
+        assertEq(placeOf(left.indexOf(word)), text.indexOf(word), `the start of ${word}`);
+        assertEq(placeOf(left.indexOf(word) + 1), text.indexOf(word) + 1, `the end of ${word}`);
+    }
+    assertEq(placeOf(0), 0, "the start of the text");
+    assertEq(placeOf(left.length), text.length, "the end of the text");
+    // The space that stands for a text in quotes is the end of the piece before it
+    assertEq(
+        placeOf(left.indexOf("ab") + 3),
+        text.indexOf("'x'"),
+        "the place of what was taken out",
+    );
+}
 
 assertEq(open("gfx."), false, "in code");
 assertEq(open("// the map."), true, "in a comment");
