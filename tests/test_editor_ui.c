@@ -3431,6 +3431,20 @@ static void test_cart_page_web(void)
     DTR_PASS();
 }
 
+// What was written to a stream opened to be read too, from its start; writing goes on after it
+static const char *prv_written(FILE *stream)
+{
+    static char text[8192];
+    size_t      len;
+
+    (void)fflush(stream);
+    (void)fseek(stream, 0, SEEK_SET);
+    len       = fread(text, 1, sizeof(text) - 1, stream);
+    text[len] = '\0';
+    (void)fseek(stream, 0, SEEK_END);
+    return text;
+}
+
 // An answer of dithrkit dev's, as the channel's reader would have read it; then two frames
 static void prv_reply(dtr_host_t *host, const char *line)
 {
@@ -3453,7 +3467,7 @@ static void test_cart_page_export(void)
     dtr_console_t *editor;
     FILE          *input;
     FILE          *output;
-    char          *text;
+    const char    *text;
 
     prv_write_project(CART_JSON);
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -3471,10 +3485,8 @@ static void test_cart_page_export(void)
                       "Start the editor with dithrkit dev to export from here|cart:idle:build/");
     prv_click_button(editor, "cart:export:cart");
     prv_host_frames(host, 2);
-    text = SDL_LoadFile(asked, NULL);
-    DTR_ASSERT_NOT_NULL(text);
+    text = prv_written(output);
     DTR_ASSERT_EQ_STR(text, "");
-    SDL_free(text);
 
     // dithrkit dev says what it can be asked for: the line goes
     input = fopen("test_editor_ui_input.txt", "w+b");
@@ -3497,10 +3509,8 @@ static void test_cart_page_export(void)
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"title\": \"Coins\"") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(editor, shown), "cart:working:Exporting\xE2\x80\xA6");
     prv_click_button(editor, "cart:export:cart");
-    text = SDL_LoadFile(asked, NULL);
-    DTR_ASSERT_NOT_NULL(text);
+    text = prv_written(output);
     DTR_ASSERT_EQ_STR(text, "dithr-request: {\"id\":1,\"do\":\"export\",\"target\":\"cart\"}\n");
-    SDL_free(text);
 
     // An answer to another request changes nothing; its own says what was written
     prv_reply(host, "{\"reply\":{\"id\":9,\"ok\":true,\"dir\":\"x\",\"files\":[\"y\"]}}");
@@ -3550,11 +3560,9 @@ static void test_cart_page_export(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, shown),
                       "cart:failed:Not exported: no answer from dithrkit dev");
     prv_click_button(editor, "cart:export:cart");
-    text = SDL_LoadFile(asked, NULL);
-    DTR_ASSERT_NOT_NULL(text);
+    text = prv_written(output);
     DTR_ASSERT(strstr(text, "dithr-request: {\"id\":6,\"do\":\"export\",\"target\":\"cart\"}\n") !=
                NULL);
-    SDL_free(text);
 
     // dithrkit dev gone, so that the request cannot be written: the row says so at once
     prv_reply(host, "{\"reply\":{\"id\":6,\"ok\":true,\"dir\":\"build\",\"files\":[\"z\"]}}");

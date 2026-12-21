@@ -1655,6 +1655,20 @@ static bool prv_true(dtr_console_t *con, const char *code)
 }
 
 /** Wait, up to two seconds, for the reader thread to reach the end of its input */
+// What was written to a stream opened to be read too, from its start; writing goes on after it
+static const char *prv_written(FILE *stream)
+{
+    static char text[8192];
+    size_t      len;
+
+    (void)fflush(stream);
+    (void)fseek(stream, 0, SEEK_SET);
+    len       = fread(text, 1, sizeof(text) - 1, stream);
+    text[len] = '\0';
+    (void)fseek(stream, 0, SEEK_END);
+    return text;
+}
+
 static bool prv_wait_channel(dtr_host_t *host)
 {
     for (int32_t idx = 0; idx < 200 && !dtr_dev_channel_ended(host->channel); ++idx) {
@@ -1689,11 +1703,11 @@ static void test_host_console_messages(void)
     void (*was_pipe)(int);
     int pipe_fds[2];
 #endif
-    char   *asked;
-    char    many[64];
-    JSValue global;
-    char   *cwd;
-    char    cart_path[1024];
+    const char *asked;
+    char        many[64];
+    JSValue     global;
+    char       *cwd;
+    char        cart_path[1024];
 
     DTR_ASSERT(SDL_SaveFile(TEST_CODE_CART, json, sizeof(json) - 1));
     DTR_ASSERT(SDL_SaveFile(TEST_CODE_JS, code, sizeof(code) - 1));
@@ -1798,13 +1812,12 @@ static void test_host_console_messages(void)
     DTR_ASSERT(prv_true(main_con, "dev.request('x'.repeat(4097)) === false"));
     DTR_ASSERT(prv_true(main_con, "dev.request('x'.repeat(4096)) === true"));
     DTR_ASSERT(prv_true(main_con, "dev.request(7) === false && dev.request() === false"));
-    asked = SDL_LoadFile("test_host_output.txt", NULL);
-    DTR_ASSERT_NOT_NULL(asked);
+    // Read back through the stream: Windows opens no file again that is open to be written
+    asked = prv_written(output);
     DTR_ASSERT(SDL_strncmp(asked,
                            "dithr-request: {\"id\":1,\"do\":\"export\"}\ndithr-request: xxxx",
                            57) == 0);
     DTR_ASSERT_EQ_INT((int)SDL_strlen(asked), 38 + 15 + 4096 + 1);
-    SDL_free(asked);
     dtr_host_ask_on(host, NULL);
     DTR_ASSERT(prv_true(main_con, "dev.request('{\"id\":2}') === false"));
 #ifndef _WIN32
