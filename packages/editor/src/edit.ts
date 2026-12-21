@@ -625,8 +625,10 @@ export function updateEdit() {
                 st.anchor = { x: back ? clickPivot.to : clickPivot.from, y: clickPivot.y };
                 st.cx = back ? from : to;
             } else {
-                // Drag to extend selection
-                if (!st.anchor) st.anchor = { x: st.cx, y: st.cy };
+                // Drag to extend selection. A button held in place chooses nothing
+                if (!st.anchor && (col !== st.cx || row !== st.cy)) {
+                    st.anchor = { x: st.cx, y: st.cy };
+                }
                 st.cx = col;
             }
             st.cy = row;

@@ -62,6 +62,10 @@ a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
   "gray" and "canceled", and so do the API's descriptions in API HELP and in
   `dithr.d.ts`, the API reference, the editor guide and the first-game guide. No name
   in the API has changed: a `ui.textField` result still has `cancelled`.
+- **SHEET shows where its empty sprites are.** A sprite with nothing drawn has faint
+  lines at its left and top, on the Sprites tab and on the Map tab, so a new project's
+  sheet is a grid of squares to click and not a black box. No line is drawn over a
+  sprite that has a drawing. The guides' pictures of the two tabs are retaken.
 
 ### Fixed
 
@@ -73,6 +77,18 @@ a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
 - **A `web.shell` written with `\` between its names is found on macOS and Linux.** The
   web export took `web\shell.html` for the name of one file there, and failed, where the
   engine and the editor read it as `web/shell.html`.
+- **The first Backspace or Delete after a click in the code did nothing.** A click left
+  an empty selection behind, and the key spent itself on deleting it; the file was also
+  marked as changed. A click now chooses nothing, and neither does a drag that ends
+  where it began, so the first key takes a character. Ctrl+D after a click no longer
+  leaves the copied line half chosen.
+- **A number box kept its old number when a new one was typed.** A press on a number, or
+  Tab into it, put the caret after the old digits, so `40` typed into a box that said
+  `64` made `6440`, and a box that was full, as a sound's Speed of 16 is, took nothing.
+  The whole number is now chosen when typing starts, as a name is, and what is typed
+  takes its place. A second press, or Home, End or an arrow key, leaves the number to be
+  changed digit by digit; Ctrl+A or a double press chooses it again. This is every
+  number box in the editor.
 
 ### Removed
 

@@ -233,11 +233,12 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
   button, right-click one for the right. The right button starts with color 0,
   which is see-through, so it erases. Alt+click picks a color up from the
   canvas.
-- **SHEET** chooses the sprite. Its three dots go to a sprite by its number, and
-  export the sheet as a PNG. **SPRITE** sets how many tiles you draw on at
-  once, up to 4×4, turns it, and sets its flags. A sprite has 16, each a yes or
-  a no that your code reads by its number, with `gfx.fget`. NAMES… names them,
-  so that a button says `0 solid`; the names are kept in `cart.json`.
+- **SHEET** chooses the sprite. Faint lines mark the sprites that have nothing
+  drawn yet. Its three dots go to a sprite by its number, and export the sheet
+  as a PNG. **SPRITE** sets how many tiles you draw on at once, up to 4×4,
+  turns it, and sets its flags. A sprite has 16, each a yes or a no that your
+  code reads by its number, with `gfx.fget`. NAMES… names them, so that a
+  button says `0 solid`; the names are kept in `cart.json`.
 - **PALETTE** edits the cart's colors: EDIT opens a color picker, `+ NEW`
   adds a color, and the three dots delete one.
 - **ANIMATION** plays a run of sprites, to see how they look in motion. Your
