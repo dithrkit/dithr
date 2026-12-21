@@ -119,6 +119,11 @@ function miniSize(viewH: number): { w: number; h: number } {
     return viewH - mini.h - kit.size.title - kit.size.inner < MIN_OVER_MINI ? { w: 0, h: 0 } : mini;
 }
 
+/** The width the line of the flags shown may have: the view's, less the minimap's pane. */
+export function flagRoom(shell: Shell): number {
+    return shell.view.w - (shell.miniPane.w > 0 ? shell.miniPane.w + kit.size.gap : 0);
+}
+
 /**
  * The map tab's rects. The panes are `mapsPane`, `layersPane`, `sheetPane` and
  * `tilePane`; folded away, the first two are the strip `leftShut`, and the

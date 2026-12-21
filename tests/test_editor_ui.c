@@ -8837,6 +8837,137 @@ static bool prv_is_colour(dtr_console_t *con, int pos_x, int pos_y, const char *
     return strcmp(prv_js(con, code), "true") == 0;
 }
 
+// The flags of the tiles, shown on the map: each flag in its colour, and the list of them
+static void test_map_flags_shown(void)
+{
+    dtr_console_t *con    = prv_open_level("world", 60, 32);
+    const char    *pink   = "mapFlags.flagInk(0)";
+    const char    *orange = "mapFlags.flagInk(1)";
+    const char    *state  = "[st.mapFlags, st.mapFlagMask, st.mapTool].join()";
+    int            view[4];
+    int            line[4];
+    int            cell[4];
+    int            pink_ink;
+    int            inside;
+
+    prv_map_tab(con);
+    (void)prv_js(con, "st.mapZoom = 3; st.mapGridOn = false; st.mapTool = 0; 0");
+    // Sprite 4 has flag 0, sprite 5 flag 8, sprite 6 flags 0 and 1, and sprite 7 has none
+    (void)prv_js(con,
+                 "gfx.fset(4, 1); gfx.fset(5, 0x100); gfx.fset(6, 3); gfx.fset(7, 0);"
+                 "map.set(2, 2, 5); map.set(4, 2, 6); map.set(6, 2, 7); map.set(8, 2, 8); 0");
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+    pink_ink = SDL_atoi(prv_js(con, pink));
+    cell[1]  = view[1] + 2 * 24;
+    cell[2]  = 24;
+    cell[3]  = 24;
+
+    // How a tile is divided among its flags, and which of a sprite's flags are shown
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(mapFlags.flagBands(24, 1))"),
+                      "[{\"x\":0,\"w\":24}]");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFlags.flagBands(8, 3).map((b) => b.x + ':' + b.w).join()"),
+                      "0:2,2:3,5:3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFlags.flagBands(4, 5).map((b) => b.x + ':' + b.w).join()"),
+                      "0:2,2:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFlags.flagsIn(0x8105, 0xfffe).join()"), "2,8,15");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFlags.flagsIn(0x8105, 0).join()"), "");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[mapFlags.flagInk(8) === mapFlags.flagInk(0),"
+                             " mapFlags.flagHollow(7), mapFlags.flagHollow(8)].join()"),
+                      "true,false,true");
+
+    // Nothing is marked until the switch is on
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,65535,0");
+    DTR_ASSERT(!prv_is_colour(con, view[0] + 2 * 24, cell[1], pink));
+    prv_click_button(con, "mapTools:flags");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,65535,0");
+
+    // Flag 0: an edge round the tile and dots in it
+    cell[0] = view[0] + 2 * 24;
+    DTR_ASSERT(prv_is_colour(con, cell[0], cell[1], pink));
+    DTR_ASSERT(prv_is_colour(con, cell[0] + 23, cell[1] + 23, pink));
+    inside = prv_count_in(con->graphics->overlay, cell, pink_ink);
+    DTR_ASSERT(inside > 92);
+    DTR_ASSERT(inside < 24 * 24 / 2);
+    // Flag 8 has the same colour, and the edge alone
+    cell[0] = view[0] + 4 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 92);
+    // Two flags share the tile: the first has its left half
+    cell[0] = view[0] + 6 * 24;
+    DTR_ASSERT(prv_is_colour(con, cell[0], cell[1] + 5, pink));
+    DTR_ASSERT(prv_is_colour(con, cell[0] + 11, cell[1], pink));
+    DTR_ASSERT(prv_is_colour(con, cell[0] + 12, cell[1], orange));
+    DTR_ASSERT(prv_is_colour(con, cell[0] + 23, cell[1] + 5, orange));
+    // A tile whose sprite has no flag, and a cell with no tile, have no mark
+    cell[0] = view[0] + 8 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 0);
+    cell[0] = view[0] + 10 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 0);
+
+    // The line at the foot of the view opens the list, and a press on it paints nothing
+    prv_area(con, "mapFlagLine", line);
+    DTR_ASSERT(line[2] > 0);
+    DTR_ASSERT_EQ_INT(line[0], view[0]);
+    DTR_ASSERT_EQ_INT(line[1] + line[3], view[1] + view[3]);
+    prv_click(con, line[0] + 4, line[1] + line[3] / 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const v = areas.mapView; const size = 24;"
+                             "return map.get(0, Math.floor((v.h - 4) / size)); })()"),
+                      "0");
+    // A flag picked there is no longer shown, and the list stays for the next
+    prv_click_button(con, "mapFlagList:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,65534,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "true");
+    cell[0] = view[0] + 2 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 0);
+    // ... and the tile with two flags is the other's alone
+    DTR_ASSERT(prv_is_colour(con, view[0] + 6 * 24, cell[1] + 5, orange));
+    // Flag 8 is still shown: it is another flag with the same colour
+    cell[0] = view[0] + 4 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 92);
+    // ALL FLAGS shows them all, and none when all are shown
+    prv_click_button(con, "mapFlagList:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,65535,0");
+    prv_click_button(con, "mapFlagList:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,0,0");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 0);
+    prv_click_button(con, "mapFlagList:10");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,256,0");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 92);
+    // Esc closes the list, and the map is painted on again
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,256,0");
+
+    // Shift+F is the switch's key, and not the fill tool's
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,256,0");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 0);
+    // Without the line, a press where it was paints
+    prv_click(con, line[0] + 4, line[1] + line[3] / 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const v = areas.mapView; const size = 24;"
+                             "return map.get(0, Math.floor((v.h - 4) / size)); })()"),
+                      "1");
+    prv_tap(con, SDL_SCANCODE_F);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,256,2");
+
+    // What is shown is kept when the editor's code is loaded again
+    (void)prv_js(con, "st.mapFlags = true; globalThis.kept = _save(); st.mapFlags = false; 0");
+    (void)prv_js(con, "st.mapFlagMask = 1; _restore(kept); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapFlags, st.mapFlagMask].join()"), "true,256");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // A room size of the map: where its rooms are shown
 static void test_map_rooms_shown(void)
 {
@@ -18388,6 +18519,7 @@ int main(void)
     DTR_RUN_TEST(test_layers_pane);
     DTR_RUN_TEST(test_map_view_overlays);
     DTR_RUN_TEST(test_map_minimap_hides);
+    DTR_RUN_TEST(test_map_flags_shown);
     DTR_RUN_TEST(test_map_rooms_shown);
     DTR_RUN_TEST(test_map_rooms_grow);
     DTR_RUN_TEST(test_empty_states);

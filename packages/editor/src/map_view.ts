@@ -11,7 +11,8 @@ import { beginContent, endContent, inRect } from './layout.js';
 import type { Shell } from './layout.js';
 import { lastEditOf } from './live.js';
 import { isLayerVisible, isObjectLayer } from './map_history.js';
-import { fitTile, mapShell, shownTile } from './map_layout.js';
+import { drawFlagMarks, flagLine } from './map_flags.js';
+import { fitTile, flagRoom, mapShell, shownTile } from './map_layout.js';
 import { drawGuides, drawMiniRooms, roomsShown } from './map_rooms.js';
 import { TOOL_PEN, brushCell, brushInHand, tileToSpr } from './map_tiles.js';
 import { st } from './state.js';
@@ -30,11 +31,14 @@ export function holdView(held: boolean): void {
  * the minimap that lie over it, or a press that began on the view goes on.
  */
 export function viewHasPointer(): boolean {
-    const { view, zoomBox, miniPane } = mapShell();
+    const shell = mapShell();
+    const { view, zoomBox, miniPane } = shell;
     const mx = mouse.x();
     const my = mouse.y();
     if (!inRect(view, mx, my)) return false;
-    return holding || (!inRect(zoomBox, mx, my) && !inRect(miniPane, mx, my));
+    if (holding) return true;
+    if (inRect(flagLine(view, flagRoom(shell)), mx, my)) return false;
+    return !inRect(zoomBox, mx, my) && !inRect(miniPane, mx, my);
 }
 
 /** A tile's width on screen, at the zoom of the map view. */
@@ -465,6 +469,18 @@ export function drawMapView(shell: Shell): void {
     // ── Map viewport: marks over the tiles ──
     gfx.clip(view.x, view.y, view.w, view.h);
     drawOutside(view);
+
+    // The flags of the tiles that are drawn
+    if (st.mapFlags) {
+        const drawn: number[] = [];
+        for (let li = 0; li < layers.length; li++) {
+            if (!isLayerVisible(li) || isObjectLayer(li)) continue;
+            if (li === st.mapLayer || !st.mapGhostLayers) drawn.push(li);
+        }
+        const cols = Math.min(visCols, mw - st.mapCamX);
+        const rows = Math.min(visRows, mh - st.mapCamY);
+        drawFlagMarks(drawn, view.x, view.y, cols, rows, tsw, tsh);
+    }
 
     // Objects of other layers, unless ghost mode hides those layers
     if (!st.mapGhostLayers) {
