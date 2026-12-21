@@ -111,6 +111,12 @@ a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
   picture, so a button the pointer had left stayed lit and its tip stayed over the
   game. The editor now hears where the pointer is there too; clicks, the wheel and the
   position the game reads are as they were.
+- **The MAP tab of a project with no map showed two drag handles.** They were the edges
+  of the side columns, which are not there until the project has a map, and a drag on
+  one changed a width that nothing showed. They come with the first map.
+- **FLAG NAMES gave `gfx.fget(n, 1)` as its example whichever flag was named.** The note
+  under the names now follows the flag that has the keys, and has the question a map
+  is asked too: `gfx.fget(n, 3), or map.flag(cx, cy, 3) on a map`.
 
 ### Removed
 
