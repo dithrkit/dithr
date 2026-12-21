@@ -319,6 +319,73 @@ export function setValue(
     return append(text, inside, member);
 }
 
+/** The object some keys lead to, and whether the text has it; null when one of them is not an object. */
+function objectAt(root: JsonObject, keys: string[]): JsonObject | null | undefined {
+    let inside = root;
+
+    for (const key of keys) {
+        const section = memberOf(inside, key);
+        if (!section) return undefined;
+        if (!section.object) return null;
+        inside = section.object;
+    }
+    return inside;
+}
+
+/**
+ * Set the member some keys lead to, to a value written as JSON. An object on
+ * the way that the text does not have is made, and a member it does not have
+ * goes last in its object. Null when the text is not a JSON object, or has
+ * something that is no object on the way.
+ */
+export function setMember(text: string, keys: string[], json: string): string | null {
+    const root = rootOf(text);
+    let inside = root;
+
+    if (!inside || keys.length === 0) return null;
+    for (let at = 0; at < keys.length - 1; at++) {
+        const section = memberOf(inside, keys[at]);
+
+        if (!section) {
+            // The rest of the way is made in one piece
+            let made = `${JSON.stringify(keys[keys.length - 1])}: ${json}`;
+
+            for (let back = keys.length - 2; back >= at; back--) {
+                made = `${JSON.stringify(keys[back])}: { ${made} }`;
+            }
+            return append(text, inside, made);
+        }
+        if (!section.object) return null;
+        inside = section.object;
+    }
+    const name = keys[keys.length - 1];
+    const old = memberOf(inside, name);
+
+    if (old) return splice(text, old.valueStart, old.valueEnd, json);
+    return append(text, inside, `${JSON.stringify(name)}: ${json}`);
+}
+
+/** Give the member some keys lead to another key, where it is. Null when the text has no such member. */
+export function renameMember(text: string, keys: string[], name: string): string | null {
+    const root = rootOf(text);
+    const inside = root && objectAt(root, keys.slice(0, -1));
+    const member = inside && memberOf(inside, keys[keys.length - 1]);
+    let end = (member?.keyStart ?? 0) + 1;
+
+    if (!member) return null;
+    while (text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+    return splice(text, member.keyStart, end + 1, JSON.stringify(name));
+}
+
+/** Take out the member some keys lead to. Null when the text has no such member. */
+export function removeMember(text: string, keys: string[]): string | null {
+    const root = rootOf(text);
+    const inside = root && objectAt(root, keys.slice(0, -1));
+    const member = inside && memberOf(inside, keys[keys.length - 1]);
+
+    return inside && member ? remove(text, inside, member) : null;
+}
+
 /** Set a member of a cart.json to a list of paths. */
 function setList(text: string, key: string, paths: string[]): string | null {
     const root = rootOf(text);

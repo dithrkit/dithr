@@ -271,7 +271,7 @@ export function textOf(cart: unknown, field: Field): string {
 }
 
 /** How many bytes a text is as UTF-8, which is what the engine counts. */
-function bytesOf(text: string): number {
+export function bytesOf(text: string): number {
     let bytes = 0;
 
     for (const char of text) {

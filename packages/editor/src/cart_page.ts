@@ -12,11 +12,38 @@
 // says so, with the button that puts it back. A game that plays has the size
 // it started with, and the line has the button that starts it again.
 //
+// BUTTONS has the names the game asks for and what presses each
+// (cart_buttons.ts). A new binding is not chosen from a list: the page waits
+// for a key, a button or a stick of a pad, or a button of the mouse, and takes
+// the first that is pressed.
+//
 // cart.json is a file of the project like any other, so the page gives way to
 // the code tab: while the file is open there with edits that are not saved,
 // the form waits for them to be saved.
 
 import { saveOpenFile } from './buffer.js';
+import {
+    AXIS_NAMES,
+    GameButton,
+    KEY_NAMES,
+    MAX_BINDINGS,
+    MAX_BUTTONS,
+    MOUSE_NAMES,
+    NAME_MAX,
+    PAD_NAMES,
+    bindingText,
+    buttonsOf,
+    flow,
+    knownBinding,
+    nameProblem,
+    namesOf,
+    newName,
+    withBinding,
+    withButton,
+    withButtonNamed,
+    withoutBinding,
+    withoutButton,
+} from './cart_buttons.js';
 import {
     Change,
     ChoiceSpec,
@@ -59,6 +86,17 @@ const LEFT_PART = 0.42;
 const LEFT_MIN = 392;
 /** The whole scales of the game that the window is set to by a button. */
 const WINDOW_SCALES = [3, 4];
+/** The right column: the least it is beside the left one, before it goes under it. */
+const RIGHT_MIN = 300;
+/** The name of a button of the game: how wide its field is. */
+const NAME_W = 100;
+/** Between two bindings of a button. */
+const CHIP_GAP = 3;
+/** How far a stick is pushed before it is taken for a binding. */
+const STICK_PUSH = 0.6;
+/** The pop-up that waits for a binding. */
+const CAPTURE_W = 280;
+const CAPTURE_H = 104;
 /** How often the file is looked at again while the page shows, in frames. */
 const LOOK_EVERY = 30;
 
@@ -86,8 +124,14 @@ let cart: unknown = null;
 /** The editor's writes, and the frame, when it was last read. */
 let readStamp = -1;
 let readFrame = -1;
-/** The text being typed into a field, not written yet. */
-let typed: { field: Field; text: string } | null = null;
+/** The text being typed into a field, not written yet, and what writes it. */
+let typed: { id: string; text: string; write: (text: string) => void } | null = null;
+/** The button of the game whose next binding is waited for; null when none is. */
+let capturing: string | null = null;
+/** How far the sticks were pushed in the frame before: one is taken as it is first pushed. */
+let pushed: boolean[] = [];
+/** The button of the game that is asked about before it is deleted; null when none is. */
+let deleting: string | null = null;
 /** The two sides of the game. */
 interface Size {
     width: number;
@@ -124,17 +168,30 @@ function lookIfStale(): void {
 }
 
 /**
- * Write values of the page into cart.json, all of them or none; `said` is
- * what the bar then says of them. False, with what stopped it said, when
- * not written.
+ * Change cart.json: `change` gets its text and gives the new one, or null
+ * for one it cannot change. `said` is what the bar then says. False, with
+ * what stopped it said, when not written.
  */
-function putAll(changes: Change[], said: string): boolean {
-    const wrote = rewriteFile(CART_FILE, (text) => withValues(text, changes));
+function edit(change: (text: string) => string | null, said: string): boolean {
+    let read = false;
+    const wrote = rewriteFile(CART_FILE, (text) => {
+        read = true;
+        return change(text);
+    });
 
     look();
-    if (!wrote) return false;
+    if (!wrote) {
+        // It was read, and is not what the page showed or not what can be changed: it shows now
+        if (read) status('Could not change cart.json as it is now', 4);
+        return false;
+    }
     status(`${said}, in cart.json`);
     return true;
+}
+
+/** Write values of the page into cart.json, all of them or none. */
+function putAll(changes: Change[], said: string): boolean {
+    return edit((text) => withValues(text, changes), said);
 }
 
 /** Write a value of the page into cart.json. */
@@ -191,7 +248,19 @@ function putWindow(width: number, height: number): void {
 export function openCartPage(): void {
     typed = null;
     sizeWas = null;
+    capturing = null;
+    deleting = null;
     look();
+}
+
+/** Whether the page waits for a binding, or asks: Esc is then its own. */
+export function cartPageAsks(): boolean {
+    return capturing !== null || deleting !== null;
+}
+
+/** Whether the page waits for a binding: a key is then one, whatever else it does. */
+export function cartPageWaits(): boolean {
+    return capturing !== null;
 }
 
 /**
@@ -202,30 +271,27 @@ export function settleCartPage(): void {
     const was = typed;
 
     typed = null;
-    if (!was) return;
-    const spec = SPECS[was.field];
-    // A text with nothing in it is the one the game would have without it
-    const text = was.text.trim() || (spec.kind === 'text' ? spec.unset : '');
-    if (text !== textOf(cart, was.field)) put(was.field, text);
+    was?.write(was.text);
 }
 
-/** A text of the cart, in a field. */
-function drawText(field: Field, spec: TextSpec, rect: DithrRect, disabled: boolean): void {
-    const chars = NARROW[field];
-    const wide = chars ? Math.min(rect.w, chars * kit.charW() + 10) : rect.w;
-    const mine = typed?.field === field;
-    const text = mine && typed ? typed.text : textOf(cart, field);
-    // One the file has longer than the game keeps is not cut here: it is said
-    const long = tooLong(field, text);
-    const res = kit.textField(cartFieldId(field), { ...rect, w: wide }, text, {
-        max: spec.max,
-        allow: spec.allow,
-        hint: 'none',
-        warn: long ? 'too long' : undefined,
-        name: spec.label,
-        tip: long ? `${spec.tip}\nThe game keeps the first ${spec.max} bytes of it` : spec.tip,
-        disabled,
-    });
+/** What a field of the page shows: the text being typed into it, or the one it is given. */
+function textNow(id: string, given: string): string {
+    return typed?.id === id ? typed.text : given;
+}
+
+/**
+ * A text field of the page. What is typed into it is kept by the page, and
+ * `write` gets it when Enter is pressed or the keys go elsewhere; Esc drops it.
+ */
+function typedField(
+    id: string,
+    rect: DithrRect,
+    given: string,
+    opts: kit.FieldOpts,
+    write: (text: string) => void,
+): void {
+    const mine = typed?.id === id;
+    const res = kit.textField(id, rect, textNow(id, given), opts);
 
     if (res.cancelled) {
         if (mine) typed = null;
@@ -234,9 +300,39 @@ function drawText(field: Field, spec: TextSpec, rect: DithrRect, disabled: boole
     if (res.changed) {
         // Another field's text is written before this one is begun
         if (!mine) settleCartPage();
-        typed = { field, text: res.text };
+        typed = { id, text: res.text, write };
     }
-    if (typed?.field === field && (res.entered || !res.focused)) settleCartPage();
+    if (typed?.id === id && (res.entered || !res.focused)) settleCartPage();
+}
+
+/** A text of the cart, in a field. */
+function drawText(field: Field, spec: TextSpec, rect: DithrRect, disabled: boolean): void {
+    const chars = NARROW[field];
+    const wide = chars ? Math.min(rect.w, chars * kit.charW() + 10) : rect.w;
+    const id = cartFieldId(field);
+    // One the file has longer than the game keeps is not cut here: it is said
+    const long = tooLong(field, textNow(id, textOf(cart, field)));
+
+    typedField(
+        id,
+        { ...rect, w: wide },
+        textOf(cart, field),
+        {
+            max: spec.max,
+            allow: spec.allow,
+            hint: 'none',
+            warn: long ? 'too long' : undefined,
+            name: spec.label,
+            tip: long ? `${spec.tip}\nThe game keeps the first ${spec.max} bytes of it` : spec.tip,
+            disabled,
+        },
+        (raw) => {
+            // A text with nothing in it is the one the game would have without it
+            const text = raw.trim() || spec.unset;
+
+            if (text !== textOf(cart, field)) put(field, text);
+        },
+    );
 }
 
 /** A number of the cart, in a stepper. */
@@ -391,9 +487,14 @@ function drawRow(row: Row, rect: DithrRect, disabled: boolean): void {
     }
 }
 
+/** How tall a pane of so many rows is. */
+function paneH(rows: Row[]): number {
+    return kit.size.title + rows.length * ROW_H - ROW_GAP + kit.size.inner;
+}
+
 /** A pane of the form at the top of `rect`; gives how tall it is. */
 function drawPane(title: string, rows: Row[], rect: DithrRect, disabled: boolean): number {
-    const tall = kit.size.title + rows.length * ROW_H - ROW_GAP + kit.size.inner;
+    const tall = paneH(rows);
     const { body } = kit.pane(`cart:pane:${title}`, { ...rect, h: tall }, title);
 
     rows.forEach((row, at) => {
@@ -416,6 +517,331 @@ function drawNotice(rect: DithrRect): DithrRect {
 
 /** How tall a notice is. */
 const NOTICE_H = kit.size.ctrl + 2 * kit.size.inner;
+
+// ─── BUTTONS ─────────────────────────────────────────────────────────────────
+
+/** The press of a part of a button's row: its name, `add`, `delete`, or a binding's cross. */
+function buttonId(at: number, part: string): string {
+    return `cart:btn:${at}:${part}`;
+}
+
+/** How wide a binding is drawn: its text, and the cross that takes it out. */
+function chipW(binding: string): number {
+    return kit.size.pad + kit.textW(bindingText(binding)) + 2 + kit.size.ctrl;
+}
+
+/** How wide the button is that adds a binding. */
+const ADD_W = kit.size.ctrl + 2;
+
+/** Where the bindings of a button go, and the button that adds one after them, in `room`. */
+function chipFlow(button: GameButton, room: number) {
+    return flow([...button.bindings.map(chipW), ADD_W], room, CHIP_GAP);
+}
+
+/** The room the bindings have in a row as wide as `wide`: beside the name, and the cross at its end. */
+function chipRoom(wide: number): number {
+    return wide - NAME_W - 2 * kit.size.gap - kit.size.ctrl;
+}
+
+/** How tall the row of a button is: a line for as many bindings as fit, and more for the rest. */
+function buttonRowH(button: GameButton, wide: number): number {
+    return chipFlow(button, chipRoom(wide)).lines * ROW_H;
+}
+
+/** Give a button of the game another name, where it is in the file. */
+function renameButton(button: GameButton, raw: string, others: string[]): void {
+    const name = raw.trim();
+    const wrong = nameProblem(name, others);
+
+    if (name === button.name) return;
+    if (wrong) {
+        status(wrong, 4);
+        return;
+    }
+    edit((text) => withButtonNamed(text, button.name, name), `${button.name} is now ${name}`);
+}
+
+/** The row of a button of the game: its name, what presses it, and the cross that deletes it. */
+function drawButtonRow(all: GameButton[], at: number, rect: DithrRect, off: boolean): void {
+    const button = all[at];
+    // Every other name of the list, of a member that is no button too
+    const others = namesOf(cart).filter((name) => name !== button.name);
+    const nameId = buttonId(at, 'name');
+    const typedName = textNow(nameId, button.name).trim();
+    const left = rect.x + NAME_W + kit.size.gap;
+    const places = chipFlow(button, chipRoom(rect.w)).places;
+    const full = button.bindings.length >= MAX_BINDINGS;
+    const cross = {
+        x: rect.x + rect.w - kit.size.ctrl,
+        y: rect.y,
+        w: kit.size.ctrl,
+        h: kit.size.ctrl,
+    };
+
+    typedField(
+        nameId,
+        { x: rect.x, y: rect.y, w: NAME_W, h: kit.size.ctrl },
+        button.name,
+        {
+            max: NAME_MAX,
+            invalid: typedName !== button.name && nameProblem(typedName, others) !== '',
+            name: 'Name',
+            tip: `What the game asks for: input.btn('${button.name}')`,
+            disabled: off,
+        },
+        (raw) => renameButton(button, raw, others),
+    );
+    button.bindings.forEach((binding, idx) => {
+        const place = places[idx];
+        const chip = {
+            x: left + place.x,
+            y: rect.y + place.line * ROW_H,
+            w: chipW(binding),
+            h: kit.size.ctrl,
+        };
+        const text = {
+            ...chip,
+            x: chip.x + kit.size.pad,
+            w: chip.w - kit.size.pad - kit.size.ctrl,
+        };
+        const known = knownBinding(binding);
+
+        kit.fill(chip, kit.theme.raised);
+        kit.label(text, bindingText(binding), { kind: known ? 'plain' : 'warning' });
+        if (!known) {
+            kit.tipOver(
+                text,
+                binding,
+                'The engine does not know this one, and takes no notice of it',
+            );
+        }
+        const out = kit.button(
+            buttonId(at, `${idx}:remove`),
+            { ...chip, x: chip.x + chip.w - kit.size.ctrl, w: kit.size.ctrl },
+            '',
+            {
+                icon: kit.CROSS_ICON,
+                name: 'Remove',
+                tip: `${bindingText(binding)} no longer presses ${button.name}`,
+                disabled: off,
+            },
+        );
+        if (out.pressed) {
+            edit(
+                (file) => withoutBinding(file, button.name, idx, binding),
+                `${button.name}: ${bindingText(binding)} removed`,
+            );
+        }
+    });
+    const last = places[places.length - 1];
+    const add = kit.button(
+        buttonId(at, 'add'),
+        { x: left + last.x, y: rect.y + last.line * ROW_H, w: ADD_W, h: kit.size.ctrl },
+        '+',
+        {
+            name: 'Add',
+            tip: full
+                ? `A button has ${MAX_BINDINGS} at the most`
+                : `Add what presses ${button.name}: a key, a button or a stick of a pad, a button of the mouse`,
+            disabled: off || full,
+        },
+    );
+    if (add.pressed) {
+        // A name being typed in the row is written first: the button is then called that
+        settleCartPage();
+        kit.setFocus(null);
+        capturing = buttonsOf(cart)[at]?.name ?? null;
+        pushed = [];
+    }
+    const gone = kit.button(buttonId(at, 'delete'), cross, '', {
+        icon: kit.CROSS_ICON,
+        kind: 'danger',
+        name: 'Delete',
+        tip: `Delete ${button.name}`,
+        disabled: off,
+    });
+    if (gone.pressed) {
+        settleCartPage();
+        const now = buttonsOf(cart)[at];
+
+        // One that nothing presses is not asked about
+        if (now && now.bindings.length > 0) deleting = now.name;
+        else if (now) edit((text) => withoutButton(text, now.name), `${now.name} deleted`);
+    }
+}
+
+/** How tall the BUTTONS pane is in a column as wide as `wide`. */
+function buttonsPaneH(wide: number): number {
+    const all = buttonsOf(cart);
+    const inside = wide - 2 * kit.size.inner;
+    const rows = all.reduce((sum, button) => sum + buttonRowH(button, inside), 0);
+
+    return kit.size.title + (all.length > 0 ? rows - ROW_GAP : 2 * kit.size.line) + kit.size.inner;
+}
+
+/** The BUTTONS pane, at the top of `rect`; gives how tall it is. */
+function drawButtons(rect: DithrRect, off: boolean): number {
+    const all = buttonsOf(cart);
+    const tall = buttonsPaneH(rect.w);
+    const full = all.length >= MAX_BUTTONS;
+    const { body, pressed } = kit.pane('cart:pane:BUTTONS', { ...rect, h: tall }, 'BUTTONS', {
+        buttons: [
+            {
+                id: 'new',
+                label: '+ NEW',
+                tip: full
+                    ? `A game has ${MAX_BUTTONS} buttons at the most`
+                    : 'Add a button for the game to ask for',
+                disabled: off || full,
+            },
+        ],
+    });
+    let top = body.y;
+
+    if (all.length === 0) {
+        kit.label({ ...body, h: kit.size.line }, 'No buttons yet', { kind: 'dim' });
+        kit.label(
+            { ...body, y: body.y + kit.size.line, h: kit.size.line },
+            "A button is a name the game asks for, as in input.btn('jump'), and what presses it",
+            { kind: 'dim' },
+        );
+    }
+    all.forEach((button, at) => {
+        drawButtonRow(all, at, { x: body.x, y: top, w: body.w, h: kit.size.ctrl }, off);
+        top += buttonRowH(button, body.w);
+    });
+    if (pressed === 'new') {
+        // A name being typed is written first, and may be the one this would have had
+        settleCartPage();
+        const name = newName(namesOf(cart));
+
+        // Its name is the first thing to give it: the field has the keys, with all of it chosen
+        if (edit((text) => withButton(text, name), `New button: ${name}`)) {
+            kit.setFocus(buttonId(buttonsOf(cart).length - 1, 'name'), true);
+        }
+    }
+    return tall;
+}
+
+/** The binding pressed in this frame, if one is: a key but Esc, then a pad, then a stick. */
+function bindingPressed(): string | null {
+    let found: string | null = null;
+
+    KEY_NAMES.forEach((name, at) => {
+        if (found === null && name !== 'ESCAPE' && key.btnp(at + 1)) found = `KEY_${name}`;
+    });
+    for (let index = 0; index < pad.count(); index++) {
+        PAD_NAMES.forEach((name, code) => {
+            if (found === null && pad.btnp(code, index)) found = `PAD_${name}`;
+        });
+        AXIS_NAMES.forEach((name, axis) => {
+            const slot = index * AXIS_NAMES.length + axis;
+            const now = Math.abs(pad.axis(axis, index)) > STICK_PUSH;
+
+            // A stick that was pushed already as the wait began is not taken
+            if (found === null && now && pushed[slot] === false) found = `PAD_AXIS_${name}`;
+            pushed[slot] = now;
+        });
+    }
+    return found;
+}
+
+/** The frame a question was last open over the wait for a binding. */
+let askedOver = -2;
+
+/**
+ * The pop-up that waits for what is to press a button of the game, and takes
+ * it. With `off`, a question of the editor's is open over it: the keys are
+ * that one's, in the frame that answers it too.
+ */
+function drawCapture(name: string, off: boolean): void {
+    const frame = sys.frame();
+    const quiet = off || frame < askedOver || frame - askedOver <= 1;
+    const fresh = kit.appeared('cart:capture') || quiet;
+    const title = `WHAT PRESSES ${name.toUpperCase()}?`;
+    let taken: string | null = null;
+    let quit = false;
+
+    const res = kit.popup(
+        'cart:capture',
+        kit.cutText(title, CAPTURE_W - 40),
+        CAPTURE_W,
+        CAPTURE_H,
+        (body) => {
+            const box = {
+                x: body.x,
+                y: body.y + 2 * kit.size.line,
+                w: body.w,
+                h: 2 * kit.size.line,
+            };
+            const cancel = 'CANCEL';
+            const wide = kit.buttonW(cancel);
+
+            kit.label(
+                { ...body, h: kit.size.line },
+                'Press a key, or a button or a stick of a pad',
+                {
+                    align: 'center',
+                },
+            );
+            // The mouse has its buttons pressed here, where a press means nothing else
+            kit.fill(box, kit.theme.back);
+            kit.edge(box, kit.theme.edge);
+            const over = kit.control('cart:capture:mouse', box);
+            kit.label(box, 'or press a button of the mouse here', { kind: 'dim', align: 'center' });
+            if (over.hover && !fresh) {
+                MOUSE_NAMES.forEach((button, code) => {
+                    if (taken === null && mouse.btnp(code)) taken = `MOUSE_${button}`;
+                });
+            }
+            quit = kit.button(
+                'cart:capture:cancel',
+                {
+                    x: body.x + body.w - wide,
+                    y: body.y + body.h - kit.size.ctrl,
+                    w: wide,
+                    h: kit.size.ctrl,
+                },
+                cancel,
+                { key: 'Esc', disabled: off },
+            ).pressed;
+        },
+    );
+
+    if (off) askedOver = frame;
+    // The frame it opens in has the press that opened it
+    if (!fresh && taken === null && !quit && !res.closed) taken = bindingPressed();
+    else bindingPressed();
+    if (quiet) return;
+    if (quit || res.closed) {
+        capturing = null;
+        return;
+    }
+    if (taken === null) return;
+    capturing = null;
+    const binding: string = taken;
+    const has = buttonsOf(cart).find((button) => button.name === name);
+
+    if (has?.bindings.includes(binding)) {
+        status(`${bindingText(binding)} presses ${name} already`);
+        return;
+    }
+    edit((text) => withBinding(text, name, binding), `${name}: ${bindingText(binding)} added`);
+}
+
+/** The question before a button of the game that has bindings is deleted. */
+function drawDeleting(name: string): void {
+    const count = buttonsOf(cart).find((button) => button.name === name)?.bindings.length ?? 0;
+    const answer = kit.ask(
+        'cart:delete',
+        `Delete the button ${name}, with the ${count === 1 ? 'one thing that presses' : `${count} things that press`} it?`,
+        ['CANCEL', { label: 'DELETE', kind: 'danger' }],
+    );
+
+    if (answer === null) return;
+    deleting = null;
+    if (answer === 1) edit((text) => withoutButton(text, name), `${name} deleted`);
+}
 
 /** What the line under the form said when it was last drawn, and in which frame. */
 let noticed = { frame: -1, text: '' };
@@ -502,6 +928,9 @@ function drawWaiting(open: number, rect: DithrRect, disabled: boolean): number {
 export function drawCartPage(area: DithrRect, disabled: boolean, close: () => void): void {
     lookIfStale();
     if (cart === null) {
+        // Nothing of the form shows: nor does what it asked
+        capturing = null;
+        deleting = null;
         const fix = kit.emptyState('cart:broken', area, 'cart.json does not read as JSON', {
             detail: 'Put it right on the CODE tab: PROBLEMS says where it stops.',
             button: 'OPEN CART.JSON',
@@ -517,20 +946,42 @@ export function drawCartPage(area: DithrRect, disabled: boolean, close: () => vo
 
     const open = unsavedCode(CART_FILE);
     const off = disabled || open >= 0;
-    const left = Math.max(Math.floor((area.w - GAP) * LEFT_PART), Math.min(area.w, LEFT_MIN));
-    let top = area.y;
-
-    if (open >= 0) top += drawWaiting(open, { ...area, y: top }, disabled) + GAP;
-    for (const pane of PANES) {
-        const rect = { x: area.x, y: top, w: left, h: area.y + area.h - top };
-
-        top += drawPane(pane.title, pane.rows, rect, off) + GAP;
-    }
     const now = screenOf(cart);
     const stale = gameRuns() && playedSize && !sameSize(playedSize, now) ? playedSize : null;
+    const waitH = open >= 0 ? NOTICE_H + GAP : 0;
+    // Two columns where both have room, else the right one under the left
+    const beside = area.w >= LEFT_MIN + GAP + RIGHT_MIN;
+    const left = beside
+        ? Math.max(Math.floor((area.w - GAP) * LEFT_PART), LEFT_MIN)
+        : area.w - kit.size.bar;
+    const right = beside ? area.w - left - GAP - kit.size.bar : left;
+    const panesH = PANES.reduce((sum, pane) => sum + paneH(pane.rows) + GAP, 0);
 
     if (sizeWas && sameSize(sizeWas, now)) sizeWas = null;
-    if (sizeWas || stale) {
-        drawSizeChanged(sizeWas, stale, { x: area.x, y: top, w: left, h: NOTICE_H }, off);
-    }
+    const leftH = panesH + (sizeWas || stale ? NOTICE_H + GAP : 0);
+    const rightH = buttonsPaneH(right) + GAP;
+    const allH = waitH + (beside ? Math.max(leftH, rightH) : leftH + rightH) - GAP;
+
+    kit.scrollArea('cart:page', area, allH, (inner) => {
+        let top = inner.y;
+
+        if (open >= 0) top += drawWaiting(open, { ...inner, y: top }, disabled) + GAP;
+        const columnTop = top;
+        for (const pane of PANES) {
+            top +=
+                drawPane(pane.title, pane.rows, { x: inner.x, y: top, w: left, h: 0 }, off) + GAP;
+        }
+        if (sizeWas || stale) {
+            drawSizeChanged(sizeWas, stale, { x: inner.x, y: top, w: left, h: NOTICE_H }, off);
+            top += NOTICE_H + GAP;
+        }
+        drawButtons(
+            beside
+                ? { x: inner.x + left + GAP, y: columnTop, w: right, h: 0 }
+                : { x: inner.x, y: top, w: right, h: 0 },
+            off,
+        );
+    });
+    if (capturing !== null) drawCapture(capturing, disabled);
+    else if (deleting !== null) drawDeleting(deleting);
 }

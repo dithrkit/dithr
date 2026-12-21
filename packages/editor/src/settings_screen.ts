@@ -12,7 +12,7 @@
 // or Mod+, closes the page. The controls are the kit's, pressed as they are
 // drawn.
 
-import { drawCartPage, openCartPage, settleCartPage } from './cart_page.js';
+import { cartPageAsks, drawCartPage, openCartPage, settleCartPage } from './cart_page.js';
 import { closeAskOpen } from './close_ask.js';
 import { CODE_FONT, FONT_SIZES } from './config.js';
 import { fileOpOpen } from './file_ops.js';
@@ -242,7 +242,7 @@ export function updateSettingsScreen(): boolean {
     }
     if (st.settingsPage === PAGE_CART) {
         // Esc in a field of the form puts its text back: the field takes it
-        if (key.btnp(key.ESCAPE) && !kit.typing()) toggleSettings();
+        if (key.btnp(key.ESCAPE) && !kit.typing() && !cartPageAsks()) toggleSettings();
         return true;
     }
     if (key.btnp(key.ESCAPE)) toggleSettings();
