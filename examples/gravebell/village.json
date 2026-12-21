@@ -1329,10 +1329,9 @@
                     "gid": 0,
                     "props": {
                         "map": "manor",
-                        "to": "manor-hall",
+                        "to": "manor-mouth",
                         "push": "up",
-                        "out": "down",
-                        "shut": "The doors of Mourne Manor. They do not open from this side of the night."
+                        "out": "down"
                     }
                 },
                 {

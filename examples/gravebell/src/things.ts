@@ -14,6 +14,11 @@
 //   lock    a door that a key opens, and `biglock` one that the great key opens
 //   gate    bars that rise when the `switch` with the same `flag` is struck
 //   crack   cracked stone that the hammer's peal brings down
+//   web     a cobweb or a briar that the lantern burns away
+//   dark    lies over a whole room, which is drawn dark: see light.ts. With `until`, the
+//           room is dark only until that flag is set
+//   sconce  lit with the lantern, it lights the dark round it. One with a `flag` stays lit;
+//           one without is cold again each time its room comes into view
 //   chest   opened with Z: `gives` names what is in it and `text` is what to say of it
 //   boss    the creature of a den: see boss.ts
 //   enemy   see enemies.ts
@@ -30,6 +35,8 @@ import {
     S_CHEST_OPEN,
     S_GRAVE_FILLED,
     S_NAME_PLATE,
+    S_SCONCE_OFF,
+    S_SCONCE_ON,
     S_STONE_FIRST,
     S_STONE_LAST,
     S_SWITCH_ON,
@@ -38,9 +45,9 @@ import {
 import { onEachMap, spriteAt, world } from './world';
 
 /** The types of thing that Z does something with when the apprentice faces one. */
-const USED_WITH_Z = ['read', 'talk', 'bell', 'door', 'switch', 'chest'];
+const USED_WITH_Z = ['read', 'talk', 'bell', 'door', 'switch', 'chest', 'sconce', 'web'];
 /** The types that bar the way until their flag is set. */
-const BARS = ['lock', 'biglock', 'gate', 'crack'];
+const BARS = ['lock', 'biglock', 'gate', 'crack', 'web'];
 /** The things walked onto that are kept, by name. */
 const KEPT = ['flame', 'key', 'bigkey'];
 /** How far outside its rectangle a thing can still be reached, in pixels. */
@@ -69,6 +76,12 @@ const EPITAPHS = [
 const TAKE_NEAR = 7;
 
 let inRoom: DithrMapObject[] = [];
+/** The sconces with no flag that are lit in the room in view, each by where it stands. */
+const litForNow = new Set<number>();
+/** The rectangle of the room whose things were read, in pixels of the map. */
+let roomRead: Rect = { x: 0, y: 0, w: 0, h: 0 };
+/** The dark room the view is sliding away from, if it was one. */
+let darkBefore: Rect | null = null;
 /** The world's flags that are set: each is a number a thing of some map has as its `flag`. */
 const flags = new Set<number>();
 /** Which of the flags are lost names and which are flames to keep, on every map. */
@@ -79,6 +92,13 @@ let graveFlags: Record<string, number> = {};
 /** The keys in hand on the map in use: those taken there, less those turned in its locks. */
 let keys = 0;
 let bigKey = false;
+
+interface Rect {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
 
 /** A text set on a thing, or '' when it has none of that name. */
 export function textOf(thing: DithrMapObject, prop: string): string {
@@ -101,9 +121,11 @@ function atThisHour(thing: DithrMapObject): boolean {
     return hour === '' || hour === world.hour;
 }
 
-/** Read the things of the room in view. */
-export function readRoom(): void {
+/** Read the things of the room in view. With `sliding`, the room before is still in sight. */
+export function readRoom(sliding = false): void {
+    darkBefore = sliding ? darkHere() : null;
     const room = roomRect();
+    roomRead = { x: room.x, y: room.y, w: room.w, h: room.h };
     // What bars the way stands in the wall between two rooms, and is met from either
     const round = map.objectsIn(room.x - TILE, room.y - TILE, room.w + 2 * TILE, room.h + 2 * TILE);
     inRoom = map
@@ -111,6 +133,18 @@ export function readRoom(): void {
         .filter((thing) => !BARS.includes(thing.type))
         .concat(round.filter((thing) => BARS.includes(thing.type)));
     countKeys();
+
+    // A sconce that does not stay lit is cold again
+    litForNow.clear();
+    for (const thing of inRoom) {
+        if (thing.type !== 'sconce' || flagOf(thing) >= 0) continue;
+        map.set(cellX(thing), cellY(thing), S_SCONCE_OFF + 1, world.props);
+    }
+}
+
+/** The view has come to rest on the room: the one before is out of sight. */
+export function settleRoom(): void {
+    darkBefore = null;
 }
 
 /** The things of the room in view, as `readRoom` found them. */
@@ -126,6 +160,8 @@ export function facing(): DithrMapObject | null {
         if (thing.type === 'door' && textOf(thing, 'push') === '') continue;
         // A lever that is thrown and a chest that is open have no more to give
         if ((thing.type === 'switch' || thing.type === 'chest') && done(thing)) continue;
+        if (thing.type === 'web' && done(thing)) continue;
+        if (thing.type === 'sconce' && isLit(thing)) continue;
         if (atThisHour(thing) && holds(thing, at.x, at.y, NEAR)) return thing;
     }
     return null;
@@ -203,6 +239,68 @@ export function barLeanedOn(): DithrMapObject | null {
 }
 
 // =====================================================================
+// Dark rooms and their sconces
+// =====================================================================
+
+function cellX(thing: DithrMapObject): number {
+    return math.flr(thing.x / TILE);
+}
+
+function cellY(thing: DithrMapObject): number {
+    return math.flr(thing.y / TILE);
+}
+
+/** The rectangle of the room in view if it is dark just now, in pixels of the map. */
+export function darkHere(): Rect | null {
+    const room = roomRead;
+    for (const thing of inRoom) {
+        // The dark of the room next door lies along this one's edge, and is not this one's
+        if (thing.type !== 'dark' || thing.x !== room.x || thing.y !== room.y) continue;
+        const until = thing.props.until;
+        if (typeof until === 'number' && flags.has(until)) continue;
+        // A dark that `sconces` lift is gone while that many of the room's are lit
+        const lift = thing.props.sconces;
+        if (typeof lift === 'number' && sconcesHere().filter(isLit).length >= lift) continue;
+        return room;
+    }
+    return null;
+}
+
+/** The dark rooms in sight: the one in view, and while the view slides the one before. */
+export function darkInSight(): Rect[] {
+    const here = darkHere();
+    const rooms = here ? [here] : [];
+    if (darkBefore) rooms.push(darkBefore);
+    return rooms;
+}
+
+export function isLit(sconce: DithrMapObject): boolean {
+    return done(sconce) || litForNow.has(cellX(sconce) + cellY(sconce) * world.w);
+}
+
+/** The sconces of the room in view. */
+export function sconcesHere(): DithrMapObject[] {
+    return inRoom.filter((thing) => thing.type === 'sconce');
+}
+
+/** Light a sconce: for good if it has a flag, and if not until its room is left. */
+export function lightSconce(sconce: DithrMapObject): void {
+    if (flagOf(sconce) >= 0) {
+        finish(sconce);
+        return;
+    }
+    litForNow.add(cellX(sconce) + cellY(sconce) * world.w);
+    map.set(cellX(sconce), cellY(sconce), S_SCONCE_ON + 1, world.props);
+}
+
+/** Put out a sconce that does not stay lit. */
+export function snuffSconce(sconce: DithrMapObject): void {
+    if (flagOf(sconce) >= 0) return;
+    litForNow.delete(cellX(sconce) + cellY(sconce) * world.w);
+    map.set(cellX(sconce), cellY(sconce), S_SCONCE_OFF + 1, world.props);
+}
+
+// =====================================================================
 // The world's flags
 // =====================================================================
 
@@ -267,6 +365,7 @@ function showDone(thing: DithrMapObject): void {
     if (thing.type === 'name') first = S_NAME_PLATE;
     else if (thing.type === 'switch') first = S_SWITCH_ON;
     else if (thing.type === 'chest') first = S_CHEST_OPEN;
+    else if (thing.type === 'sconce') first = S_SCONCE_ON;
 
     if (first >= 0) {
         map.set(cx, cy, first + 1, world.props);

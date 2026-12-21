@@ -53,8 +53,12 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   `map.set`. The save keeps the flags, so what is opened stays open. The chest holds the
   bell hammer, on X, whose peal brings down cracked stone and rings the hour bell; the den
   holds the Werewolf, three sprites by two, and what he leaves is buried in its grave in the
-  village. It is begun, not finished: two dungeons, their bosses and the ending are still
-  to come.
+  village. The second, Mourne Manor, is a fourth map, with cellars that are dark: an object
+  over a room says so, and the game lays the dark over it in 4×4 cells with `gfx.fillp`, as
+  Lamplighter does, around the grave lantern and each sconce lit. The lantern keeps off the
+  Gloom, lights sconces and burns cobwebs and briar; the Vampire is bats and dark until all
+  four sconces of his hall burn. It is begun, not finished: the last dungeon, its creature
+  and the ending are still to come.
 
 - **Exports carry the notices of what is in the player.** The web export, the desktop
   export and each desktop archive now have a `NOTICES.txt` with the licenses of dithr,

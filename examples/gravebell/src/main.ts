@@ -7,25 +7,29 @@
 // The village is one map of 48 rooms, each a screen, the rooms indoors are another, and
 // each dungeon is one more: see room.ts for the camera that holds on a room and slides to
 // the next, world.ts for the layers of a map, things.ts for the doors between maps, what
-// can be read and what a key or a peal opens, enemies.ts for what the night raises in each
-// room, and boss.ts for what keeps a dungeon's den.
+// can be read and what a key, a peal or a flame opens, enemies.ts for what the night raises
+// in each room, light.ts for the dark of a dark room, and boss.ts for what keeps a
+// dungeon's den.
 //
 // Everything the game shows is in the editor's files beside cart.json, so the whole cart
 // can be opened and changed in `dithr-dev --editor`:
 //   - sprites.hex, flags.hex: the sprite sheet, and the flags named in cart.json
-//   - village.json, indoors.json, barrow.json: the maps, their room size set in MAP SETTINGS
+//   - village.json, indoors.json, barrow.json, manor.json: the maps, their room size set in MAP SETTINGS
 
 import {
     bossFallen,
     clearBoss,
     drawBoss,
+    drawBossInDark,
     raiseBoss,
     ringDen,
     strikeBoss,
     updateBoss,
 } from './boss';
 import {
+    burnEnemies,
     clearEnemies,
+    drawEnemiesInDark,
     drawEnemiesOver,
     drawEnemiesUnder,
     pealEnemies,
@@ -35,6 +39,7 @@ import {
     updateEnemies,
 } from './enemies';
 import { clearHint, closeSay, drawHud, HUD_H, say, saying, showHint, updateHud } from './hud';
+import { drawDarkness, Light, setLights } from './light';
 import {
     drawPlayer,
     PEAL_REACH,
@@ -71,6 +76,7 @@ import {
 import {
     barLeanedOn,
     countFlags,
+    darkInSight,
     done,
     doorTaken,
     epitaphFaced,
@@ -81,14 +87,18 @@ import {
     graveAt,
     graveFilled,
     holdsBigKey,
+    isLit,
     keptHere,
     keysHeld,
+    lightSconce,
     namesFound,
     namesToFind,
     nameUnder,
     readRoom,
     restoreFlags,
     roomThings,
+    sconcesHere,
+    settleRoom,
     takeKept,
     textOf,
     thingsNear,
@@ -110,15 +120,34 @@ const HEALTH_AT_START = 3;
 const BURIALS_THAT_LIGHT = 2;
 /**
  * What is held as the save keeps it: a bit for the spade, one for each grave good won,
- * one for the bell hammer.
+ * one for the bell hammer, one for the grave lantern.
  */
 const TOOL_SPADE = 1;
 const GOODS_SHIFT = 1;
 const GOODS_MASK = 7;
 const TOOL_HAMMER = 16;
+const TOOL_LANTERN = 32;
 /** The three creatures, in the order of their grave goods, and what each leaves. */
 const CREATURES = ['werewolf', 'vampire', 'banshee'];
-const GRAVE_GOODS = ['fang', 'signet ring', 'veil'];
+const GRAVE_GOODS = ['fang', 'signet ring', 'silver comb'];
+/** What is read when each falls. */
+const FALLS = [
+    'The Werewolf falls, and is a man in a torn coat, and then is not there at all. ' +
+        'His fang lies in the dust. You take it up: it wants its grave. ' +
+        'Out in the village, the night deepens.',
+    'Lord Mourne falls, and is dust in a fine coat, and then the coat is empty. ' +
+        'His signet ring rolls across the boards. You take it up: it wants its grave. ' +
+        'Out in the village, the night deepens.',
+    'She falls.',
+];
+
+/** How far the apprentice sees in a dark room, with the grave lantern and without, in pixels. */
+const SIGHT = 24;
+const LANTERN_REACH = 46;
+/** How far a lit sconce lights a dark room. */
+const SCONCE_REACH = 70;
+/** The colours of what burns. */
+const FLAME_COLOURS = [24, 25, 26];
 
 /**
  * The colours of the dead hour, each a pair: the colour drawn, and the one the screen
@@ -169,6 +198,8 @@ let fallen = 0;
 let pushing = false;
 /** Whether what bars the way is being leaned on, so that it speaks once. */
 let leaning = false;
+/** The lit sconces of the room before, which still light it while the view slides away. */
+let sconcesBefore: Light[] = [];
 let bits: Bit[] = [];
 
 // =====================================================================
@@ -213,6 +244,7 @@ function continueGame(): void {
     player.hasSpade = (saved.tools & TOOL_SPADE) !== 0;
     spadeWaits = !player.hasSpade;
     player.hasHammer = (saved.tools & TOOL_HAMMER) !== 0;
+    player.hasLantern = (saved.tools & TOOL_LANTERN) !== 0;
     goods = (saved.tools >> GOODS_SHIFT) & GOODS_MASK;
     player.healthMax = healthMax();
     player.health = math.clamp(saved.health, 1, player.healthMax);
@@ -245,9 +277,33 @@ function beginPlay(): void {
 
 /** Read the things of the room in view, and raise its enemies. */
 function enterRoom(sliding = false): void {
-    readRoom();
+    sconcesBefore = sliding ? sconceLights() : [];
+    readRoom(sliding);
     raiseEnemies(roomThings(), sliding);
     raiseBoss(roomThings());
+    light();
+}
+
+function sconceLights(): Light[] {
+    return sconcesHere()
+        .filter((sconce) => isLit(sconce))
+        .map((sconce) => ({ x: sconce.x + 4, y: sconce.y + 3, r: SCONCE_REACH, wards: true }));
+}
+
+/**
+ * Say what lights there are just now: what the apprentice sees by, which is not much
+ * without the grave lantern, and each sconce that is lit.
+ */
+function light(): void {
+    // The lantern's flame gutters a little
+    const flicker = math.flr(modeTime * 9) % 3 === 0 ? 2 : 0;
+    const own: Light = {
+        x: player.x + 4,
+        y: player.y + 4,
+        r: player.hasLantern ? LANTERN_REACH + flicker : SIGHT,
+        wards: player.hasLantern,
+    };
+    setLights([own, ...sconceLights(), ...sconcesBefore]);
 }
 
 /** The candles the apprentice has: three, one for each flame kept, one for each early burial. */
@@ -275,7 +331,8 @@ function keepGame(): void {
         tools:
             (player.hasSpade ? TOOL_SPADE : 0) |
             (goods << GOODS_SHIFT) |
-            (player.hasHammer ? TOOL_HAMMER : 0),
+            (player.hasHammer ? TOOL_HAMMER : 0) |
+            (player.hasLantern ? TOOL_LANTERN : 0),
         flags: flagsKept(),
         clock: runTime,
     });
@@ -334,6 +391,8 @@ function updatePlay(dt: number): void {
         player.y += slideWay.dy * SLIDE_STEP * part;
         if (!sliding()) {
             settleEnemies();
+            settleRoom();
+            sconcesBefore = [];
             keepGame();
         }
         return;
@@ -349,6 +408,7 @@ function updatePlay(dt: number): void {
     pickUp();
     leanOn();
     if (saying()) return;
+    light();
     updateEnemies(dt);
     updateBoss(dt);
     creatureFell();
@@ -391,9 +451,7 @@ function pressZ(): void {
             else if (player.hasHammer) showHint('The bell turns the blow. X: ring it', 2);
             else showHint('The bell turns the blow', 2);
         }
-        if (strikeBoss(at.x, at.y) === 'turned') {
-            showHint('Too fast to strike. Ring the bell as he charges', 2.5);
-        }
+        strikeBoss(at.x, at.y);
         return;
     }
     switch (thing.type) {
@@ -419,6 +477,13 @@ function pressZ(): void {
         case 'chest':
             openChest(thing);
             break;
+        case 'sconce':
+            holdTo(thing);
+            break;
+        case 'web':
+            if (player.hasLantern) burn(thing);
+            else showHint(`${barName(thing)}. A spade will not clear it`, 3);
+            break;
         case 'door':
             pushing = false;
             goThrough(thing);
@@ -432,7 +497,42 @@ function pressZ(): void {
 function openChest(chest: DithrMapObject): void {
     finish(chest);
     if (textOf(chest, 'gives') === 'hammer') player.hasHammer = true;
+    if (textOf(chest, 'gives') === 'lantern') player.hasLantern = true;
     say(textOf(chest, 'text') || 'It is empty.');
+    keepGame();
+}
+
+/** Hold the grave lantern to a cold sconce. What is of the dark and near it burns away. */
+function holdTo(sconce: DithrMapObject): void {
+    if (!player.hasLantern) {
+        say('A sconce, its candle cold. You have no flame to light it with.');
+        return;
+    }
+    lightSconce(sconce);
+    burnEnemies(sconce.x + 4, sconce.y + 4, SCONCE_REACH * 0.75);
+    throwBits(sconce.x + 4, sconce.y, 6, FLAME_COLOURS);
+
+    const lit = sconcesHere().filter((other) => isLit(other)).length;
+    const creature = roomThings().some((thing) => thing.type === 'boss' && !done(thing));
+    if (!creature) showHint('The sconce takes the flame, and the dark draws back', 3);
+    else if (lit < sconcesHere().length) showHint(`${lit} of ${sconcesHere().length} lit`, 2);
+    else showHint('No dark is left him. Strike!', 3);
+    // One that stays lit is kept
+    if (done(sconce)) keepGame();
+}
+
+/** What a web or a briar is called. */
+function barName(bar: DithrMapObject): string {
+    return textOf(bar, 'of') === 'briar'
+        ? 'Black briar, thick with thorns'
+        : 'Cobwebs, thick as a shroud';
+}
+
+/** Burn away what the grave lantern burns: cobwebs and black briar. */
+function burn(bar: DithrMapObject): void {
+    finish(bar);
+    throwBits(bar.x + bar.w / 2, bar.y + bar.h / 2, 14, FLAME_COLOURS);
+    showHint(textOf(bar, 'of') === 'briar' ? 'The briar burns to ash' : 'The cobwebs burn away', 3);
     keepGame();
 }
 
@@ -505,6 +605,12 @@ function leanOn(): void {
         case 'gate':
             showHint('Iron bars. Something must raise them');
             break;
+        case 'web':
+            showHint(
+                `${barName(bar)}. ${player.hasLantern ? 'Z: burn it' : 'It wants burning'}`,
+                4,
+            );
+            break;
         default:
             showHint(
                 player.hasHammer
@@ -523,11 +629,7 @@ function creatureFell(): void {
     finish(thing);
     if (which >= 0) goods |= 1 << which;
     world.stage += 1;
-    say(
-        'The Werewolf falls, and is a man in a torn coat, and then is not there at all. ' +
-            'His fang lies in the dust. You take it up: it wants its grave. ' +
-            'Out in the village, the night deepens.',
-    );
+    say(FALLS[Math.max(which, 0)]);
     keepGame();
 }
 
@@ -585,7 +687,7 @@ function wake(): void {
     if (world.name === firstMap) {
         say("You wake in the keeper's bed, cold to the bone. You do not remember the walk back.");
     } else {
-        say('You wake on cold stone at the mouth of the dark, with the night air on your face.');
+        say('You wake on the cold floor by the way out, with the night air on your face.');
     }
     keepGame();
 }
@@ -731,6 +833,11 @@ function drawWorld(): void {
     for (const bit of bits) gfx.pset(math.flr(bit.x), math.flr(bit.y), bit.colour);
     drawLayer(world.over);
     drawEnemiesOver();
+    // The dark of a dark room lies over all of it, and what is of the dark shows in it
+    light();
+    for (const room of darkInSight()) drawDarkness(room.x, room.y, room.w, room.h);
+    drawEnemiesInDark();
+    drawBossInDark();
     if (fallen <= 0 && !sliding() && !saying() && (facing() || epitaphFaced() !== '')) drawZ();
 
     gfx.camera(0, 0);

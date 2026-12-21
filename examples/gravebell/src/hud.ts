@@ -16,12 +16,17 @@ import {
     S_FLAME_OUT,
     S_HAMMER,
     S_KEY,
+    S_LANTERN,
     S_NAME_PLATE,
+    S_RING,
     S_SPADE_V,
 } from './sprites';
 
 /** One of the three graves: open, open with its grave good in hand, or filled. */
 export type Grave = 'open' | 'held' | 'filled';
+
+/** What shows on a headstone while its grave good is in hand, in the order of the graves. */
+const GOODS = [S_FANG, S_RING];
 
 /** The strip's height: the room is drawn under it. */
 export const HUD_H = 20;
@@ -108,38 +113,40 @@ export function drawHud(
 
     // Health: a candle for each, lit or burnt out
     for (let i = 0; i < player.healthMax; i++) {
-        gfx.spr(i < player.health ? S_FLAME : S_FLAME_OUT, 4 + i * 10, 6);
+        gfx.spr(i < player.health ? S_FLAME : S_FLAME_OUT, 4 + i * 9, 6);
     }
 
-    // What is in each hand
-    gfx.rect(70, 3, 83, 16, COL_SLATE);
-    if (player.hasSpade) gfx.spr(S_SPADE_V, 73, 6);
-    gfx.print('Z', 86, 7, COL_GREY_BLUE);
-    gfx.rect(96, 3, 109, 16, COL_SLATE);
-    if (player.hasHammer) gfx.spr(S_HAMMER, 99, 6);
-    gfx.print('X', 112, 7, COL_GREY_BLUE);
+    // What is in each hand, and the lantern, which is carried lit and has no button
+    gfx.rect(80, 3, 93, 16, COL_SLATE);
+    if (player.hasSpade) gfx.spr(S_SPADE_V, 83, 6);
+    gfx.print('Z', 96, 7, COL_GREY_BLUE);
+    gfx.rect(104, 3, 117, 16, COL_SLATE);
+    if (player.hasHammer) gfx.spr(S_HAMMER, 107, 6);
+    gfx.print('X', 120, 7, COL_GREY_BLUE);
+    gfx.rect(128, 3, 141, 16, COL_SLATE);
+    if (player.hasLantern) gfx.spr(S_LANTERN, 131, 6);
 
     // The three graves: a headstone for each, pale once it is filled. A grave good in
     // hand shows on the stone of the grave it is for
     for (let i = 0; i < graves.length; i++) {
-        const x = 130 + i * 14;
+        const x = 148 + i * 13;
         const colour = graves[i] === 'filled' ? COL_PALE : COL_SLATE;
         gfx.rectfill(x + 1, 6, x + 8, 15, colour);
         gfx.rectfill(x + 2, 4, x + 7, 5, colour);
         gfx.line(x, 16, x + 9, 16, colour);
-        if (graves[i] === 'held') gfx.spr(S_FANG, x + 1, 6);
+        if (graves[i] === 'held' && i < GOODS.length) gfx.spr(GOODS[i], x + 1, 6);
     }
 
     // The lost names found, of all there are
-    gfx.spr(S_NAME_PLATE, 180, 6);
-    gfx.print(`${names}/${namesInAll}`, 191, 7, names > 0 ? COL_PALE : COL_GREY_BLUE);
+    gfx.spr(S_NAME_PLATE, 190, 6);
+    gfx.print(`${names}/${namesInAll}`, 201, 7, names > 0 ? COL_PALE : COL_GREY_BLUE);
 
     // The keys in hand, which are of the map they were found on
     if (keys > 0) {
-        gfx.spr(S_KEY, 228, 6);
-        gfx.print(`${keys}`, 238, 7, COL_PALE);
+        gfx.spr(S_KEY, 234, 6);
+        gfx.print(`${keys}`, 244, 7, COL_PALE);
     }
-    if (bigKey) gfx.spr(S_BIG_KEY, 250, 6);
+    if (bigKey) gfx.spr(S_BIG_KEY, 254, 6);
 
     const time = formatTime(runTime);
     gfx.print(time, SCREEN_W - 5 - gfx.textWidth(time), 7, COL_LIGHT_SLATE);

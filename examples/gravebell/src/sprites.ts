@@ -22,8 +22,12 @@ export const S_KEY = 137;
 export const S_BIG_KEY = 138;
 export const S_HAMMER = 139;
 export const S_FANG = 140;
+export const S_LANTERN = 141;
+export const S_RING = 142;
 export const S_SWITCH_ON = 260;
 export const S_CHEST_OPEN = 262;
+export const S_SCONCE_OFF = 277;
+export const S_SCONCE_ON = 278;
 /** A grave filled in: two sprites wide and four tall on the sheet, as the open grave is. */
 export const S_GRAVE_FILLED = 323;
 
@@ -47,6 +51,8 @@ export const S_HAND_H = 127;
 export const S_ARM_H = 132;
 export const S_BELLHEAD = 133;
 export const S_BELLHEAD_RUNG = 135;
+export const S_GLOOM_1 = 269;
+export const S_GLOOM_2 = 276;
 
 // The Werewolf, three sprites wide and two tall, facing right: two frames of each walk
 export const S_WOLF_PROWL = 288;
@@ -55,6 +61,13 @@ export const S_WOLF_HOWL = 300;
 export const S_WOLF_STAGGER = 320;
 /** From one frame of the Werewolf to the next on the sheet. */
 export const WOLF_FRAME = 3;
+
+// Lord Mourne, two sprites wide and three tall, facing the apprentice: two frames of his
+// walk, and his cloak thrown wide
+export const S_MOURNE = 326;
+export const S_MOURNE_RAISE = 330;
+/** From one frame of Lord Mourne to the next on the sheet. */
+export const MOURNE_FRAME = 2;
 
 // Sprite flags, as cart.json names them
 export const FLAG_SOLID = 0;

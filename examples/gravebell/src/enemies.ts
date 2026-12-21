@@ -12,10 +12,13 @@
 //   grotesque   a stone face on a wall that spits along a line. The spade cannot hurt it
 //   grasper     a hand in a hole that lunges straight out, and can be struck while it is out
 //   bellhead    walks under a bell that turns every blow, until a peal of the hammer rings it
+//   gloom       a piece of the dark that closes in. The spade goes through it; it will not
+//               come near the lantern or a lit sconce, and lighting a sconce beside it ends it
 //
 // A peal stuns what carries iron or a lid: a bellhead and a pallbearer stand rung for a
 // few seconds, and a blow lands on them from any side.
 
+import { wardAt } from './light';
 import { Dir, hurtPlayer, player } from './player';
 import { roomRect } from './room';
 import {
@@ -26,6 +29,8 @@ import {
     S_BELLHEAD,
     S_BELLHEAD_RUNG,
     S_FLAME,
+    S_GLOOM_1,
+    S_GLOOM_2,
     S_GROTESQUE,
     S_GROTESQUE_OPEN,
     S_HAND_H,
@@ -45,7 +50,8 @@ import {
 import { textOf } from './things';
 import { feetBlocked, solidAt, world } from './world';
 
-type Kind = 'risen' | 'pallbearer' | 'bat' | 'shade' | 'grotesque' | 'grasper' | 'bellhead';
+type Kind =
+    'risen' | 'pallbearer' | 'bat' | 'shade' | 'grotesque' | 'grasper' | 'bellhead' | 'gloom';
 type State = 'wait' | 'rise' | 'hunt' | 'warn' | 'lunge' | 'hold' | 'back' | 'gone';
 
 /**
@@ -104,6 +110,7 @@ const KINDS: Record<Kind, { health: number; speed: number; flies: boolean }> = {
     grotesque: { health: 1, speed: 0, flies: false },
     grasper: { health: 2, speed: 0, flies: false },
     bellhead: { health: 2, speed: 9, flies: false },
+    gloom: { health: 1, speed: 13, flies: true },
 };
 
 const STEP: Record<Dir, { x: number; y: number }> = {
@@ -142,6 +149,8 @@ const FLAME_CHANCE = 0.3;
 const FLAME_LIES = 8;
 const FLAME_NEAR = 7;
 const PUFF_TIME = 0.3;
+/** How fast a gloom goes back from a light. */
+const GLOOM_FLEES = 46;
 /** Seconds a peal leaves a bellhead or a pallbearer rung. */
 const STUN_TIME = 3;
 
@@ -299,6 +308,9 @@ export function updateEnemies(dt: number): void {
             case 'grasper':
                 updateGrasper(enemy);
                 break;
+            case 'gloom':
+                updateGloom(enemy, dt);
+                break;
         }
     }
     enemies = enemies.filter((enemy) => !enemy.dead);
@@ -365,6 +377,19 @@ function comeOn(enemy: Enemy, dt: number): void {
     const far = KINDS[enemy.kind].speed * dt;
     move(enemy, way.x * far, way.y * far);
     hurtBy(enemy, enemy.x, enemy.y);
+}
+
+// It closes in through the dark, and goes back from a light that wards
+function updateGloom(enemy: Enemy, dt: number): void {
+    const ward = wardAt(enemy.x + 4, enemy.y + 4);
+    if (!ward) {
+        comeOn(enemy, dt);
+        return;
+    }
+    const dx = enemy.x + 4 - ward.x;
+    const dy = enemy.y + 4 - ward.y;
+    const far = Math.sqrt(dx * dx + dy * dy) || 1;
+    move(enemy, (dx / far) * GLOOM_FLEES * dt, (dy / far) * GLOOM_FLEES * dt);
 }
 
 function updateGrotesque(enemy: Enemy): void {
@@ -459,6 +484,7 @@ function updateLeft(dt: number): void {
 function struckAt(enemy: Enemy): { x: number; y: number } | null {
     switch (enemy.kind) {
         case 'grotesque':
+        case 'gloom':
             return null;
         case 'grasper': {
             const out = enemy.state === 'lunge' || enemy.state === 'hold' || enemy.state === 'back';
@@ -514,6 +540,16 @@ export function pealEnemies(x: number, y: number, reach: number): void {
         if (enemy.kind !== 'bellhead' && enemy.kind !== 'pallbearer') continue;
         if (math.dist(enemy.x + 4, enemy.y + 4, x, y) <= reach) enemy.stun = STUN_TIME;
     }
+}
+
+/** A flame is lit at a pixel of the map: the glooms within its reach are no more. */
+export function burnEnemies(x: number, y: number, reach: number): void {
+    for (const enemy of enemies) {
+        if (enemy.kind !== 'gloom' || math.dist(enemy.x + 4, enemy.y + 4, x, y) > reach) continue;
+        puffs.push({ x: enemy.x, y: enemy.y, time: 0 });
+        enemy.dead = true;
+    }
+    enemies = enemies.filter((enemy) => !enemy.dead);
 }
 
 /** A puff of dust at a pixel of the map. */
@@ -579,6 +615,9 @@ function drawEnemy(enemy: Enemy): void {
         case 'bellhead':
             gfx.spr((enemy.stun > 0 ? S_BELLHEAD_RUNG : S_BELLHEAD) + frame, x, y);
             break;
+        case 'gloom':
+            gfx.spr(frame === 0 ? S_GLOOM_1 : S_GLOOM_2, x, y);
+            break;
     }
     if (enemy.flash > 0) whiten(false);
 }
@@ -614,12 +653,23 @@ export function drawEnemiesUnder(): void {
     for (const spit of spits) gfx.spr(S_SPIT, math.flr(spit.x), math.flr(spit.y));
 }
 
+/** What is drawn over the dark of a dark room, where its eyes show. */
+function inDark(enemy: Enemy): boolean {
+    return enemy.kind === 'gloom';
+}
+
 /** Draw what flies: over the apprentice and the tree crowns. */
 export function drawEnemiesOver(): void {
-    for (const enemy of leaving) if (KINDS[enemy.kind].flies) drawEnemy(enemy);
-    for (const enemy of enemies) if (KINDS[enemy.kind].flies) drawEnemy(enemy);
+    for (const enemy of leaving) if (KINDS[enemy.kind].flies && !inDark(enemy)) drawEnemy(enemy);
+    for (const enemy of enemies) if (KINDS[enemy.kind].flies && !inDark(enemy)) drawEnemy(enemy);
     for (const puff of puffs) {
         const frame = puff.time > PUFF_TIME / 2 ? 1 : 0;
         gfx.spr(S_POOF + frame, math.flr(puff.x), math.flr(puff.y));
     }
+}
+
+/** Draw the glooms: after the dark is laid, so that they are seen in it. */
+export function drawEnemiesInDark(): void {
+    for (const enemy of leaving) if (inDark(enemy)) drawEnemy(enemy);
+    for (const enemy of enemies) if (inDark(enemy)) drawEnemy(enemy);
 }

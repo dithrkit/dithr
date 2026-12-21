@@ -56,6 +56,8 @@ interface Player {
     swing: number;
     hasSpade: boolean;
     hasHammer: boolean;
+    /** The grave lantern: it is carried lit, and Z holds it to what will take a flame. */
+    hasLantern: boolean;
     /** Seconds since the bell hammer last pealed. */
     pealed: number;
     health: number;
@@ -79,6 +81,7 @@ export const player: Player = {
     swing: 0,
     hasSpade: false,
     hasHammer: false,
+    hasLantern: false,
     pealed: PEAL_EVERY,
     health: 3,
     healthMax: 3,
@@ -98,6 +101,7 @@ export function resetPlayer(x: number, y: number): void {
     player.swing = 0;
     player.hasSpade = false;
     player.hasHammer = false;
+    player.hasLantern = false;
     player.pealed = PEAL_EVERY;
     player.health = 3;
     player.healthMax = 3;

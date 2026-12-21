@@ -32,6 +32,6 @@
     }
   },
   "code": "dist/main.js",
-  "maps": ["village.json", "indoors.json", "barrow.json"],
+  "maps": ["village.json", "indoors.json", "barrow.json", "manor.json"],
   "startMap": "indoors.json"
 }
