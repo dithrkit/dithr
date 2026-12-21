@@ -87,6 +87,9 @@ EXPORT on the CART page of the editor's settings exports the game without
 another terminal: the cart file, the cartridge picture, the web page and the
 desktop program for this system, each where `dithrkit export` writes it.
 `dithrkit dev` makes them when the editor asks, and prints what it wrote.
+SHOW on a row opens the folder it was written to in the system's file manager:
+`build/`, `build/web/` or `build/desktop/` and nothing else, and not through a
+link.
 
 ```bash
 dithrkit dev

@@ -3475,11 +3475,11 @@ static const char *prv_last_written(FILE *stream)
  */
 static void test_cart_page_export(void)
 {
-    static const char           hello[] = "{\"reply\":{\"hello\":[\"export\",\"can-export\"]}}\n";
-    static const char           asked[] = "test_editor_ui_requests.txt";
-    const char                 *shown   = "cartPage.cartExportShown()";
-    const char                 *cart    = "cartPage.cartExportShown().split('|')[0]";
-    const char                 *web     = "cartPage.cartExportShown().split('|')[2]";
+    static const char hello[] = "{\"reply\":{\"hello\":[\"export\",\"can-export\",\"show\"]}}\n";
+    static const char asked[] = "test_editor_ui_requests.txt";
+    const char       *shown   = "cartPage.cartExportShown()";
+    const char       *cart    = "cartPage.cartExportShown().split('|')[0]";
+    const char       *web     = "cartPage.cartExportShown().split('|')[2]";
     const dtr_console_options_t options = {
         .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
     dtr_host_t    *host;
@@ -3560,12 +3560,28 @@ static void test_cart_page_export(void)
     prv_reply(host, "{\"reply\":{\"id\":3,\"ok\":true,\"needs\":{}}}");
     DTR_ASSERT_EQ_STR(prv_js(editor, web), "web:idle:build/web/");
 
+    // What was written can be shown: SHOW asks for its folder, and the bar says when it cannot be
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(areas['cart:export:show:web'] === undefined)"),
+                      "true");
+    prv_click_button(editor, "cart:export:show:cart");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":4,\"do\":\"show\",\"dir\":\"build\"}");
+    (void)prv_js(editor, "st.msg = ''; 0");
+    prv_reply(host, "{\"reply\":{\"id\":4,\"ok\":true}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "");
+    prv_click_button(editor, "cart:export:show:cart");
+    prv_reply(host,
+              "{\"reply\":{\"id\":5,\"ok\":false,"
+              "\"error\":\"open did not start: spawn ENOENT\"}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"),
+                      "Could not show build/: open did not start: spawn ENOENT");
+
     // Several files are named as their folder
     prv_click_button(editor, "cart:export:web");
     DTR_ASSERT_EQ_STR(prv_last_written(output),
-                      "dithr-request: {\"id\":4,\"do\":\"export\",\"target\":\"web\"}");
+                      "dithr-request: {\"id\":6,\"do\":\"export\",\"target\":\"web\"}");
     prv_reply(host,
-              "{\"reply\":{\"id\":4,\"ok\":true,\"dir\":\"build/web\","
+              "{\"reply\":{\"id\":6,\"ok\":true,\"dir\":\"build/web\","
               "\"files\":[\"index.html\",\"dithr.js\"],\"bytes\":1400000}}");
     DTR_ASSERT_EQ_STR(prv_js(editor, web), "web:done:build/web/, 2 files, 1.3 MB");
     // The cart file's row still says what its own export came to
@@ -3574,9 +3590,9 @@ static void test_cart_page_export(void)
     // Code that does not build: the row says so, and the bar where the reasons are
     prv_click_button(editor, "cart:export:cart");
     DTR_ASSERT_EQ_STR(prv_last_written(output),
-                      "dithr-request: {\"id\":6,\"do\":\"export\",\"target\":\"cart\"}");
+                      "dithr-request: {\"id\":8,\"do\":\"export\",\"target\":\"cart\"}");
     prv_reply(host,
-              "{\"reply\":{\"id\":6,\"ok\":false,\"reason\":\"build\","
+              "{\"reply\":{\"id\":8,\"ok\":false,\"reason\":\"build\","
               "\"error\":\"The build failed, so nothing was exported.\"}}");
     DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:failed:Not exported: the code does not build");
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"),
@@ -3585,9 +3601,9 @@ static void test_cart_page_export(void)
     // Any other reason is given as it came, and what to do about it on the bar
     prv_click_button(editor, "cart:export:desktop");
     DTR_ASSERT_EQ_STR(prv_last_written(output),
-                      "dithr-request: {\"id\":8,\"do\":\"export\",\"target\":\"desktop\"}");
+                      "dithr-request: {\"id\":10,\"do\":\"export\",\"target\":\"desktop\"}");
     prv_reply(host,
-              "{\"reply\":{\"id\":8,\"ok\":false,"
+              "{\"reply\":{\"id\":10,\"ok\":false,"
               "\"error\":\"build/desktop already holds old.dithr: delete it first\","
               "\"hint\":\"The player runs the only cart file in its folder\"}}");
     DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[3]"),
@@ -3602,21 +3618,21 @@ static void test_cart_page_export(void)
     // No answer: the wait ends, and another export can start
     prv_click_button(editor, "cart:export:png");
     DTR_ASSERT_EQ_STR(prv_last_written(output),
-                      "dithr-request: {\"id\":10,\"do\":\"export\",\"target\":\"png\"}");
+                      "dithr-request: {\"id\":12,\"do\":\"export\",\"target\":\"png\"}");
     DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
                       "png:working:Exporting\xE2\x80\xA6");
     prv_frames(editor, 30 * 60);
     DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
                       "png:failed:Not exported: no answer from dithrkit dev");
     // Its answer, late, is dropped
-    prv_reply(host, "{\"reply\":{\"id\":10,\"ok\":true,\"dir\":\"build\",\"files\":[\"z\"]}}");
+    prv_reply(host, "{\"reply\":{\"id\":12,\"ok\":true,\"dir\":\"build\",\"files\":[\"z\"]}}");
     DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
                       "png:failed:Not exported: no answer from dithrkit dev");
     prv_click_button(editor, "cart:export:png");
     DTR_ASSERT_EQ_STR(prv_last_written(output),
-                      "dithr-request: {\"id\":12,\"do\":\"export\",\"target\":\"png\"}");
+                      "dithr-request: {\"id\":14,\"do\":\"export\",\"target\":\"png\"}");
     prv_reply(host,
-              "{\"reply\":{\"id\":12,\"ok\":true,\"dir\":\"build\","
+              "{\"reply\":{\"id\":14,\"ok\":true,\"dir\":\"build\","
               "\"files\":[\"coins.dithr.png\"],\"bytes\":812}}");
     DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
                       "png:done:build/coins.dithr.png, 812 bytes");

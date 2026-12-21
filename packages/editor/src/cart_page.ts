@@ -75,10 +75,13 @@ import {
 } from './cart_form.js';
 import {
     EXPORT_ROWS,
+    FILE_MANAGER,
     canExport,
+    canShow,
     checkExports,
     exportState,
     exporting,
+    showExport,
     startExport,
 } from './cart_export.js';
 import {
@@ -1013,6 +1016,23 @@ function drawExport(rect: DithrRect, off: boolean): number {
         }).pressed;
 
         note.w = line.x + line.w - note.x;
+        // What was written can be looked at: SHOW, at the end of its row
+        if (canShow(row)) {
+            const showW = kit.buttonW('SHOW');
+            const show = kit.button(
+                `cart:export:show:${row.target}`,
+                { ...line, x: line.x + line.w - showW, w: showW },
+                'SHOW',
+                {
+                    name: `Show: ${row.label}`,
+                    tip: `Show ${state.dir}/ in ${FILE_MANAGER}`,
+                    disabled: off,
+                },
+            );
+
+            note.w -= showW + kit.size.gap;
+            if (show.pressed) showExport(row);
+        }
         if (state.phase === 'done') kit.label(note, state.text, { col: kit.theme.good });
         else if (state.phase === 'failed') kit.label(note, state.text, { kind: 'error' });
         else if (state.phase === 'needs') kit.label(note, state.text, { kind: 'warning' });
