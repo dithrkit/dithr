@@ -178,9 +178,9 @@ function tables(tab: number): HelpBox[] {
                 title: 'THE CANVAS',
                 lines: [
                     ['Left · Right button', 'Draw in L · in R'],
-                    ['Alt+click', 'Pick up a colour, for that button'],
-                    ['0 to 9', 'That colour, on L'],
-                    [', and .', 'The colour before · after'],
+                    ['Alt+click', 'Pick up a color, for that button'],
+                    ['0 to 9', 'That color, on L'],
+                    [', and .', 'The color before · after'],
                     ['Shift+arrows', 'Nudge the picture'],
                     ['Delete', 'Clear the sprite'],
                     [`${MOD}+C · ${MOD}+V`, 'Copy · paste'],

@@ -49,7 +49,7 @@ SHEET at the right holds all of them. Each has a number, counted from 0.
 ![The Sprites tab, with the player drawn as sprite 1](first-game/sprites.png)
 
 1. **The player.** In SHEET, click the second square, which is sprite 1. Click a
-   colour in PALETTE, then draw on CANVAS with the left button. The right button
+   color in PALETTE, then draw on CANVAS with the left button. The right button
    erases. Draw anything you like that fills most of the square.
 2. **A wall.** Click the third square of SHEET, sprite 2, and draw a block of
    bricks or stone.

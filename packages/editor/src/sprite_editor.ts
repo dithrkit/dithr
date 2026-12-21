@@ -382,6 +382,21 @@ function letGo(): void {
     st.sprHoverY = -1;
 }
 
+/** The lines of SHEET's menu: what is done to the whole sheet. */
+const SHEET_MENU: kit.MenuItem[] = [
+    { label: 'Go to a sprite…', key: 'N', does: 'Go to a sprite by its number' },
+    { label: 'Export PNG', key: `${MOD_NAME}+Shift+E`, does: 'Export the sheet as a PNG' },
+];
+const SHEET_GOTO = 0;
+const SHEET_EXPORT = 1;
+
+/** Write the sheet beside the project as `spritesheet.png`. */
+function exportSheet(): void {
+    if (refuseSave('spritesheet.png')) return;
+    const ok = gfx.exportPNG('spritesheet.png');
+    status(ok ? 'Exported spritesheet.png' : 'Export failed');
+}
+
 /** Ask for the sprite to show. */
 function askSprite(): void {
     const last = stripCols() * stripRows() - 1;
@@ -631,7 +646,7 @@ function handleRect(
             );
             sprCommit();
         } else {
-            status('Shape cancelled', 1);
+            status('Shape canceled', 1);
         }
         st.sprRectAnchor = null;
     }
@@ -663,7 +678,7 @@ function handleLine(
             );
             sprCommit();
         } else {
-            status('Shape cancelled', 1);
+            status('Shape canceled', 1);
         }
         st.sprLineAnchor = null;
     }
@@ -692,7 +707,7 @@ function handleCircle(
             });
             sprCommit();
         } else {
-            status('Shape cancelled', 1);
+            status('Shape canceled', 1);
         }
         st.sprCircAnchor = null;
     }
@@ -809,12 +824,12 @@ export function saveSpritesToDisk(quiet = false) {
 /** Add a copy of the current colour to the palette, and open it to edit at once. */
 function addColourCopy() {
     if (dev.paletteSize() >= MAX_COLORS) {
-        status(`A palette holds ${MAX_COLORS} colours at most`);
+        status(`A palette holds ${MAX_COLORS} colors at most`);
         return;
     }
     const added = addColor(dev.palette()[st.sprCol] ?? 0);
     if (added < 0) {
-        status('Could not add a colour');
+        status('Could not add a color');
         return;
     }
     st.sprCol = added;
@@ -845,7 +860,7 @@ function openColorRemove() {
 /** Remove a colour, renumbering what the editor holds as the sheet was. */
 function replaceColour(index: number, replacement: number): void {
     if (!removeColor(index, replacement)) {
-        status(`Could not remove colour ${index}`);
+        status(`Could not delete color ${index}`);
         return;
     }
     const map = (col: number) => renumber(col, index, replacement);
@@ -861,7 +876,7 @@ function replaceColour(index: number, replacement: number): void {
     if (st.sprSelFloat) st.sprSelFloat.pixels = st.sprSelFloat.pixels.map(map);
     st.sprCol = map(st.sprCol);
     st.sprColR = map(st.sprColR);
-    status(`Removed colour ${index}`);
+    status(`Deleted color ${index}`);
 }
 
 // ─── Update ──────────────────────────────────────────────────────────────────
@@ -976,7 +991,7 @@ export function updateSpriteEditor(dt: number) {
     st.sprHoverX = -1;
     st.sprHoverY = -1;
     // ── Hints: what the pointer can do where it is ──
-    hintOver(pal, 'Click: the colour on L  Right-click: on R');
+    hintOver(pal, 'Click: the color on L  Right-click: on R');
     hintOver(shell.strip, `Click: choose  ${MOD_NAME}+wheel: zoom  Tab: whole sheet`);
 
     const pixel =
@@ -987,7 +1002,7 @@ export function updateSpriteEditor(dt: number) {
         st.sprHoverX = pixel.col;
         st.sprHoverY = pixel.row;
         if (!wasHovering) mouse.hide();
-        hint('Alt+click: pick colour  Wheel: zoom  Middle-drag: pan');
+        hint('Alt+click: pick color  Wheel: zoom  Middle-drag: pan');
     } else if (wasHovering) {
         mouse.show();
     }
@@ -1073,10 +1088,7 @@ export function updateSpriteEditor(dt: number) {
     }
 
     // Export sprite sheet as PNG (Ctrl+Shift+E)
-    if (ctrl && shift && tapped(key.E) && !refuseSave('spritesheet.png')) {
-        const ok = gfx.exportPNG('spritesheet.png');
-        status(ok ? 'Exported spritesheet.png' : 'Export failed');
-    }
+    if (ctrl && shift && tapped(key.E)) exportSheet();
 
     // ── Palette: a press chooses its button's colour, the wheel scrolls ──
     const picked = swatchAt(shell);
@@ -1625,9 +1637,9 @@ function outlineSelected(shell: Shell, scroll: StripScroll): void {
 
 /** What the two buttons do with the tool chosen. */
 function buttonsText(): string {
-    const name = (col: number) => `colour ${col}`;
+    const name = (col: number) => `color ${col}`;
     if (st.sprTool === TOOL_SEL) return 'Drag: select, or move what is selected';
-    if (st.sprTool === TOOL_ERA) return 'Left and right erase to colour 0';
+    if (st.sprTool === TOOL_ERA) return 'Left and right erase to color 0';
     const verb = st.sprTool === TOOL_FILL ? 'fills with' : 'draws';
     return `Left ${verb} ${name(st.sprCol)} · Right ${verb} ${name(st.sprColR)}`;
 }
@@ -1710,7 +1722,10 @@ export function drawSpriteEditor(disabled: boolean) {
     drawFolded(shell.leftShut, { tab: TAB_SPRITES, side: 'left' }, { disabled });
     drawFolded(shell.rightShut, { tab: TAB_SPRITES, side: 'right' }, { disabled });
     const colourAsk = shell.palPane.h > 0 ? drawPalettePane(shell, disabled) : null;
-    if (shell.sheetPane.h > 0) drawSheetPane('sprSheet', shell, TAB_SPRITES, disabled);
+    const sheetAsk =
+        shell.sheetPane.h > 0
+            ? drawSheetPane('sprSheet', shell, TAB_SPRITES, disabled, '', SHEET_MENU)
+            : null;
     const spriteAsk = spritePane.h > 0 ? drawSpritePane(spritePane, disabled) : {};
     const part = spritePane.h > 0 ? shownFlag() : null;
     const frame = drawAnimation(animPane, disabled);
@@ -1904,6 +1919,8 @@ export function drawSpriteEditor(disabled: boolean) {
     if (colourAsk === 'edit') openColorEdit();
     if (colourAsk === 'add') addColourCopy();
     if (colourAsk === 'remove') openColorRemove();
+    if (sheetAsk === SHEET_GOTO) askSprite();
+    if (sheetAsk === SHEET_EXPORT) exportSheet();
     if (spriteAsk.sprite !== undefined) chooseSprite(spriteAsk.sprite);
     if (spriteAsk.block) setBlock(spriteAsk.block.w, spriteAsk.block.h);
     if (spriteAsk.turn) turnSprite(spriteAsk.turn);

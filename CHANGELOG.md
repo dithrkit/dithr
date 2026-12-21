@@ -15,6 +15,20 @@
   is open on the CODE tab with edits that are not saved, the form waits for them to be
   saved.
 
+### Changed
+
+- **The editor's lists say the same thing the same way.** A thing that goes is deleted,
+  and a slot that stays is cleared: the palette's menu has "Delete the color…" where it
+  had "Remove the colour…", and PATTERN's has "Delete" where it had "Take it out". A menu
+  line that asks before it acts ends in "…", which FILES' "Rename…" and "Delete…" now do.
+  `+ NEW` in FONTS is under the list, as in FILES, MAPS and LAYERS. SHEET on the Sprites
+  tab has a menu, with "Go to a sprite…" (N) and "Export PNG" (Ctrl+Shift+E), which had
+  keys alone. No key has changed.
+- **The editor is in US English.** Its buttons, tips, status lines and help say "color",
+  "gray" and "canceled", and so do the API's descriptions in API HELP and in
+  `dithr.d.ts`, the API reference, the editor guide and the first-game guide. No name
+  in the API has changed: a `ui.textField` result still has `cancelled`.
+
 ### Fixed
 
 - **A cart that saves nothing leaves no save folder.** Opening a cart made its folder in

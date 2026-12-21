@@ -45,7 +45,7 @@ on Code are wider.
 
 **Drag the edge** between the panes at a side and what you work on to give them
 more room, or less: a wider sheet is shown larger, and a wider palette has more
-colours in a row. A double click on the edge puts it back. The project keeps where
+colors in a row. A double click on the edge puts it back. The project keeps where
 you left each edge. In a narrow window the edges stay where they are.
 
 ![The tour of the Sprites tab, at its fifth card](editor/help.png)
@@ -83,7 +83,7 @@ stops the game.
 
 The game pauses when you go to another tab, and goes on when you come back.
 Edits to fonts, sprites, maps,
-sounds, music and colours reach it at once, and saved code reloads it, keeping its
+sounds, music and colors reach it at once, and saved code reloads it, keeping its
 state if it has [`_save` and `_restore`](api-reference.md). What the game
 itself changes, such as a tile it breaks, is gone when it stops: your project
 is never changed by playing.
@@ -118,10 +118,10 @@ SHOW CONSOLE opens the panel on all of it.
 
 ## Saving
 
-Fonts, sprites, maps, sounds, music and colours are saved on their own, half a second
+Fonts, sprites, maps, sounds, music and colors are saved on their own, half a second
 after you stop. Code is saved with Ctrl+S or SAVE, at the end of the row of open
 files, which rebuilds it, and whenever you play. SAVE ALL (Ctrl+Shift+S) saves
-every file with edits, and is grey when there is none.
+every file with edits, and is gray when there is none.
 
 A file that can't be saved, because the disk is full for example, stays on the
 status bar of every tab with the reason, until it is saved. TRY AGAIN saves it
@@ -202,7 +202,7 @@ or as a copy of one of dithr's own fonts, for you to change.
 
 - **Draw the letters** on CANVAS: the left button draws, the right one erases. The
   letter stands between the two beside it in the text of TRY IT. LETTERS shows all
-  95, with the ones that are still to draw in grey. The arrow keys go from one to
+  95, with the ones that are still to draw in gray. The arrow keys go from one to
   the next.
 - **Drag the green edge** to set how wide the letter is. With **MONO** in FONT every
   letter has the same width, so that columns of numbers line up. Back on VARIABLE,
@@ -225,16 +225,17 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
 
 ![The Sprites tab: palette, canvas, sheet, and an animation along the foot](editor/sprites.png)
 
-- **Each mouse button has a colour.** Click a colour in PALETTE for the left
-  button, right-click one for the right. The right button starts with colour 0,
-  which is see-through, so it erases. Alt+click picks a colour up from the
+- **Each mouse button has a color.** Click a color in PALETTE for the left
+  button, right-click one for the right. The right button starts with color 0,
+  which is see-through, so it erases. Alt+click picks a color up from the
   canvas.
-- **SHEET** chooses the sprite. **SPRITE** sets how many tiles you draw on at
+- **SHEET** chooses the sprite. Its three dots go to a sprite by its number, and
+  export the sheet as a PNG. **SPRITE** sets how many tiles you draw on at
   once, up to 4×4, turns it, and sets its flags. A sprite has 16, each a yes or
   a no that your code reads by its number, with `gfx.fget`. NAMES… names them,
   so that a button says `0 solid`; the names are kept in `cart.json`.
-- **PALETTE** edits the cart's colours: EDIT opens a colour picker, and `+ NEW`
-  adds a colour.
+- **PALETTE** edits the cart's colors: EDIT opens a color picker, `+ NEW`
+  adds a color, and the three dots delete one.
 - **ANIMATION** plays a run of sprites, to see how they look in motion. Your
   code chooses its own frames.
 
@@ -242,7 +243,7 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
 
 ![The Map tab: maps and layers, the map, and the sheet](editor/map.png)
 
-- **Choose a tile in SHEET and paint.** As with colours, each mouse button has
+- **Choose a tile in SHEET and paint.** As with colors, each mouse button has
   its own: the right button starts empty, so it erases. Drag over the sheet
   with Shift for a stamp of several tiles. Alt+click picks a tile up from the
   map.

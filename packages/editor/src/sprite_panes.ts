@@ -230,18 +230,18 @@ export function drawPalettePane(shell: Shell, disabled: boolean): PaletteAsk | n
         return rect;
     };
     const edit = kit.button('sprColour:edit', place(kit.buttonW('EDIT')), 'EDIT', {
-        tip: 'Type the colour as rrggbb',
+        tip: 'Type the color as rrggbb',
         disabled,
     });
     const add = kit.button('sprColour:add', place(kit.buttonW('+ NEW')), '+ NEW', {
-        tip: 'Add a copy of this colour, and change it',
+        tip: 'Add a copy of this color, and change it',
         disabled,
     });
     const more = kit.menuButton(
         'sprColour:more',
         place(high),
         '',
-        [{ label: 'Remove the colour…', disabled: st.sprCol === 0 }],
+        [{ label: 'Delete the color…', disabled: st.sprCol === 0 }],
         { icon: kit.DOTS_ICON, name: 'More', disabled },
     );
     const swapW = kit.buttonW('SWAP');

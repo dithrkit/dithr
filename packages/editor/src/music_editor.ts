@@ -187,7 +187,7 @@ function takeOut(): void {
     const at = st.musSel;
 
     editSong((song) => removePattern(song, at));
-    status(`Took pattern ${sfxNumber(at)} out: those after it moved up`);
+    status(`Deleted pattern ${sfxNumber(at)}: those after it moved up`);
 }
 
 /** Copy the pattern to the next empty one, which is chosen. */

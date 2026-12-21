@@ -41,7 +41,7 @@ export interface ApiType {
 /** Each part of the API, in the order of the types. The functions of a cart that the engine calls are the part `''`. */
 export const API_TEXT: Record<string, ApiPart> = {
     gfx: {
-        text: 'Drawing: shapes, text, sprites and the palette. Colours are places in the palette, and one that is left out is the drawing colour of `gfx.color`.',
+        text: 'Drawing: shapes, text, sprites and the palette. Colors are places in the palette, and one that is left out is the drawing color of `gfx.color`.',
         groups: [
             {
                 title: 'Drawing primitives',
@@ -52,7 +52,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['col?: number'],
                                 gives: 'void',
-                                text: 'Clear the whole screen to colour `col`, 0 unless given.',
+                                text: 'Clear the whole screen to color `col`, 0 unless given.',
                             },
                         ],
                         text: '',
@@ -74,7 +74,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['x?: number', 'y?: number'],
                                 gives: 'number',
-                                text: 'The colour of the pixel at x, y. 0 outside the screen.',
+                                text: 'The color of the pixel at x, y. 0 outside the screen.',
                             },
                         ],
                         text: '',
@@ -408,7 +408,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'cy?: number',
                                 ],
                                 gives: 'void',
-                                text: 'Draw sprite `idx` turned by `angle`, in radians, clockwise. `cx, cy` is the point of the sprite that it turns around, its centre unless given, and x, y is where that point goes.',
+                                text: 'Draw sprite `idx` turned by `angle`, in radians, clockwise. `cx, cy` is the point of the sprite that it turns around, its center unless given, and x, y is where that point goes.',
                             },
                         ],
                         text: '',
@@ -450,7 +450,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'tileH?: number',
                                 ],
                                 gives: 'void',
-                                text: 'Draw a grid of single-colour tiles. `tiles` has a number for each cell, row by row, and `colors` the colour of each number. `mapW` and `mapH` are the cells across and down, and a tile is 8 by 8 pixels unless `tileW` and `tileH` say so. For a map of sprites, use `map.draw`.',
+                                text: 'Draw a grid of single-color tiles. `tiles` has a number for each cell, row by row, and `colors` the color of each number. `mapW` and `mapH` are the cells across and down, and a tile is 8 by 8 pixels unless `tileW` and `tileH` say so. For a map of sprites, use `map.draw`.',
                             },
                         ],
                         text: '',
@@ -503,7 +503,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['x?: number', 'y?: number'],
                                 gives: 'number',
-                                text: 'The colour of a pixel of the sprite sheet.',
+                                text: 'The color of a pixel of the sprite sheet.',
                             },
                         ],
                         text: '',
@@ -514,7 +514,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['x?: number', 'y?: number', 'col?: number'],
                                 gives: 'void',
-                                text: 'Set the colour of a pixel of the sprite sheet, while the game runs. The file does not change.',
+                                text: 'Set the color of a pixel of the sprite sheet, while the game runs. The file does not change.',
                             },
                         ],
                         text: '',
@@ -628,7 +628,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['addr: number', 'col: number'],
                                 gives: 'void',
-                                text: 'Set a pixel of the screen by its place, counted from 0 along each row: `y * sys.width() + x`. The camera, the clip and the colours that `pal` changes for drawing do not apply.',
+                                text: 'Set a pixel of the screen by its place, counted from 0 along each row: `y * sys.width() + x`. The camera, the clip and the colors that `pal` changes for drawing do not apply.',
                             },
                         ],
                         text: '',
@@ -639,7 +639,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['addr: number'],
                                 gives: 'number',
-                                text: 'The colour of a pixel of the screen by its place, counted as in `poke`.',
+                                text: 'The color of a pixel of the screen by its place, counted as in `poke`.',
                             },
                         ],
                         text: '',
@@ -655,7 +655,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['src?: number', 'dst?: number', 'screen?: number'],
                                 gives: 'void',
-                                text: 'Draw colour `dst` wherever colour `src` is drawn, from now on. With `screen` 1 it is the whole screen that shows so, what is drawn already included. With no arguments, every colour is itself again.',
+                                text: 'Draw color `dst` wherever color `src` is drawn, from now on. With `screen` 1 it is the whole screen that shows so, what is drawn already included. With no arguments, every color is itself again.',
                             },
                         ],
                         text: '',
@@ -666,7 +666,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['col?: number', 'transparent?: boolean'],
                                 gives: 'void',
-                                text: 'Choose whether a colour of a sprite is left out, so that what is behind shows through: `transparent` is true unless given. At the start that is colour 0 alone, and it is again with no arguments.',
+                                text: 'Choose whether a color of a sprite is left out, so that what is behind shows through: `transparent` is true unless given. At the start that is color 0 alone, and it is again with no arguments.',
                             },
                         ],
                         text: '',
@@ -677,7 +677,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['index: number', 'rgb: number'],
                                 gives: 'void',
-                                text: "Set the colour of palette slot `index` to `rgb`, written as 0xRRGGBB. Use it to fade or cycle colours. Throws a TypeError unless both arguments are numbers; an index outside the palette is ignored. The palette.hex colours come back when the cart's assets reload.",
+                                text: "Set the color of palette slot `index` to `rgb`, written as 0xRRGGBB. Use it to fade or cycle colors. Throws a TypeError unless both arguments are numbers; an index outside the palette is ignored. The palette.hex colors come back when the cart's assets reload.",
                             },
                         ],
                         text: '',
@@ -726,7 +726,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['col?: number'],
                                 gives: 'void',
-                                text: 'Set the drawing colour: the one used where a colour is left out. With no argument, 7.',
+                                text: 'Set the drawing color: the one used where a color is left out. With no argument, 7.',
                             },
                         ],
                         text: '',
@@ -1402,7 +1402,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: [],
                                 gives: 'number',
-                                text: 'How far the wheel turned in this frame: above 0 away from you, below 0 towards you.',
+                                text: 'How far the wheel turned in this frame: above 0 away from you, below 0 toward you.',
                             },
                         ],
                         text: '',
@@ -2985,7 +2985,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: [],
                                 gives: 'void',
-                                text: "Draw an FPS counter and graph in the top-right corner. It is drawn over the frame in the editor's colours, whatever the cart's palette and camera.",
+                                text: "Draw an FPS counter and graph in the top-right corner. It is drawn over the frame in the editor's colors, whatever the cart's palette and camera.",
                             },
                         ],
                         text: '',
@@ -3033,7 +3033,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'r2: number',
                                 ],
                                 gives: 'boolean',
-                                text: 'Whether two circles overlap, each with its centre and its radius.',
+                                text: 'Whether two circles overlap, each with its center and its radius.',
                             },
                         ],
                         text: '',
@@ -3068,7 +3068,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'r: number',
                                 ],
                                 gives: 'boolean',
-                                text: 'Whether the point px, py is in a circle with its centre at cx, cy.',
+                                text: 'Whether the point px, py is in a circle with its center at cx, cy.',
                             },
                         ],
                         text: '',
@@ -3405,7 +3405,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['handle_or_id: DithrTweenHandle | number'],
                                 gives: 'boolean',
-                                text: 'Whether a tween has reached its end, or was cancelled.',
+                                text: 'Whether a tween has reached its end, or was canceled.',
                             },
                         ],
                         text: '',
@@ -4010,7 +4010,7 @@ export const API_TYPES: Record<string, ApiType> = {
             },
             {
                 field: 'done: Promise<void>',
-                text: 'A Promise for its end, rejected when it is cancelled.',
+                text: 'A Promise for its end, rejected when it is canceled.',
             },
         ],
     },
@@ -4349,7 +4349,7 @@ export const API_TYPES: Record<string, ApiType> = {
             { field: 'life?: number', text: 'Lifetime in seconds (default 1).' },
             {
                 field: 'color?: number',
-                text: 'Palette index at birth (default: the current drawing colour).',
+                text: 'Palette index at birth (default: the current drawing color).',
             },
             {
                 field: 'color1?: number',
