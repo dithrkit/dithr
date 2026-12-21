@@ -8,6 +8,7 @@
 
 import {
     bansheeFallen,
+    bansheeHealth,
     clearBanshee,
     drawBanshee,
     pealBanshee,
@@ -24,8 +25,17 @@ import {
     strikeVampire,
     updateVampire,
     vampireFallen,
+    vampireHealth,
 } from './vampire';
-import { clearWolf, drawWolf, raiseWolf, strikeWolf, updateWolf, wolfFallen } from './werewolf';
+import {
+    clearWolf,
+    drawWolf,
+    raiseWolf,
+    strikeWolf,
+    updateWolf,
+    wolfFallen,
+    wolfHealth,
+} from './werewolf';
 
 export { ringBelfry } from './banshee';
 export { ringDen } from './werewolf';
@@ -47,6 +57,11 @@ export function updateBoss(dt: number): void {
     updateWolf(dt);
     updateVampire(dt);
     updateBanshee(dt);
+}
+
+/** The blows the creature here can still take, and how many it could at first, or null. */
+export function bossHealth(): { left: number; of: number } | null {
+    return wolfHealth() ?? vampireHealth() ?? bansheeHealth();
 }
 
 /** The thing of a creature that has just fallen, once, or null. */

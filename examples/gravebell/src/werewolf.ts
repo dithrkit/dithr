@@ -7,6 +7,7 @@
 import { Blow, puffAt, whiten } from './enemies';
 import { showHint } from './hud';
 import { hurtPlayer, player } from './player';
+import { play } from './sound';
 import { roomRect } from './room';
 import {
     S_WOLF_CHARGE,
@@ -113,6 +114,11 @@ export function clearWolf(): void {
 }
 
 /** The thing of a creature that has just fallen, once, or null. */
+/** The blows he can still take, and how many he could at first: null when he is not here. */
+export function wolfHealth(): { left: number; of: number } | null {
+    return wolf ? { left: wolf.health, of: WOLF_HEALTH } : null;
+}
+
 export function wolfFallen(): DithrMapObject | null {
     const thing = fallen;
     fallen = null;
@@ -123,6 +129,9 @@ function setState(state: State): void {
     if (!wolf) return;
     wolf.state = state;
     wolf.time = 0;
+    if (state === 'howl') play('howl');
+    else if (state === 'charge') play('charge');
+    else if (state === 'stagger') play('reel');
 }
 
 /**
@@ -292,6 +301,7 @@ export function strikeWolf(x: number, y: number): Blow {
 
     wolf.health -= 1;
     wolf.blows += 1;
+    play('boss hit');
     wolf.flash = FLASH_TIME;
     if (wolf.health <= 0) {
         for (let i = 0; i < 3; i++) puffAt(wolf.x + i * TILE, wolf.y + (i % 2) * TILE);

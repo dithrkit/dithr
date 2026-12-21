@@ -8,16 +8,21 @@
 // each dungeon is one more: see room.ts for the camera that holds on a room and slides to
 // the next, world.ts for the layers of a map, things.ts for the doors between maps, what
 // can be read and what a key, a peal or a flame opens, enemies.ts for what the night raises
-// in each room, light.ts for the dark of a dark room, and boss.ts for what keeps a
-// dungeon's den.
+// in each room, light.ts for the dark of a dark room, boss.ts for what keeps a dungeon's
+// den, and sound.ts for what is heard.
+//
+// Arrows or WASD walk, Z swings the spade or uses what is faced, X rings the bell hammer,
+// M turns the music off or on.
 //
 // Everything the game shows is in the editor's files beside cart.json, so the whole cart
 // can be opened and changed in `dithr-dev --editor`:
 //   - sprites.hex, flags.hex: the sprite sheet, and the flags named in cart.json
 //   - village.json, indoors.json, barrow.json, manor.json, tower.json: the maps, their room size set in MAP SETTINGS
+//   - sfx.json, music.json: the sounds and the tunes, played by their names
 
 import {
     bossFallen,
+    bossHealth,
     clearBoss,
     drawBoss,
     drawBossInDark,
@@ -69,6 +74,7 @@ import {
 } from './player';
 import { drawLayer, leaveRoom, showRoomAt, SLIDE_STEP, sliding, updateView, view } from './room';
 import { clearSave, hasSave, keepBest, readBest, readSave, writeSave } from './save';
+import { initSound, musicIsOn, play, setTune, toggleMusic, Tune } from './sound';
 import {
     COL_AMBER,
     COL_DEEP_NAVY,
@@ -109,6 +115,7 @@ import {
     namesToFind,
     nameUnder,
     readRoom,
+    restOf,
     restoreFlags,
     roomThings,
     sconcesHere,
@@ -143,6 +150,8 @@ const TOOL_HAMMER = 16;
 const TOOL_LANTERN = 32;
 /** The three creatures, in the order of their grave goods, and what each leaves. */
 const CREATURES = ['werewolf', 'vampire', 'banshee'];
+/** The maps that are dungeons: they have a tune of their own. */
+const DUNGEONS = ['barrow', 'manor', 'tower'];
 const GRAVE_GOODS = ['fang', 'signet ring', 'silver comb'];
 /** What is read when each falls. */
 const FALLS = [
@@ -182,6 +191,9 @@ const DEAD_HOUR_COLOURS = [
 /** Seconds the Gravebell tolls for at the end, before the dawn is shown, and when it tolls. */
 const TOLLING = 4.2;
 const TOLLS_AT = [0.3, 1.5, 2.7];
+/** A mark of a creature's health, and from one to the next, in pixels. */
+const PIP = 4;
+const PIP_STEP = 6;
 /** The sky at dawn, from the top of the screen to the graveyard wall: a colour and where it ends. */
 const DAWN_SKY = [
     [COL_DEEP_NAVY, 30],
@@ -232,6 +244,8 @@ let ending = false;
 /** Whether the time of the night just ended is the best yet, and how many tolls have rung. */
 let bestYet = false;
 let tolls = 0;
+/** Whether no tune plays while what is read of a creature's fall is open. */
+let quiet = false;
 /** The lit sconces of the room before, which still light it while the view slides away. */
 let sconcesBefore: Light[] = [];
 let bits: Bit[] = [];
@@ -243,6 +257,7 @@ let bits: Bit[] = [];
 export function _init(): void {
     readMaps();
     countFlags();
+    initSound();
     const spade = map.object('spade');
     if (spade) spadeHome = { x: spade.x, y: spade.y };
 }
@@ -307,6 +322,7 @@ function beginPlay(): void {
     pushing = false;
     leaning = false;
     ending = false;
+    quiet = false;
     setMode('play');
 }
 
@@ -386,16 +402,32 @@ function showHour(): void {
 
 export function _update(dt: number): void {
     modeTime += dt;
+    if (input.btnp('music')) toggleMusic();
     if (mode === 'title') updateTitle();
     else if (mode === 'end') updateEnd(dt);
     else updatePlay(dt);
+    setTune(tuneWanted(), world.hour === 'dead');
+}
+
+/** The tune for where the game is, or null for none. */
+function tuneWanted(): Tune | null {
+    if (mode === 'title') return 'title';
+    if (mode === 'end') return modeTime >= TOLLING ? 'ending' : null;
+    // Nothing plays over a fall, a creature's end, or the last grave
+    if (ending || quiet || fallen > 0) return null;
+    if (roomThings().some((thing) => thing.type === 'boss' && !done(thing))) return 'boss';
+    return DUNGEONS.includes(world.name) ? 'dungeon' : 'village';
 }
 
 function updateTitle(): void {
     const lines = hasSave() ? 2 : 1;
-    if (input.btnp('up') || input.btnp('down')) titleLine = (titleLine + 1) % lines;
+    if (lines > 1 && (input.btnp('up') || input.btnp('down'))) {
+        titleLine = (titleLine + 1) % lines;
+        play('move');
+    }
     if (titleLine >= lines) titleLine = 0;
     if (!input.btnp('start')) return;
+    play('start');
 
     if (lines === 2 && titleLine === 0) continueGame();
     else newGame();
@@ -409,9 +441,11 @@ function updateEnd(dt: number): void {
     if (tolls < TOLLS_AT.length && modeTime >= TOLLS_AT[tolls]) {
         tolls += 1;
         toll = TOLL_TIME;
+        play('gravebell');
         showHint('The Gravebell tolls', 1.1);
     }
     if (modeTime > TOLLING + 1.5 && input.btnp('start')) {
+        play('next');
         titleLine = 0;
         setMode('title');
     }
@@ -424,7 +458,11 @@ function updatePlay(dt: number): void {
 
     // The game waits while something is read, and Z closes it
     if (saying()) {
-        if (input.btnp('swing')) closeSay();
+        if (input.btnp('swing')) {
+            closeSay();
+            quiet = false;
+            play('next');
+        }
         return;
     }
     if (ending) {
@@ -471,6 +509,7 @@ function updatePlay(dt: number): void {
     creatureFell();
     if (player.health <= 0) {
         fallen = FALL_TIME;
+        play('fall');
         clearHint();
         return;
     }
@@ -488,19 +527,29 @@ function updatePlay(dt: number): void {
     }
 }
 
+/**
+ * What Z would be used on. Beside a creature a bell is not: Z strikes there, and X is what
+ * rings, or a blow at one that reels against its bell would only ring it again.
+ */
+function faced(): DithrMapObject | null {
+    const thing = facing();
+    return thing && thing.type === 'bell' && player.hasHammer && bossHealth() ? null : thing;
+}
+
 /** Z reads, listens or knocks when something is faced, and swings the spade when not. */
 function pressZ(): void {
-    const thing = facing();
+    const thing = faced();
     if (!thing) {
         const epitaph = epitaphFaced();
         if (epitaph !== '') {
             say(epitaph);
+            play('read');
             return;
         }
         const at = reaches();
         const hit = swingSpade();
         if (!hit) return;
-        spadeLanded(hit.struck, hit.cx, hit.cy);
+        const heard = spadeLanded(hit.struck, hit.cx, hit.cy);
         const blow = strikeEnemies(at.x, at.y);
         if (blow === 'turned' || blow === 'rang') {
             throwBits(at.x, at.y, 5, [COL_WHITE, COL_PALE, COL_LIGHT_SLATE]);
@@ -508,25 +557,36 @@ function pressZ(): void {
             else if (player.hasHammer) showHint('The bell turns the blow. X: ring it', 2);
             else showHint('The bell turns the blow', 2);
         }
-        strikeBoss(at.x, at.y);
+        const felt = strikeBoss(at.x, at.y);
+        // One sound for the swing: what it struck, or the air
+        if (blow === 'hit') play('hit');
+        else if (blow !== 'nothing' || felt === 'turned') play('turned');
+        else if (felt === 'nothing' && !heard) play('swing');
         return;
     }
     switch (thing.type) {
         case 'read':
             say(textOf(thing, 'text'));
+            play('read');
             break;
         case 'talk':
             say(world.hour === 'dead' ? textOf(thing, 'dead') : `"${textOf(thing, 'text')}"`);
+            play('read');
             break;
         case 'bell':
-            if (player.hasHammer) peal();
-            else if (textOf(thing, 'rings') === '') {
+            if (player.hasHammer) {
+                peal();
+                break;
+            }
+            if (textOf(thing, 'rings') === '') {
                 say('The hour bell. It wants a hammer, and a spade is no hammer.');
             } else say('A bell, green with age. It wants a hammer.');
+            play('read');
             break;
         case 'switch':
             if (!swingSpade()) break;
             finish(thing);
+            play('lever');
             throwBits(thing.x + 4, thing.y + 4, 5, [COL_WHITE, COL_PALE, COL_LIGHT_SLATE]);
             showHint('The lever goes over. Far off, iron grinds on stone', 4);
             keepGame();
@@ -539,7 +599,10 @@ function pressZ(): void {
             break;
         case 'web':
             if (player.hasLantern) burn(thing);
-            else showHint(`${barName(thing)}. A spade will not clear it`, 3);
+            else {
+                showHint(`${barName(thing)}. A spade will not clear it`, 3);
+                play('shut');
+            }
             break;
         case 'door':
             pushing = false;
@@ -556,6 +619,7 @@ function openChest(chest: DithrMapObject): void {
     if (textOf(chest, 'gives') === 'hammer') player.hasHammer = true;
     if (textOf(chest, 'gives') === 'lantern') player.hasLantern = true;
     say(textOf(chest, 'text') || 'It is empty.');
+    play(textOf(chest, 'gives') !== '' ? 'tool' : 'empty');
     keepGame();
 }
 
@@ -563,9 +627,11 @@ function openChest(chest: DithrMapObject): void {
 function holdTo(sconce: DithrMapObject): void {
     if (!player.hasLantern) {
         say('A sconce, its candle cold. You have no flame to light it with.');
+        play('read');
         return;
     }
     lightSconce(sconce);
+    play('sconce');
     burnEnemies(sconce.x + 4, sconce.y + 4, SCONCE_REACH * 0.75);
     throwBits(sconce.x + 4, sconce.y, 6, FLAME_COLOURS);
 
@@ -588,6 +654,7 @@ function barName(bar: DithrMapObject): string {
 /** Burn away what the grave lantern burns: cobwebs and black briar. */
 function burn(bar: DithrMapObject): void {
     finish(bar);
+    play('burn');
     throwBits(bar.x + bar.w / 2, bar.y + bar.h / 2, 14, FLAME_COLOURS);
     showHint(textOf(bar, 'of') === 'briar' ? 'The briar burns to ash' : 'The cobwebs burn away', 3);
     keepGame();
@@ -599,6 +666,7 @@ function burn(bar: DithrMapObject): void {
  */
 function peal(): void {
     if (!swingHammer()) return;
+    play('peal');
     const x = player.x + 4;
     const y = player.y + 4;
     pealEnemies(x, y, PEAL_REACH);
@@ -613,12 +681,15 @@ function peal(): void {
                 COL_GREY_BLUE,
             ]);
             showHint('The cracked stone comes down', 3);
+            play('crack');
             keepGame();
         } else if (thing.type === 'bell') {
             const rings = textOf(thing, 'rings');
             if (rings === '') tollHour();
             else if (rings === 'den' && ringDen()) showHint('He reels. Strike!', 2.5);
             else if (rings === 'belfry' && ringBelfry()) drownWail();
+            // A bell that catches nothing only rings
+            else play('clang');
         }
     }
 }
@@ -637,6 +708,7 @@ function turnHour(): void {
     world.hour = world.hour === 'waking' ? 'dead' : 'waking';
     showHour();
     toll = TOLL_TIME;
+    play('toll');
 }
 
 /** A bell of the belfry drowned the Banshee's wail: the hour turns, and with it what reaches her. */
@@ -661,6 +733,7 @@ function leanOn(): void {
         (bar.type === 'lock' && keysHeld() > 0) || (bar.type === 'biglock' && holdsBigKey());
     if (opens) {
         finish(bar);
+        play(bar.type === 'lock' ? 'unlock' : 'great lock');
         throwBits(bar.x + bar.w / 2, bar.y + bar.h / 2, 8, [COL_PALE, COL_LIGHT_SLATE]);
         showHint(
             bar.type === 'lock' ? 'The key turns, and the door falls open' : 'The great key turns',
@@ -671,6 +744,7 @@ function leanOn(): void {
     }
     if (leaning) return;
     leaning = true;
+    play('shut');
     switch (bar.type) {
         case 'lock':
             showHint('Locked. It wants a key');
@@ -705,6 +779,8 @@ function creatureFell(): void {
     finish(thing);
     if (which >= 0) goods |= 1 << which;
     world.stage += 1;
+    quiet = true;
+    play('boss fall');
     say(FALLS[Math.max(which, 0)]);
     keepGame();
 }
@@ -716,7 +792,10 @@ function creatureFell(): void {
 function goThrough(door: DithrMapObject): boolean {
     const to = textOf(door, 'map');
     if (to === '' || !map.list().includes(to)) {
-        if (!pushing) say(textOf(door, 'shut') || 'It does not open.');
+        if (!pushing) {
+            say(textOf(door, 'shut') || 'It does not open.');
+            play('shut');
+        }
         pushing = true;
         return false;
     }
@@ -733,6 +812,7 @@ function goThrough(door: DithrMapObject): boolean {
     showRoomAt(stands.x, stands.y);
     enterRoom();
     clearHint();
+    play('door');
     dark = DOOR_DARK;
     if (leavesFirst) clockRuns = true;
     keepGame();
@@ -744,9 +824,13 @@ function goThrough(door: DithrMapObject): boolean {
  * what a fall costs is the walk back, on a clock that did not stop.
  */
 function wake(): void {
-    // In a dungeon it is the mouth of it they wake at, with its doors as they left them
+    // In a dungeon it is the mouth of it they wake at, with its doors as they left them,
+    // or a place nearer its creature once the way there is open
     const mouth = map.object(`${world.name}-mouth`);
-    if (mouth && world.name !== firstMap) {
+    const rest = restOf(world.name);
+    if (rest) {
+        placePlayer(rest.x, rest.y, 'down');
+    } else if (mouth && world.name !== firstMap) {
         placePlayer(mouth.x + mouth.w / 2 - TILE / 2, mouth.y - TILE, 'up');
     } else {
         enterMap(firstMap);
@@ -762,6 +846,10 @@ function wake(): void {
     enterRoom();
     if (world.name === firstMap) {
         say("You wake in the keeper's bed, cold to the bone. You do not remember the walk back.");
+    } else if (rest) {
+        say(
+            'You wake on the boards of the bell loft, under the Gravebell. You do not remember the climb.',
+        );
     } else {
         say('You wake on the cold floor by the way out, with the night air on your face.');
     }
@@ -774,8 +862,10 @@ function pickUp(): void {
         player.healthMax = healthMax();
         player.health = player.healthMax;
         say(textOf(kept, 'text') || 'A flame to keep.');
+        play('flame');
     } else if (kept) {
         showHint(kept.name === 'key' ? 'A key' : 'A great key, heavy and cold', 3);
+        play(kept.name === 'key' ? 'key' : 'great key');
     }
     if (kept) keepGame();
 
@@ -784,25 +874,28 @@ function pickUp(): void {
     if (math.dist(stands.x, stands.y, spadeHome.x + 4, spadeHome.y + 5) > 7) return;
     spadeWaits = false;
     player.hasSpade = true;
+    play('tool');
     showHint('The spade. Z swings it', 4);
 }
 
-function spadeLanded(struck: Struck, cx: number, cy: number): void {
+/** What the spade does to what it met. Returns whether that was heard. */
+function spadeLanded(struck: Struck, cx: number, cy: number): boolean {
     const x = cx * TILE + 4;
     const y = cy * TILE + 5;
     switch (struck) {
         case 'cut':
             throwBits(x, y, 7, [15, 16, 14]);
-            break;
+            play('cut');
+            return true;
         case 'dug':
             throwBits(x, y, 6, [10, 11, 9]);
             dug(cx, cy);
-            break;
+            return true;
         case 'grave':
             bury(cx, cy);
-            break;
+            return true;
         default:
-            break;
+            return false;
     }
 }
 
@@ -811,9 +904,11 @@ function dug(cx: number, cy: number): void {
     const name = nameUnder(cx, cy);
     if (!name) {
         showHint('Nothing but earth');
+        play('dig');
         return;
     }
     finish(name);
+    play('name');
     say(
         `A plate in the earth: ${textOf(name, 'text')}. ` +
             `That is ${namesFound()} of the ${namesToFind()} the village lost.`,
@@ -827,9 +922,11 @@ function bury(cx: number, cy: number): void {
     const which = grave ? CREATURES.indexOf(textOf(grave, 'of')) : -1;
     if (!grave || which < 0 || (goods & (1 << which)) === 0) {
         showHint('An open grave. Nothing lies in it');
+        play('empty');
         return;
     }
     finish(grave);
+    play('bury');
     throwBits(grave.x + grave.w / 2, grave.y + grave.h / 2, 16, [10, 11, 9]);
 
     const count = buriedCount();
@@ -931,7 +1028,7 @@ function drawWorld(): void {
     for (const room of darkInSight()) drawDarkness(room.x, room.y, room.w, room.h);
     drawEnemiesInDark();
     drawBossInDark();
-    if (fallen <= 0 && !sliding() && !saying() && (facing() || epitaphFaced() !== '')) drawZ();
+    if (fallen <= 0 && !sliding() && !saying() && (faced() || epitaphFaced() !== '')) drawZ();
 
     gfx.camera(0, 0);
 
@@ -945,6 +1042,21 @@ function drawWorld(): void {
     if (toll > 0) {
         const gap = 1 + math.flr((1 - toll / TOLL_TIME) * 6);
         for (let y = HUD_H; y < SCREEN_H; y += gap) gfx.line(0, y, SCREEN_W - 1, y, COL_PALE);
+    }
+    drawBossHealth();
+}
+
+// The blows a creature can still take, as marks at the head of its room
+function drawBossHealth(): void {
+    const health = bossHealth();
+    if (!health || fallen > 0) return;
+    const w = health.of * PIP_STEP - 2;
+    const x = math.flr((SCREEN_W - w) / 2);
+    const y = HUD_H + 2;
+    gfx.rectfill(x - 2, y - 2, x + w + 1, y + PIP + 1, COL_NIGHT);
+    for (let i = 0; i < health.of; i++) {
+        const colour = i < health.left ? COL_RED : COL_NAVY;
+        gfx.rectfill(x + i * PIP_STEP, y, x + i * PIP_STEP + PIP - 1, y + PIP - 1, colour);
     }
 }
 
@@ -969,6 +1081,7 @@ function drawTitle(): void {
     printCentred('The night will not end', 88, COL_LIGHT_SLATE, 1);
     const best = readBest();
     if (best > 0) printCentred(`Best night ${formatTime(best)}`, 104, COL_GREY_BLUE, 1);
+    gfx.print(`M: music ${musicIsOn() ? 'on' : 'off'}`, 4, SCREEN_H - 10, COL_GREY_BLUE);
 
     if (!hasSave()) {
         printCentred('Arrows or WASD to walk, Z to swing the spade', 144, COL_GREY_BLUE, 1);

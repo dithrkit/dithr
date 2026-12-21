@@ -9,6 +9,7 @@
 import { Blow, puffAt, whiten } from './enemies';
 import { showHint } from './hud';
 import { hurtPlayer, player } from './player';
+import { play } from './sound';
 import { roomRect } from './room';
 import { COL_RED, MOURNE_FRAME, S_BAT, S_MOURNE, S_MOURNE_RAISE, TILE } from './sprites';
 import { done, isLit, sconcesHere, snuffSconce, textOf } from './things';
@@ -110,6 +111,11 @@ export function clearVampire(): void {
 }
 
 /** His thing once he has fallen, once, or null. */
+/** The blows he can still take, and how many he could at first: null when he is not here. */
+export function vampireHealth(): { left: number; of: number } | null {
+    return mourne ? { left: mourne.health, of: MOURNE_HEALTH } : null;
+}
+
 export function vampireFallen(): DithrMapObject | null {
     const thing = fallen;
     fallen = null;
@@ -120,6 +126,9 @@ function setState(state: State): void {
     if (!mourne) return;
     mourne.state = state;
     mourne.time = 0;
+    if (state === 'form') play('form');
+    else if (state === 'lunge') play('lunge');
+    else if (state === 'burst') play('bats');
 }
 
 function middle(): { x: number; y: number } {
@@ -248,6 +257,7 @@ export function updateVampire(dt: number): void {
             if (fly(dt, BURST_SPEED)) {
                 if (mourne.snuffs) {
                     snuffSconce(mourne.snuffs);
+                    play('snuff');
                     puffAt(mourne.snuffs.x, mourne.snuffs.y - 4);
                     showHint('A sconce goes out, and he is bats and dark again', 3);
                 }
@@ -352,6 +362,7 @@ export function strikeVampire(x: number, y: number): Blow {
 
     mourne.health -= 1;
     mourne.blows += 1;
+    play('boss hit');
     mourne.flash = FLASH_TIME;
     if (mourne.health <= 0) {
         for (let i = 0; i < 3; i++) puffAt(mourne.x + (i % 2) * TILE, mourne.y + i * TILE);

@@ -19,5 +19,7 @@ examples/gravebell/indoors.json
 examples/gravebell/barrow.json
 examples/gravebell/manor.json
 examples/gravebell/tower.json
+examples/gravebell/music.json
+examples/gravebell/sfx.json
 # The editor bundle, written by dithrkit dev and the Run Editor task in a checkout
 packages/sdk/editor/

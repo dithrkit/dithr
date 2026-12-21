@@ -1,5 +1,6 @@
-// The game kept between plays, in four of the cart's 64 names, and the best time in a fifth. It is written each time
-// the apprentice comes into a room, so CONTINUE starts at the door of the last one.
+// The game kept between plays, in four of the cart's 64 names, with the best time in a
+// fifth and whether the music is off in a sixth. The game is written each time the
+// apprentice comes into a room, so CONTINUE starts at the door of the last one.
 
 export interface Saved {
     /** Where the apprentice stands: a map, and a pixel of it. */
@@ -29,6 +30,7 @@ const KEY_TOOLS = 'tools';
 const KEY_WORLD = 'world';
 const KEY_CLOCK = 'clock';
 const KEY_BEST = 'best';
+const KEY_MUSIC = 'music';
 
 const HOURS = ['waking', 'dead'];
 
@@ -83,4 +85,13 @@ export function keepBest(seconds: number): boolean {
     if (best > 0 && seconds >= best) return false;
     cart.save(KEY_BEST, seconds.toFixed(1));
     return true;
+}
+
+/** Whether the music plays: it does until it is turned off. */
+export function readMusic(): boolean {
+    return cart.load(KEY_MUSIC) !== 'off';
+}
+
+export function keepMusic(on: boolean): void {
+    cart.save(KEY_MUSIC, on ? 'on' : 'off');
 }

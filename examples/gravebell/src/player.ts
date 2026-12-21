@@ -17,6 +17,7 @@ import {
     COL_SKIN,
     TILE,
 } from './sprites';
+import { play } from './sound';
 import { feetBlocked as blocked, spriteAt, world } from './world';
 
 const SPEED = 48; // pixels per second
@@ -194,6 +195,7 @@ export function throwPlayer(fromX: number, fromY: number, seconds: number): void
 export function hurtPlayer(fromX: number, fromY: number, chill = false): boolean {
     if (player.spared > 0 || player.health <= 0) return false;
     player.health -= 1;
+    play(chill ? 'chill' : 'hurt');
     player.spared = SPARED_TIME;
     player.swing = 0;
     if (chill) player.chill = CHILL_TIME;

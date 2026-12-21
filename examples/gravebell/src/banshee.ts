@@ -10,6 +10,7 @@
 import { Blow, puffAt, whiten } from './enemies';
 import { showHint } from './hud';
 import { hurtPlayer, player, pushPlayer, throwPlayer } from './player';
+import { play } from './sound';
 import { roomRect } from './room';
 import {
     BANSHEE_FRAME,
@@ -81,10 +82,13 @@ const SPIRIT_COLOURS = [
 let banshee: Banshee | null = null;
 /** The thing of the creature once fallen, until the game is told of it. */
 let fallen: DithrMapObject | null = null;
+/** The channel her wail is heard on, or -1 when she is not wailing. */
+let wailOn = -1;
 
 /** Raise her among a room's things, unless she has fallen already. */
 export function raiseBanshee(things: DithrMapObject[]): void {
     banshee = null;
+    endWail();
     for (const thing of things) {
         if (thing.type !== 'boss' || textOf(thing, 'kind') !== 'banshee' || done(thing)) continue;
         banshee = {
@@ -105,6 +109,18 @@ export function raiseBanshee(things: DithrMapObject[]): void {
 export function clearBanshee(): void {
     banshee = null;
     fallen = null;
+    endWail();
+}
+
+/** Her wail is heard no more: cut it off, if it is still sounding. */
+function endWail(): void {
+    if (wailOn >= 0) sfx.stop(wailOn);
+    wailOn = -1;
+}
+
+/** The blows she can still take, and how many she could at first: null when she is not here. */
+export function bansheeHealth(): { left: number; of: number } | null {
+    return banshee ? { left: banshee.health, of: BANSHEE_HEALTH } : null;
 }
 
 /** Her thing once she has fallen, once, or null. */
@@ -118,6 +134,13 @@ function setState(state: State): void {
     if (!banshee) return;
     banshee.state = state;
     banshee.time = 0;
+    if (state === 'draw') play('draw');
+    else if (state === 'wail') wailOn = play('wail');
+    else if (state === 'hush') {
+        // What breaks her song is heard where the song was
+        play('hush', wailOn);
+        wailOn = -1;
+    } else endWail();
 }
 
 function middle(): { x: number; y: number } {
@@ -234,6 +257,7 @@ function land(): void {
     if (!banshee) return;
     banshee.health -= 1;
     banshee.blows += 1;
+    play('boss hit');
     banshee.flash = FLASH_TIME;
     if (banshee.health <= 0) {
         for (let i = 0; i < 3; i++) puffAt(banshee.x + (i % 2) * TILE, banshee.y + i * TILE);

@@ -1141,6 +1141,18 @@
                     }
                 },
                 {
+                    "name": "tower-rest",
+                    "type": "rest",
+                    "x": 160,
+                    "y": 80,
+                    "w": 8,
+                    "h": 8,
+                    "gid": 0,
+                    "props": {
+                        "after": 49
+                    }
+                },
+                {
                     "name": "bell",
                     "type": "bell",
                     "x": 360,

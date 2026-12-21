@@ -28,8 +28,14 @@
       "down": ["KEY_DOWN", "KEY_S", "PAD_DOWN"],
       "swing": ["KEY_Z", "KEY_SPACE", "PAD_A"],
       "tool": ["KEY_X", "PAD_B"],
+      "music": ["KEY_M"],
       "start": ["KEY_Z", "KEY_SPACE", "KEY_ENTER", "PAD_A", "PAD_START"]
     }
+  },
+  "audio": {
+    "channels": 4,
+    "sfx": "sfx.json",
+    "music": "music.json"
   },
   "code": "dist/main.js",
   "maps": ["village.json", "indoors.json", "barrow.json", "manor.json", "tower.json"],

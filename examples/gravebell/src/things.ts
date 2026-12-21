@@ -21,6 +21,8 @@
 //           one without is cold again each time its room comes into view
 //   chest   opened with Z: `gives` names what is in it and `text` is what to say of it
 //   boss    the creature of a den: see boss.ts
+//   rest    named `<map>-rest`: where a fall on that map wakes the apprentice, in place of
+//           its mouth, once the flag it names as `after` is set
 //   enemy   see enemies.ts
 //
 // A `flag` is a number among the world's flags, which the save keeps: what is found stays
@@ -384,6 +386,16 @@ function showDone(thing: DithrMapObject): void {
 /** Set a thing's flag, and show it on everything of the map in use that has that flag. */
 export function finish(thing: DithrMapObject): void {
     setFlag(flagOf(thing));
+}
+
+/**
+ * Where a fall wakes the apprentice on the map in use, in place of its mouth: the thing
+ * named `<map>-rest`, once the flag it names as `after` is set. Null until then.
+ */
+export function restOf(name: string): DithrMapObject | null {
+    const rest = map.object(`${name}-rest`);
+    const after = rest ? rest.props.after : undefined;
+    return rest && typeof after === 'number' && flags.has(after) ? rest : null;
 }
 
 /** Set a flag, and show it on everything of the map in use that has it. */

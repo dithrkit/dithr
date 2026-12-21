@@ -63,8 +63,12 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   change the hour by. In its belfry the Banshee's wail is drowned by ringing a bell, which
   turns the hour: in the waking hour the spade reaches her and in the dead hour the
   hammer's peal. With the third grave filled the Gravebell tolls, the dawn comes, and the
-  time is kept as the best if it is. It can be played from the title to its end; it has no
-  sound yet.
+  time is kept as the best if it is. Its 50 sounds and five tunes are in `sfx.json` and
+  `music.json`, played by name, with two waves of the cart's own for its bells; they take 91
+  of the 128 sounds, a tune's lines among them. Each tune keeps to two channels and leaves
+  two for sounds. The village's tune is there twice, step for step, and `mus.current` lets
+  it go on from the same step in the other arrangement when the hour turns. M turns the
+  music off or on.
 
 - **Exports carry the notices of what is in the player.** The web export, the desktop
   export and each desktop archive now have a `NOTICES.txt` with the licenses of dithr,

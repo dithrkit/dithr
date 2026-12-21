@@ -20,6 +20,7 @@
 
 import { wardAt } from './light';
 import { Dir, hurtPlayer, player } from './player';
+import { play } from './sound';
 import { roomRect } from './room';
 import {
     COL_WHITE,
@@ -134,7 +135,7 @@ const SPIT_SPEED = 56;
 const GRASP_NEAR = 30;
 const GRASP_REACH = 20;
 const GRASP_REST = 0.9;
-const GRASP_WARN = 0.35;
+const GRASP_WARN = 0.45;
 const GRASP_LUNGE = 0.12;
 const GRASP_HOLD = 0.55;
 const GRASP_BACK = 0.2;
@@ -320,7 +321,10 @@ export function updateEnemies(dt: number): void {
 
 function updateRisen(enemy: Enemy, dt: number): void {
     if (enemy.state === 'wait') {
-        if (math.dist(enemy.x, enemy.y, player.x, player.y) < RISE_NEAR) setState(enemy, 'rise');
+        if (math.dist(enemy.x, enemy.y, player.x, player.y) < RISE_NEAR) {
+            setState(enemy, 'rise');
+            play('rise');
+        }
     } else if (enemy.state === 'rise') {
         if (enemy.time > RISE_TIME) setState(enemy, 'hunt');
     } else {
@@ -403,6 +407,7 @@ function updateGrotesque(enemy: Enemy): void {
             vx: way.x * SPIT_SPEED,
             vy: way.y * SPIT_SPEED,
         });
+        play('spit');
         setState(enemy, 'wait');
     }
 }
@@ -422,7 +427,10 @@ function updateGrasper(enemy: Enemy): void {
             break;
         }
         case 'warn':
-            if (enemy.time > GRASP_WARN) setState(enemy, 'lunge');
+            if (enemy.time > GRASP_WARN) {
+                setState(enemy, 'lunge');
+                play('grasp');
+            }
             break;
         case 'lunge':
             enemy.out = Math.min(GRASP_REACH, (enemy.time / GRASP_LUNGE) * GRASP_REACH);
@@ -472,6 +480,7 @@ function updateLeft(dt: number): void {
             return flame.time < FLAME_LIES;
         }
         player.health = Math.min(player.healthMax, player.health + 1);
+        play('candle');
         return false;
     });
 }
@@ -538,7 +547,9 @@ export function strikeEnemies(x: number, y: number): Blow {
 export function pealEnemies(x: number, y: number, reach: number): void {
     for (const enemy of enemies) {
         if (enemy.kind !== 'bellhead' && enemy.kind !== 'pallbearer') continue;
-        if (math.dist(enemy.x + 4, enemy.y + 4, x, y) <= reach) enemy.stun = STUN_TIME;
+        if (math.dist(enemy.x + 4, enemy.y + 4, x, y) > reach) continue;
+        enemy.stun = STUN_TIME;
+        play('stun');
     }
 }
 
@@ -548,6 +559,7 @@ export function burnEnemies(x: number, y: number, reach: number): void {
         if (enemy.kind !== 'gloom' || math.dist(enemy.x + 4, enemy.y + 4, x, y) > reach) continue;
         puffs.push({ x: enemy.x, y: enemy.y, time: 0 });
         enemy.dead = true;
+        play('gloom');
     }
     enemies = enemies.filter((enemy) => !enemy.dead);
 }
@@ -559,6 +571,7 @@ export function puffAt(x: number, y: number): void {
 
 function fall(enemy: Enemy, at: { x: number; y: number }): void {
     puffs.push({ x: at.x, y: at.y, time: 0 });
+    play('kill');
     if (math.rnd(1) < FLAME_CHANCE) flames.push({ x: at.x, y: at.y, time: 0 });
 
     // A grasper's hole stays where it was, with nothing in it
