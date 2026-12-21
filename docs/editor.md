@@ -33,6 +33,9 @@ Press **F1**, or HELP, for a tour of the tab you are on.
 
 Rest the pointer on a button for its name, its key and what it does.
 
+A project opens as you left it: on the tab you were on, with the sprite, the
+map, the sound and the pattern that you had chosen.
+
 **In a narrow window** the text keeps its size, and the editor makes room: beside
 what you work on there is one side of panes, and the other is folded away to a
 strip at the edge. The arrow on the strip opens it, and the side that was open

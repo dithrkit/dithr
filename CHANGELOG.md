@@ -74,6 +74,13 @@ a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
   lines at its left and top, on the Sprites tab and on the Map tab, so a new project's
   sheet is a grid of squares to click and not a black box. No line is drawn over a
   sprite that has a drawing. The guides' pictures of the two tabs are retaken.
+- **A project opens with what you had chosen.** The editor already came back on the tab
+  you left, with the panel and the zooms as they were. It now also chooses the sprite,
+  the map and its layer, the sound, the SFX brush (wave, volume and effect) and the
+  pattern that were chosen when the project was closed, and scrolls SHEET to that
+  sprite. One that is no longer there, as a map since deleted, leaves the first one
+  chosen. They are kept with the editor's other choices for the project, in
+  `.dithr/editor.json`, which is not shared.
 - **Ctrl+Home and Ctrl+End in the code.** They go to the start of the file and to its
   end, and with Shift they select up to there. Before, they did nothing.
 - **A new project has no empty `assets/` folders.** `dithrkit create` made
