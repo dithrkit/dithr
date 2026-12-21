@@ -11,6 +11,10 @@
 //   shade       drifts through walls; its touch chills, and the chilled walk slowly
 //   grotesque   a stone face on a wall that spits along a line. The spade cannot hurt it
 //   grasper     a hand in a hole that lunges straight out, and can be struck while it is out
+//   bellhead    walks under a bell that turns every blow, until a peal of the hammer rings it
+//
+// A peal stuns what carries iron or a lid: a bellhead and a pallbearer stand rung for a
+// few seconds, and a blow lands on them from any side.
 
 import { Dir, hurtPlayer, player } from './player';
 import { roomRect } from './room';
@@ -19,6 +23,8 @@ import {
     S_ARM_H,
     S_ARM_V,
     S_BAT,
+    S_BELLHEAD,
+    S_BELLHEAD_RUNG,
     S_FLAME,
     S_GROTESQUE,
     S_GROTESQUE_OPEN,
@@ -39,11 +45,14 @@ import {
 import { textOf } from './things';
 import { feetBlocked, solidAt, world } from './world';
 
-type Kind = 'risen' | 'pallbearer' | 'bat' | 'shade' | 'grotesque' | 'grasper';
+type Kind = 'risen' | 'pallbearer' | 'bat' | 'shade' | 'grotesque' | 'grasper' | 'bellhead';
 type State = 'wait' | 'rise' | 'hunt' | 'warn' | 'lunge' | 'hold' | 'back' | 'gone';
 
-/** What a swing of the spade did to the enemies in front of it. */
-export type Blow = 'nothing' | 'hit' | 'turned';
+/**
+ * What a swing of the spade did to the enemies in front of it: `turned` by a pallbearer's
+ * lid, `rang` off a bellhead's bell.
+ */
+export type Blow = 'nothing' | 'hit' | 'turned' | 'rang';
 
 interface Enemy {
     kind: Kind;
@@ -65,6 +74,8 @@ interface Enemy {
     shove: number;
     shoveX: number;
     shoveY: number;
+    /** Seconds left of standing rung by a peal. */
+    stun: number;
     /** How far a grasper's hand is out of its hole, in pixels. */
     out: number;
     dead: boolean;
@@ -92,6 +103,7 @@ const KINDS: Record<Kind, { health: number; speed: number; flies: boolean }> = {
     shade: { health: 2, speed: 9, flies: true },
     grotesque: { health: 1, speed: 0, flies: false },
     grasper: { health: 2, speed: 0, flies: false },
+    bellhead: { health: 2, speed: 9, flies: false },
 };
 
 const STEP: Record<Dir, { x: number; y: number }> = {
@@ -130,6 +142,8 @@ const FLAME_CHANCE = 0.3;
 const FLAME_LIES = 8;
 const FLAME_NEAR = 7;
 const PUFF_TIME = 0.3;
+/** Seconds a peal leaves a bellhead or a pallbearer rung. */
+const STUN_TIME = 3;
 
 let enemies: Enemy[] = [];
 /** The enemies of the room the view is sliding away from: drawn, and no more. */
@@ -182,6 +196,7 @@ export function raiseEnemies(things: DithrMapObject[], sliding = false): void {
             shove: 0,
             shoveX: 0,
             shoveY: 0,
+            stun: 0,
             out: 0,
             dead: false,
         });
@@ -257,11 +272,13 @@ export function updateEnemies(dt: number): void {
     for (const enemy of enemies) {
         enemy.time += dt;
         enemy.flash = Math.max(0, enemy.flash - dt);
+        enemy.stun = Math.max(0, enemy.stun - dt);
         if (enemy.shove > 0) {
             enemy.shove -= dt;
             move(enemy, enemy.shoveX * dt, enemy.shoveY * dt);
             continue;
         }
+        if (enemy.stun > 0) continue;
         switch (enemy.kind) {
             case 'risen':
                 updateRisen(enemy, dt);
@@ -273,7 +290,8 @@ export function updateEnemies(dt: number): void {
                 updateBat(enemy, dt);
                 break;
             case 'shade':
-                updateShade(enemy, dt);
+            case 'bellhead':
+                comeOn(enemy, dt);
                 break;
             case 'grotesque':
                 updateGrotesque(enemy);
@@ -341,9 +359,10 @@ function updateBat(enemy: Enemy, dt: number): void {
     }
 }
 
-function updateShade(enemy: Enemy, dt: number): void {
+// A shade and a bellhead only come on, straight at the apprentice
+function comeOn(enemy: Enemy, dt: number): void {
     const way = toward(enemy);
-    const far = KINDS.shade.speed * dt;
+    const far = KINDS[enemy.kind].speed * dt;
     move(enemy, way.x * far, way.y * far);
     hurtBy(enemy, enemy.x, enemy.y);
 }
@@ -462,7 +481,11 @@ export function strikeEnemies(x: number, y: number): Blow {
     for (const enemy of enemies) {
         const at = struckAt(enemy);
         if (!at || !reach(at)) continue;
-        if (enemy.kind === 'pallbearer' && player.dir === BEHIND[enemy.dir]) {
+        if (enemy.stun <= 0 && enemy.kind === 'bellhead') {
+            if (blow === 'nothing') blow = 'rang';
+            continue;
+        }
+        if (enemy.stun <= 0 && enemy.kind === 'pallbearer' && player.dir === BEHIND[enemy.dir]) {
             if (blow === 'nothing') blow = 'turned';
             continue;
         }
@@ -485,6 +508,19 @@ export function strikeEnemies(x: number, y: number): Blow {
     return blow;
 }
 
+/** A peal goes out from a pixel of the map: ring what carries iron or a lid within reach. */
+export function pealEnemies(x: number, y: number, reach: number): void {
+    for (const enemy of enemies) {
+        if (enemy.kind !== 'bellhead' && enemy.kind !== 'pallbearer') continue;
+        if (math.dist(enemy.x + 4, enemy.y + 4, x, y) <= reach) enemy.stun = STUN_TIME;
+    }
+}
+
+/** A puff of dust at a pixel of the map. */
+export function puffAt(x: number, y: number): void {
+    puffs.push({ x, y, time: 0 });
+}
+
 function fall(enemy: Enemy, at: { x: number; y: number }): void {
     puffs.push({ x: at.x, y: at.y, time: 0 });
     if (math.rnd(1) < FLAME_CHANCE) flames.push({ x: at.x, y: at.y, time: 0 });
@@ -504,12 +540,14 @@ function fall(enemy: Enemy, at: { x: number; y: number }): void {
 // =====================================================================
 
 /** Draw every colour as white, or as itself again: an enemy flashes when it is struck. */
-function whiten(on: boolean): void {
+export function whiten(on: boolean): void {
     for (let colour = 1; colour < 32; colour++) gfx.pal(colour, on ? COL_WHITE : colour);
 }
 
 function drawEnemy(enemy: Enemy): void {
-    const x = math.flr(enemy.x);
+    // Rung, it shakes where it stands
+    const shake = enemy.stun > 0 ? math.flr(enemy.time * 20) % 2 : 0;
+    const x = math.flr(enemy.x) + shake;
     const y = math.flr(enemy.y);
     const frame = math.flr(enemy.time * 4) % 2;
     if (enemy.flash > 0) whiten(true);
@@ -537,6 +575,9 @@ function drawEnemy(enemy: Enemy): void {
             break;
         case 'grasper':
             drawGrasper(enemy, x, y);
+            break;
+        case 'bellhead':
+            gfx.spr((enemy.stun > 0 ? S_BELLHEAD_RUNG : S_BELLHEAD) + frame, x, y);
             break;
     }
     if (enemy.flash > 0) whiten(false);

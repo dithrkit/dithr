@@ -675,7 +675,8 @@
                     "h": 32,
                     "gid": 0,
                     "props": {
-                        "of": "werewolf"
+                        "of": "werewolf",
+                        "flag": 13
                     }
                 },
                 {
@@ -699,7 +700,8 @@
                     "h": 32,
                     "gid": 0,
                     "props": {
-                        "of": "vampire"
+                        "of": "vampire",
+                        "flag": 14
                     }
                 },
                 {
@@ -723,7 +725,8 @@
                     "h": 32,
                     "gid": 0,
                     "props": {
-                        "of": "banshee"
+                        "of": "banshee",
+                        "flag": 15
                     }
                 },
                 {

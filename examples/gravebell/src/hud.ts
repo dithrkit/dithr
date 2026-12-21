@@ -10,19 +10,24 @@ import {
     COL_PALE,
     COL_SLATE,
     COL_WHITE,
+    S_BIG_KEY,
+    S_FANG,
     S_FLAME,
     S_FLAME_OUT,
+    S_HAMMER,
+    S_KEY,
     S_NAME_PLATE,
     S_SPADE_V,
 } from './sprites';
+
+/** One of the three graves: open, open with its grave good in hand, or filled. */
+export type Grave = 'open' | 'held' | 'filled';
 
 /** The strip's height: the room is drawn under it. */
 export const HUD_H = 20;
 
 const SCREEN_W = 320;
 const SCREEN_H = 180;
-/** How many grave goods there are to bury. */
-const GRAVES = 3;
 
 /** The width of the text in the box of what is read or said. */
 const SAY_W = 288;
@@ -90,7 +95,14 @@ export function formatTime(seconds: number): string {
     return `${m}:${s < 10 ? '0' : ''}${s}.${tenths}`;
 }
 
-export function drawHud(runTime: number, buried: number, names: number, namesInAll: number): void {
+export function drawHud(
+    runTime: number,
+    graves: Grave[],
+    names: number,
+    namesInAll: number,
+    keys: number,
+    bigKey: boolean,
+): void {
     gfx.rectfill(0, 0, SCREEN_W - 1, HUD_H - 1, COL_NIGHT);
     gfx.line(0, HUD_H - 1, SCREEN_W - 1, HUD_H - 1, COL_NAVY);
 
@@ -99,23 +111,35 @@ export function drawHud(runTime: number, buried: number, names: number, namesInA
         gfx.spr(i < player.health ? S_FLAME : S_FLAME_OUT, 4 + i * 10, 6);
     }
 
-    // What is in hand
+    // What is in each hand
+    gfx.rect(70, 3, 83, 16, COL_SLATE);
+    if (player.hasSpade) gfx.spr(S_SPADE_V, 73, 6);
+    gfx.print('Z', 86, 7, COL_GREY_BLUE);
     gfx.rect(96, 3, 109, 16, COL_SLATE);
-    if (player.hasSpade) gfx.spr(S_SPADE_V, 99, 6);
-    gfx.print('Z', 113, 7, COL_GREY_BLUE);
+    if (player.hasHammer) gfx.spr(S_HAMMER, 99, 6);
+    gfx.print('X', 112, 7, COL_GREY_BLUE);
 
-    // The three graves: a headstone for each, pale once it is filled
-    for (let i = 0; i < GRAVES; i++) {
-        const x = 150 + i * 14;
-        const colour = i < buried ? COL_PALE : COL_SLATE;
+    // The three graves: a headstone for each, pale once it is filled. A grave good in
+    // hand shows on the stone of the grave it is for
+    for (let i = 0; i < graves.length; i++) {
+        const x = 130 + i * 14;
+        const colour = graves[i] === 'filled' ? COL_PALE : COL_SLATE;
         gfx.rectfill(x + 1, 6, x + 8, 15, colour);
         gfx.rectfill(x + 2, 4, x + 7, 5, colour);
         gfx.line(x, 16, x + 9, 16, colour);
+        if (graves[i] === 'held') gfx.spr(S_FANG, x + 1, 6);
     }
 
     // The lost names found, of all there are
-    gfx.spr(S_NAME_PLATE, 204, 6);
-    gfx.print(`${names}/${namesInAll}`, 215, 7, names > 0 ? COL_PALE : COL_GREY_BLUE);
+    gfx.spr(S_NAME_PLATE, 180, 6);
+    gfx.print(`${names}/${namesInAll}`, 191, 7, names > 0 ? COL_PALE : COL_GREY_BLUE);
+
+    // The keys in hand, which are of the map they were found on
+    if (keys > 0) {
+        gfx.spr(S_KEY, 228, 6);
+        gfx.print(`${keys}`, 238, 7, COL_PALE);
+    }
+    if (bigKey) gfx.spr(S_BIG_KEY, 250, 6);
 
     const time = formatTime(runTime);
     gfx.print(time, SCREEN_W - 5 - gfx.textWidth(time), 7, COL_LIGHT_SLATE);

@@ -4,20 +4,31 @@
 // from them keeps the dark. You are the gravekeeper's apprentice: take what each creature
 // leaves, bury it in its grave with your spade, and the Gravebell will toll in the dawn.
 //
-// The village is one map of 48 rooms, each a screen, and the rooms indoors are another:
-// see room.ts for the camera that holds on a room and slides to the next, world.ts for
-// the layers of a map, things.ts for the doors between maps and what can be read, and
-// enemies.ts for what the night raises in each room.
+// The village is one map of 48 rooms, each a screen, the rooms indoors are another, and
+// each dungeon is one more: see room.ts for the camera that holds on a room and slides to
+// the next, world.ts for the layers of a map, things.ts for the doors between maps, what
+// can be read and what a key or a peal opens, enemies.ts for what the night raises in each
+// room, and boss.ts for what keeps a dungeon's den.
 //
 // Everything the game shows is in the editor's files beside cart.json, so the whole cart
 // can be opened and changed in `dithr-dev --editor`:
 //   - sprites.hex, flags.hex: the sprite sheet, and the flags named in cart.json
-//   - village.json, indoors.json: the maps, their room size set in MAP SETTINGS
+//   - village.json, indoors.json, barrow.json: the maps, their room size set in MAP SETTINGS
 
+import {
+    bossFallen,
+    clearBoss,
+    drawBoss,
+    raiseBoss,
+    ringDen,
+    strikeBoss,
+    updateBoss,
+} from './boss';
 import {
     clearEnemies,
     drawEnemiesOver,
     drawEnemiesUnder,
+    pealEnemies,
     raiseEnemies,
     settleEnemies,
     strikeEnemies,
@@ -26,12 +37,15 @@ import {
 import { clearHint, closeSay, drawHud, HUD_H, say, saying, showHint, updateHud } from './hud';
 import {
     drawPlayer,
+    PEAL_REACH,
+    PEAL_TIME,
     placePlayer,
     player,
     reaches,
     resetPlayer,
     standsAt,
     Struck,
+    swingHammer,
     swingSpade,
     updatePlayer,
     walkPlayer,
@@ -48,27 +62,36 @@ import {
     COL_RED,
     COL_SPECTRAL,
     COL_WHITE,
+    S_BIG_KEY,
     S_FLAME,
+    S_KEY,
     S_SPADE_STUCK,
     TILE,
 } from './sprites';
 import {
+    barLeanedOn,
     countFlags,
+    done,
     doorTaken,
     epitaphFaced,
     facing,
-    findName,
-    flamesHere,
+    finish,
+    flagsKept,
     flamesTaken,
+    graveAt,
+    graveFilled,
+    holdsBigKey,
+    keptHere,
+    keysHeld,
     namesFound,
     namesToFind,
     nameUnder,
     readRoom,
     restoreFlags,
     roomThings,
-    takeFlame,
+    takeKept,
     textOf,
-    worldFlags,
+    thingsNear,
 } from './things';
 import { enterMap, firstMap, hourLayer, readMaps, resetWorld, world } from './world';
 
@@ -83,10 +106,19 @@ const TOLL_TIME = 0.5;
 const FALL_TIME = 1.3;
 /** Flames of health at the start: each flame taken to keep is one more. */
 const HEALTH_AT_START = 3;
-/** What is held as the save keeps it: a bit for the spade, then one for each grave good. */
+/** How many of the burials light a candle more. */
+const BURIALS_THAT_LIGHT = 2;
+/**
+ * What is held as the save keeps it: a bit for the spade, one for each grave good won,
+ * one for the bell hammer.
+ */
 const TOOL_SPADE = 1;
 const GOODS_SHIFT = 1;
 const GOODS_MASK = 7;
+const TOOL_HAMMER = 16;
+/** The three creatures, in the order of their grave goods, and what each leaves. */
+const CREATURES = ['werewolf', 'vampire', 'banshee'];
+const GRAVE_GOODS = ['fang', 'signet ring', 'veil'];
 
 /**
  * The colours of the dead hour, each a pair: the colour drawn, and the one the screen
@@ -121,8 +153,6 @@ let titleLine = 0;
 let runTime = 0;
 /** Whether the clock runs: it starts at the first step out of the hut. */
 let clockRuns = false;
-/** How many of the three graves are filled. */
-const buried = 0;
 /** The grave goods won, a bit for each. Each creature that falls deepens the night. */
 let goods = 0;
 /** Where the spade stands on the first map, and whether it is still there. */
@@ -137,6 +167,8 @@ let toll = 0;
 let fallen = 0;
 /** Whether a door that does not open is being walked against, so that it speaks once. */
 let pushing = false;
+/** Whether what bars the way is being leaned on, so that it speaks once. */
+let leaning = false;
 let bits: Bit[] = [];
 
 // =====================================================================
@@ -153,7 +185,7 @@ export function _init(): void {
 function newGame(): void {
     clearSave();
     resetWorld();
-    restoreFlags(0);
+    restoreFlags('');
     enterMap(firstMap);
 
     const start = map.object('start');
@@ -180,8 +212,9 @@ function continueGame(): void {
     resetPlayer(saved.x, saved.y);
     player.hasSpade = (saved.tools & TOOL_SPADE) !== 0;
     spadeWaits = !player.hasSpade;
+    player.hasHammer = (saved.tools & TOOL_HAMMER) !== 0;
     goods = (saved.tools >> GOODS_SHIFT) & GOODS_MASK;
-    player.healthMax = HEALTH_AT_START + flamesTaken();
+    player.healthMax = healthMax();
     player.health = math.clamp(saved.health, 1, player.healthMax);
     world.hour = saved.dead ? 'dead' : 'waking';
     runTime = saved.clock;
@@ -196,6 +229,7 @@ function beginPlay(): void {
     const stands = standsAt();
     showRoomAt(stands.x, stands.y);
     clearEnemies();
+    clearBoss();
     enterRoom();
     showHour();
     closeSay();
@@ -205,6 +239,7 @@ function beginPlay(): void {
     toll = 0;
     fallen = 0;
     pushing = false;
+    leaning = false;
     setMode('play');
 }
 
@@ -212,6 +247,17 @@ function beginPlay(): void {
 function enterRoom(sliding = false): void {
     readRoom();
     raiseEnemies(roomThings(), sliding);
+    raiseBoss(roomThings());
+}
+
+/** The candles the apprentice has: three, one for each flame kept, one for each early burial. */
+function healthMax(): number {
+    return HEALTH_AT_START + flamesTaken() + Math.min(buriedCount(), BURIALS_THAT_LIGHT);
+}
+
+/** How many of the three graves are filled. */
+function buriedCount(): number {
+    return CREATURES.filter((creature) => graveFilled(creature)).length;
 }
 
 function setMode(next: Mode): void {
@@ -225,9 +271,12 @@ function keepGame(): void {
         x: player.x,
         y: player.y,
         health: player.health,
-        tools: (player.hasSpade ? TOOL_SPADE : 0) | (goods << GOODS_SHIFT),
-        flags: worldFlags(),
         dead: world.hour === 'dead',
+        tools:
+            (player.hasSpade ? TOOL_SPADE : 0) |
+            (goods << GOODS_SHIFT) |
+            (player.hasHammer ? TOOL_HAMMER : 0),
+        flags: flagsKept(),
         clock: runTime,
     });
 }
@@ -292,12 +341,17 @@ function updatePlay(dt: number): void {
     if (clockRuns) runTime += dt;
 
     if (input.btnp('swing')) pressZ();
+    else if (input.btnp('tool')) peal();
     updatePlayer(dt);
     if (saying()) return;
 
     walkPlayer(dt);
     pickUp();
+    leanOn();
+    if (saying()) return;
     updateEnemies(dt);
+    updateBoss(dt);
+    creatureFell();
     if (player.health <= 0) {
         fallen = FALL_TIME;
         clearHint();
@@ -330,9 +384,15 @@ function pressZ(): void {
         const hit = swingSpade();
         if (!hit) return;
         spadeLanded(hit.struck, hit.cx, hit.cy);
-        if (strikeEnemies(at.x, at.y) === 'turned') {
+        const blow = strikeEnemies(at.x, at.y);
+        if (blow === 'turned' || blow === 'rang') {
             throwBits(at.x, at.y, 5, [COL_WHITE, COL_PALE, COL_LIGHT_SLATE]);
-            showHint('The lid turns the blow. Get round it', 2);
+            if (blow === 'turned') showHint('The lid turns the blow. Get round it', 2);
+            else if (player.hasHammer) showHint('The bell turns the blow. X: ring it', 2);
+            else showHint('The bell turns the blow', 2);
+        }
+        if (strikeBoss(at.x, at.y) === 'turned') {
+            showHint('Too fast to strike. Ring the bell as he charges', 2.5);
         }
         return;
     }
@@ -344,7 +404,20 @@ function pressZ(): void {
             say(world.hour === 'dead' ? textOf(thing, 'dead') : `"${textOf(thing, 'text')}"`);
             break;
         case 'bell':
-            ringBell();
+            if (player.hasHammer) peal();
+            else if (textOf(thing, 'rings') === '') {
+                say('The hour bell. It wants a hammer, and a spade is no hammer.');
+            } else say('A bell, green with age. It wants a hammer.');
+            break;
+        case 'switch':
+            if (!swingSpade()) break;
+            finish(thing);
+            throwBits(thing.x + 4, thing.y + 4, 5, [COL_WHITE, COL_PALE, COL_LIGHT_SLATE]);
+            showHint('The lever goes over. Far off, iron grinds on stone', 4);
+            keepGame();
+            break;
+        case 'chest':
+            openChest(thing);
             break;
         case 'door':
             pushing = false;
@@ -355,19 +428,106 @@ function pressZ(): void {
     }
 }
 
-/** The hour bell turns the waking hour to the dead hour, and back. The spade rings it. */
-function ringBell(): void {
-    if (!swingSpade()) {
-        if (!player.hasSpade)
-            say('The hour bell. It wants striking, and you have nothing to strike it with.');
-        return;
+/** What is in a chest is the apprentice's from now on. */
+function openChest(chest: DithrMapObject): void {
+    finish(chest);
+    if (textOf(chest, 'gives') === 'hammer') player.hasHammer = true;
+    say(textOf(chest, 'text') || 'It is empty.');
+    keepGame();
+}
+
+/**
+ * X rings the bell hammer. Its peal carries a little way: it rings what carries iron,
+ * brings down cracked stone, and sets a bell tolling.
+ */
+function peal(): void {
+    if (!swingHammer()) return;
+    const x = player.x + 4;
+    const y = player.y + 4;
+    pealEnemies(x, y, PEAL_REACH);
+
+    for (const thing of thingsNear(x, y, PEAL_REACH)) {
+        if (thing.type === 'crack' && !done(thing)) {
+            finish(thing);
+            throwBits(thing.x + thing.w / 2, thing.y + thing.h / 2, 14, [
+                COL_PALE,
+                COL_LIGHT_SLATE,
+                COL_GREY_BLUE,
+            ]);
+            showHint('The cracked stone comes down', 3);
+            keepGame();
+        } else if (thing.type === 'bell') {
+            if (textOf(thing, 'rings') === '') tollHour();
+            else if (ringDen()) showHint('He reels. Strike!', 2.5);
+        }
     }
+}
+
+/** The hour bell turns the waking hour to the dead hour, and back. */
+function tollHour(): void {
     world.hour = world.hour === 'waking' ? 'dead' : 'waking';
     showHour();
     // What is about in the other hour is here now
     enterRoom();
     toll = TOLL_TIME;
     showHint(world.hour === 'dead' ? 'The dead hour' : 'The waking hour', 4);
+    keepGame();
+}
+
+/** What bars the way opens to the key in hand, or says once what it wants. */
+function leanOn(): void {
+    const bar = barLeanedOn();
+    if (!bar) {
+        leaning = false;
+        return;
+    }
+    const opens =
+        (bar.type === 'lock' && keysHeld() > 0) || (bar.type === 'biglock' && holdsBigKey());
+    if (opens) {
+        finish(bar);
+        throwBits(bar.x + bar.w / 2, bar.y + bar.h / 2, 8, [COL_PALE, COL_LIGHT_SLATE]);
+        showHint(
+            bar.type === 'lock' ? 'The key turns, and the door falls open' : 'The great key turns',
+            3,
+        );
+        keepGame();
+        return;
+    }
+    if (leaning) return;
+    leaning = true;
+    switch (bar.type) {
+        case 'lock':
+            showHint('Locked. It wants a key');
+            break;
+        case 'biglock':
+            showHint("A great lock, cast as a wolf's head. It wants a great key", 4);
+            break;
+        case 'gate':
+            showHint('Iron bars. Something must raise them');
+            break;
+        default:
+            showHint(
+                player.hasHammer
+                    ? 'Cracked stone. X: ring it down'
+                    : 'The stone is cracked through',
+            );
+            break;
+    }
+}
+
+/** A creature fell: what it leaves is the apprentice's, and the night deepens. */
+function creatureFell(): void {
+    const thing = bossFallen();
+    if (!thing) return;
+    const which = CREATURES.indexOf(textOf(thing, 'kind'));
+    finish(thing);
+    if (which >= 0) goods |= 1 << which;
+    world.stage += 1;
+    say(
+        'The Werewolf falls, and is a man in a torn coat, and then is not there at all. ' +
+            'His fang lies in the dust. You take it up: it wants its grave. ' +
+            'Out in the village, the night deepens.',
+    );
     keepGame();
 }
 
@@ -406,9 +566,15 @@ function goThrough(door: DithrMapObject): boolean {
  * what a fall costs is the walk back, on a clock that did not stop.
  */
 function wake(): void {
-    enterMap(firstMap);
-    const start = map.object('start');
-    placePlayer(start ? start.x : 0, start ? start.y : 0, 'down');
+    // In a dungeon it is the mouth of it they wake at, with its doors as they left them
+    const mouth = map.object(`${world.name}-mouth`);
+    if (mouth && world.name !== firstMap) {
+        placePlayer(mouth.x + mouth.w / 2 - TILE / 2, mouth.y - TILE, 'up');
+    } else {
+        enterMap(firstMap);
+        const start = map.object('start');
+        placePlayer(start ? start.x : 0, start ? start.y : 0, 'down');
+    }
     player.health = player.healthMax;
     player.spared = 0;
     player.chill = 0;
@@ -416,18 +582,24 @@ function wake(): void {
     const stands = standsAt();
     showRoomAt(stands.x, stands.y);
     enterRoom();
-    say("You wake in the keeper's bed, cold to the bone. You do not remember the walk back.");
+    if (world.name === firstMap) {
+        say("You wake in the keeper's bed, cold to the bone. You do not remember the walk back.");
+    } else {
+        say('You wake on cold stone at the mouth of the dark, with the night air on your face.');
+    }
     keepGame();
 }
 
 function pickUp(): void {
-    const flame = takeFlame();
-    if (flame) {
-        player.healthMax = HEALTH_AT_START + flamesTaken();
+    const kept = takeKept();
+    if (kept && kept.name === 'flame') {
+        player.healthMax = healthMax();
         player.health = player.healthMax;
-        say(textOf(flame, 'text') || 'A flame to keep.');
-        keepGame();
+        say(textOf(kept, 'text') || 'A flame to keep.');
+    } else if (kept) {
+        showHint(kept.name === 'key' ? 'A key' : 'A great key, heavy and cold', 3);
     }
+    if (kept) keepGame();
 
     if (!spadeWaits || world.name !== firstMap) return;
     const stands = standsAt();
@@ -449,7 +621,7 @@ function spadeLanded(struck: Struck, cx: number, cy: number): void {
             dug(cx, cy);
             break;
         case 'grave':
-            showHint('An open grave. Nothing lies in it');
+            bury(cx, cy);
             break;
         default:
             break;
@@ -463,10 +635,34 @@ function dug(cx: number, cy: number): void {
         showHint('Nothing but earth');
         return;
     }
-    findName(name);
+    finish(name);
     say(
         `A plate in the earth: ${textOf(name, 'text')}. ` +
             `That is ${namesFound()} of the ${namesToFind()} the village lost.`,
+    );
+    keepGame();
+}
+
+/** The spade struck an open grave: bury the grave good that is its own, if it is in hand. */
+function bury(cx: number, cy: number): void {
+    const grave = graveAt(cx, cy);
+    const which = grave ? CREATURES.indexOf(textOf(grave, 'of')) : -1;
+    if (!grave || which < 0 || (goods & (1 << which)) === 0) {
+        showHint('An open grave. Nothing lies in it');
+        return;
+    }
+    finish(grave);
+    throwBits(grave.x + grave.w / 2, grave.y + grave.h / 2, 16, [10, 11, 9]);
+
+    const count = buriedCount();
+    const lit = count <= BURIALS_THAT_LIGHT;
+    player.healthMax = healthMax();
+    player.health = player.healthMax;
+    const shut = count === 1 ? 'One grave of three is shut.' : `${count} graves of three are shut.`;
+    say(
+        `You lay the ${GRAVE_GOODS[which]} in the grave and fill it in. ` +
+            `Under the earth something sighs, and is still. ${shut}` +
+            `${lit ? ' A candle more burns for you.' : ''}`,
     );
     keepGame();
 }
@@ -505,7 +701,10 @@ export function _draw(): void {
         return;
     }
     if (dark <= 0) drawWorld();
-    drawHud(runTime, buried, namesFound(), namesToFind());
+    const graves = CREATURES.map((creature, i) =>
+        graveFilled(creature) ? 'filled' : (goods & (1 << i)) !== 0 ? 'held' : 'open',
+    );
+    drawHud(runTime, graves, namesFound(), namesToFind(), keysHeld(), holdsBigKey());
 }
 
 function drawWorld(): void {
@@ -516,12 +715,19 @@ function drawWorld(): void {
     drawLayer(world.props);
     drawLayer(hourLayer());
     drawEnemiesUnder();
+    drawBoss();
     if (spadeWaits && world.name === firstMap) gfx.spr(S_SPADE_STUCK, spadeHome.x, spadeHome.y);
-    // A flame to keep burns a little higher and lower
-    for (const flame of flamesHere()) {
-        gfx.spr(S_FLAME, flame.x, flame.y - (math.flr(modeTime * 3) % 2));
+    // A thing to keep rises and falls a little where it lies
+    for (const kept of keptHere()) {
+        const sprite = kept.name === 'flame' ? S_FLAME : kept.name === 'key' ? S_KEY : S_BIG_KEY;
+        gfx.spr(sprite, kept.x, kept.y - (math.flr(modeTime * 3) % 2));
     }
     if (fallen <= 0) drawPlayer();
+    // A peal goes out from the hammer in a ring
+    if (player.pealed < PEAL_TIME) {
+        const reach = 6 + (PEAL_REACH - 6) * (player.pealed / PEAL_TIME);
+        gfx.circ(math.flr(player.x) + 4, math.flr(player.y) + 4, math.flr(reach), COL_PALE);
+    }
     for (const bit of bits) gfx.pset(math.flr(bit.x), math.flr(bit.y), bit.colour);
     drawLayer(world.over);
     drawEnemiesOver();

@@ -47,8 +47,14 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   Six kinds of enemy are objects as well, 261 of them in the village's 330: each names the
   hour it is about in and how deep the night must be before it rises, so one room holds
   different things at different times, and a room's enemies rise again each time it comes
-  into view. It is begun, not finished: its three dungeons, their bosses and its ending are
-  still to come.
+  into view. The first dungeon, the Barrow, is a third map of twelve rooms. Its keys, locks,
+  lever, gate, cracked walls and chest are objects, each with a `flag`: a lock lies over
+  solid tiles of the map, and when its flag is set the game takes those tiles off with
+  `map.set`. The save keeps the flags, so what is opened stays open. The chest holds the
+  bell hammer, on X, whose peal brings down cracked stone and rings the hour bell; the den
+  holds the Werewolf, three sprites by two, and what he leaves is buried in its grave in the
+  village. It is begun, not finished: two dungeons, their bosses and the ending are still
+  to come.
 
 - **Exports carry the notices of what is in the player.** The web export, the desktop
   export and each desktop archive now have a `NOTICES.txt` with the licenses of dithr,

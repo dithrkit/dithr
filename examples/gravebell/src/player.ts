@@ -6,6 +6,7 @@ import {
     FLAG_GRAVE,
     FLAG_SOLID,
     S_DUG_HOLE,
+    S_HAMMER,
     S_PLAYER_DOWN,
     S_PLAYER_SIDE,
     S_PLAYER_UP,
@@ -32,6 +33,12 @@ const THROWN_TIME = 0.12;
 /** Seconds a chill lasts, and how much of their speed it leaves. */
 const CHILL_TIME = 2.5;
 const CHILL_SPEED = 0.5;
+/** Seconds from one peal of the bell hammer to the next, and how long the hammer is up. */
+const PEAL_EVERY = 0.8;
+const HAMMER_UP = 0.25;
+/** Seconds a peal's ring takes to spread, and how far it carries, in pixels. */
+export const PEAL_TIME = 0.3;
+export const PEAL_REACH = 28;
 
 export type Dir = 'down' | 'up' | 'left' | 'right';
 
@@ -48,6 +55,9 @@ interface Player {
     /** Seconds of the swing left, or 0. */
     swing: number;
     hasSpade: boolean;
+    hasHammer: boolean;
+    /** Seconds since the bell hammer last pealed. */
+    pealed: number;
     health: number;
     healthMax: number;
     /** Seconds left in which nothing can hurt. */
@@ -68,6 +78,8 @@ export const player: Player = {
     moving: false,
     swing: 0,
     hasSpade: false,
+    hasHammer: false,
+    pealed: PEAL_EVERY,
     health: 3,
     healthMax: 3,
     spared: 0,
@@ -85,6 +97,8 @@ export function resetPlayer(x: number, y: number): void {
     player.moving = false;
     player.swing = 0;
     player.hasSpade = false;
+    player.hasHammer = false;
+    player.pealed = PEAL_EVERY;
     player.health = 3;
     player.healthMax = 3;
     player.spared = 0;
@@ -205,6 +219,7 @@ export function placePlayer(x: number, y: number, dir: Dir): void {
     player.dir = dir;
     player.moving = false;
     player.swing = 0;
+    player.thrown = 0;
 }
 
 /** Swing the spade, if it is in hand and at rest. Returns what it met, and where. */
@@ -231,8 +246,16 @@ export function swingSpade(): { struck: Struck; cx: number; cy: number } | null 
     return { struck, cx, cy };
 }
 
+/** Raise the bell hammer for a peal, if it is in hand and the last has died away. */
+export function swingHammer(): boolean {
+    if (!player.hasHammer || player.pealed < PEAL_EVERY || player.swing > 0) return false;
+    player.pealed = 0;
+    return true;
+}
+
 /** Run down the swing and what a hurt leaves. */
 export function updatePlayer(dt: number): void {
+    player.pealed += dt;
     player.swing = Math.max(0, player.swing - dt);
     player.spared = Math.max(0, player.spared - dt);
     player.thrown = Math.max(0, player.thrown - dt);
@@ -274,5 +297,7 @@ export function drawPlayer(): void {
     else if (player.dir === 'down') gfx.spr(S_PLAYER_DOWN + frame, x, y);
     else gfx.spr(S_PLAYER_SIDE + frame, x, y, 1, 1, player.dir === 'left');
     if (player.swing > 0 && player.dir !== 'up') drawSpade(x, y);
+    // The hammer is held up while its peal goes out
+    if (player.hasHammer && player.pealed < HAMMER_UP) gfx.spr(S_HAMMER, x, y - 8);
     gfx.pal(COL_SKIN, COL_SKIN);
 }

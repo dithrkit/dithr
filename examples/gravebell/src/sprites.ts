@@ -18,6 +18,14 @@ export const S_PLAYER_DOWN = 32;
 export const S_PLAYER_UP = 34;
 export const S_PLAYER_SIDE = 36;
 export const S_NAME_PLATE = 157;
+export const S_KEY = 137;
+export const S_BIG_KEY = 138;
+export const S_HAMMER = 139;
+export const S_FANG = 140;
+export const S_SWITCH_ON = 260;
+export const S_CHEST_OPEN = 262;
+/** A grave filled in: two sprites wide and four tall on the sheet, as the open grave is. */
+export const S_GRAVE_FILLED = 323;
 
 // What the night raises
 export const S_RISEN_MOUND = 100;
@@ -37,6 +45,16 @@ export const S_HAND_V = 125;
 export const S_ARM_V = 126;
 export const S_HAND_H = 127;
 export const S_ARM_H = 132;
+export const S_BELLHEAD = 133;
+export const S_BELLHEAD_RUNG = 135;
+
+// The Werewolf, three sprites wide and two tall, facing right: two frames of each walk
+export const S_WOLF_PROWL = 288;
+export const S_WOLF_CHARGE = 294;
+export const S_WOLF_HOWL = 300;
+export const S_WOLF_STAGGER = 320;
+/** From one frame of the Werewolf to the next on the sheet. */
+export const WOLF_FRAME = 3;
 
 // Sprite flags, as cart.json names them
 export const FLAG_SOLID = 0;
