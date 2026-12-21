@@ -54,7 +54,7 @@ let anchor = 0;
 let first = 0;
 
 /** Whether Ctrl is held, or Cmd. Ctrl with Alt is AltGr, which types. */
-function modKey(): boolean {
+export function modKey(): boolean {
     const ctrl = key.btn(key.LCTRL) || key.btn(key.RCTRL);
     const alt = key.btn(key.LALT) || key.btn(key.RALT);
     return (ctrl && !alt) || key.btn(key.LGUI) || key.btn(key.RGUI);

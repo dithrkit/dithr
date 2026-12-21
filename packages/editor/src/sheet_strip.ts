@@ -23,6 +23,7 @@ import {
     CW,
     FG,
     FOOT_H,
+    GRIDC,
     GUTFG,
     PANELBG,
     SCROLLFG,
@@ -369,6 +370,69 @@ export function outlineInStrip(
     gfx.clip();
 }
 
+/** The sheet that `emptyCells` was worked out for, and what it found. */
+let emptyFor = '';
+let emptyTw = 0;
+let emptyTh = 0;
+let empty: boolean[] = [];
+
+/**
+ * Which sprites of the sheet have nothing drawn, by number. Worked out again
+ * only when the sheet's pixels are not those of the last call.
+ */
+function emptyCells(): boolean[] {
+    const hex = gfx.sheetData();
+    const tw = tileW();
+    const th = tileH();
+    if (hex === emptyFor && tw === emptyTw && th === emptyTh) return empty;
+
+    // Two digits a pixel, row after row
+    const sheetW = gfx.sheetW();
+    const cols = sheetCols();
+    const rows = sheetRows();
+    const blank = '0'.repeat(2 * tw);
+    empty = new Array<boolean>(cols * rows).fill(true);
+    for (let row = 0; row < rows; row++) {
+        for (let y = row * th; y < (row + 1) * th; y++) {
+            for (let col = 0; col < cols; col++) {
+                if (!empty[row * cols + col]) continue;
+                const at = 2 * (y * sheetW + col * tw);
+                if (!hex.startsWith(blank, at)) empty[row * cols + col] = false;
+            }
+        }
+    }
+    emptyFor = hex;
+    emptyTw = tw;
+    emptyTh = th;
+    return empty;
+}
+
+/**
+ * Faint lines at the left and top of each sprite that has nothing drawn, so
+ * that an empty sheet shows where its sprites are. None lies over a drawing.
+ */
+function drawEmptyGrid(
+    sheet: DithrRect,
+    scroll: StripScroll,
+    shownCols: number,
+    shownRows: number,
+) {
+    const cols = sheetCols();
+    const cw = stripCellW();
+    const ch = stripCellH();
+    const blank = emptyCells();
+
+    for (let row = 0; row < shownRows; row++) {
+        for (let col = 0; col < shownCols; col++) {
+            if (!blank[(scroll.y + row) * cols + scroll.x + col]) continue;
+            const x = sheet.x + col * cw;
+            const y = sheet.y + row * ch;
+            gfx.line(x, y, x + cw - 1, y, GRIDC);
+            gfx.line(x, y, x, y + ch - 1, GRIDC);
+        }
+    }
+}
+
 /** Draw the strip: the part of the sheet it shows, in the content layer, and its scrollbars. */
 export function drawStrip(shell: Shell, scroll: StripScroll): void {
     const { strip, stripTiles: tiles, stripBar: bar, stripBarX: barX } = shell;
@@ -399,6 +463,9 @@ export function drawStrip(shell: Shell, scroll: StripScroll): void {
         sheet.h,
     );
     endContent();
+    gfx.clip(tiles.x, tiles.y, tiles.w, tiles.h);
+    drawEmptyGrid(sheet, scroll, shownCols, shownRows);
+    gfx.clip();
 
     // The scrollbars, when rows or columns are hidden
     const vis = visible(tiles);

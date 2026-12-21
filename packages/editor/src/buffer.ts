@@ -14,8 +14,10 @@ import {
     offerKept,
 } from './save.js';
 
+/** The two ends of the text chosen, the first one first, or null when none is. */
 export function selOrdered() {
-    if (!st.anchor) return null;
+    // An anchor at the caret, as a drag out and back leaves, chooses nothing
+    if (!st.anchor || (st.anchor.x === st.cx && st.anchor.y === st.cy)) return null;
     let a = { x: st.anchor.x, y: st.anchor.y };
     let b = { x: st.cx, y: st.cy };
     if (a.y > b.y || (a.y === b.y && a.x > b.x)) {
@@ -38,7 +40,10 @@ export function selText() {
 
 export function deleteSel() {
     const s = selOrdered();
-    if (!s) return false;
+    if (!s) {
+        st.anchor = null;
+        return false;
+    }
     pushUndo();
     if (s.a.y === s.b.y) {
         st.buf[s.a.y] = st.buf[s.a.y].slice(0, s.a.x) + st.buf[s.a.y].slice(s.b.x);
