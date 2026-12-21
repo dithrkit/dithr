@@ -377,4 +377,6 @@ file. A file the project already has there is used as it is, not written over.
 While `cart.json` is open on the CODE tab with edits that are not saved, the
 form waits: SAVE CART.JSON on the page saves them.
 [The cart format](cart-format.md) has every field, with those the page does
-not show yet.
+not show. The size of a sprite's tile is one of them: a change to it gives
+every sprite another number, and maps and flags go by number, so it is set in
+`cart.json` before anything is drawn.
