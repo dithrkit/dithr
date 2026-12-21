@@ -86,6 +86,13 @@ a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
 
 ### Fixed
 
+- **Two names that some disk reads as one are one name in a cart file.** `export`
+  refuses two files whose names differ only in case, and `unpack` refuses a cart
+  that holds such a pair. Two kinds of pair got past both: `ß` beside `ẞ`, which
+  are one name on a Mac, and a Georgian name in the old capitals beside the same
+  name in modern letters, which are one name on an older Mac disk (HFS+). Both are
+  refused now. They were found by making a file for every name on each kind of
+  disk, which is now a test that CI runs on Windows, macOS and Linux.
 - **A cart that saves nothing leaves no save folder.** Opening a cart made its folder in
   the user settings folder (`dithr/<title>-<hash>/`) at once, so each cart ever opened,
   and each place it was opened from, left an empty one. The folder is now made when the
