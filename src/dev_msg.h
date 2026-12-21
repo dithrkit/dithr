@@ -31,7 +31,7 @@
  * (dev.replies). `dithrkit dev` sends one unasked when it starts, which says
  * what it can be asked for:
  *
- *     {"reply":{"hello":["export","can-export"]}}
+ *     {"reply":{"hello":["export","can-export","show"]}}
  *     {"reply":{"id":1,"ok":true,"dir":"build","files":["game.dithr"]}}
  *
  * Only the dev runtime has any of this.

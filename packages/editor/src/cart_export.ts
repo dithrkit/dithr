@@ -5,11 +5,12 @@
 // everything, asks, and shows how it went on the row that asked. One export
 // runs at a time. The web page and the desktop program are made with players
 // that are packages of their own: a row whose package is not installed says
-// what to install, and exports nothing until it is.
+// what to install, and exports nothing until it is. SHOW on a row that was
+// exported asks for its folder in the system's file manager.
 
 import { saveAllCode } from './buffer.js';
 import { ask, canAsk, forgetAsked, type DevReply } from './dev_ask.js';
-import { status } from './helpers.js';
+import { IS_MAC, status } from './helpers.js';
 import { saveAssets } from './save.js';
 
 /** One thing that can be exported: a row of the pane. */
@@ -63,6 +64,8 @@ export interface ExportState {
     phase: ExportPhase;
     /** What the row says: where it is written, that it is, what was, or why not. */
     text: string;
+    /** The folder a done export was written to, from the project's: `build/web`. */
+    dir?: string;
 }
 
 /** How long an answer is waited for, in frames of the editor: about half a minute. */
@@ -130,7 +133,11 @@ function ended(row: ExportRow, reply: DevReply): void {
     if (reply.ok === true) {
         const text = writtenText(reply);
 
-        shown.set(row.target, { phase: 'done', text });
+        shown.set(row.target, {
+            phase: 'done',
+            text,
+            dir: typeof reply.dir === 'string' ? reply.dir : undefined,
+        });
         status(`Exported: ${text}`, 5);
         return;
     }
@@ -161,6 +168,35 @@ export function startExport(row: ExportRow): void {
         return;
     }
     working = { target: row.target, id, frames: 0 };
+}
+
+/** What the system's file manager is called, as SHOW's tip names it. */
+export const FILE_MANAGER = IS_MAC
+    ? 'Finder'
+    : sys.platform() === 'windows'
+      ? 'Explorer'
+      : 'the file manager';
+
+/** Whether a row's export can be shown: it was written, and dithrkit dev shows folders. */
+export function canShow(row: ExportRow): boolean {
+    const state = exportState(row);
+
+    return state.phase === 'done' && state.dir !== undefined && canAsk('show');
+}
+
+/** Show the folder of a row's export in the system's file manager. */
+export function showExport(row: ExportRow): void {
+    const dir = exportState(row).dir;
+
+    if (!canShow(row) || dir === undefined) return;
+    const id = ask('show', { dir }, (reply) => {
+        if (reply.ok === true) return;
+        const why = typeof reply.error === 'string' ? reply.error : 'dithrkit dev did not say why';
+
+        status(`Could not show ${dir}/: ${why}`, 6);
+    });
+
+    if (id === 0) status(`Could not show ${dir}/: dithrkit dev could not be asked`, 6);
 }
 
 /** Count the wait for an answer, and give up on one that does not come; call every frame. */
