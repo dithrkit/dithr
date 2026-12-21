@@ -31,6 +31,16 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 
 ### Added
 
+- **The properties of a map's object, in the editor.** OBJECT on the Map tab has a row for
+  each property of the object chosen: its name, its value and a cross that takes it away.
+  `+ NEW` under them adds one and offers the names the cart's other objects use, those of
+  the same type first, and an arrow beside Type offers their types. A value is a number,
+  `true` or `false` when its text is one, and text otherwise; text such as `5` goes in
+  double quotes. A value that is a list, or has values of its own, is shown and kept as it
+  is. The pane is taller on an object layer to hold the rows. Before, an object's
+  properties could only be written in the map's file.
+- **`map.setObject` takes `props`.** New `props` take the place of all the old ones; left
+  out, they stay as they are. Before, only `map.addObject` could give an object its props.
 - **An outline of the code.** OUTLINE, under FILES on the Code tab, lists the functions,
   classes, types and enums of the file shown, in the order they are written. The one the
   caret is in is lit, and a click on one goes to it. A `const` is in the list when its

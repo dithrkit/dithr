@@ -716,6 +716,56 @@ static void test_map_set_object(void)
     DTR_PASS();
 }
 
+// setObject gives an object new props, whole, and leaves them alone when it names none
+static void test_map_set_object_props(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup_with_map();
+    prv_register(tc, dtr_map_api_register);
+    // The cart's context owns the props, as in a running cart
+    tc->con.cart->ctx = tc->rt->ctx;
+
+    prv_eval_void(tc, "map.addObjectLayer('objs')");
+    prv_eval_void(tc, "map.addObject(1, {name:'door', x:1, y:2, props:{to:'lvl2', n:3}})");
+    prv_eval_void(tc, "map.addObject(1, {name:'bare'})");
+
+    // Other fields do not touch the props
+    DTR_ASSERT(prv_eval_bool(tc, "map.setObject(1, 0, {x:5})"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.layerObjects(1)[0].props.to === 'lvl2'"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.layerObjects(1)[0].props.n === 3"));
+    // New props take the place of the old ones: what they do not name is gone
+    DTR_ASSERT(prv_eval_bool(tc, "map.setObject(1, 0, {props:{to:'lvl3', open:true}})"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "JSON.stringify(map.layerObjects(1)[0].props) === "
+                             "'{\"to\":\"lvl3\",\"open\":true}'"));
+    DTR_ASSERT(prv_eval_f64(tc, "map.layerObjects(1)[0].x") == 5.0);
+    DTR_ASSERT(prv_eval_bool(tc, "map.layerObjects(1)[0].name === 'door'"));
+    // Props that are not an object leave them as they are
+    DTR_ASSERT(prv_eval_bool(tc, "map.setObject(1, 0, {props: 5, y: 7})"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.layerObjects(1)[0].props.to === 'lvl3'"));
+    DTR_ASSERT(prv_eval_f64(tc, "map.layerObjects(1)[0].y") == 7.0);
+    // An empty object takes them all away
+    DTR_ASSERT(prv_eval_bool(tc, "map.setObject(1, 0, {props: {}})"));
+    DTR_ASSERT(prv_eval_bool(tc, "Object.keys(map.layerObjects(1)[0].props).length === 0"));
+    // An object that had none gets them
+    DTR_ASSERT(prv_eval_bool(tc, "map.setObject(1, 1, {props: {speed: 2}})"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.layerObjects(1)[1].props.speed === 2"));
+    // Props that throw when they are read are no props: the other fields are set
+    DTR_ASSERT(prv_eval_bool(tc, "map.setObject(1, 1, {x: 4, get props() { throw 1; }})"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.layerObjects(1)[1].props.speed === 2"));
+    DTR_ASSERT(prv_eval_f64(tc, "map.layerObjects(1)[1].x") == 4.0);
+    // An object that is not there leaves nothing behind
+    DTR_ASSERT(!prv_eval_bool(tc, "map.setObject(1, 99, {props:{a:1}})"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.setObject(99, 0, {props:{a:1}})"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.setObject(1, 0, {props:{a:1}}, 99)"));
+
+    // The props are freed with the map, while the context is still there
+    dtr_cart_free_map(tc->con.cart, 0);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 // ==================================================================
 // map.objects / map.object
 // ==================================================================
@@ -1107,6 +1157,7 @@ int main(void)
     DTR_RUN_TEST(test_map_add_object_keeps_props);
     DTR_RUN_TEST(test_map_remove_object);
     DTR_RUN_TEST(test_map_set_object);
+    DTR_RUN_TEST(test_map_set_object_props);
 
     // map.objects / map.object — 2 tests
     DTR_RUN_TEST(test_map_objects);
