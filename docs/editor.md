@@ -290,6 +290,13 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
   such as where the player starts. With the object tool, drag on an empty place
   to draw one, and give it a name and a type in OBJECT. Your code finds it with
   `map.object("player_spawn")`.
+  Under its size are its **properties**: values of your own, each with a name,
+  such as how fast a moth flies or where a door goes. Your code reads one as
+  `obj.props.speed`. `+ NEW` adds one, and offers the names that the other
+  objects of the cart have, those of the same type first; the arrow beside Type
+  offers their types the same way. A value is a number when it reads as one,
+  `true` or `false` when it says so, and text otherwise: put text such as `5` in
+  double quotes to keep it text. The cross takes a property away.
 - **MAPS** has the project's maps. `map.load(name)` goes to one by its name.
   A project with no map has none until you press `+ NEW`.
 - **The game starts on** the first map. To start on another, show it, press
@@ -308,6 +315,8 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
   the flags that are shown: click it to show some and not others.
 
 ![The flags of the tiles shown on the map, with the list of them open](editor/map-flags.png)
+
+![An object with three properties, and the names other moths have](editor/map-object.png)
 
 ## Sound effects
 

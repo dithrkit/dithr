@@ -9,6 +9,9 @@ import { status, tileH, tileW } from './helpers.js';
 import { pushAsset } from './live.js';
 import { mapCommit, mapHist, objectSpec } from './map_history.js';
 import { mapShell } from './map_layout.js';
+import { objectsChanged } from './object_form.js';
+import { sameProps } from './object_props.js';
+import type { Props } from './object_props.js';
 import { tileSizeH, tileSizeW, viewHasPointer } from './map_view.js';
 import { st } from './state.js';
 import { record } from './stroke_history.js';
@@ -18,7 +21,7 @@ export const OBJECT_TEXT_MAX = 63;
 
 /** The fields of an object that are edited. */
 export type ObjectFields = Partial<
-    Record<'name' | 'type', string> & Record<'x' | 'y' | 'w' | 'h', number>
+    Record<'name' | 'type', string> & Record<'x' | 'y' | 'w' | 'h', number> & { props: Props }
 >;
 
 /** The change that goes on: the object, and what its fields were before it. */
@@ -41,6 +44,8 @@ export function editObject(fields: ObjectFields): void {
     if (kept.name !== undefined) kept.name = fitName(kept.name, OBJECT_TEXT_MAX);
     if (kept.type !== undefined) kept.type = fitName(kept.type, OBJECT_TEXT_MAX);
     map.setObject(st.mapLayer, st.mapObjSel, kept);
+    // What the cart's objects use, which the pane offers, may be something else now
+    if (kept.type !== undefined || kept.props !== undefined) objectsChanged();
     st.mapDirty = true;
     pushAsset('map');
 }
@@ -51,7 +56,10 @@ export function settleObject(): void {
     edit = null;
     const now: any = done && map.layerObjects(done.layer)[done.idx];
     if (!done || !now) return;
-    if (Object.keys(done.was).every((name) => done.was[name] === now[name])) return;
+    // The properties are a copy each time they are read: the same when they say the same
+    const same = (name: string) =>
+        name === 'props' ? sameProps(done.was.props, now.props) : done.was[name] === now[name];
+    if (Object.keys(done.was).every(same)) return;
     record(mapHist, { type: 'editObj', layer: done.layer, idx: done.idx, was: done.was });
     mapCommit();
 }

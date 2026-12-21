@@ -1186,7 +1186,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'slot?: number',
                                 ],
                                 gives: 'boolean',
-                                text: 'Change some fields of an object: its name, type, place, size or `gid`. Those left out stay as they are.',
+                                text: 'Change some fields of an object: its name, type, place, size, `gid` or `props`. Those left out stay as they are. New `props` take the place of all the old ones.',
                             },
                         ],
                         text: '',

@@ -576,8 +576,8 @@ interface DithrMap {
     /** Remove an object from a layer. Those after it move up one index. */
     removeObject(layerIdx: number, objIdx: number, slot?: number): boolean;
     /**
-     * Change some fields of an object: its name, type, place, size or `gid`. Those left out stay as
-     * they are.
+     * Change some fields of an object: its name, type, place, size, `gid` or `props`. Those left
+     * out stay as they are. New `props` take the place of all the old ones.
      */
     setObject(
         layerIdx: number,

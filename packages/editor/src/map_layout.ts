@@ -14,6 +14,7 @@ import { MAP_ZOOM_MAX, TAB_H, TAB_MAP } from './config.js';
 import { foldKey } from './fold.js';
 import { tileH, tileW } from './helpers.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
+import { isObjectLayer } from './map_history.js';
 import type { Shell } from './layout.js';
 import { GAP, paneNode, sideNodes } from './pane_layout.js';
 import { columnW, defineColumns, widthKey } from './pane_width.js';
@@ -32,6 +33,8 @@ const RAIL_SWITCHES = 5;
 
 /** The TILE pane's height: the tile, the size, the flags, the recent ones and the button. */
 const TILE_H = 132;
+/** How tall OBJECT is, in its place on a layer of objects: with room for four properties. */
+const OBJECT_H = 208;
 
 /** The least MAPS and LAYERS are tall before MAPS goes, and the sheet before TILE does. */
 const MIN_LIST_H = 84;
@@ -164,6 +167,9 @@ function shellWith(mini: { w: number; h: number }, inset: number): Shell {
     const room = bodyRect().h - 2 * GAP;
     const noMaps = room - GAP < 2 * MIN_LIST_H;
     const noTile = room - GAP - TILE_H < MIN_SHEET_H;
+    // OBJECT is taller than TILE where the sheet can spare the room
+    const paneH =
+        isObjectLayer(st.mapLayer) && room - GAP - OBJECT_H >= MIN_SHEET_H ? OBJECT_H : TILE_H;
     const rail = railW(room, RAIL_TOOLS, RAIL_SWITCHES);
     const miniW = Math.max(mini.w, kit.textW('MINIMAP')) + 2 * kit.size.inner;
     const zoomW =
@@ -173,7 +179,7 @@ function shellWith(mini: { w: number; h: number }, inset: number): Shell {
         kit.stepperW(3) +
         kit.size.inner +
         2;
-    const key = `map:${foldKey(TAB_MAP)}:${widthKey(TAB_MAP)}:${noMaps}:${noTile}:${rail}:${mini.w}x${mini.h}:${inset}:${sheetPaneKey()}`;
+    const key = `map:${foldKey(TAB_MAP)}:${widthKey(TAB_MAP)}:${noMaps}:${noTile}:${paneH}:${rail}:${mini.w}x${mini.h}:${inset}:${sheetPaneKey()}`;
 
     return screenLayout(key, () => ({
         dir: 'col',
@@ -230,7 +236,7 @@ function shellWith(mini: { w: number; h: number }, inset: number): Shell {
                         gap: GAP,
                         children: [
                             paneNode('sheetPane', [sheetNode()], { basis: 0, grow: 1 }),
-                            { id: 'tilePane', h: TILE_H, hidden: noTile },
+                            { id: 'tilePane', h: paneH, hidden: noTile },
                         ],
                     }),
                 ],
