@@ -479,7 +479,8 @@ export function drawMapView(shell: Shell): void {
         }
         const cols = Math.min(visCols, mw - st.mapCamX);
         const rows = Math.min(visRows, mh - st.mapCamY);
-        drawFlagMarks(drawn, view.x, view.y, cols, rows, tsw, tsh);
+        const float = sheetCols > 0 ? st.mapSelFloat : null;
+        drawFlagMarks(drawn, view.x, view.y, cols, rows, tsw, tsh, float);
     }
 
     // Objects of other layers, unless ghost mode hides those layers

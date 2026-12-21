@@ -90,7 +90,8 @@ function markShared(x: number, y: number, wide: number, tall: number, flags: num
  * Mark the tiles in view that have a flag which is shown. `layers` are the
  * tile layers drawn; a cell has the flags of its tile on each of them. The
  * view begins at `left`, `top` on the screen and shows `cols` by `rows` cells
- * of `wide` by `tall` pixels.
+ * of `wide` by `tall` pixels. The tiles of `float`, a selection that is being
+ * moved, lie over the map's: where it has one, the cell has that tile's flags.
  *
  * It is drawn every frame for every cell in view, so most tiles, which have
  * one flag, cost one call for their edge, and the dots of a row of them are
@@ -104,6 +105,7 @@ export function drawFlagMarks(
     rows: number,
     wide: number,
     tall: number,
+    float: { x: number; y: number; w: number; h: number; tiles: Int32Array } | null = null,
 ): void {
     const shown = st.mapFlagMask & ALL_FLAGS;
     const camX = st.mapCamX;
@@ -112,6 +114,14 @@ export function drawFlagMarks(
     const masks: number[] = [];
     // The rows of dots: where one begins and ends on the screen, its top, and its colour
     const dots: number[] = [];
+    const flagsOf = (tile: number): number => {
+        let own = masks[tile];
+        if (own === undefined) {
+            own = gfx.fget(tile - 1);
+            masks[tile] = own;
+        }
+        return own;
+    };
 
     if (!st.mapFlags || shown === 0) return;
     for (let row = 0; row < rows; row++) {
@@ -121,15 +131,20 @@ export function drawFlagMarks(
         for (let col = 0; col <= cols; col++) {
             let hit = 0;
             if (col < cols) {
-                for (let at = 0; at < layers.length; at++) {
-                    const tile = map.get(camX + col, camY + row, layers[at]);
-                    if (tile <= 0) continue;
-                    let own = masks[tile];
-                    if (own === undefined) {
-                        own = gfx.fget(tile - 1);
-                        masks[tile] = own;
+                const fx = float ? camX + col - float.x : -1;
+                const fy = float ? camY + row - float.y : -1;
+                const lifted =
+                    float && fx >= 0 && fy >= 0 && fx < float.w && fy < float.h
+                        ? float.tiles[fy * float.w + fx]
+                        : 0;
+                if (lifted > 0) {
+                    hit = flagsOf(lifted);
+                } else {
+                    for (let at = 0; at < layers.length; at++) {
+                        const tile = map.get(camX + col, camY + row, layers[at]);
+                        // Outside a layer there is no number at all
+                        if (tile > 0) hit |= flagsOf(tile);
                     }
-                    hit |= own;
                 }
                 hit &= shown;
             }
@@ -178,20 +193,27 @@ function lineText(): { flags: number[]; text: string } {
     return { flags: flagsIn(shown, ALL_FLAGS), text: '' };
 }
 
-/** The flags of the line that fit in `room` pixels, and how many are left out. */
+/** The room for the count of the flags that the line leaves out. */
+function moreW(): number {
+    return kit.textW('+00') + BETWEEN;
+}
+
+/**
+ * The flags of the line that fit in `room` pixels, and how many are left out.
+ * The first is always there: its name is cut where it is too long.
+ */
 function fitted(flags: number[], room: number): { flags: number[]; more: number; w: number } {
-    const moreW = kit.textW('+00') + BETWEEN;
     const took: number[] = [];
     let wide = 0;
     for (const flag of flags) {
         const own = SQUARE + 3 + kit.textW(flagLabel(flag)) + (took.length > 0 ? BETWEEN : 0);
         const rest = flags.length - took.length - 1;
-        if (wide + own + (rest > 0 ? moreW : 0) > room && took.length > 0) break;
+        if (wide + own + (rest > 0 ? moreW() : 0) > room && took.length > 0) break;
         took.push(flag);
         wide += own;
     }
     const more = flags.length - took.length;
-    return { flags: took, more, w: wide + (more > 0 ? moreW : 0) };
+    return { flags: took, more, w: wide + (more > 0 ? moreW() : 0) };
 }
 
 /**
@@ -236,6 +258,8 @@ export function drawFlagLine(view: DithrRect, room: number, disabled: boolean): 
         listOpen = false;
         return;
     }
+    // A list left open when the line went away, as on another tab, is not open when it is back
+    if (kit.appeared('mapFlagLine')) listOpen = false;
     const { flags, text } = lineText();
     const res = kit.control('mapFlagLine', rect, {
         name: 'Flags shown',
@@ -250,12 +274,14 @@ export function drawFlagLine(view: DithrRect, room: number, disabled: boolean): 
         kit.print(text, left, midY, kit.theme.text);
     } else {
         const fit = fitted(flags, room - 2 * kit.size.inner);
+        const end = rect.x + rect.w - kit.size.inner - (fit.more > 0 ? moreW() : 0);
         fit.flags.forEach((flag, at) => {
             if (at > 0) left += BETWEEN;
             drawSquare(left, rect.y + ((rect.h - SQUARE) >> 1), flag);
             left += SQUARE + 3;
-            kit.print(flagLabel(flag), left, midY, kit.theme.text);
-            left += kit.textW(flagLabel(flag));
+            const name = kit.cutText(flagLabel(flag), end - left);
+            kit.print(name, left, midY, kit.theme.text);
+            left += kit.textW(name);
         });
         if (fit.more > 0) kit.print(`+${fit.more}`, left + BETWEEN, midY, kit.theme.textDim);
     }

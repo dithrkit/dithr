@@ -8943,6 +8943,37 @@ static void test_map_flags_shown(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "false");
     DTR_ASSERT_EQ_STR(prv_js(con, state), "true,256,0");
+    prv_click(con, view[0] + 12 * 24 + 5, view[1] + 6 * 24 + 5);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(12, 6)"), "1");
+    // A list left open on the way to another tab is not open on the way back
+    prv_click(con, line[0] + 4, line[1] + line[3] / 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "true");
+    (void)prv_js(con, "st.activeTab = 0; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "false");
+    prv_map_tab(con);
+    (void)prv_js(con, "st.mapZoom = 3; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "false");
+
+    // The tiles of a selection that is being moved have their own flags, over the map's
+    // (it is three rows, so that its outline is not on the row looked at)
+    (void)prv_js(con,
+                 "st.mapFlagMask = 0xffff;"
+                 "(() => { const tiles = new Int32Array(33); tiles[12] = 8; tiles[20] = 5;"
+                 " st.mapSelFloat = { x: 1, y: 1, w: 11, h: 3, tiles }; })(); 0");
+    prv_frames(con, 2);
+    cell[0] = view[0] + 2 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 0);
+    cell[0] = view[0] + 10 * 24;
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, cell, pink_ink) > 92);
+    // ... and where it has no tile, the map's tile shows with its flags
+    cell[0] = view[0] + 4 * 24;
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, pink_ink), 92);
+    (void)prv_js(con, "st.mapSelFloat = null; st.mapFlagMask = 256; 0");
+    prv_frames(con, 2);
 
     // Shift+F is the switch's key, and not the fill tool's
     prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F);
@@ -8964,6 +8995,37 @@ static void test_map_flags_shown(void)
     (void)prv_js(con, "st.mapFlags = true; globalThis.kept = _save(); st.mapFlags = false; 0");
     (void)prv_js(con, "st.mapFlagMask = 1; _restore(kept); 0");
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapFlags, st.mapFlagMask].join()"), "true,256");
+
+    // A name too long for the line is cut: it does not run on over the minimap beside it
+    DTR_ASSERT(dtr_console_resize(con, 640, 480));
+    (void)prv_js(con,
+                 "files.flagNames[15] = 'a'.repeat(60); st.mapFlagMask = 0x8000;"
+                 "st.mapTool = 0; st.mapMinimap = true; 0");
+    prv_move(con, 5, 5);
+    prv_frames(con, 3);
+    prv_area(con, "mapView", view);
+    prv_area(con, "mapFlagLine", line);
+    DTR_ASSERT(line[2] > 100);
+    DTR_ASSERT(line[2] < view[2]);
+    DTR_ASSERT(
+        prv_count_in(con->graphics->overlay, line, SDL_atoi(prv_js(con, "uikit.theme.text"))) > 0);
+    cell[0] = line[0] + line[2];
+    cell[1] = line[1];
+    cell[2] = 4;
+    cell[3] = line[3];
+    DTR_ASSERT_EQ_INT(
+        prv_count_in(con->graphics->overlay, cell, SDL_atoi(prv_js(con, "uikit.theme.text"))), 0);
+
+    // The rail has room for all its buttons where the tab is low: none lies on the view
+    DTR_ASSERT(dtr_console_resize(con, 960, 360));
+    (void)prv_js(con, "st.panelOpen = true; st.panelH = 160; 0");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "['pen', 'object', 'grid', 'flags', 'minimap'].every((id) => {"
+                             " const b = areas['mapTools:' + id];"
+                             " return b.x + b.w <= areas.mapView.x; })"),
+                      "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sys.height() - areas.mapView.h > 190"), "true");
     prv_close(con);
     DTR_PASS();
 }
