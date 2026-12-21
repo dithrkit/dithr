@@ -1,0 +1,36 @@
+// What is where on the sprite sheet, the sprite flags, and the palette's colours.
+
+/** A tile and a sprite are 16 pixels square. */
+export const TILE = 16;
+
+// Sprites, counted along the sheet's rows of 16
+export const S_DUG_HOLE = 7;
+export const S_WEEDS_CUT = 9;
+export const S_SPADE_STUCK = 29;
+export const S_PLAYER_DOWN = 48;
+export const S_PLAYER_UP = 50;
+export const S_PLAYER_SIDE = 52;
+export const S_SPADE_V = 54;
+export const S_SPADE_H = 55;
+export const S_FLAME = 64;
+export const S_FLAME_OUT = 65;
+
+// Sprite flags, as cart.json names them
+export const FLAG_SOLID = 0;
+export const FLAG_DIG = 1;
+export const FLAG_CUT = 2;
+export const FLAG_GRAVE = 3;
+
+// Colours (palette indices)
+export const COL_NIGHT = 1;
+export const COL_DEEP_NAVY = 2;
+export const COL_NAVY = 3;
+export const COL_SLATE = 4;
+export const COL_GREY_BLUE = 5;
+export const COL_LIGHT_SLATE = 6;
+export const COL_PALE = 7;
+export const COL_WHITE = 8;
+export const COL_BLOOD = 22;
+export const COL_RED = 23;
+export const COL_AMBER = 25;
+export const COL_PALE_FLAME = 26;
