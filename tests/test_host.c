@@ -2171,6 +2171,31 @@ static void test_host_watch_project(void)
     DTR_ASSERT(prv_true(main_con,
                         "dev.setLayerTiles(0, new Int32Array([9, 1, 2, 3, 4, 5]).subarray(1), 4) "
                         "&& dev.layerTiles(0).tiles.join() === '1,2,3,5,0,0'"));
+
+    // dev.tilesOver: the first cell of a layer whose tile is past a number, and how many are
+    DTR_ASSERT(prv_true(main_con, "dev.tilesOver(0, 5) === null && dev.tilesOver(0, 99) === null"));
+    DTR_ASSERT(prv_true(main_con,
+                        "JSON.stringify(dev.tilesOver(0, 2)) === "
+                        "'{\"tile\":3,\"x\":2,\"y\":0,\"cells\":2}'"));
+    DTR_ASSERT(prv_true(main_con,
+                        "JSON.stringify(dev.tilesOver(0, 4)) === "
+                        "'{\"tile\":5,\"x\":0,\"y\":1,\"cells\":1}'"));
+    // ... a number below none is past every number
+    DTR_ASSERT(prv_true(main_con,
+                        "(map.set(1, 1, -7, 0), true) && JSON.stringify(dev.tilesOver(0, 99)) === "
+                        "'{\"tile\":-7,\"x\":1,\"y\":1,\"cells\":1}' && "
+                        "(map.set(1, 1, 0, 0), true)"));
+    // ... of the map in a slot, with the one in use left as it is
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.loadMap('map2.json', 1) && JSON.stringify(dev.tilesOver(0, 0, 1)) === "
+                        "'{\"tile\":-7,\"x\":2,\"y\":0,\"cells\":1}' && "
+                        "dev.tilesOver(0, 0, 0).cells === 4 && dev.tilesOver(0, 0).cells === 4 && "
+                        "dev.removeMap(1)"));
+    // ... and nothing for a layer of objects, or a layer or a map that is not there
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.tilesOver(1, 0) === null && dev.tilesOver(2, 0) === null && "
+                        "dev.tilesOver(-1, 0) === null && dev.tilesOver() === null && "
+                        "dev.tilesOver(0, 0, 7) === null && dev.tilesOver(0, 0, -1) === null"));
     DTR_ASSERT(prv_true(main_con,
                         "!dev.setLayerTiles(0, [1, 2], 1) && !dev.setLayerTiles(0) && "
                         "!dev.setLayerTiles(0, new Int32Array(2), 0) && "

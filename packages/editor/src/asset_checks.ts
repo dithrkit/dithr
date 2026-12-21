@@ -1,0 +1,200 @@
+// ─── The checks of a cart's maps and music ───────────────────────────────────
+//
+// What PROBLEMS lists besides the code's errors and the files that are
+// missing: a tile of a map that is not on the sprite sheet, an object drawn
+// with one, a pattern that plays a sound with no notes (asset_rules.ts has the
+// rules). Each is a warning with a place on its tab, and a press on its row
+// goes there.
+//
+// The engine looks through a layer's tiles (dev.tilesOver), which stay out of
+// the editor's memory. The maps are still looked through only when one may
+// have changed, and once the changes have rested: not at every tile of a
+// stroke.
+
+import { carryOver, gidOffSheet, offSheetText, silentPlays } from './asset_rules.js';
+import { TAB_MAP, TAB_MUSIC } from './config.js';
+import { status, tileH, tileW } from './helpers.js';
+import { editsOf } from './live.js';
+import { mapDrawing, settleMap } from './map_editor.js';
+import { showMap, shownSlot } from './map_files.js';
+import { chooseLayer } from './map_layers.js';
+import { sheetTileCount } from './map_tiles.js';
+import { showCell } from './map_view.js';
+import { patterns } from './music_data.js';
+import { choosePattern } from './music_play.js';
+import { hasNotes, sfxNumber } from './sfx_data.js';
+import { showTab } from './shell.js';
+import { st } from './state.js';
+
+/** A problem of an asset: a message with a place that is not a line of a file. */
+export interface AssetProblem extends DevMessage {
+    /** The tab it is on, as its row names it: MAP. */
+    kind: string;
+    /** Where on the tab, as its row says: `cavern · 41,12`. */
+    place: string;
+    /** Go there. False when the place is not there to show any more. */
+    go: () => boolean;
+}
+
+/** How long the maps have not changed for, in frames, before they are read again. */
+const REST = 20;
+
+/** How many frames pass between two looks at the music: it is small. */
+const MUSIC_EVERY = 10;
+
+let found: readonly AssetProblem[] = [];
+let ofMaps: AssetProblem[] = [];
+let ofMusic: AssetProblem[] = [];
+/** What the maps' problems were made from, and what they are to be made from once it rests. */
+let madeFrom: string | null = null;
+let wanted = '';
+let wantedAt = 0;
+let musicAt = -MUSIC_EVERY;
+let lookedAt = -1;
+let looks = 0;
+
+/**
+ * How many tiles there are to draw with: those of the sheet, as far as the
+ * engine counts them. Past its limit a sprite is not drawn.
+ */
+function tileCount(): number {
+    const most = sys.limit('max_sprites');
+    return most > 0 ? Math.min(sheetTileCount(), most) : sheetTileCount();
+}
+
+/**
+ * Show a cell of a layer of the map in a slot, and choose an object of the
+ * layer if one is given. `name` is the map's: another map in the slot by now
+ * is not the one meant.
+ */
+function goToCell(
+    slot: number,
+    name: string,
+    layer: number,
+    x: number,
+    y: number,
+    obj = -1,
+): boolean {
+    // A stroke that goes on stays on the layer and the map it started on
+    if (mapDrawing()) {
+        status('Let go of the map first');
+        return false;
+    }
+    if (map.list()[slot] !== name) return false;
+    // What was being moved is put down before another layer or map is shown
+    settleMap();
+    if (shownSlot() !== slot) showMap(slot);
+    // A map that could not be put away has said why
+    if (shownSlot() !== slot || layer >= map.layers().length) return false;
+    showTab(TAB_MAP);
+    st.helpOverlay = false;
+    chooseLayer(layer);
+    if (obj >= 0 && obj < map.layerObjects(layer).length) st.mapObjSel = obj;
+    showCell(x, y);
+    return true;
+}
+
+/** The problems of every map that is loaded. */
+function checkMaps(): AssetProblem[] {
+    const count = tileCount();
+    const list: AssetProblem[] = [];
+
+    // With no sheet no tile is on it: that is one problem, and the files' list has it
+    if (count === 0) return list;
+    map.list().forEach((name, slot) => {
+        if (!name) return;
+        map.layers(slot).forEach((layer, at) => {
+            if (map.layerType(at, slot) === 'objectgroup') {
+                map.layerObjects(at, slot).forEach((obj, idx) => {
+                    if (!gidOffSheet(obj.gid, count)) return;
+                    const x = Math.floor(obj.x / tileW());
+                    const y = Math.floor(obj.y / tileH());
+                    const who = obj.name ? `Object ${obj.name}` : 'An object';
+                    list.push({
+                        source: 'dev',
+                        level: 'warning',
+                        kind: 'MAP',
+                        text: `${who} on layer ${layer} is drawn with tile ${obj.gid - 1}, which is not on the sprite sheet`,
+                        place: `${name} · ${x},${y}`,
+                        go: () => goToCell(slot, name, at, x, y, idx),
+                    });
+                });
+                return;
+            }
+            const off = dev.tilesOver(at, count, slot);
+            if (!off) return;
+            list.push({
+                source: 'dev',
+                level: 'warning',
+                kind: 'MAP',
+                text: offSheetText(off, layer),
+                place: `${name} · ${off.x},${off.y}`,
+                go: () => goToCell(slot, name, at, off.x, off.y),
+            });
+        });
+    });
+    return list;
+}
+
+/** The problems of the music. */
+function checkMusic(): AssetProblem[] {
+    return silentPlays(patterns(), hasNotes).map(({ pattern, channel, sound }) => ({
+        source: 'dev',
+        level: 'warning',
+        kind: 'MUSIC',
+        text: `Plays sound ${sfxNumber(sound)}, which has no notes`,
+        place: `pattern ${sfxNumber(pattern)} · CH${channel}`,
+        go: () => {
+            showTab(TAB_MUSIC);
+            st.helpOverlay = false;
+            choosePattern(pattern);
+            return true;
+        },
+    }));
+}
+
+/** Look at the assets again, where they may have changed. */
+function look(frame: number): void {
+    const size = `${tileCount()}/${tileW()}x${tileH()}`;
+    const from = `${editsOf('map')}/${size}/${map.list().join('|')}`;
+    let changed = false;
+
+    if (from !== madeFrom) {
+        if (from !== wanted) {
+            wanted = from;
+            wantedAt = frame;
+        }
+        // The first time at once: the project was just opened
+        if (madeFrom === null || frame - wantedAt >= REST || frame < wantedAt) {
+            const list = carryOver(ofMaps, checkMaps());
+            madeFrom = from;
+            if (list) {
+                ofMaps = list;
+                changed = true;
+            }
+        }
+    }
+    if (frame - musicAt >= MUSIC_EVERY || frame < musicAt) {
+        const list = carryOver(ofMusic, checkMusic());
+        musicAt = frame;
+        if (list) {
+            ofMusic = list;
+            changed = true;
+        }
+    }
+    if (changed) {
+        found = [...ofMaps, ...ofMusic];
+        looks++;
+    }
+}
+
+/** The problems of the maps and the music, and a number that is another when they are others. */
+export function assetProblems(): { list: readonly AssetProblem[]; stamp: number } {
+    const frame = sys.frame();
+
+    if (frame !== lookedAt) {
+        lookedAt = frame;
+        look(frame);
+    }
+    return { list: found, stamp: looks };
+}

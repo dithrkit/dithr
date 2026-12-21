@@ -31,6 +31,11 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 
 ### Added
 
+- **PROBLEMS checks the maps and the music.** It lists a map's tiles that are not on the
+  sprite sheet (one row a layer, with the first cell and how many more there are), an
+  object drawn with such a tile, and a pattern that plays a sound with no notes. A row
+  with a place names what it is in (CODE, CART, MAP or MUSIC) and where. A click, or F8, shows the cell
+  on the Map tab with a mark around it, or the pattern on the Music tab.
 - **The properties of a map's object, in the editor.** OBJECT on the Map tab has a row for
   each property of the object chosen: its name, its value and a cross that takes it away.
   `+ NEW` under them adds one and offers the names the cart's other objects use, those of

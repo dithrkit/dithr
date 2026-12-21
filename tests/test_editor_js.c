@@ -242,6 +242,11 @@ static void test_object_props(void)
     prv_run_js_test_with("test_object_props.js", "object_props");
 }
 
+static void test_asset_rules(void)
+{
+    prv_run_js_test_with("test_asset_rules.js", "asset_rules");
+}
+
 static void test_outline_text(void)
 {
     prv_run_js_test_with("test_outline_text.js", "outline_text");
@@ -284,6 +289,7 @@ int main(void)
     DTR_RUN_TEST(test_search_text);
     DTR_RUN_TEST(test_mark_text);
     DTR_RUN_TEST(test_object_props);
+    DTR_RUN_TEST(test_asset_rules);
     DTR_RUN_TEST(test_outline_text);
     DTR_RUN_TEST(test_sprite_frames);
     DTR_RUN_TEST(test_uikit);

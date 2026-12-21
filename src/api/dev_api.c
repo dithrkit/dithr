@@ -621,6 +621,54 @@ js_dev_layer_tiles(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
 }
 
 /*
+ * dev.tilesOver(layer, most, slot) — { tile, x, y, cells }: the first cell, row by row, of a
+ * tile layer of the map in a slot (the one in use) whose tile is not one of 0 to most, and
+ * how many such cells the layer has; null when it has none, and for another layer. The
+ * tiles stay out of the JS heap
+ */
+static JSValue
+js_dev_tiles_over(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_cart_t      *cart = dtr_api_get_console(ctx)->cart;
+    int32_t                idx  = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    int32_t                most = dtr_api_opt_int(ctx, argc, argv, 1, 0);
+    int32_t                slot = dtr_api_opt_int(ctx, argc, argv, 2, cart->current_map);
+    const dtr_map_level_t *level;
+    const dtr_map_layer_t *layer;
+    size_t                 count;
+    size_t                 first;
+    int32_t                cells;
+    JSValue                res;
+
+    (void)this_val;
+    level = prv_level_at(cart, slot);
+    if (level == NULL || idx < 0 || idx >= level->layer_count || level->layers[idx].tiles == NULL) {
+        return JS_NULL;
+    }
+    layer = &level->layers[idx];
+    count = (size_t)layer->width * (size_t)layer->height;
+    first = 0;
+    cells = 0;
+    for (size_t pos = 0; pos < count; ++pos) {
+        if (layer->tiles[pos] > most || layer->tiles[pos] < 0) {
+            if (cells == 0) {
+                first = pos;
+            }
+            ++cells;
+        }
+    }
+    if (cells == 0) {
+        return JS_NULL;
+    }
+    res = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, res, "tile", JS_NewInt32(ctx, layer->tiles[first]));
+    JS_SetPropertyStr(ctx, res, "x", JS_NewInt32(ctx, (int32_t)(first % (size_t)layer->width)));
+    JS_SetPropertyStr(ctx, res, "y", JS_NewInt32(ctx, (int32_t)(first / (size_t)layer->width)));
+    JS_SetPropertyStr(ctx, res, "cells", JS_NewInt32(ctx, cells));
+    return res;
+}
+
+/*
  * dev.setLayerTiles(layer, tiles, w) — give a tile layer of the map in use the tiles of an
  * Int32Array with rows of w. What does not fit is left out, and what it lacks is empty
  */
@@ -1797,6 +1845,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("mapName", 1, js_dev_map_name),
     JS_CFUNC_DEF("layerTiles", 1, js_dev_layer_tiles),
     JS_CFUNC_DEF("setLayerTiles", 3, js_dev_set_layer_tiles),
+    JS_CFUNC_DEF("tilesOver", 3, js_dev_tiles_over),
     JS_CFUNC_DEF("moveLayer", 2, js_dev_move_layer),
     JS_CFUNC_DEF("roomSize", 0, js_dev_room_size),
     JS_CFUNC_DEF("setRoomSize", 2, js_dev_set_room_size),
