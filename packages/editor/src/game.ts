@@ -26,7 +26,7 @@
 import { st } from './state.js';
 import { FOOTBG, FOOTFG, TAB_GAME, UI_BLACK, textMid } from './config.js';
 import { buildDue } from './build_wait.js';
-import { settleCartPage } from './cart_page.js';
+import { gameStartsNow, settleCartPage } from './cart_page.js';
 import { saveAllCode } from './buffer.js';
 import { fileExists, normalPath } from './fileio.js';
 import { MOD_NAME, modKey, status } from './helpers.js';
@@ -203,6 +203,7 @@ function start(): void {
         st.settingsOpen = false;
         return;
     }
+    gameStartsNow();
     dev.play();
     uncoverGame();
     status(dev.popOut() ? 'Playing in its own window' : 'Playing');

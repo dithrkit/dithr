@@ -2135,6 +2135,54 @@ static void test_cart_json_values(void)
                       "60,60,60,15,30,60,15,29");
     DTR_ASSERT_EQ_STR(prv_js(con, "cartForm.numberOf({timing: {ups: 500}}, 'ups')"), "240");
 
+    // The game's size and its window's, as the engine settles them: a size that is not
+    // allowed is the default one on both sides, either side may be the long one, and a
+    // window the file leaves out is three times the game, or follows its other side
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[{}, {display: {width: 640, height: 480}}, {display: {width: 480, height: 640}},"
+               " {display: {width: 700, height: 100}}, {display: {width: 641, height: 480}},"
+               " {display: {width: {valueOf: 1, toString: 1}, height: 200}},"
+               " {display: {width: 63}}, {display: {width: '128', height: 128.9}},"
+               " {display: {windowWidth: 640}}, {display: {windowHeight: 90}},"
+               " {display: {windowWidth: 99999, windowHeight: -4}},"
+               " {display: {width: 64, height: 640, windowHeight: 16384}}]"
+               ".map((cart) => Object.values(cartForm.screenOf(cart)).join('x')).join()"),
+        "320x180x960x540,640x480x1920x1440,480x640x1440x1920,320x180x960x540,320x180x960x540,"
+        "320x200x960x600,320x180x960x540,128x128x384x384,320x180x640x360,320x180x160x90,"
+        "320x180x960x540,"
+        "64x640x1638x16384");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[cartForm.sideMax(180), cartForm.sideMax(480), cartForm.sideMax(481),"
+                             " cartForm.numberOf({display: {width: 700}}, 'width'),"
+                             " cartForm.numberOf({display: {windowWidth: 800}}, 'windowHeight')]"
+                             ".join()"),
+                      "640,640,480,320,450");
+    // A switch and a choice, as the engine reads them
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[{}, {display: {vsync: false}}, {display: {vsync: 0}}, {display: {vsync: null}},"
+               " {display: {vsync: 'false'}}].map((cart) => cartForm.flagOf(cart, 'vsync')).join()"
+               " + ';' + [{}, {display: {fullscreen: 1}}]"
+               ".map((cart) => cartForm.flagOf(cart, 'fullscreen')).join()"),
+        "true,false,false,true,true;false,true");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[{}, {display: {scaleMode: 'expand'}}, {display: {scaleMode: 'Expand'}},"
+               " {display: {scaleMode: 3}}, {display: {scaleMode: 'stretch'}}]"
+               ".map((cart) => cartForm.choiceOf(cart, 'scaleMode')).join()"),
+        "0,4,0,0,2");
+    // Several values are written together, each as it would be alone, or none is
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "JSON.stringify(cartForm.withValues('{ \"display\": { \"vsync\": "
+                             "false } }', [['width', 400], ['height', 200], ['vsync', true]]))"),
+                      "\"{ \\\"display\\\": { \\\"vsync\\\": true, \\\"width\\\": 400, "
+                      "\\\"height\\\": 200 } }\"");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "JSON.stringify(cartForm.withValues('{ \"display\": 4 }',"
+                             " [['title', 'T'], ['width', 400]]))"),
+                      "null");
+
     prv_close(con);
     DTR_PASS();
 }
@@ -2531,6 +2579,133 @@ static void test_cart_page(void)
     DTR_PASS();
 }
 
+static void test_cart_page_screen(void)
+{
+    static const char SIZED[] = "{\n"
+                                "  \"title\": \"Score keeper\",\n"
+                                "  \"code\": \"dist/main.js\",\n"
+                                "  \"display\": { \"width\": 320, \"height\": 181 }\n"
+                                "}\n";
+    static const char BACK[]  = "{\n"
+                                "  \"title\": \"Score keeper\",\n"
+                                "  \"code\": \"dist/main.js\",\n"
+                                "  \"display\": { \"width\": 320, \"height\": 180 }\n"
+                                "}\n";
+    static const char WRONG[] = "{ \"display\": { \"width\": 700, \"height\": 100 } }";
+    const char    *wrong = "problems.problems().some((one) => one.text.includes(\"screen can't\"))";
+    const char    *notice = "cartPage.cartNotice()";
+    dtr_console_t *con    = prv_open();
+
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    prv_click_button(con, "settings:page:1");
+
+    // A side of the game stepped writes both, and the page keeps what the size was
+    prv_click_button(con, "cart:height:plus");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), SIZED);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Game size: 320x181, in cart.json");
+    DTR_ASSERT_EQ_STR(prv_js(con, notice), "The game was 320x180|UNDO");
+    // UNDO, on the line under the form, puts it back, and after that the line is gone
+    prv_click_button(con, "cart:size:undo");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), BACK);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, notice), "");
+    // It is gone too when the size is stepped back to what it was
+    prv_click_button(con, "cart:height:plus");
+    prv_click_button(con, "cart:height:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, notice), "The game was 320x180|UNDO");
+    prv_click_button(con, "cart:height:minus");
+    prv_click_button(con, "cart:height:minus");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, notice), "");
+    // ... when another program makes the game that size again, whose change UNDO would undo
+    prv_click_button(con, "cart:height:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, notice), "The game was 320x180|UNDO");
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", BACK, strlen(BACK)));
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, notice), "");
+    // ... and when the settings are opened again: it is of one visit to the page
+    prv_click_button(con, "cart:height:plus");
+    prv_click_button(con, "settings:close");
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.settingsOpen, st.settingsPage].join()"), "true,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, notice), "");
+    prv_click_button(con, "cart:height:minus");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, notice), "The game was 320x181|UNDO");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), BACK);
+
+    // Only one side may be long: with a width over 480, the height stops at 480
+    prv_set_stepper(con, "cart:width:value", "640");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    prv_set_stepper(con, "cart:height:value", "999");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "{ \"width\": 640, \"height\": 480 }") != NULL);
+    prv_set_stepper(con, "cart:width:value", "9");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "{ \"width\": 64, \"height\": 480 }") != NULL);
+    prv_set_stepper(con, "cart:height:value", "640");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "{ \"width\": 64, \"height\": 640 }") != NULL);
+
+    // The window is three times the game until it is given: 4X writes both its sides, and a
+    // side stepped does
+    prv_click_button(con, "cart:window:4");
+    DTR_ASSERT(strstr(prv_file("cart.json"),
+                      "\"height\": 640, \"windowWidth\": 256, \"windowHeight\": 2560 }") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Window: 256x2560, in cart.json");
+    prv_click_button(con, "cart:windowWidth:plus");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"windowWidth\": 257, \"windowHeight\": 2560 }") !=
+               NULL);
+    prv_click_button(con, "cart:window:3");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"windowWidth\": 192, \"windowHeight\": 1920 }") !=
+               NULL);
+
+    // How it fills the window, and the three switches
+    prv_click_button(con, "cart:scaleMode:4");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"scaleMode\": \"expand\"") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Fills the window: EXPAND, in cart.json");
+    prv_click_button(con, "cart:scaleMode:0");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"scaleMode\": \"integer\"") != NULL);
+    prv_click_button(con, "cart:fullscreen:0");
+    prv_click_button(con, "cart:pauseKey:1");
+    prv_click_button(con, "cart:vsync:1");
+    DTR_ASSERT(strstr(prv_file("cart.json"),
+                      "\"windowHeight\": 1920, \"fullscreen\": true, \"vsync\": false, "
+                      "\"scaleMode\": \"integer\", \"pauseKey\": false }") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Vsync: OFF, in cart.json");
+    // The one that is on already writes nothing
+    (void)prv_js(con, "st.msg = ''; 0");
+    prv_click_button(con, "cart:vsync:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "");
+
+    // A size the game does not get shows as the one it has, and PROBLEMS has it; a side
+    // stepped from there writes both, so that the game gets what the page shows
+    prv_click_button(con, "settings:close");
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", WRONG, strlen(WRONG)));
+    (void)prv_js(
+        con, "globalThis.changes = ['cart.json']; dev.fileChanges = () => changes.splice(0); 0");
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, wrong), "true");
+    prv_click_button(con, "cart:width:plus");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"),
+                      "{ \"display\": { \"width\": 321, \"height\": 180 } }");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, wrong), "false");
+    // What it was is the size the game had, not the one the file asked for
+    prv_click_button(con, "cart:size:undo");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"),
+                      "{ \"display\": { \"width\": 320, \"height\": 180 } }");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_cart_page_text_before_play(void)
 {
     dtr_console_t *con = prv_open();
@@ -2717,6 +2892,64 @@ static void test_play_edit_and_stop(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.settingsOpen].join()"), "6,false");
     DTR_ASSERT_EQ_INT(host->focus, host->game);
     DTR_ASSERT(host->programs[host->game].view.rect.w > 0.0f);
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+static void test_cart_page_restart(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    const char    *notice = "cartPage.cartNotice()";
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 3);
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F5, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_INT((int)dtr_host_game(host)->graphics->height, 180);
+
+    // The game's size changed while it plays: the game keeps the one it started with, and the
+    // line under the form has the button that starts it again
+    prv_host_click(host, "settings");
+    prv_host_click(host, "settings:page:1");
+    prv_host_click(host, "cart:height:plus");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"height\": 181") != NULL);
+    DTR_ASSERT_EQ_INT((int)dtr_host_game(host)->graphics->height, 180);
+    DTR_ASSERT_EQ_STR(prv_js(editor, notice), "The game was 320x180|UNDO|RESTART THE GAME");
+    prv_host_click(host, "cart:size:restart");
+    prv_host_frames(host, 3);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.settingsOpen].join()"), "6,false");
+    DTR_ASSERT_NOT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_INT((int)dtr_host_game(host)->graphics->height, 181);
+
+    // Opened again, the page has no line: the game has the size the file has
+    prv_host_click(host, "settings");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.settingsOpen, st.settingsPage].join()"), "true,1");
+    DTR_ASSERT_EQ_STR(prv_js(editor, notice), "");
+
+    // A size changed on a visit before is still not the game's: the line says what plays
+    prv_host_click(host, "cart:height:plus");
+    prv_host_click(host, "settings:close");
+    prv_host_click(host, "settings");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, notice), "The game that plays is 320x181|RESTART THE GAME");
+    // Stepped back to the size that plays, the button that starts it again is not needed
+    prv_host_click(host, "cart:height:plus");
+    DTR_ASSERT_EQ_STR(prv_js(editor, notice), "The game was 320x182|UNDO|RESTART THE GAME");
+    prv_host_click(host, "cart:height:minus");
+    prv_host_click(host, "cart:height:minus");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, notice), "The game was 320x182|UNDO");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"height\": 181") != NULL);
 
     dtr_host_destroy(host);
     DTR_PASS();
@@ -17052,8 +17285,10 @@ int main(void)
     DTR_RUN_TEST(test_cart_json_values);
     DTR_RUN_TEST(test_settings_screen);
     DTR_RUN_TEST(test_cart_page);
+    DTR_RUN_TEST(test_cart_page_screen);
     DTR_RUN_TEST(test_cart_page_text_before_play);
     DTR_RUN_TEST(test_play_edit_and_stop);
+    DTR_RUN_TEST(test_cart_page_restart);
     DTR_RUN_TEST(test_game_pop_out);
     DTR_RUN_TEST(test_game_states);
     DTR_RUN_TEST(test_play_saves_the_code);

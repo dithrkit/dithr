@@ -332,15 +332,23 @@ in every project, you in this one, or everyone who works on the project.
 [The CLI reference](cli.md#dithrkit-dev-cart-dir) says where they are kept.
 
 **CART** is a form for what `cart.json` says about the game: its title, author,
-version, app id and description, how many frames it draws a second, and how
-often `_fixedUpdate` runs.
+version, app id and description; the size of the game and of its window, how
+the game fills a window of another size, and whether it starts fullscreen, Esc
+pauses it and frames wait for the display; how many frames it draws a second,
+and how often `_fixedUpdate` runs.
 
 ![The CART page of the settings](editor/settings-cart.png)
 
 Each value is written into `cart.json` as you change it, and the rest of the
 file is left as it is. A text is written when you press Enter or go to another
 field; Esc puts back what it was. The game has the new values when it is next
-run. A text longer than the game keeps is marked `too long`, and is not cut. While `cart.json` is open on the CODE tab with edits that are not saved,
+run. A text longer than the game keeps is marked `too long`, and is not cut.
+
+The game can be 64×64 to 640×480 pixels, either way up, and the steppers stop
+there. What you have drawn was drawn for the size the game had, so once you
+change it a line under the form says what it was: UNDO puts it back, and while
+a game plays, RESTART THE GAME starts it again at the new size. 3X and 4X make
+the window that many times the game. While `cart.json` is open on the CODE tab with edits that are not saved,
 the form waits: SAVE CART.JSON on the page saves them.
 [The cart format](cart-format.md) has every field, with those the page does
 not show yet.

@@ -218,7 +218,7 @@ test("checkScreen has the engine's limits, and so has the editor", () => {
 
     for (const file of [
         ["packages", "sdk", "lib", "cart-files.js"],
-        ["packages", "editor", "src", "cart_files.ts"],
+        ["packages", "editor", "src", "cart_form.ts"],
     ]) {
         const text = read(...file);
         const constant = (name) => Number(text.match(new RegExp(`const ${name} = (\\d+);`))[1]);
@@ -229,6 +229,11 @@ test("checkScreen has the engine's limits, and so has the editor", () => {
         assert.equal(Number(width), defined("CONSOLE_FB_WIDTH"));
         assert.equal(Number(height), defined("CONSOLE_FB_HEIGHT"));
     }
+    // The editor's form has the window's limits too
+    const form = read("packages", "editor", "src", "cart_form.ts");
+    const ofForm = (name) => Number(form.match(new RegExp(`const ${name} = (\\d+);`))[1]);
+    assert.equal(ofForm("MAX_WINDOW"), defined("CONSOLE_MAX_WINDOW_SIZE"));
+    assert.equal(ofForm("WINDOW_SCALE"), defined("CONSOLE_WINDOW_SCALE"));
 });
 
 test("exportedCartJson leaves out the editor section and adds cartFormat", (t) => {
