@@ -11,15 +11,27 @@ const { findLink } = require("./safe-path.js");
 // is the art of the picture that export --png makes, which no player reads.
 const NON_RUNTIME_KEYS = new Set(["buildCommand", "code", "editor", "label", "web"]);
 
+// The old Georgian capitals, U+10A0 to U+10C5, which HFS+ pairs with the modern
+// letters at U+10D0 (Unicode pairs them with U+2D00, and U+10D0 with U+1C90)
+const OLD_GEORGIAN = /[\u10a0-\u10c5]/g;
+
 /**
  * A name as a case-insensitive, normalizing file system sees it, so two
  * spellings of one name compare equal ("node_moduleſ" is "node_modules" on
- * macOS and Windows).
+ * macOS and Windows). It folds more than any one file system does, so that
+ * names one of them reads as the same never compare as different: lower case
+ * first, as "ẞ" and "ß" are one name on APFS and only "ß" has an upper case
+ * of two letters. test/fs-names.test.js tries it on the disk the tests run on.
  *
  * @param {string} name
  */
 function foldName(name) {
-    return name.normalize("NFKC").toUpperCase().toLowerCase();
+    return name
+        .normalize("NFKC")
+        .toLowerCase()
+        .toUpperCase()
+        .replace(OLD_GEORGIAN, (letter) => String.fromCharCode(letter.charCodeAt(0) + 0xbf0))
+        .toLowerCase();
 }
 
 /**

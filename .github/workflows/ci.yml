@@ -142,6 +142,30 @@ jobs:
               run: ctest --output-on-failure --timeout 300 -C Debug
 
     # ---------------------------------------------------------------------------
+    #  File names — the SDK's name checks, tried on each system's own disk
+    # ---------------------------------------------------------------------------
+    file-names:
+        name: file names — ${{ matrix.os }}
+        runs-on: ${{ matrix.os }}
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [windows-latest, macos-latest, ubuntu-latest]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: 26
+
+            # The test needs nothing installed. NTFS and APFS each read some pairs
+            # of names as one, and no other job runs the SDK's tests on them
+            - name: Make a file for every name and look for two that are one
+              run: node --test packages/sdk/test/fs-names.test.js
+              env:
+                  DITHR_FS_NAMES: all
+
+    # ---------------------------------------------------------------------------
     #  Linux — GCC / Clang build matrix
     # ---------------------------------------------------------------------------
     linux:
