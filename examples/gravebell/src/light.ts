@@ -42,41 +42,70 @@ export function litAt(x: number, y: number): boolean {
     return lights.some((light) => math.dist(x, y, light.x, light.y) < light.r * STEPS[1]);
 }
 
-function levelAt(reach: number[][], x: number, y: number): number {
-    let level = STEPS.length;
-    for (let i = 0; i < lights.length && level > 0; i++) {
-        const dx = x - lights[i].x;
-        const dy = y - lights[i].y;
-        const far = dx * dx + dy * dy;
-        let step = 0;
-        while (step < STEPS.length && far > reach[i][step]) step++;
-        if (step < level) level = step;
-    }
-    return level;
+/** Black out a run of cells of one row, as dark as its level says. */
+function fillRun(level: number, x0: number, y: number, from: number, to: number): void {
+    if (level === 0 || to <= from) return;
+    gfx.fillp(PATTERNS[level]);
+    gfx.rectfill(x0 + from * CELL, y, x0 + to * CELL - 1, y + CELL - 1, 0);
 }
+
+/** How dark each cell of the row in hand is. */
+const levels: number[] = [];
 
 /** Lay the dark over a rectangle of the map, given in pixels that are multiples of four. */
 export function drawDarkness(x0: number, y0: number, w: number, h: number): void {
     const cols = w / CELL;
     const rows = h / CELL;
+    const black = STEPS.length;
     const reach = lights.map((light) => STEPS.map((step) => step * step * light.r * light.r));
+
+    for (let col = 0; col < cols; col++) levels[col] = black;
 
     for (let row = 0; row < rows; row++) {
         const y = y0 + row * CELL;
-        let from = 0;
-        let level = -1;
-        // Cells of the same darkness side by side are filled as one run
-        for (let col = 0; col <= cols; col++) {
-            const here =
-                col === cols ? -1 : levelAt(reach, x0 + col * CELL + CELL / 2, y + CELL / 2);
-            if (here === level) continue;
-            if (level > 0) {
-                gfx.fillp(PATTERNS[level]);
-                gfx.rectfill(x0 + from * CELL, y, x0 + col * CELL - 1, y + CELL - 1, 0);
+        const middle = y + CELL / 2;
+
+        // Each light is asked only about the cells of this row it can reach: most of a dark
+        // room is black, and asking every cell about every light is what the dark would cost
+        let first = cols;
+        let last = -1;
+        for (let i = 0; i < lights.length; i++) {
+            const steps = reach[i];
+            const dy = middle - lights[i].y;
+            const across = steps[black - 1] - dy * dy;
+            if (across < 0) continue;
+
+            const half = Math.sqrt(across);
+            const lo = Math.max(0, math.flr((lights[i].x - half - x0) / CELL) - 1);
+            const hi = Math.min(cols - 1, math.flr((lights[i].x + half - x0) / CELL) + 1);
+            for (let col = lo; col <= hi; col++) {
+                const dx = x0 + col * CELL + CELL / 2 - lights[i].x;
+                const far = dx * dx + dy * dy;
+                let step = 0;
+                while (step < black && far > steps[step]) step++;
+                if (step < levels[col]) levels[col] = step;
             }
+            if (lo < first) first = lo;
+            if (hi > last) last = hi;
+        }
+
+        // Cells of the same darkness side by side are filled as one run
+        let from = 0;
+        let level = black;
+        for (let col = first; col <= last; col++) {
+            const here = levels[col];
+            levels[col] = black;
+            if (here === level) continue;
+            fillRun(level, x0, y, from, col);
             from = col;
             level = here;
         }
+        if (level !== black && last + 1 < cols) {
+            fillRun(level, x0, y, from, last + 1);
+            from = last + 1;
+            level = black;
+        }
+        fillRun(level, x0, y, from, cols);
     }
     gfx.fillp(0);
 }
