@@ -458,4 +458,5 @@ module.exports = {
     onRequests,
     replyLine,
     serveRequests,
+    startProgram,
 };

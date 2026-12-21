@@ -139,6 +139,12 @@ dithrkit serve 3000
 An option with no value, an unknown option or a port outside 1-65535 is an
 error; `serve` never falls back to a default address.
 
+It prints the page's address and opens it in the browser: `http://127.0.0.1:8080`
+unless you chose another port or address. For this machine the address is a
+number, not `localhost`, as that name can lead to another program that holds the
+same port. With `--host 0.0.0.0` (or `::`) it is this machine's own address,
+`127.0.0.1` (or `[::1]`); with another address or name it is the one you gave.
+
 `serve` answers only requests whose `Host` header names this machine
 (`localhost`, `127.0.0.1`, `[::1]`, or the address given with `--host`); any
 other gets 403, so a web page on another origin cannot read the export through

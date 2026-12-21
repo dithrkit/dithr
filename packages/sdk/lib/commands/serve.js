@@ -4,9 +4,9 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const { execSync } = require("node:child_process");
-const { createStaticHandler } = require("../static-server.js");
+const { createStaticHandler, pageUrl } = require("../static-server.js");
 const { exitOnListenError } = require("../dev-server.js");
+const { pageOpener, startProgram } = require("../dev-requests.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
 function usage(exitCode = 1) {
@@ -74,22 +74,12 @@ exitOnListenError(server, port, "pass another port, e.g. dithrkit serve 8081");
 
 function startServer() {
     server.listen(port, host, () => {
-        const url = `http://localhost:${port}`;
+        const url = pageUrl(host, server.address().address, port);
         console.log(`Serving ${serveDir}`);
         console.log(`  → ${url}`);
         console.log("Press Ctrl+C to stop.\n");
-
-        try {
-            const cmd =
-                process.platform === "win32"
-                    ? `start ${url}`
-                    : process.platform === "darwin"
-                      ? `open ${url}`
-                      : `xdg-open ${url}`;
-            execSync(cmd, { stdio: "ignore" });
-        } catch {
-            // ignore
-        }
+        // A browser that does not open is no error: the address is printed
+        void startProgram(pageOpener(url));
     });
 }
 

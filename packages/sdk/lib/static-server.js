@@ -58,6 +58,25 @@ function hostnameOf(header) {
 }
 
 /**
+ * A host as a browser writes it in a URL and sends it in a Host header: lower
+ * case, an address in its one short form, IPv6 in brackets. `::0` is `[::]`,
+ * `0` is `0.0.0.0` and `::ffff:127.0.0.1` is `[::ffff:7f00:1]`.
+ *
+ * @param {string} host  A name or an address, IPv6 with or without brackets
+ * @returns {string}
+ */
+function urlHost(host) {
+    const bare = host.toLowerCase().replace(/^\[(.*)\]$/, "$1");
+    const text = net.isIP(bare) === 6 ? `[${bare}]` : bare;
+    try {
+        return new URL(`http://${text}`).hostname || text;
+    } catch {
+        // Not a host of a URL (an address with a zone, say): as it was given
+        return text;
+    }
+}
+
+/**
  * Whether a request's Host header names this machine. A page on another
  * origin can make a browser send requests here under a name of its own (DNS
  * rebinding); the Host header then gives it away. Allowed: localhost,
@@ -73,12 +92,33 @@ function isAllowedHost(header, boundHost) {
     const name = hostnameOf(header);
     if (name === null) return false;
     if (name === "localhost" || name === "127.0.0.1" || name === "[::1]") return true;
-    const bound = boundHost.toLowerCase().replace(/^\[(.*)\]$/, "$1");
-    if (name === bound || name === `[${bound}]`) return true;
-    if (bound === "0.0.0.0" || bound === "::") {
-        return net.isIP(name.replace(/^\[(.*)\]$/, "$1")) !== 0;
-    }
+    const bound = urlHost(boundHost);
+    // An address may be written in more than one way; a name is taken as it is
+    const isNumber = net.isIP(name.replace(/^\[(.*)\]$/, "$1")) !== 0;
+    if (name === bound || (isNumber && urlHost(name) === bound)) return true;
+    if (bound === "0.0.0.0" || bound === "[::]") return isNumber;
     return false;
+}
+
+/**
+ * The address to give a browser for a server on this machine. It is a number
+ * where it can be, not `localhost`: that name can lead to another address
+ * (`::1` for `127.0.0.1`), where another program may hold the same port. A
+ * server on every interface is reached at this machine's own address. Another
+ * name is kept, as the server answers to the name it was given.
+ *
+ * @param {string} host  The address or name the server was asked to listen on
+ * @param {string} address  The address it listens on (`server.address().address`)
+ * @param {number} port
+ * @returns {string}
+ */
+function pageUrl(host, address, port) {
+    let name = urlHost(host);
+    const isName = net.isIP(name.replace(/^\[(.*)\]$/, "$1")) === 0;
+    if (isName && (address === "127.0.0.1" || address === "::1")) name = urlHost(address);
+    if (name === "0.0.0.0") name = "127.0.0.1";
+    else if (name === "[::]") name = "[::1]";
+    return `http://${name}:${port}`;
 }
 
 /**
@@ -203,6 +243,7 @@ module.exports = {
     createStaticHandler,
     getMime,
     isAllowedHost,
+    pageUrl,
     pickEncoding,
     resolveServedFile,
     sendFile,
