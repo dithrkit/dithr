@@ -552,7 +552,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'tileH?: number',
                                 ],
                                 gives: 'boolean',
-                                text: "Make an empty sprite sheet in place of the one there is: 128 by 128 pixels with sprites of 8 by 8, unless given. Every sprite's flags are cleared. Returns false for a side over 4096, or of 0 or less.",
+                                text: "Make an empty sprite sheet in place of the one there is: 128 by 128 pixels with sprites of 8 by 8, unless given. Every sprite's flags are cleared. Returns false for a side over 1024, or of 0 or less.",
                             },
                         ],
                         text: '',
@@ -579,7 +579,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['hex: string'],
                                 gives: 'boolean',
-                                text: 'Load the sprite sheet from hex text: that of `sheetData` for a sheet of the same size, or that of a .hex file, whose lines give the size. Returns false, changing nothing, for any other.',
+                                text: 'Load the sprite sheet from hex text: that of `sheetData` for a sheet of the same size, or that of a .hex file, whose lines give the size, at most 1024 by 1024 pixels. Returns false, changing nothing, for any other.',
                             },
                         ],
                         text: '',

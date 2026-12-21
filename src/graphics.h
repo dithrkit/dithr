@@ -898,10 +898,12 @@ bool dtr_gfx_remove_color(dtr_graphics_t *gfx, int32_t idx, int32_t replacement)
 /**
  * \brief           Largest sprite sheet width or height, in pixels
  *
- * Keeps width * height well inside int32 (pixel indices) and 32-bit
- * size_t (wasm).
+ * A sheet of this size holds the most sprites there can be (1024 in the
+ * default build) when they are 32 by 32 pixels or less, and 256 of the
+ * largest a cart may have, 64 by 64. A PNG of it takes 14 MiB to read at
+ * most, and width * height stays well inside int32 (pixel indices).
  */
-#define DTR_SHEET_MAX_DIM 4096
+#define DTR_SHEET_MAX_DIM 1024
 
 /**
  * \brief           Load sprite sheet from raw RGBA data and quantise to palette

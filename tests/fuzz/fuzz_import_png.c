@@ -9,6 +9,7 @@
 
 #include "cart_import.h"
 #include "console_defs.h"
+#include "graphics.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -25,7 +26,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     }
     pixels = dtr_import_png_mem(data, size, &wid, &hgt);
     if (pixels != NULL) {
-        if (wid <= 0 || hgt <= 0 || wid > 4096 || hgt > 4096) {
+        if (wid <= 0 || hgt <= 0 || wid > DTR_SHEET_MAX_DIM || hgt > DTR_SHEET_MAX_DIM) {
             abort();
         }
         DTR_FREE(pixels);
