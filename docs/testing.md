@@ -112,6 +112,17 @@ The C suites above are not all there is. Each of these runs on its own:
 | Published-package test | `tests/npm-published-e2e.js`  | `node tests/npm-published-e2e.js <version>`: the same, from the packages on npm (CI runs it after a release)     |
 | Benchmarks             | `tests/perf/`                 | `-DDTR_BUILD_PERF=ON`, then `ctest -L perf` (see the [performance guide](performance-guide.md))                  |
 
+One SDK test tries the names a cart file may hold on the disk it runs on:
+`fs-names.test.js` makes a file for every name of one shape and fails when the
+disk reads two of them as one file that the SDK calls two names. It takes some
+seconds, so it is skipped unless `DITHR_FS_NAMES=all` is set, as CI sets it in
+the `file names` jobs on Windows, macOS and Linux. Run it that way after a
+change to `foldName` or `nameProblem`:
+
+```bash
+DITHR_FS_NAMES=all node --test packages/sdk/test/fs-names.test.js
+```
+
 `packages/sdk/test/api-parity.test.js` checks that every function bound in
 `src/api/<ns>_api.c` appears in `packages/sdk/types/dithr.d.ts` and
 `docs/api-reference.md`. Run the SDK tests with a current Node (26 LTS); an older
