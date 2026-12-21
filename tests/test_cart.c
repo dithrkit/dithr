@@ -1108,7 +1108,7 @@ static void test_cart_persist_title_cannot_escape_pref_dir(void)
     DTR_ASSERT(dtr_cart_persist_save(cart));
     dtr_cart_destroy(cart);
 
-    safe_dir = dtr_cart_save_root("_._dithr_test_escape-0000000000000000");
+    safe_dir = dtr_cart_save_root("_._dithr_test_escape-0000000000000000", true);
     DTR_ASSERT_NOT_NULL(safe_dir);
     SDL_snprintf(safe_file, sizeof(safe_file), "%ssave.json", safe_dir);
     DTR_ASSERT(SDL_GetPathInfo(safe_file, NULL));
@@ -1149,7 +1149,7 @@ static void test_cart_persist_escapes_values(void)
     DTR_ASSERT_NEAR(dtr_cart_dget(cart, 2), 7.5, 0.001);
     dtr_cart_destroy(cart);
 
-    dir = dtr_cart_save_root("dithr_test_persist_escape-0000000000000000");
+    dir = dtr_cart_save_root("dithr_test_persist_escape-0000000000000000", true);
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     SDL_RemovePath(file);
@@ -1205,7 +1205,7 @@ static void test_cart_persist_truncates_utf8_on_boundary(void)
     DTR_ASSERT_EQ_INT(cart->kv_count, 2);
     dtr_cart_destroy(cart);
 
-    dir = dtr_cart_save_root("dithr_test_persist_utf8-0000000000000000");
+    dir = dtr_cart_save_root("dithr_test_persist_utf8-0000000000000000", true);
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     SDL_RemovePath(file);
@@ -1398,16 +1398,16 @@ static void test_cart_persist_keyed_by_origin(void)
     DTR_ASSERT(cart->origin == 0);
     dtr_cart_destroy(cart);
 
-    dir = dtr_cart_save_root("dithr_test_origin-0431135276d28808");
+    dir = dtr_cart_save_root("dithr_test_origin-0431135276d28808", true);
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     SDL_RemovePath(file);
     SDL_RemovePath(dir);
     SDL_free(dir);
-    // Loading made the other cart's folder too
-    dir = dtr_cart_save_root("dithr_test_origin-5275a8b9f599fb55");
+    // Loading made no folder for the cart that saved nothing
+    dir = dtr_cart_save_root("dithr_test_origin-5275a8b9f599fb55", false);
     DTR_ASSERT_NOT_NULL(dir);
-    SDL_RemovePath(dir);
+    DTR_ASSERT(!SDL_GetPathInfo(dir, NULL));
     SDL_free(dir);
     DTR_PASS();
 }
@@ -1458,7 +1458,7 @@ static void test_cart_persist_keeps_damaged_save(void)
     DTR_ASSERT(dtr_cart_persist_save(cart));
     dtr_cart_destroy(cart);
 
-    dir = dtr_cart_save_root("dithr_test_damaged_save-0000000000000000");
+    dir = dtr_cart_save_root("dithr_test_damaged_save-0000000000000000", true);
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     DTR_ASSERT_EQ_INT(prv_count_prefixed(dir, "save.json.tmp"), 0);
@@ -1505,7 +1505,7 @@ static void test_cart_persist_retries_failed_write_at_close(void)
     char        file[1100];
     char        inner[1200];
 
-    dir = dtr_cart_save_root("dithr_test_retry_save-0000000000000000");
+    dir = dtr_cart_save_root("dithr_test_retry_save-0000000000000000", true);
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     SDL_snprintf(inner, sizeof(inner), "%ssave.json/keep", dir);
@@ -1553,7 +1553,7 @@ static void test_cart_save_root_follows_env(void)
     SDL_strlcpy(before, was != NULL ? was : "", sizeof(before));
 
     DTR_ASSERT(SDL_setenv_unsafe("DITHR_SAVE_DIR", "dithr_test_moved", 1) == 0);
-    dir = dtr_cart_save_root("abc-0000000000000000");
+    dir = dtr_cart_save_root("abc-0000000000000000", true);
     DTR_ASSERT_NOT_NULL(dir);
     DTR_ASSERT_EQ_STR(dir, "dithr_test_moved/abc-0000000000000000/");
     DTR_ASSERT(SDL_GetPathInfo(dir, &info));
@@ -1561,6 +1561,86 @@ static void test_cart_save_root_follows_env(void)
     (void)SDL_RemovePath("dithr_test_moved/abc-0000000000000000");
     (void)SDL_RemovePath("dithr_test_moved");
     SDL_free(dir);
+
+    DTR_ASSERT(SDL_setenv_unsafe("DITHR_SAVE_DIR", before, 1) == 0);
+    DTR_PASS();
+}
+
+// A cart that is opened and never saves leaves no folder: the first write makes it
+static void test_cart_save_folder_made_by_first_write(void)
+{
+    SDL_PathInfo info;
+    dtr_cart_t  *cart;
+    char        *dir;
+    char         file[1100];
+
+    dir = dtr_cart_save_root("dithr_test_no_folder-0000000000000000", false);
+    DTR_ASSERT_NOT_NULL(dir);
+    SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
+    (void)SDL_RemovePath(file);
+    (void)SDL_RemovePath(dir);
+
+    cart = dtr_cart_create();
+    SDL_strlcpy(cart->meta.title, "dithr_test_no_folder", sizeof(cart->meta.title));
+    DTR_ASSERT(dtr_cart_persist_load(cart));
+    DTR_ASSERT(!cart->save_load_failed);
+    DTR_ASSERT(!SDL_GetPathInfo(dir, NULL));
+
+    // Closing a cart that changed nothing writes nothing
+    dtr_cart_persist_close(cart);
+    DTR_ASSERT(!SDL_GetPathInfo(dir, NULL));
+
+    dtr_cart_dset(cart, 0, 7.0);
+    DTR_ASSERT(dtr_cart_persist_save(cart));
+    DTR_ASSERT(SDL_GetPathInfo(dir, &info));
+    DTR_ASSERT(info.type == SDL_PATHTYPE_DIRECTORY);
+    DTR_ASSERT(SDL_GetPathInfo(file, NULL));
+    dtr_cart_destroy(cart);
+
+    (void)SDL_RemovePath(file);
+    (void)SDL_RemovePath(dir);
+    SDL_free(dir);
+    DTR_PASS();
+}
+
+/*
+ * Without DITHR_SAVE_DIR the folder is where SDL_GetPrefPath("dithr", folder) puts
+ * it, so saves made by earlier versions are still found. Asking SDL makes the
+ * folder, in the user's own settings folder: it is removed again.
+ */
+static void test_cart_save_root_is_the_pref_path(void)
+{
+    const char *name = "dithr_test_pref_path-0000000000000000";
+    const char *was;
+    char        before[1024];
+    char       *dir;
+    char       *pref;
+
+    was = SDL_getenv_unsafe("DITHR_SAVE_DIR");
+    SDL_strlcpy(before, was != NULL ? was : "", sizeof(before));
+    DTR_ASSERT(SDL_setenv_unsafe("DITHR_SAVE_DIR", "", 1) == 0);
+
+    dir = dtr_cart_save_root(name, false);
+    DTR_ASSERT_NOT_NULL(dir);
+    // This folder is not in the build folder: one left by a run that stopped early goes first
+    (void)SDL_RemovePath(dir);
+    DTR_ASSERT(!SDL_GetPathInfo(dir, NULL));
+
+    pref = SDL_GetPrefPath("dithr", name);
+    DTR_ASSERT_NOT_NULL(pref);
+    DTR_ASSERT_EQ_STR(dir, pref);
+    (void)SDL_RemovePath(pref);
+    DTR_ASSERT(!SDL_GetPathInfo(dir, NULL));
+
+    // Asked to make it, it is there
+    SDL_free(dir);
+    dir = dtr_cart_save_root(name, true);
+    DTR_ASSERT_NOT_NULL(dir);
+    DTR_ASSERT_EQ_STR(dir, pref);
+    DTR_ASSERT(SDL_GetPathInfo(dir, NULL));
+    (void)SDL_RemovePath(dir);
+    SDL_free(dir);
+    SDL_free(pref);
 
     DTR_ASSERT(SDL_setenv_unsafe("DITHR_SAVE_DIR", before, 1) == 0);
     DTR_PASS();
@@ -1629,6 +1709,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_persist_keeps_damaged_save);
     DTR_RUN_TEST(test_cart_persist_retries_failed_write_at_close);
     DTR_RUN_TEST(test_cart_save_root_follows_env);
+    DTR_RUN_TEST(test_cart_save_folder_made_by_first_write);
+    DTR_RUN_TEST(test_cart_save_root_is_the_pref_path);
     DTR_RUN_TEST(test_cart_persist_keyed_by_origin);
     DTR_RUN_TEST(test_cart_persist_overwrite);
 
