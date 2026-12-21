@@ -8,6 +8,7 @@
 // questions the FILES pane asks (file_ops.ts), and for PROBLEMS, which lists
 // each of them that is not there (problems.ts).
 
+import { MAX_LONG, MAX_SHORT, MIN_SIDE, SCREEN, intOf, sizeAllowed } from './cart_form.js';
 import { fileExists, isFileAt, listFolder, normalPath, readText, writeStamp } from './fileio.js';
 import { projectFiles } from './files_pane.js';
 import { Step, placeIn } from './json_edit.js';
@@ -163,21 +164,6 @@ function lostStart(text: string): DevMessage[] {
     ];
 }
 
-// The engine's limits (CONSOLE_FB_* in src/console_defs.h)
-const SCREEN = { width: 320, height: 180 };
-const MIN_SIDE = 64;
-const MAX_LONG = 640;
-const MAX_SHORT = 480;
-
-/** A side as the engine reads it: the default for a missing one or an object, with no fraction. */
-function sideOf(value: unknown, missing: number): number {
-    try {
-        return Math.trunc(Number(value ?? missing)) || 0;
-    } catch {
-        return missing;
-    }
-}
-
 /** The problem of a screen the game does not get, if cart.json asks for one. */
 function wrongScreen(text: string): DevMessage[] {
     let display: any;
@@ -187,12 +173,12 @@ function wrongScreen(text: string): DevMessage[] {
     } catch {
         return [];
     }
-    const width = sideOf(display?.width, SCREEN.width);
-    const height = sideOf(display?.height, SCREEN.height);
+    const width = intOf(display?.width, SCREEN.width);
+    const height = intOf(display?.height, SCREEN.height);
     const long = Math.max(width, height);
     const short = Math.min(width, height);
 
-    if (short >= MIN_SIDE && short <= MAX_SHORT && long <= MAX_LONG) return [];
+    if (sizeAllowed(width, height)) return [];
     const side = (short < MIN_SIDE ? short : long) === width ? 'width' : 'height';
     return [
         {

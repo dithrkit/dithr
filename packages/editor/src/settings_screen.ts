@@ -12,7 +12,7 @@
 // or Mod+, closes the page. The controls are the kit's, pressed as they are
 // drawn.
 
-import { drawCartPage, settleCartPage } from './cart_page.js';
+import { drawCartPage, openCartPage, settleCartPage } from './cart_page.js';
 import { closeAskOpen } from './close_ask.js';
 import { CODE_FONT, FONT_SIZES } from './config.js';
 import { fileOpOpen } from './file_ops.js';
@@ -213,6 +213,7 @@ export function toggleSettings(): void {
     // Neither a control of the tab under it nor one of its own keeps the keys
     kit.setFocus(null);
     if (!st.settingsOpen) return;
+    openCartPage();
     st.helpOverlay = false;
     // What its bar says is about the settings
     st.msg = '';
