@@ -1221,10 +1221,9 @@ static void test_map_resize(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "default,64,64,");
 
-    // Tab goes to the width: digits only, four at most
+    // Tab goes to the width, all of it chosen: what is typed takes its place, digits only, four
+    // at most
     prv_tap(con, SDL_SCANCODE_TAB);
-    prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_type(con, "4a8x123");
     prv_tap(con, SDL_SCANCODE_HOME);
     prv_tap(con, SDL_SCANCODE_DELETE);
@@ -1233,12 +1232,12 @@ static void test_map_resize(void)
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, MAP_FORM), "default,12,64,");
-    prv_tap(con, SDL_SCANCODE_BACKSPACE);
-    prv_type(con, "0");
-    // ... and Shift+Tab back
+    prv_type(con, "60");
+    // ... and Shift+Tab back: End leaves the number to be added to
     prv_key(con, SDL_SCANCODE_LSHIFT, true);
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    prv_tap(con, SDL_SCANCODE_END);
     prv_type(con, "8");
     prv_tap(con, SDL_SCANCODE_RETURN);
     prv_frames(con, 1);
@@ -1872,9 +1871,9 @@ static void test_code_double_and_triple_click(void)
     prv_move(con, text[0] + (12 * cw) + (cw / 2), text[1] + (3 * lh) + (lh / 2));
     prv_frames(con, 1);
 
-    // Holding still selects nothing: the selection starts and ends at the cursor
+    // Holding still selects nothing
     prv_press_nth(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,12,3,12");
+    DTR_ASSERT_EQ_STR(prv_js(con, sel), "none");
 
     // The second press selects the word, the third the line
     prv_press_nth(con, 2);
@@ -1887,7 +1886,7 @@ static void test_code_double_and_triple_click(void)
 
     // A press the system counts as a new one places the cursor again
     prv_press_nth(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, sel), "3,12,3,12");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.anchor === null, st.cy, st.cx].join()"), "true,3,12");
 
     // Dragging after a double click selects by whole words: on to "points"
     prv_button_nth(con, SDL_BUTTON_LEFT, true, 2);
@@ -1926,6 +1925,69 @@ static void test_code_double_and_triple_click(void)
     DTR_PASS();
 }
 
+/*
+ * A click chooses no text, so the first key after it does its own work: Backspace
+ * and Delete take a character, and a line that is copied is not left half chosen.
+ */
+static void test_code_keys_after_a_click(void)
+{
+    dtr_console_t *con = prv_open();
+    int            text[4];
+    int            cw;
+    int            lh;
+
+    // Line 3 is "function addScore(points) {": a press before the S, held as a hand holds it
+    prv_cell(con, &cw, &lh);
+    prv_area(con, "codeText", text);
+    prv_move(con, text[0] + (12 * cw) + (cw / 2), text[1] + (3 * lh) + (lh / 2));
+    prv_frames(con, 1);
+    prv_press_nth(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.anchor === null, st.cy, st.cx].join()"), "true,3,12");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[3]"), "function adScore(points) {");
+    prv_press_nth(con, 1);
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[3]"), "function adSore(points) {");
+    // One step of undo for each
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[3]"), "function adScore(points) {");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[3]"), "function addScore(points) {");
+
+    // Ctrl+D after a click copies the line and chooses nothing
+    prv_press_nth(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_D);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.anchor === null, st.cy, st.buf[4]].join('|')"),
+                      "true|4|function addScore(points) {");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+
+    // A drag out and back chooses nothing either: Backspace takes one character
+    prv_button_nth(con, SDL_BUTTON_LEFT, true, 1);
+    prv_frames(con, 2);
+    prv_move(con, text[0] + (20 * cw) + (cw / 2), text[1] + (3 * lh) + (lh / 2));
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.anchor.y, st.anchor.x, st.cy, st.cx].join()"), "3,12,3,20");
+    prv_move(con, text[0] + (12 * cw) + (cw / 2), text[1] + (3 * lh) + (lh / 2));
+    prv_frames(con, 2);
+    prv_button_nth(con, SDL_BUTTON_LEFT, false, 1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx].join()"), "3,12");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.anchor === null, st.buf[3]].join('|')"),
+                      "true|function adScore(points) {");
+
+    // Shift with an arrow key there and back does the same
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[3]"), "function adcore(points) {");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_code_click_when_scrolled(void)
 {
     dtr_console_t *con = prv_open();
@@ -1957,6 +2019,57 @@ static void test_code_click_when_scrolled(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.oy, st.ox].join()"), "16,40");
     prv_click(con, text[0] + text[2] - 20, text[1] + (8 * lh) + (lh / 2));
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx, st.buf[24]].join()"), "24,14,line number 14");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
+ * SHEET marks each sprite that has nothing drawn with faint lines at its left and top, so an
+ * empty sheet shows where its sprites are. No line lies over a sprite that has a drawing.
+ */
+static void test_sheet_marks_empty_sprites(void)
+{
+    dtr_console_t *con = prv_open();
+    int            cell[4];
+    int            pos_x;
+    int            pos_y;
+    int            sprite;
+    char           code[128];
+
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 2);
+    // The first sprite of the top row, after the one chosen, with nothing drawn
+    sprite =
+        SDL_atoi(prv_js(con,
+                        "(() => { const z = sheetStrip.stripZoom(); "
+                        "const tw = sheetStrip.stripCellW() / z, th = sheetStrip.stripCellH() / z; "
+                        "globalThis.tileSize = [tw, th]; "
+                        "for (let n = 1; n < sheetStrip.sheetCols(); n++) { let any = false; "
+                        "for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) "
+                        "if (gfx.sget(n * tw + x, y)) any = true; "
+                        "if (!any) return n; } return -1; })()"));
+    DTR_ASSERT(sprite > 0);
+    cell[2] = SDL_atoi(prv_js(con, "sheetStrip.stripCellW()"));
+    cell[3] = SDL_atoi(prv_js(con, "sheetStrip.stripCellH()"));
+    prv_strip_cell(con, "sprGrid", sprite, &pos_x, &pos_y);
+    cell[0] = pos_x - (cell[2] >> 1);
+    cell[1] = pos_y - (cell[3] >> 1);
+    // The pointer is elsewhere: the sprite under it is outlined
+    prv_move(con, 4, 4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, 3),
+                      cell[2] + cell[3] - 1); // UI_SHADE
+
+    // One pixel drawn in it, and its lines are gone; cleared, and they are back
+    snprintf(code, sizeof(code), "gfx.sset(%d * tileSize[0] + 2, 3, 7)", sprite);
+    (void)prv_js(con, code);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, 3), 0);
+    snprintf(code, sizeof(code), "gfx.sset(%d * tileSize[0] + 2, 3, 0)", sprite);
+    (void)prv_js(con, code);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, 3), cell[2] + cell[3] - 1);
 
     prv_close(con);
     DTR_PASS();
@@ -12308,6 +12421,7 @@ static void test_sprite_pane(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.typing(), st.sprSel].join()"), "false,40");
     // A press on the canvas that ends the typing keeps the number and paints nothing
     prv_click_button(con, "sprNumber:value");
+    prv_tap(con, SDL_SCANCODE_END);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_area(con, "sprCanvas", area);
     prv_click(con, area[0] + area[2] / 2, area[1] + area[3] / 2);
@@ -12319,6 +12433,7 @@ static void test_sprite_pane(void)
 
     // ... and so does one on the sheet, which does not choose the sprite it lands on
     prv_click_button(con, "sprNumber:value");
+    prv_tap(con, SDL_SCANCODE_END);
     prv_type(con, "2");
     prv_strip_cell(con, "sprGrid", 9, &pos_x, &pos_y);
     prv_click(con, pos_x, pos_y);
@@ -12353,6 +12468,7 @@ static void test_sprite_pane(void)
     DTR_ASSERT_EQ_STR(prv_js(con, chosen), "14,2,2");
     // A number typed is the sprite, in the middle of a block too; the first is reached from it
     prv_click_button(con, "sprNumber:value");
+    prv_tap(con, SDL_SCANCODE_END);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_tap(con, SDL_SCANCODE_RETURN);
     prv_frames(con, 1);
@@ -12860,6 +12976,7 @@ static void test_map_objects_pane(void)
     prv_frames(con, 1);
     prv_click_button(con, "mapObjX:value");
     prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_END);
     prv_type(con, "0");
     DTR_ASSERT_EQ_STR(prv_js(con, OBJECTS), "box:door:160:16:33:24");
     prv_click_button(con, "top:undo");
@@ -13708,6 +13825,7 @@ static void test_sfx_envelope(void)
     // ... and when it is on OFF, which stays off
     prv_click_button(con, "sfxEnv:envAttack:value");
     prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_END);
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_type(con, "5");
     prv_click_button(con, "sfxEnvOn:1");
@@ -14774,8 +14892,50 @@ static void test_uikit_controls(void)
     prv_type(con, "9");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sprite"), "12");
+    // A press chooses the whole number: what is typed takes its place
     prv_click_button(con, "kit:sprite:value");
+    prv_frames(con, 1);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 8) > 0); // UI_DKGREY: it is chosen
     prv_type(con, "9");
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 8) == 0);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sprite"), "9");
+    // A second press on it, or a key that moves the caret, leaves the number to be changed
+    prv_click_button(con, "kit:sprite:value");
+    prv_click_button(con, "kit:sprite:value");
+    prv_type(con, "1");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sprite"), "91");
+    prv_click_button(con, "kit:sprite:value");
+    prv_tap(con, SDL_SCANCODE_HOME);
+    prv_type(con, "1");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sprite"), "191");
+    // Ctrl+A chooses it again, and so does a double press
+    prv_click_button(con, "kit:sprite:value");
+    prv_tap(con, SDL_SCANCODE_END);
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "12");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sprite"), "12");
+    prv_click_button(con, "kit:sprite:value");
+    prv_tap(con, SDL_SCANCODE_END);
+    prv_press_nth(con, 1);
+    prv_press_nth(con, 2);
+    prv_type(con, "34");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sprite"), "34");
+    // A number that fills its box can still be typed over, and Backspace empties one chosen
+    prv_click_button(con, "kit:sprite:value");
+    prv_type(con, "129");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_click_button(con, "kit:sprite:value");
+    prv_type(con, "5");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sprite"), "5");
+    prv_click_button(con, "kit:sprite:value");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "129");
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sprite"), "129");
     prv_click_button(con, "kit:sprite:value");
@@ -17894,10 +18054,12 @@ int main(void)
     DTR_RUN_TEST(test_no_vim_mode);
     DTR_RUN_TEST(test_code_click_places_cursor);
     DTR_RUN_TEST(test_code_double_and_triple_click);
+    DTR_RUN_TEST(test_code_keys_after_a_click);
     DTR_RUN_TEST(test_code_click_when_scrolled);
     DTR_RUN_TEST(test_code_font_size);
     DTR_RUN_TEST(test_sprite_palette_and_canvas);
     DTR_RUN_TEST(test_sprite_content_layer);
+    DTR_RUN_TEST(test_sheet_marks_empty_sprites);
     DTR_RUN_TEST(test_palette_editing);
     DTR_RUN_TEST(test_colour_picker);
     DTR_RUN_TEST(test_help_covers_the_content);

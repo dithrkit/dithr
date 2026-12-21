@@ -2,10 +2,13 @@
 //
 // A number between a minus and a plus button. A press steps it, by ten steps
 // with Shift, and goes on stepping while the button is held. A press on the
-// number lets you type one: Enter keeps it, Esc puts the old one back.
+// number lets you type one: the whole number is chosen, so what is typed takes
+// its place, and a second press or an arrow key leaves it to be changed. Enter
+// keeps the number, Esc puts the old one back.
 
 import { Changed, Icon } from './button.js';
 import { ControlOpts, appeared, covered, control, focus, setFocus } from './core.js';
+import { modKey } from './field.js';
 import { charW, edge, fill, print, textMid, textW } from './text.js';
 import { size, theme } from './theme.js';
 
@@ -54,6 +57,8 @@ let typingId = '';
 let typed = '';
 let typedFrom = 0;
 let caret = 0;
+/** All of it is chosen: what is typed next takes its place. */
+let whole = false;
 
 /** A number that was being typed when another stepper took the keys: whose, and its text. */
 let leftId = '';
@@ -74,6 +79,53 @@ function settle(value: number, opts: StepperOpts): number {
 /** The number that typed text stands for, or `value` when it stands for none. */
 function typedNumber(text: string, value: number): number {
     return text === '' || isNaN(Number(text)) ? value : Number(text);
+}
+
+/** What a frame's keys did to the number being typed. */
+interface Typing {
+    changed: boolean;
+    submitted: boolean;
+    cancelled: boolean;
+}
+
+/** Apply a frame's keys to the number being typed, between `least` and `most`. */
+function typeKeys(least: number, most: number): Typing {
+    const limits: DithrUiTextFieldOpts = {
+        max: Math.max(String(least).length, String(most).length),
+        allow: least < 0 ? '-0123456789' : '0123456789',
+    };
+
+    if (modKey()) {
+        if (key.btnp(key.A)) whole = typed !== '';
+        return { changed: false, submitted: false, cancelled: false };
+    }
+    if (whole) {
+        // All of it is chosen: ask what was typed, which takes its place
+        const probe = ui.textField('', limits);
+        let changed = false;
+        if (probe.text !== '') {
+            typed = probe.text;
+            caret = typed.length;
+            whole = false;
+            changed = true;
+        } else if (key.btnr(key.BACKSPACE) || key.btnr(key.DELETE)) {
+            typed = '';
+            caret = 0;
+            whole = false;
+            changed = true;
+        } else if (key.btnr(key.LEFT) || key.btnp(key.HOME)) {
+            caret = 0;
+            whole = false;
+        } else if (key.btnr(key.RIGHT) || key.btnp(key.END)) {
+            caret = typed.length;
+            whole = false;
+        }
+        return { changed, submitted: probe.submitted, cancelled: probe.cancelled };
+    }
+    const edit = ui.textField(typed, { ...limits, caret });
+    typed = edit.text;
+    caret = edit.caret;
+    return { changed: edit.changed, submitted: edit.submitted, cancelled: edit.cancelled };
 }
 
 /**
@@ -163,17 +215,16 @@ export function stepper(
         typed = String(value);
         typedFrom = value;
         caret = typed.length;
+        whole = true;
+    } else if (typingId === valueId && res.pressed) {
+        // A press on a number being typed leaves it to be changed, a double press chooses it again
+        whole = res.clicks >= 2 && typed !== '';
+        caret = typed.length;
     }
     // Something lies over it now: the keys are no longer its own
     if ((opts.disabled || covered()) && focus() === valueId) setFocus(null);
     if (focus() === valueId && typingId === valueId) {
-        const edit = ui.textField(typed, {
-            caret,
-            max: Math.max(String(opts.min).length, String(opts.max).length),
-            allow: opts.min < 0 ? '-0123456789' : '0123456789',
-        });
-        typed = edit.text;
-        caret = edit.caret;
+        const edit = typeKeys(opts.min, opts.max);
         if (edit.submitted || edit.cancelled) {
             setFocus(null);
             typingId = '';
@@ -198,6 +249,9 @@ export function stepper(
     if (typingId === valueId) {
         const left = field.x + Math.floor((field.w - textW(typed)) / 2);
         edge(field, theme.focus);
+        if (whole && typed !== '') {
+            fill({ x: left, y: field.y + 2, w: textW(typed), h: field.h - 4 }, theme.select);
+        }
         print(typed, left, midY, theme.text);
         gfx.line(
             left + caret * charW(),
