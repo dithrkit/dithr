@@ -87,6 +87,7 @@ import { whereText } from "../../packages/editor/src/map_rooms.js";
 import * as mapObjects from "../../packages/editor/src/map_objects.js";
 import { flagText } from "../../packages/editor/src/map_panes.js";
 import * as mapTiles from "../../packages/editor/src/map_tiles.js";
+import * as mapView from "../../packages/editor/src/map_view.js";
 import { saveMapToDisk } from "../../packages/editor/src/map_editor.js";
 import * as mapFiles from "../../packages/editor/src/map_files.js";
 import * as help from "../../packages/editor/src/help.js";
@@ -205,6 +206,7 @@ Object.assign(globalThis, {
     mapHist,
     mapObjects,
     mapTiles,
+    mapView,
     whereText,
     kitScene,
 });

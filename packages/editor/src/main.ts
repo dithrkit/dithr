@@ -284,6 +284,7 @@ export function _save() {
         mapGridOn: st.mapGridOn,
         mapRooms: st.mapRooms,
         mapZoom: st.mapZoom,
+        mapFit: st.mapFit,
         mapGhostLayers: st.mapGhostLayers,
         mapLayerVis: st.mapLayerVis,
         mapMinimap: st.mapMinimap,
@@ -378,6 +379,7 @@ export function _restore(s: any): void {
     st.mapGridOn = s.mapGridOn !== undefined ? s.mapGridOn : true;
     st.mapRooms = s.mapRooms !== undefined ? s.mapRooms : true;
     st.mapZoom = s.mapZoom || mapOpenZoom();
+    st.mapFit = s.mapFit || false;
     st.mapGhostLayers = s.mapGhostLayers || false;
     st.mapLayerVis = s.mapLayerVis || [];
     st.mapMinimap = s.mapMinimap !== undefined ? s.mapMinimap : true;

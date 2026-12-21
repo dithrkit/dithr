@@ -45,6 +45,18 @@ a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
   the file is left as it is. After the game's size is changed, the page says what it
   was, with UNDO, and RESTART THE GAME while one plays. While `cart.json` is open on the
   CODE tab with edits that are not saved, the form waits for them to be saved.
+- **FIT on the MAP tab shows the whole map.** Beside the Zoom stepper is a FIT button,
+  with the key 0: the whole map in view, with its tiles as large as that lets them be,
+  up to the most the view zooms to. That is seldom a whole zoom (a 40 by 22 map of
+  8-pixel tiles fits at 12 pixels a tile, zoom 1.5, in the window the editor opens
+  with), so the pixels of a tile are not all the same size there. Zoom shows how many
+  times its size a tile is, and `-`, `=`, the stepper and Ctrl+wheel pass through the
+  fit on their way between the whole zooms, so `-` no longer goes from a map that is
+  cut off straight to one at its smallest. While the map is fitted, the view starts
+  under the zoom's box when the map's corner would lie behind it. The fit follows the
+  window and the columns as they are resized, and is kept with the project's other
+  choices. A map too large to show whole at zoom 1 has no fit. The first-game guide
+  uses it for its room, and its picture of the Map tab is retaken.
 
 ### Changed
 
@@ -87,9 +99,9 @@ a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
   `assets/sprites/` and `assets/maps/`, which the editor never writes to: it saves the
   sheet, the maps and the sounds beside `cart.json`. A project made before can delete
   them if they are empty. `assets/` is still the place for other files a game ships.
-- **The first-game guide says what its reader has to find out.** After the room is
-  filled, `=` zooms the map in again; mistakes in the code are looked for when it is
-  saved; and the game's title and buttons are on the CART page of SETTINGS.
+- **The first-game guide says what its reader has to find out.** Mistakes in the code
+  are looked for when it is saved, and the game's title and buttons are on the CART
+  page of SETTINGS.
 
 ### Fixed
 

@@ -6,7 +6,8 @@
 // minimap. They restrict nothing. Rooms are counted from 0, across and down.
 
 import { UI_DARK_GREEN } from './config.js';
-import { clamp, tileH, tileW } from './helpers.js';
+import { clamp } from './helpers.js';
+import { shownTile } from './map_layout.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
@@ -44,8 +45,7 @@ export function roomsIn(
 export function drawGuides(view: DithrRect): void {
     const room = roomsShown();
     if (!room) return;
-    const tsw = tileW() * st.mapZoom;
-    const tsh = tileH() * st.mapZoom;
+    const { w: tsw, h: tsh } = shownTile(view);
     const left = view.x - st.mapCamX * tsw;
     const top = view.y - st.mapCamY * tsh;
     const endX = Math.min(view.x + view.w, left + map.width() * tsw) - 1;

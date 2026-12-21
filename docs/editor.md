@@ -257,7 +257,12 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
   with Shift for a stamp of several tiles. Alt+click picks a tile up from the
   map.
 - **Move** with the arrow keys, the wheel or Space and a drag. Ctrl and the
-  wheel zoom.
+  wheel zoom, and so do `-` and `=`.
+- **FIT** (0) shows the whole map, with its tiles as large as that lets them
+  be. That is seldom a whole zoom, so the pixels of a tile are not all the
+  same size there: Zoom says how many times its size a tile is, such as 1.5,
+  and `-` and `=` pass through the fit on their way between the whole zooms. A
+  map too large to show whole at zoom 1 has no fit.
 - **LAYERS** are drawn from the bottom of the list up. Drag one to move it, and
   click its dot to hide it.
 - **Objects** are named rectangles on an object layer, for what is not a tile,

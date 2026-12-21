@@ -89,6 +89,7 @@ function unseen(tab: number): KeyLine[] {
     if (tab === TAB_MAP) {
         return [
             ['- and =', 'Zoom the map out · in'],
+            ['0', 'Fit the whole map in the view'],
             [`${MOD}+Shift+R`, 'Name and size of the map'],
             ['F2', 'Rename the layer'],
             [`${MOD}+D`, 'Duplicate the layer'],
