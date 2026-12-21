@@ -1,0 +1,43 @@
+{
+  "title": "Gravebell",
+  "author": "dithr",
+  "version": "0.1.0",
+  "description": "The night will not end. Bury what rose from three open graves, and the Gravebell will toll in the dawn.",
+  "display": {
+    "palette": "palette.hex",
+    "width": 320,
+    "height": 180,
+    "windowWidth": 960,
+    "windowHeight": 540
+  },
+  "timing": {
+    "fps": 60
+  },
+  "sprites": {
+    "sheet": "sprites.hex",
+    "flags": "flags.hex",
+    "flagNames": ["solid", "dig", "cut", "grave", "bridge", "water"],
+    "tileW": 8,
+    "tileH": 8
+  },
+  "input": {
+    "default_mappings": {
+      "left": ["KEY_LEFT", "KEY_A", "PAD_LEFT"],
+      "right": ["KEY_RIGHT", "KEY_D", "PAD_RIGHT"],
+      "up": ["KEY_UP", "KEY_W", "PAD_UP"],
+      "down": ["KEY_DOWN", "KEY_S", "PAD_DOWN"],
+      "swing": ["KEY_Z", "KEY_SPACE", "PAD_A"],
+      "tool": ["KEY_X", "PAD_B"],
+      "music": ["KEY_M"],
+      "start": ["KEY_Z", "KEY_SPACE", "KEY_ENTER", "PAD_A", "PAD_START"]
+    }
+  },
+  "audio": {
+    "channels": 4,
+    "sfx": "sfx.json",
+    "music": "music.json"
+  },
+  "code": "dist/main.js",
+  "maps": ["village.json", "indoors.json", "barrow.json", "manor.json", "tower.json"],
+  "startMap": "indoors.json"
+}
