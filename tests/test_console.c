@@ -2740,16 +2740,31 @@ static void test_console_names_bad_assets(void)
         {"{\"sprites\":{\"flags\":\"gone.hex\"}}", "Cannot read gone.hex"},
         {"{\"sprites\":{\"sheet\":\"bad.hex\"}}", "Rejected bad.hex: expected 2 hex digits"},
         {"{\"sprites\":{\"sheet\":\"gone.hex\"}}", "Cannot read gone.hex"},
-        {"{\"sprites\":{\"sheet\":\"bad.png\"}}", "Rejected bad.png"},
+        {"{\"sprites\":{\"sheet\":\"bad.png\"}}",
+         "Rejected bad.png: expected a PNG of 8 bits a channel or less, at most 1024 by 1024 "
+         "pixels"},
+        // Eight rows of 1025 pixels: whole tiles, and one pixel more than a sheet is wide
+        {"{\"sprites\":{\"sheet\":\"wide.hex\"}}",
+         "Rejected wide.hex: expected 2 hex digits a pixel, in rows of one length, at most 1024 by "
+         "1024 pixels"},
         {"{\"fonts\":\"talk.json\"}", "fonts: expected a list"},
     };
-    static const char     BAD[] = "0001\n<<<<<<< mine\n0002\n";
+    static const char     BAD[]  = "0001\n<<<<<<< mine\n0002\n";
+    static const char     FITS[] = "{\"sprites\":{\"sheet\":\"wide.hex\"}}";
+    static char           wide[8 * (2 * (DTR_SHEET_MAX_DIM + 1) + 1)];
+    const size_t          row = sizeof(wide) / 8;
+    dtr_console_t        *fits;
     SDL_LogOutputFunction old_fn;
     void                 *old_data;
 
     DTR_ASSERT(SDL_CreateDirectory("test_console_bad"));
     DTR_ASSERT(SDL_SaveFile("test_console_bad/bad.hex", BAD, sizeof(BAD) - 1));
     DTR_ASSERT(SDL_SaveFile("test_console_bad/bad.png", BAD, sizeof(BAD) - 1));
+    SDL_memset(wide, '0', sizeof(wide));
+    for (size_t line = 1; line <= 8; ++line) {
+        wide[line * row - 1] = '\n';
+    }
+    DTR_ASSERT(SDL_SaveFile("test_console_bad/wide.hex", wide, sizeof(wide)));
     SDL_GetLogOutputFunction(&old_fn, &old_data);
     for (size_t idx = 0; idx < SDL_arraysize(CASES); ++idx) {
         dtr_console_t *con;
@@ -2764,9 +2779,28 @@ static void test_console_names_bad_assets(void)
         dtr_console_destroy(con);
         DTR_ASSERT(SDL_strstr(s_log_seen, CASES[idx].said) != NULL);
     }
+
+    // The same file with rows of 1024 pixels is a sheet: only the width was wrong
+    for (size_t line = 0; line < 8; ++line) {
+        SDL_memset(wide + line * (row - 2), '0', row - 2);
+        wide[(line + 1) * (row - 2) - 1] = '\n';
+    }
+    DTR_ASSERT(SDL_SaveFile("test_console_bad/wide.hex", wide, 8 * (row - 2)));
+    DTR_ASSERT(SDL_SaveFile("test_console_bad/cart.json", FITS, sizeof(FITS) - 1));
+    s_log_seen[0] = '\0';
+    SDL_SetLogOutputFunction(prv_keep_log, NULL);
+    fits = dtr_console_create("test_console_bad/cart.json");
+    SDL_SetLogOutputFunction(old_fn, old_data);
+    DTR_ASSERT_NOT_NULL(fits);
+    DTR_ASSERT_EQ_INT(fits->graphics->sheet.width, DTR_SHEET_MAX_DIM);
+    DTR_ASSERT_EQ_INT(fits->graphics->sheet.height, 8);
+    DTR_ASSERT(SDL_strstr(s_log_seen, "Rejected") == NULL);
+    dtr_console_destroy(fits);
+
     (void)SDL_RemovePath("test_console_bad/cart.json");
     (void)SDL_RemovePath("test_console_bad/bad.hex");
     (void)SDL_RemovePath("test_console_bad/bad.png");
+    (void)SDL_RemovePath("test_console_bad/wide.hex");
     (void)SDL_RemovePath("test_console_bad");
     DTR_PASS();
 }

@@ -22,6 +22,13 @@ give whole numbers, where `sys.stat` gave the fraction too. `sys.time()` counts 
 start of the game, not of the program, and moves once a frame: to time something within
 a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
 
+A sprite sheet is at most 1024×1024 pixels, where it could be 4096×4096. A larger
+sheet is not loaded, and `gfx.sheetCreate` and `gfx.sheetLoad` return `false` for one:
+make the sheet smaller. With sprites of 32×32 pixels or less that loses nothing, as a
+sheet of 1024×1024 holds the 1024 sprites there can be. With larger sprites it holds
+fewer than a larger sheet did: 256 of 64×64, the largest `cart.json` takes. Art that a
+game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
+
 ### Added
 
 - **Exports carry the notices of what is in the player.** The web export, the desktop
@@ -60,6 +67,12 @@ a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
 
 ### Changed
 
+- **Breaking:** **A sprite sheet is at most 1024×1024 pixels.** It was 4096×4096. A
+  sheet larger than that, as a PNG or a `.hex` file, is refused when the game loads,
+  `gfx.sheetCreate` refuses a sheet or a tile with a side over 1024, and
+  `gfx.sheetLoad` a text with more rows or longer ones. Reading a
+  PNG of the old largest size took up to 224 MiB of the web player's 512 MiB; the
+  new largest takes 14 MiB.
 - **The editor's lists say the same thing the same way.** A thing that goes is deleted,
   and a slot that stays is cleared: the palette's menu has "Delete the color…" where it
   had "Remove the colour…", and PATTERN's has "Delete" where it had "Take it out". A menu

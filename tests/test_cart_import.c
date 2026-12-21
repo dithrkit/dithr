@@ -4,6 +4,7 @@
  */
 
 #include "cart_import.h"
+#include "graphics.h"
 #include "test_harness.h"
 
 #include <stdio.h>
@@ -142,9 +143,10 @@ static void test_bmp_refused(void)
 
 static void test_png_header_oversize_refused(void)
 {
-    // A PNG signature and IHDR declaring 8192x8192, with nothing after it
-    static const uint8_t big[24] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0,    13,
-                                    'I',  'H', 'D', 'R', 0,    0,    0x20, 0x00, 0, 0, 0x20, 0x00};
+    // A PNG signature and IHDR declaring 8192x8192 at 8 bits a channel, with nothing after it
+    static const uint8_t big[25] = {0x89, 'P',  'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0,
+                                    0,    0,    13,  'I', 'H',  'D',  'R',  0,    0,
+                                    0x20, 0x00, 0,   0,   0x20, 0x00, 8};
     uint8_t             *pixels;
     int32_t              w = 1;
     int32_t              h = 1;
@@ -173,8 +175,9 @@ static void test_png_header_oversize_refused(void)
 // The memory the largest PNG takes
 // ------------------------------------------------------------------
 
-// The web player's heap ends at 512 MiB (MAXIMUM_MEMORY in CMakeLists.txt)
-#define MEM_LIMIT ((size_t)256 * 1024 * 1024)
+// Four times the 4 MiB of pixels in the largest sheet. The web player's heap
+// ends at 512 MiB (MAXIMUM_MEMORY in CMakeLists.txt)
+#define MEM_LIMIT ((size_t)16 * 1024 * 1024)
 #define MEM_HEAD  16
 
 static size_t prv_mem_now;
@@ -299,11 +302,11 @@ static size_t prv_end_chunk(uint8_t *png, size_t type, size_t end)
 }
 
 /**
- * An RGBA PNG of \p size by \p size pixels, all of them zero, interlaced or
- * not. The pixels are one deflate block of a zero and copies of it, so the
+ * An RGBA PNG of \p width by \p height pixels, all of them zero, interlaced
+ * or not. The pixels are one deflate block of a zero and copies of it, so the
  * file is small. Freed with free().
  */
-static uint8_t *prv_blank_png(uint32_t size, bool interlaced, size_t *out_len)
+static uint8_t *prv_blank_png(uint32_t width, uint32_t height, bool interlaced, size_t *out_len)
 {
     static const uint8_t  sig[8]   = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
     static const uint32_t first[7] = {0, 4, 0, 2, 0, 1, 0};
@@ -321,13 +324,16 @@ static uint8_t *prv_blank_png(uint32_t size, bool interlaced, size_t *out_len)
     raw = 0;
     if (interlaced) {
         for (int32_t pass = 0; pass < 7; ++pass) {
-            size_t wide = (size + step[pass] - 1 - first[pass]) / step[pass];
-            size_t high = (size + rows[pass] - 1 - row0[pass]) / rows[pass];
+            size_t wide = (width + step[pass] - 1 - first[pass]) / step[pass];
+            size_t high = (height + rows[pass] - 1 - row0[pass]) / rows[pass];
 
-            raw += high * (1 + wide * 4);
+            // A pass with no pixels has no rows
+            if (width > first[pass] && height > row0[pass]) {
+                raw += high * (1 + wide * 4);
+            }
         }
     } else {
-        raw = (size_t)size * (1 + (size_t)size * 4);
+        raw = (size_t)height * (1 + (size_t)width * 4);
     }
 
     // 13 bits for every 258 bytes, and room for the rest
@@ -340,8 +346,8 @@ static uint8_t *prv_blank_png(uint32_t size, bool interlaced, size_t *out_len)
 
     type = len + 4;
     memcpy(png + type, "IHDR", 4);
-    prv_put_be32(png + type + 4, size);
-    prv_put_be32(png + type + 8, size);
+    prv_put_be32(png + type + 4, width);
+    prv_put_be32(png + type + 8, height);
     png[type + 12] = 8; // bits a channel
     png[type + 13] = 6; // RGBA
     png[type + 14] = 0;
@@ -398,22 +404,22 @@ static size_t prv_png_peak(bool interlaced)
     bool     good;
 
     // SDL keeps a few blocks from the first picture it reads: take them before counting
-    png = prv_blank_png(8, interlaced, &len);
+    png = prv_blank_png(8, 8, interlaced, &len);
     if (png == NULL) {
         return 0;
     }
     DTR_FREE(dtr_import_png_mem(png, len, &w, &h));
     free(png);
 
-    png = prv_blank_png(4096, interlaced, &len);
+    png = prv_blank_png(DTR_SHEET_MAX_DIM, DTR_SHEET_MAX_DIM, interlaced, &len);
     if (png == NULL) {
         return 0;
     }
     before       = prv_mem_now;
     prv_mem_peak = prv_mem_now;
     pixels       = dtr_import_png_mem(png, len, &w, &h);
-    good         = pixels != NULL && w == 4096 && h == 4096 && pixels[0] == 0 &&
-                   pixels[(size_t)4096 * 4096 * 4 - 1] == 0;
+    good = pixels != NULL && w == DTR_SHEET_MAX_DIM && h == DTR_SHEET_MAX_DIM && pixels[0] == 0 &&
+           pixels[(size_t)DTR_SHEET_MAX_DIM * DTR_SHEET_MAX_DIM * 4 - 1] == 0;
     DTR_FREE(pixels);
     free(png);
     // Nothing of the decoder stays behind
@@ -424,10 +430,10 @@ static size_t prv_png_peak(bool interlaced)
 }
 
 /*
- * The largest sheet the importer takes, 4096 by 4096, needs twice its 64 MiB of
+ * The largest sheet the importer takes, 1024 by 1024, needs twice its 4 MiB of
  * pixels while it is read, and three and a half times when interlaced: the
- * decoder reads each pass into a picture of its own before it copies it in. Both must stay well
- * inside the web player's heap, whatever version of SDL does the decoding.
+ * decoder reads each pass into a picture of its own before it copies it in.
+ * An update of SDL that decodes another way must not take much more.
  */
 static void test_png_largest_fits_web_heap(void)
 {
@@ -440,8 +446,46 @@ static void test_png_largest_fits_web_heap(void)
     DTR_ASSERT(interlaced > 0);
     DTR_ASSERT(plain <= MEM_LIMIT);
     DTR_ASSERT(interlaced <= MEM_LIMIT);
-    // The count works: the pixels handed back are 64 MiB of it
-    DTR_ASSERT(plain >= (size_t)64 * 1024 * 1024);
+    // The count works: the pixels handed back are 4 MiB of it
+    DTR_ASSERT(plain >= (size_t)4 * 1024 * 1024);
+    DTR_PASS();
+}
+
+/** Whether a whole PNG of this size is read, with the size it has */
+static bool prv_png_taken(uint32_t width, uint32_t height, bool interlaced)
+{
+    size_t   len = 0;
+    uint8_t *png;
+    uint8_t *pixels;
+    int32_t  w = 1;
+    int32_t  h = 1;
+    bool     taken;
+
+    png = prv_blank_png(width, height, interlaced, &len);
+    if (png == NULL) {
+        return false;
+    }
+    pixels = dtr_import_png_mem(png, len, &w, &h);
+    taken  = pixels != NULL && w == (int32_t)width && h == (int32_t)height;
+    // A refusal leaves no size behind
+    if (pixels == NULL && (w != 0 || h != 0)) {
+        taken = true;
+    }
+    DTR_FREE(pixels);
+    free(png);
+    return taken;
+}
+
+/** A PNG is read up to the largest sheet's size, and refused one pixel over, either way */
+static void test_png_over_sheet_limit_refused(void)
+{
+    DTR_ASSERT(prv_png_taken(DTR_SHEET_MAX_DIM, 1, false));
+    DTR_ASSERT(prv_png_taken(1, DTR_SHEET_MAX_DIM, false));
+    DTR_ASSERT(prv_png_taken(DTR_SHEET_MAX_DIM, 3, true));
+    DTR_ASSERT(!prv_png_taken(DTR_SHEET_MAX_DIM + 1, 1, false));
+    DTR_ASSERT(!prv_png_taken(1, DTR_SHEET_MAX_DIM + 1, false));
+    DTR_ASSERT(!prv_png_taken(DTR_SHEET_MAX_DIM + 1, DTR_SHEET_MAX_DIM + 1, false));
+    DTR_ASSERT(!prv_png_taken(DTR_SHEET_MAX_DIM + 1, 3, true));
     DTR_PASS();
 }
 
@@ -469,6 +513,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_bmp_refused);
     DTR_RUN_TEST(test_png_header_oversize_refused);
     DTR_RUN_TEST(test_png_largest_fits_web_heap);
+    DTR_RUN_TEST(test_png_over_sheet_limit_refused);
 
     DTR_TEST_END();
 }

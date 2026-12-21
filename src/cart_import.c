@@ -6,9 +6,10 @@
 #include "cart_import.h"
 
 #include "cart.h"
+#include "graphics.h"
 
-// Maximum pixel dimension for imported images (4096x4096 RGBA = 64 MB).
-#define IMPORT_MAX_IMAGE_DIM 4096
+// Maximum pixel dimension for imported images: a sprite sheet's (1024x1024 RGBA = 4 MiB)
+#define IMPORT_MAX_IMAGE_DIM DTR_SHEET_MAX_DIM
 
 // ------------------------------------------------------------------
 // PNG image loading via SDL

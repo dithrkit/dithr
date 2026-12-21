@@ -329,7 +329,7 @@ interface DithrGfx {
     sheetH(): number;
     /**
      * Make an empty sprite sheet in place of the one there is: 128 by 128 pixels with sprites of 8
-     * by 8, unless given. Every sprite's flags are cleared. Returns false for a side over 4096, or
+     * by 8, unless given. Every sprite's flags are cleared. Returns false for a side over 1024, or
      * of 0 or less.
      */
     sheetCreate(w?: number, h?: number, tileW?: number, tileH?: number): boolean;
@@ -339,8 +339,8 @@ interface DithrGfx {
     sheetData(): string;
     /**
      * Load the sprite sheet from hex text: that of `sheetData` for a sheet of the same size, or
-     * that of a .hex file, whose lines give the size. Returns false, changing nothing, for any
-     * other.
+     * that of a .hex file, whose lines give the size, at most 1024 by 1024 pixels. Returns false,
+     * changing nothing, for any other.
      */
     sheetLoad(hex: string): boolean;
     /** Every sprite's flags as hex text, four digits a sprite. */
