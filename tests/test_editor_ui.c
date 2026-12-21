@@ -2892,7 +2892,7 @@ static void test_cart_page_buttons(void)
 
     // + NEW adds a button after the others, and its name has the keys: typed over, it is
     // named again where it is
-    prv_click_button(con, "cart:pane:BUTTONS:new");
+    prv_click_button(con, "cart:btn:new");
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"PAD_LEFT\"],\n      \"button1\": []\n") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), st.msg].join()"),
                       "cart:btn:1:name,New button: button1, in cart.json");
@@ -2969,7 +2969,7 @@ static void test_cart_page_buttons(void)
     prv_click_button(con, "cart:btn:1:1:remove");
     DTR_ASSERT(strstr(prv_file("cart.json"),
                       "\"jump\": [\"KEY_SPACE\", \"PAD_A\", \"PAD_AXIS_RX\"]\n") != NULL);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "jump: MOUSE LEFT removed, in cart.json");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "jump: MOUSE LEFT deleted, in cart.json");
 
     // The cross of a button asks first when something presses it
     prv_click_button(con, "cart:btn:1:delete");
@@ -2981,7 +2981,7 @@ static void test_cart_page_buttons(void)
     DTR_ASSERT_EQ_STR(prv_file("cart.json"), WITH);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "jump deleted, in cart.json");
     // ... and not for one that nothing presses
-    prv_click_button(con, "cart:pane:BUTTONS:new");
+    prv_click_button(con, "cart:btn:new");
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_frames(con, 1);
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"button1\": []") != NULL);
@@ -2994,7 +2994,7 @@ static void test_cart_page_buttons(void)
     prv_click_button(con, "cart:btn:0:name");
     prv_ctrl(con, SDL_SCANCODE_A);
     prv_type(con, "button1");
-    prv_click_button(con, "cart:pane:BUTTONS:new");
+    prv_click_button(con, "cart:btn:new");
     DTR_ASSERT(strstr(prv_file("cart.json"),
                       "\"button1\": [\"KEY_LEFT\", \"PAD_LEFT\"],\n      \"button2\": []\n") !=
                NULL);
@@ -3073,7 +3073,7 @@ static void test_cart_page_buttons(void)
 
         DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", full, strlen(full)));
         prv_frames(con, 40);
-        prv_click_button(con, "cart:pane:BUTTONS:new");
+        prv_click_button(con, "cart:btn:new");
         prv_click_button(con, "cart:btn:0:add");
         DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartPageAsks()"), "false");
         DTR_ASSERT(strstr(prv_file("cart.json"), "button1") == NULL);
@@ -3132,6 +3132,14 @@ static void test_cart_web_text(void)
                              "\"shell\":\"b\"}}'), cartWeb.withoutShell('{\"web\":{}}'),"
                              " cartWeb.withoutShell('{\"web\":')].join('|')"),
                       "true|true|{\"web\":{\"toolbar\":true}}|{\"web\":{}}|");
+    // ... but not where the file has a second `web`, which would be read in its place
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "cartWeb.withoutShell('{\"web\":{\"toolbar\":false},"
+                             "\"web\":{\"shell\":\"b.html\"}}')"),
+                      "{\"web\":{\"toolbar\":false},\"web\":{}}");
+    // A path is written with / between its names, as the export on every system reads it
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartWeb.withShell('{}', 'web\\\\my\\\\page.html')"),
+                      "{ \"web\": { \"shell\": \"web/my/page.html\" } }");
 
     prv_close(con);
     DTR_PASS();
@@ -3164,10 +3172,21 @@ static void test_cart_page_web(void)
     // A value that is none of the three has none lit, and a press puts one in its place
     prv_save("cart.json", "{ \"web\": { \"toolbar\": \"yes\" } }");
     prv_frames(con, 40);
-    DTR_ASSERT_EQ_STR(prv_js(con, "cartWeb.toolbarOf(JSON.parse(sys.readFile('cart.json')))"),
-                      "-1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartWebShown()"), "none|Built-in");
     prv_click_button(con, "cart:toolbar:1");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"web\": { \"toolbar\": true } }");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartWebShown()"), "ON|Built-in");
+
+    // A copy that could not be named in cart.json is not left behind
+    (void)prv_js(con,
+                 "globalThis.writeWas = sys.writeFile;"
+                 "sys.writeFile = (path, text) => path !== 'cart.json' && writeWas(path, text); 0");
+    prv_click_button(con, "cart:shell:customize");
+    (void)prv_js(con, "sys.writeFile = writeWas; 0");
+    DTR_ASSERT_EQ_INT(prv_file_len("web/shell.html"), -1);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"web\": { \"toolbar\": true } }");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartWebShown()"), "ON|Built-in");
 
     // CUSTOMIZE gives the project a copy of the built-in page, and cart.json names it
     DTR_ASSERT_EQ_INT(prv_file_len("web/shell.html"), -1);
@@ -3189,7 +3208,29 @@ static void test_cart_page_web(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Page: web/none.html, in cart.json");
     DTR_ASSERT_EQ_STR(prv_js(con, list),
                       "The web export's page, web/none.html, is not there: the web export fails");
-    // DEFAULT is the built-in page again, and the file stays
+    // ... and the field is marked until the project has the file
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartWebShown()"), "ON|web/none.html|not found");
+    prv_save("web/none.html", "<canvas>");
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartWebShown()"), "ON|web/none.html");
+    // A path typed with \ between its names is written with /
+    prv_click_button(con, "cart:shell");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "web\\shell.html");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartWebShown()"), "ON|web\\shell.html");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"shell\": \"web/shell.html\"") != NULL);
+    // DEFAULT is the built-in page again, and the file stays. A text being typed in another
+    // field is written first, not dropped
+    prv_click_button(con, "cart:title");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "Keeper");
+    prv_click_button(con, "cart:shell:default");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"title\": \"Keeper\"") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "shell") == NULL);
+    prv_save("cart.json", "{ \"web\": { \"toolbar\": true, \"shell\": \"web/shell.html\" } }");
+    prv_frames(con, 40);
     prv_click_button(con, "cart:shell:default");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"web\": { \"toolbar\": true } }");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Page: built-in, in cart.json");
@@ -3203,6 +3244,17 @@ static void test_cart_page_web(void)
     DTR_ASSERT_EQ_STR(prv_file("web/shell.html"), "mine");
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"shell\": \"web/shell.html\"") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "The page is web/shell.html, which the project had");
+    // ... nor one that is there and cannot be read
+    prv_click_button(con, "cart:shell:default");
+    (void)prv_js(con,
+                 "globalThis.readWas = sys.readFile; sys.readFile = (path) => {"
+                 " if (path === 'web/shell.html') throw new Error('no'); return readWas(path); };"
+                 " 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "cart:shell:customize");
+    (void)prv_js(con, "sys.readFile = readWas; 0");
+    DTR_ASSERT_EQ_STR(prv_file("web/shell.html"), "mine");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"shell\": \"web/shell.html\"") != NULL);
     // A path with nothing in it is the built-in page
     prv_frames(con, 2);
     prv_click_button(con, "cart:shell");
@@ -3473,7 +3525,7 @@ static void test_cart_page_restart(void)
 
     // While the page waits for what presses a button, the keys that pause the game and play
     // it are bindings like another: the game goes on, and the settings stay
-    prv_host_click(host, "cart:pane:BUTTONS:new");
+    prv_host_click(host, "cart:btn:new");
     prv_host_click(host, "cart:btn:0:add");
     (void)prv_js(editor, "globalThis.pausedWas = dev.pause(); 0");
     prv_host_tap(host, SDL_SCANCODE_F6);

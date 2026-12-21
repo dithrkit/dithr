@@ -39,6 +39,9 @@
   and each place it was opened from, left an empty one. The folder is now made when the
   cart first saves. Saves are where they were, and empty folders from before can be
   deleted.
+- **A `web.shell` written with `\` between its names is found on macOS and Linux.** The
+  web export took `web\shell.html` for the name of one file there, and failed, where the
+  engine and the editor read it as `web/shell.html`.
 
 ## 0.14.0
 

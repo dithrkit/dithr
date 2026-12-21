@@ -55,6 +55,8 @@ test("custom web shell resolution and validation use the cart directory", (t) =>
 
     const cart = { web: { shell: "web/custom.html" } };
     assert.equal(resolveShellPath(cartPath, cart), shellPath);
+    // A path written on Windows names the same file on every system, as it does for the engine
+    assert.equal(resolveShellPath(cartPath, { web: { shell: "web\\custom.html" } }), shellPath);
     assert.match(renderShell(shellPath, "Custom", "<script></script>"), /Custom/);
 });
 

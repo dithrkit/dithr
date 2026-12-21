@@ -49,14 +49,28 @@ export function withToolbar(text: string, which: number): string | null {
     return setValue(text, ['web', 'toolbar'], TOOLBARS[which], ['shell']);
 }
 
-/** The text of a cart.json that names a page of its own. Null when it cannot be. */
+/**
+ * The text of a cart.json that names a page of its own. Null when it cannot
+ * be. The path is written with `/` between its names: the export on macOS and
+ * Linux takes a `\` for a part of a name, where it is told nothing else.
+ */
 export function withShell(text: string, path: string): string | null {
-    return setValue(text, ['web', 'shell'], path);
+    return setValue(text, ['web', 'shell'], path.replace(/\\/g, '/'));
+}
+
+/** What a cart.json holds, or undefined for a text that is none. */
+function parsed(text: string): unknown {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return undefined;
+    }
 }
 
 /**
  * The text of a cart.json that names no page of its own: every `web.shell`
  * goes, as one alone is read, and a `web` left with nothing in it goes too.
+ * Not where the file has a second `web`, which would then be the one read.
  */
 export function withoutShell(text: string): string | null {
     let now = text;
@@ -65,18 +79,15 @@ export function withoutShell(text: string): string | null {
         now = next;
         next = removeMember(now, ['web', 'shell']);
     }
-    let web: unknown;
-    try {
-        web = JSON.parse(now)?.web;
-    } catch {
-        return null;
-    }
-    const empty =
-        now !== text &&
-        typeof web === 'object' &&
-        web !== null &&
-        !Array.isArray(web) &&
-        Object.keys(web).length === 0;
+    const cart = parsed(now);
+    const web = (cart as { web?: unknown } | null | undefined)?.web;
 
-    return empty ? removeMember(now, ['web']) : now;
+    if (cart === undefined) return null;
+    if (now === text || typeof web !== 'object' || web === null || Array.isArray(web)) return now;
+    if (Object.keys(web).length > 0) return now;
+    const bare = removeMember(now, ['web']);
+
+    return bare !== null && (parsed(bare) as { web?: unknown } | null)?.web === undefined
+        ? bare
+        : now;
 }

@@ -352,11 +352,12 @@ a game plays, RESTART THE GAME starts it again at the new size. 3X and 4X make
 the window that many times the game.
 
 **BUTTONS** has the names your code asks for, as in `input.btn('jump')`, and
-what presses each. `+ NEW` adds a button, and its name is typed in its row.
+what presses each. `+ NEW` under the list adds a button, and its name is typed
+in its row.
 `+` in a row waits for what is to press it: press a key, a button of a pad,
 push a stick, or press a button of the mouse in the box of the pop-up. Esc
 gives the wait up, so Esc itself is bound in `cart.json`. The cross of a
-binding takes it out, and the red cross at the end of a row deletes the
+binding deletes it, and the red cross at the end of a row deletes the
 button. A game has 16 buttons at the most, each with up to 8 bindings, and a
 name is not a number alone.
 
