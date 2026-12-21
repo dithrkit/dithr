@@ -391,6 +391,17 @@ built-in one until CUSTOMIZE gives the project a copy to change,
 has the file's path, and DEFAULT goes back to the built-in page and keeps the
 file. A file the project already has there is used as it is, not written over.
 
+**EXPORT** makes the game into something to share, without a terminal. Cart
+file writes one file with the whole game, `build/<title>.dithr`, which anyone
+who has dithr plays: what `dithrkit export --cart` writes. A press saves
+everything first, as RUN does, and the row then says what was written and how
+large it is, or why nothing was. Code that does not build is not exported:
+PROBLEMS on the CODE tab lists what stops it. A game that is playing plays on,
+and its code is not touched. The other exports are still `dithrkit export`'s,
+as [the first-game guide](first-game.md#7-share-it) lists them. The export is the work of
+`dithrkit dev`, which started the editor; an editor started any other way says
+so in the pane.
+
 While `cart.json` is open on the CODE tab with edits that are not saved, the
 form waits: SAVE CART.JSON on the page saves them.
 [The cart format](cart-format.md) has every field, with those the page does

@@ -1586,6 +1586,9 @@ void dtr_host_destroy(dtr_host_t *host)
 #if DEV_BUILD
     dtr_dev_channel_close(host->channel);
     dtr_dev_log_free(&host->messages);
+    for (int32_t idx = 0; idx < host->reply_count; ++idx) {
+        DTR_FREE(host->replies[idx]);
+    }
     dtr_dev_watch_free(&host->watch);
     for (int32_t idx = 0; idx < host->changed_count; ++idx) {
         DTR_FREE(host->changed[idx]);
@@ -3060,8 +3063,70 @@ bool dtr_host_listen(dtr_host_t *host, FILE *input)
     return host->channel != NULL;
 }
 
+/** Keep an answer of dithrkit's for the editor; with no room, the oldest goes */
+static void prv_add_reply(dtr_host_t *host, const char *line, size_t len)
+{
+    char *copy;
+
+    copy = DTR_MALLOC(len + 1);
+    if (copy == NULL) {
+        return;
+    }
+    SDL_memcpy(copy, line, len);
+    copy[len] = '\0';
+    if (host->reply_count >= DTR_DEV_REPLIES_MAX) {
+        DTR_FREE(host->replies[0]);
+        SDL_memmove((void *)host->replies,
+                    (void *)(host->replies + 1),
+                    sizeof(host->replies[0]) * (size_t)(DTR_DEV_REPLIES_MAX - 1));
+        host->reply_count = DTR_DEV_REPLIES_MAX - 1;
+    }
+    host->replies[host->reply_count++] = copy;
+}
+
+char *dtr_host_take_reply(dtr_host_t *host)
+{
+    char *line;
+
+    if (host == NULL || host->reply_count == 0) {
+        return NULL;
+    }
+    line = host->replies[0];
+    --host->reply_count;
+    SDL_memmove((void *)host->replies,
+                (void *)(host->replies + 1),
+                sizeof(host->replies[0]) * (size_t)host->reply_count);
+    return line;
+}
+
+void dtr_host_ask_on(dtr_host_t *host, FILE *output)
+{
+    if (host != NULL) {
+        host->requests = output;
+    }
+}
+
+bool dtr_host_request(dtr_host_t *host, const char *text)
+{
+    size_t len;
+
+    if (host == NULL || host->requests == NULL || text == NULL) {
+        return false;
+    }
+    len = SDL_strlen(text);
+    if (len == 0 || len > DTR_DEV_REQUEST_MAX || SDL_strpbrk(text, "\r\n") != NULL) {
+        return false;
+    }
+    // One write and a flush: a pipe is not a terminal, and would keep the line back
+    if (fprintf(host->requests, "%s%s\n", DTR_DEV_REQUEST_PREFIX, text) < 0) {
+        return false;
+    }
+    return fflush(host->requests) == 0;
+}
+
 void dtr_host_read_channel(dtr_host_t *host)
 {
+    const size_t   reply_len = sizeof(DTR_DEV_REPLY_PREFIX) - 1;
     dtr_console_t *main_con;
     dtr_dev_msg_t  msg;
     char          *lines;
@@ -3081,8 +3146,11 @@ void dtr_host_read_channel(dtr_host_t *host)
         if (lines[idx] != '\n') {
             continue;
         }
-        if (main_con != NULL && main_con->runtime != NULL &&
-            dtr_dev_msg_parse(main_con->runtime->ctx, lines + start, idx - start, &msg)) {
+        if (idx - start >= reply_len &&
+            SDL_memcmp(lines + start, DTR_DEV_REPLY_PREFIX, reply_len) == 0) {
+            prv_add_reply(host, lines + start, idx - start);
+        } else if (main_con != NULL && main_con->runtime != NULL &&
+                   dtr_dev_msg_parse(main_con->runtime->ctx, lines + start, idx - start, &msg)) {
             dtr_host_message(host, &msg);
         } else {
             SDL_Log("dev channel: skipped a line that is not a message");

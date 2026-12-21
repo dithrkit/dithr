@@ -297,4 +297,16 @@ declare const dev: {
     saveError(): string;
     /** Console panel messages since the last call, oldest first. */
     messages(): DevMessage[];
+    /**
+     * Ask dithrkit dev for work only it can do, such as an export: text is one
+     * line of JSON. false when nothing was sent: the editor was started without
+     * dithrkit dev, or the text is empty, has a line break or is too long.
+     */
+    request(text: string): boolean;
+    /**
+     * What dithrkit dev answered since the last call, oldest first: each a line
+     * of JSON, `{"reply": ...}`. It sends one unasked when it starts,
+     * `{"reply":{"hello":[...]}}`, with what it can be asked for.
+     */
+    replies(): string[];
 };

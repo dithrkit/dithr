@@ -1730,6 +1730,52 @@ static JSValue js_dev_messages(JSContext *ctx, JSValueConst this_val, int argc, 
     return out;
 }
 
+// ------------------------------------------------------------------------
+// dev.request(text), dev.replies() — work asked of dithrkit dev
+// ------------------------------------------------------------------------
+
+/*
+ * Ask dithrkit dev for something, as one line of JSON. false when there is
+ * nowhere to send it, or the text is empty, has a line break or is too long.
+ */
+static JSValue js_dev_request(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const char *text;
+    bool        sent;
+
+    (void)this_val;
+    if (argc < 1 || !JS_IsString(argv[0])) {
+        return JS_FALSE;
+    }
+    text = JS_ToCString(ctx, argv[0]);
+    if (text == NULL) {
+        return JS_EXCEPTION;
+    }
+    sent = dtr_host_request(prv_host(ctx), text);
+    JS_FreeCString(ctx, text);
+    return JS_NewBool(ctx, sent);
+}
+
+// The lines dithrkit dev answered with since the last call, oldest first, each whole
+static JSValue js_dev_replies(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_host_t *host = prv_host(ctx);
+    JSValue     out;
+    char       *line;
+    uint32_t    count;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    out   = JS_NewArray(ctx);
+    count = 0;
+    for (line = dtr_host_take_reply(host); line != NULL; line = dtr_host_take_reply(host)) {
+        JS_SetPropertyUint32(ctx, out, count++, JS_NewString(ctx, line));
+        DTR_FREE(line);
+    }
+    return out;
+}
+
 // ---- Function list ----------------------------------------------------
 
 static const JSCFunctionListEntry js_dev_funcs[] = {
@@ -1782,6 +1828,8 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("settingsPath", 0, js_dev_settings_path),
     JS_CFUNC_DEF("saveError", 0, js_dev_save_error),
     JS_CFUNC_DEF("messages", 0, js_dev_messages),
+    JS_CFUNC_DEF("request", 1, js_dev_request),
+    JS_CFUNC_DEF("replies", 0, js_dev_replies),
 };
 
 void dtr_dev_api_register(JSContext *ctx, JSValue global)

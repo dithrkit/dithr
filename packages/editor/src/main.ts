@@ -45,7 +45,9 @@ import { typedCall } from './call_hint.js';
 import { typedText } from './complete_list.js';
 import { scrollCode, updateEdit } from './edit.js';
 import { updateGameKeys, drawGameTab, hideGame, settleGame } from './game.js';
+import { watchExport } from './cart_export.js';
 import { takeMessages, reportEditorError } from './console_panel.js';
+import { takeReplies } from './dev_ask.js';
 import { drawPanel, drawPanelButton, syncPanel, updatePanelKeys } from './panel.js';
 import { updateProblemKeys } from './problems.js';
 import { drawTopBar } from './shell.js';
@@ -485,6 +487,8 @@ function updateEditor(dt: number): void {
     // The engine gets every pattern edit and every name, whichever tab made it,
     // and edits are saved a moment after they stop.
     takeMessages();
+    takeReplies();
+    watchExport();
     syncPanel();
     syncMusic();
     syncNames();

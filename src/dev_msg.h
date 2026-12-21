@@ -20,6 +20,20 @@
  * - clear: true to drop that source's earlier messages first, as a new build
  *   or type check replaces the last one's results.
  *
+ * The editor can ask `dithrkit dev` for work only Node does, such as an
+ * export. A request (dev.request) is one line on the runtime's standard
+ * output, DTR_DEV_REQUEST_PREFIX and then the editor's text, which is JSON:
+ *
+ *     dithr-request: {"id":1,"do":"export","target":"cart"}
+ *
+ * An answer is a line on standard input that starts with DTR_DEV_REPLY_PREFIX.
+ * The host does not read into it: the editor takes the line whole
+ * (dev.replies). `dithrkit dev` sends one unasked when it starts, which says
+ * what it can be asked for:
+ *
+ *     {"reply":{"hello":["export"]}}
+ *     {"reply":{"id":1,"ok":true,"dir":"build","files":["game.dithr"]}}
+ *
  * Only the dev runtime has any of this.
  */
 
@@ -51,6 +65,18 @@ extern "C" {
 
 /** \brief          Most bytes of lines the channel holds before it drops new ones */
 #define DTR_DEV_CHANNEL_BUF_MAX ((size_t)1024 * 1024)
+
+/** \brief          What a line of the editor's to dithrkit starts with, on standard output */
+#define DTR_DEV_REQUEST_PREFIX "dithr-request: "
+
+/** \brief          Longest request text, in bytes */
+#define DTR_DEV_REQUEST_MAX 4096
+
+/** \brief          What a line of dithrkit's that answers the editor starts with */
+#define DTR_DEV_REPLY_PREFIX "{\"reply\":"
+
+/** \brief          Answers kept for the editor before the oldest is dropped */
+#define DTR_DEV_REPLIES_MAX 32
 
 /**
  * \brief           Where a message comes from

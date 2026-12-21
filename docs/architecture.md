@@ -388,6 +388,8 @@ reference.
 | `dev.gameWindow(rect?)`              | Where the game's window opens, `{ x, y, w, h }` in desktop coordinates, or set it                             |
 | `dev.push(kind)`                     | Copy an edited asset (`'sheet'`, `'flags'`, `'map'`, `'sfx'`, `'music'`, `'palette'`, `'font'`) into the game |
 | `dev.messages()`                     | Console panel messages since the last call, oldest first                                                      |
+| `dev.request(text)`                  | Ask `dithrkit dev` for work only it does, such as an export: one line of JSON; false when nothing was sent    |
+| `dev.replies()`                      | What `dithrkit dev` answered since the last call: lines of JSON, the first one what it can be asked for       |
 | `dev.uiScale(scale?)`                | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use                        |
 | `dev.settings(text?)`                | Read, or write, the editor's personal settings file, the same for every project                               |
 | `dev.settingsPath()`                 | Where that file is, for the settings page to show                                                             |
@@ -830,6 +832,20 @@ frame (`dtr_host_read_channel`). Each build or check first sends a line with
 read when the host is destroyed, so it and the host share the channel by
 reference count, and the last to let go frees it. Type errors never stop the
 build or the game, because esbuild does not check types.
+
+The editor asks `dithrkit dev` for the work that is Node's, such as an export,
+the other way: `dev.request` writes one line on the runtime's standard output,
+`dithr-request: ` and then JSON with an `id` (`dtr_host_request`).
+`dithrkit dev` reads that pipe, takes those lines out and prints the rest
+(`lib/dev-requests.js`). Its answer is a line on standard input that starts
+with `{"reply":`, which the host keeps whole for the editor (`dev.replies`, 32
+at the most) and does not read as a message. The first such line comes
+unasked and says what can be asked for, so an editor that was started without
+`dithrkit dev` knows that it can ask for nothing
+(`packages/editor/src/dev_ask.ts`). An export for the editor builds the code
+into a temporary folder and packs that (`keepDist` of `exportProject`,
+`lib/export-project.js`): the project's `dist/main.js` is the build the game
+beside the editor runs, and the export leaves it as it is.
 
 ### Saving and files changed on disk
 

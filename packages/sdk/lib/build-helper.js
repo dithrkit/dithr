@@ -134,6 +134,22 @@ function makeMetafile() {
 }
 
 /**
+ * A temporary folder outside the project, for a build that must not touch the
+ * project's dist/.
+ *
+ * @returns {{ dir: string, dispose: () => void }}
+ */
+function makeBuildDir() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-build-"));
+    return {
+        dir,
+        dispose() {
+            fs.rmSync(dir, { recursive: true, force: true });
+        },
+    };
+}
+
+/**
  * Whether `real` is a file of a package installed in `<root or a folder above
  * it>/node_modules`, with no dot folder or file on the way in (.cache, .bin),
  * except pnpm's and bun's own `.pnpm/<pkg>/node_modules/` layout.
@@ -206,7 +222,8 @@ function reportOutsideInputs(outside) {
  * Returns true on success, false on failure.
  *
  * @param {string} cartDir
- * @param {{ minify?: boolean }} [options]
+ * @param {{ minify?: boolean, outFile?: string }} [options]  `outFile` is an
+ *   absolute path to write the bundle to instead of the project's dist/
  */
 function buildSync(cartDir, options = {}) {
     let info;
@@ -217,6 +234,7 @@ function buildSync(cartDir, options = {}) {
         return false;
     }
     if (!info) return true; // no build needed
+    if (options.outFile) info = { ...info, outFile: options.outFile };
 
     const esbuildBin = findEsbuild();
     if (!esbuildBin) {
@@ -254,6 +272,7 @@ module.exports = {
     esbuildArgs,
     esbuildCommand,
     buildSync,
+    makeBuildDir,
     makeMetafile,
     checkInputs,
     reportOutsideInputs,
