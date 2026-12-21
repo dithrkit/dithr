@@ -247,6 +247,18 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
   adds a color, and the three dots delete one.
 - **ANIMATION** plays a run of sprites, to see how they look in motion. Your
   code chooses its own frames.
+- **The tiled view** (T, on the rail) shows the sprite with copies of itself at
+  every side, to see how a tile meets itself. You draw on the one in the
+  middle, which has a line round it, and the copies follow.
+- **Onion skin** (Shift+O, on the rail) shows the frame before, where the
+  sprite is empty, as every other pixel. The frames are those of ANIMATION, and
+  the top of CANVAS says which one is under the sprite. The frame before the
+  first is the last when the animation goes round, and the second when it goes
+  back and forth.
+
+![The tiled view: a wall tile among copies of itself](editor/sprites-tiled.png)
+
+![Onion skin: the feet of the frame before show under the sprite](editor/sprites-onion.png)
 
 ## Map
 

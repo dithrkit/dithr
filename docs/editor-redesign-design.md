@@ -152,7 +152,7 @@ cart sounds, so they are better done before a release than after it.
     - A hint with the arguments of the call you are in, as you type them. _Built._
 - Sprites
     - 16 flags, with names. _Cart. Built._
-    - Onion skin, and the tiled view.
+    - Onion skin, and the tiled view. _Built._
     - A palette that is loaded: say that its first colour is seen through, and
       offer to put one in before it.
 - Map

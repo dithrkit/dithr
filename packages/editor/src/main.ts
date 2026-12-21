@@ -267,6 +267,8 @@ export function _save() {
         sprFilled: st.sprFilled,
         sprMirrorX: st.sprMirrorX,
         sprMirrorY: st.sprMirrorY,
+        sprTiled: st.sprTiled,
+        sprOnion: st.sprOnion,
         sprPalScrollY: st.sprPalScrollY,
         sprZoom: st.sprZoom,
         sprPanX: st.sprPanX,
@@ -364,6 +366,8 @@ export function _restore(s: any): void {
     st.sprFilled = s.sprFilled || false;
     st.sprMirrorX = s.sprMirrorX || false;
     st.sprMirrorY = s.sprMirrorY || false;
+    st.sprTiled = s.sprTiled === true;
+    st.sprOnion = s.sprOnion === true;
     st.sprPalScrollY = s.sprPalScrollY || 0;
     st.sprZoom = s.sprZoom || 0;
     st.sprPanX = s.sprPanX || 0;

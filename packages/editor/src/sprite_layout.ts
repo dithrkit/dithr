@@ -33,7 +33,7 @@ const PREVIEW_W = 166;
 
 /** The buttons of the rail, as many as SPR_TOOLS and railSwitches() of sprite_editor.ts have. */
 const RAIL_TOOLS = 7;
-const RAIL_SWITCHES = 4;
+const RAIL_SWITCHES = 6;
 
 /** ANIMATION and PREVIEW: their height, and folded away. */
 const ANIM_H = 88;

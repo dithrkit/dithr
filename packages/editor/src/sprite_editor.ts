@@ -10,7 +10,7 @@ import { drawFooterText, hint, hintOver } from './hint.js';
 import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
-import { FG, GRIDC, TAB_SPRITES, UI_BLACK, UI_PINK, UI_RED } from './config.js';
+import { FG, GRIDC, TAB_SPRITES, UI_BLACK, UI_PINK, UI_RED, UI_ORANGE } from './config.js';
 import { clamp, hexLines, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
 import { assetSaved } from './save.js';
 import { refuseSave } from './unloaded.js';
@@ -40,6 +40,7 @@ import {
 } from './sheet_strip.js';
 import type { StripScroll } from './sheet_strip.js';
 import {
+    animFrames,
     drawAnimation,
     drawPreview,
     fitAnim,
@@ -47,7 +48,7 @@ import {
     stepAnim,
     toggleAnim,
 } from './sprite_anim.js';
-import { fitBlock, nextBlock, prevBlock, rowsOn } from './sprite_frames.js';
+import { fitBlock, frameUnder, nextBlock, prevBlock, rowsOn } from './sprite_frames.js';
 import { blocks, paletteView, spriteShell } from './sprite_layout.js';
 import {
     BLOCK_MAX,
@@ -307,6 +308,24 @@ function railSwitches() {
             key: 'Shift+Y',
             on: st.sprMirrorY,
         },
+        {
+            id: 'tiled',
+            icon: ICONS.tiled,
+            name: 'Tiled view',
+            key: 'T',
+            does: 'Show the sprite as a tile among copies of itself, or not',
+            tip: 'Copies of the sprite round it, to see how it meets itself as a tile',
+            on: st.sprTiled,
+        },
+        {
+            id: 'onion',
+            icon: ICONS.onion,
+            name: 'Onion skin',
+            key: 'Shift+O',
+            does: 'Show the frame before under the sprite, or not',
+            tip: 'The frame before this one in ANIMATION shows through where the sprite is empty',
+            on: st.sprOnion,
+        },
     ];
 }
 
@@ -318,6 +337,8 @@ function pressRail(id: string): void {
     if (id === 'dither') nextDither();
     if (id === 'mirrorX') st.sprMirrorX = !st.sprMirrorX;
     if (id === 'mirrorY') st.sprMirrorY = !st.sprMirrorY;
+    if (id === 'tiled') st.sprTiled = !st.sprTiled;
+    if (id === 'onion') st.sprOnion = !st.sprOnion;
 }
 
 // Pre-computed 4×4 dither lookup tables (one per pattern).
@@ -509,8 +530,12 @@ function computeLayout() {
     const sprCount = sheetCols * sheetRows;
     const { tw: cw, th: ch } = canvasTileSize();
 
-    // The sprite fits, and is centred in, the canvas
-    const autoZoom = Math.max(1, Math.floor(Math.min((canvas.w - 2) / cw, (canvas.h - 2) / ch)));
+    // The sprite fits, and is centred in, the canvas: with its copies round it in the tiled view
+    const span = st.sprTiled ? TILED_SPAN : 1;
+    const autoZoom = Math.max(
+        1,
+        Math.floor(Math.min((canvas.w - 2) / (cw * span), (canvas.h - 2) / (ch * span))),
+    );
     const zoom = st.sprZoom > 0 ? st.sprZoom : autoZoom;
     const canvasPixW = zoom * cw;
     const canvasPixH = zoom * ch;
@@ -532,6 +557,79 @@ function computeLayout() {
         canvasOx,
         canvasOy,
     };
+}
+
+/** How many times the sprite is shown each way in the tiled view: itself, and a copy at each side. */
+const TILED_SPAN = 3;
+
+/** Where the copies of the tiled view are, in sprites from the one drawn on. */
+const TILED_COPIES: [number, number][] = [
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+    [-1, 0],
+    [1, 0],
+    [-1, 1],
+    [0, 1],
+    [1, 1],
+];
+
+/**
+ * The sprite that onion skin shows under the one chosen, and what the canvas
+ * says about it: the frame before it in the animation, or why there is none.
+ */
+export function onionUnder(): { sprite: number; text: string } {
+    const frames = animFrames();
+    const at = frames.indexOf(st.sprSel);
+    const under = frameUnder(at, frames.length, st.sprAnimLoop, st.sprAnimBack);
+    if (under >= 0) {
+        return {
+            sprite: frames[under],
+            text: `Onion skin · sprite ${frames[under]} under ${st.sprSel}`,
+        };
+    }
+    if (at < 0) return { sprite: -1, text: `Onion skin · sprite ${st.sprSel} is not a frame` };
+    return {
+        sprite: -1,
+        text: frames.length < 2 ? 'Onion skin · one frame' : 'Onion skin · the first frame',
+    };
+}
+
+/**
+ * Draw the pixels of the sprite at `under` where the sprite at `base` is
+ * empty, as every other pixel of the screen: a frame seen through another.
+ */
+function drawOnion(
+    base: { x: number; y: number },
+    under: { x: number; y: number },
+    w: number,
+    h: number,
+    ox: number,
+    oy: number,
+    zoom: number,
+): void {
+    gfx.fillp(0xa5a5);
+    for (let py = 0; py < h; py++) {
+        let from = 0;
+        let col = 0;
+        for (let px = 0; px <= w; px++) {
+            const seen = px < w && gfx.sget(base.x + px, base.y + py) === 0;
+            const next = seen ? gfx.sget(under.x + px, under.y + py) : 0;
+            if (next === col) continue;
+            if (col !== 0) {
+                gfx.rectfill(
+                    ox + from * zoom,
+                    oy + py * zoom,
+                    ox + px * zoom - 1,
+                    oy + (py + 1) * zoom - 1,
+                    col,
+                );
+            }
+            from = px;
+            col = next;
+        }
+    }
+    gfx.fillp(0);
 }
 
 /** Zoom the canvas by `by` steps, with what is at `pivotX`, `pivotY` of it staying there. */
@@ -1114,7 +1212,7 @@ export function updateSpriteEditor(dt: number) {
     if (tapped(key.F) && !ctrl) st.sprTool = TOOL_FILL;
     if (tapped(key.R) && !ctrl && !shift) st.sprTool = TOOL_RECT;
     if (tapped(key.L) && !ctrl) st.sprTool = TOOL_LINE;
-    if (tapped(key.O) && !ctrl) st.sprTool = TOOL_CIRC;
+    if (tapped(key.O) && !ctrl && !shift) st.sprTool = TOOL_CIRC;
     if (tapped(key.S) && !ctrl) st.sprTool = TOOL_SEL;
 
     // Its switches: G filled shapes, D the dither pattern, Shift+X and Shift+Y mirrors
@@ -1122,6 +1220,8 @@ export function updateSpriteEditor(dt: number) {
     if (tapped(key.D) && !ctrl && !shift) pressRail('dither');
     if (shift && !ctrl && tapped(key.X)) pressRail('mirrorX');
     if (shift && !ctrl && tapped(key.Y)) pressRail('mirrorY');
+    if (tapped(key.T) && !ctrl && !shift) pressRail('tiled');
+    if (shift && !ctrl && tapped(key.O)) pressRail('onion');
 
     // ── Palette number shortcuts (1-9 → col 1-9, 0 → col 0) ──
     const numKeys = [
@@ -1570,7 +1670,8 @@ const openRow: number[] = [];
 /**
  * Draw the pixels `x`, `y`, `w` by `h` of the sprite sheet as squares of `zoom` pixels from
  * `ox`, `oy`. A run of a colour along a row, repeated by the rows below, is one rectfill, so a
- * sprite of a few flat areas takes a few calls and not one for every pixel.
+ * sprite of a few flat areas takes a few calls and not one for every pixel. Each of `copies`
+ * is drawn too, that many sprites to the right and down: the sheet is read once for them all.
  */
 function fillSpritePixels(
     x: number,
@@ -1580,16 +1681,20 @@ function fillSpritePixels(
     ox: number,
     oy: number,
     zoom: number,
+    copies: [number, number][] = [],
 ) {
     if (w <= 0 || h <= 0) return;
     const flush = (x0: number, row: number) => {
-        gfx.rectfill(
-            ox + x0 * zoom,
-            oy + openRow[x0] * zoom,
-            ox + (openLast[x0] + 1) * zoom - 1,
-            oy + row * zoom - 1,
-            openCol[x0],
-        );
+        const left = ox + x0 * zoom;
+        const top = oy + openRow[x0] * zoom;
+        const right = ox + (openLast[x0] + 1) * zoom - 1;
+        const bottom = oy + row * zoom - 1;
+        gfx.rectfill(left, top, right, bottom, openCol[x0]);
+        for (const [cx, cy] of copies) {
+            const dx = cx * w * zoom;
+            const dy = cy * h * zoom;
+            gfx.rectfill(left + dx, top + dy, right + dx, bottom + dy, openCol[x0]);
+        }
         openLast[x0] = -1;
     };
     for (let i = 0; i < w; i++) openLast[i] = -1;
@@ -1628,6 +1733,9 @@ function fillSpritePixels(
         if (openLast[x0] >= 0) flush(x0, h);
     }
 }
+
+/** The room between the canvas pane's title and what onion skin says. */
+const ONION_GAP = 12;
 
 /** Outline the sprite chosen, a block of tiles, in the sheet of a layout. */
 function outlineSelected(shell: Shell, scroll: StripScroll): void {
@@ -1747,6 +1855,15 @@ export function drawSpriteEditor(disabled: boolean) {
     kit.label({ x: aboutX, y: canvasPane.y, w: kit.textW(about), h: kit.size.title }, about, {
         kind: 'dim',
     });
+    // What onion skin shows, beside the pane's title, as far as there is room
+    const onion = st.sprOnion ? onionUnder() : null;
+    if (onion) {
+        const left = canvasPane.x + kit.size.inner + kit.textW('CANVAS') + ONION_GAP;
+        const said = kit.cutText(onion.text, aboutX - ONION_GAP - left);
+        kit.label({ x: left, y: canvasPane.y, w: kit.textW(said), h: kit.size.title }, said, {
+            col: onion.sprite >= 0 ? UI_ORANGE : kit.theme.textDim,
+        });
+    }
 
     // ── The sheet, with the sprite chosen outlined ──
     const scroll = stripScroll();
@@ -1763,14 +1880,36 @@ export function drawSpriteEditor(disabled: boolean) {
     // Clip canvas drawing to the canvas panel area
     gfx.clip(canvas.x, canvas.y, canvas.w, canvas.h);
 
-    // Background
-    gfx.rectfill(canvasOx - 1, canvasOy - 1, canvasOx + canvasPixW, canvasOy + canvasPixH, GRIDC);
+    // Background: under the sprite, and under its copies in the tiled view
+    const around = st.sprTiled ? 1 : 0;
+    const pixels = {
+        x: canvasOx - around * canvasPixW,
+        y: canvasOy - around * canvasPixH,
+        w: canvasPixW * (1 + 2 * around),
+        h: canvasPixH * (1 + 2 * around),
+    };
+    gfx.rectfill(pixels.x - 1, pixels.y - 1, pixels.x + pixels.w, pixels.y + pixels.h, GRIDC);
 
     // The sprite's pixels, in the content layer
     const base = selBase(sheetCols);
-    const pixels = { x: canvasOx, y: canvasOy, w: canvasPixW, h: canvasPixH };
     beginContent(clipRect(pixels, canvas));
-    fillSpritePixels(base.x, base.y, cw, ch, canvasOx, canvasOy, zoom);
+    fillSpritePixels(
+        base.x,
+        base.y,
+        cw,
+        ch,
+        canvasOx,
+        canvasOy,
+        zoom,
+        st.sprTiled ? TILED_COPIES : [],
+    );
+    if (onion && onion.sprite >= 0) {
+        const under = {
+            x: (onion.sprite % sheetCols) * tileW(),
+            y: Math.floor(onion.sprite / sheetCols) * tileH(),
+        };
+        drawOnion(base, under, cw, ch, canvasOx, canvasOy, zoom);
+    }
     if (st.sprTool === TOOL_SEL && st.sprSelFloat) {
         // The floating selection's pixels
         const f = st.sprSelFloat;
@@ -1813,6 +1952,11 @@ export function drawSpriteEditor(disabled: boolean) {
             const y = canvasOy + ty * tileH() * zoom;
             gfx.line(canvasOx, y, canvasOx + canvasPixW - 1, y, FG);
         }
+    }
+
+    // In the tiled view, the sprite that is drawn on has a line round it
+    if (st.sprTiled) {
+        gfx.rect(canvasOx - 1, canvasOy - 1, canvasOx + canvasPixW, canvasOy + canvasPixH, FG);
     }
 
     if (part) drawFlagTiles(canvas, part, canvasOx, canvasOy, zoom);

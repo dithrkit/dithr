@@ -2,7 +2,7 @@
 // The real packages/editor/src/sprite_frames.ts, bundled into the global SpriteFrames
 
 (function () {
-    const { FRAMES_MAX, frameList, frameOn, frameOfStep, roundSteps } = SpriteFrames;
+    const { FRAMES_MAX, frameList, frameOn, frameOfStep, frameUnder, roundSteps } = SpriteFrames;
     const { fitBlock, nextBlock, prevBlock, rowsOn } = SpriteFrames;
 
     function eq(got, want, msg) {
@@ -74,4 +74,14 @@
     eq(round(2, true, true), [0, 1], "there and back over two");
     eq(round(1, true, false), [0], "one frame, back");
     eq(round(1, false, true), [0], "one frame");
+
+    // The frame that plays before one, which onion skin shows under it
+    const under = (count, loop, back) =>
+        Array.from({ length: count }, (_, at) => frameUnder(at, count, loop, back));
+    eq(under(4, true, false), [3, 0, 1, 2], "round and round: the last is before the first");
+    eq(under(4, false, false), [-1, 0, 1, 2], "once: nothing is before the first");
+    eq(under(4, true, true), [1, 0, 1, 2], "there and back: the second is before the first");
+    eq(under(4, false, true), [-1, 0, 1, 2], "there and back once");
+    eq(under(1, true, false), [-1], "one frame has none");
+    eq([frameUnder(-1, 4, true, false), frameUnder(4, 4, true, false)], [-1, -1], "not a frame");
 })();
