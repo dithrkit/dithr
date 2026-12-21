@@ -4004,7 +4004,9 @@ static void test_saving(void)
                       "{\"tab\":\"SFX\",\"fontTry\":\"The moths fly to the brightest "
                       "light!\",\"fontTryScale\":2,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
                       "\"panelH\":0,\"paneW\":{},"
-                      "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"filesOpen\":[\"src\"],"
+                      "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"sprite\":0,\"map\":\"\","
+                      "\"mapLayer\":0,\"sound\":0,\"brush\":[0,5,0],\"pattern\":0,"
+                      "\"filesOpen\":[\"src\"],"
                       "\"sideShut\":false,\"apiShut\":false,\"swatch\":0,\"animShut\":false,"
                       "\"mapSideShut\":false,"
                       "\"musSongShut\":false,"
@@ -7628,6 +7630,90 @@ static void test_level_file_changes_on_disk(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "reserveLevelFile('music')"), "music_2.json");
     DTR_ASSERT_EQ_STR(prv_js(editor, "reserveLevelFile('cart')"), "cart_2.json");
     dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// What was chosen on each tab is chosen again when the project is next opened
+static void test_reopen_keeps_what_was_chosen(void)
+{
+    static const char LEVEL_C[] =
+        "{\"name\":\"gamma\",\"width\":2,\"height\":1,\"tileW\":8,\"tileH\":8,"
+        "\"layers\":[{\"name\":\"ground\",\"type\":\"tilelayer\",\"data\":[1,1]},"
+        "{\"name\":\"top\",\"type\":\"tilelayer\",\"data\":[0,2]}]}";
+    static const char GONE[] = "{\"tab\":\"MAP\",\"sprite\":99999,\"map\":\"delta\",\"mapLayer\":1,"
+                               "\"sound\":128,\"brush\":[16,2,4],\"pattern\":-1}";
+    static const char ODD[]  = "{\"sprite\":1.5,\"map\":7,\"mapLayer\":\"1\",\"sound\":\"9\","
+                               "\"brush\":[3,2],\"pattern\":null}";
+    const char       *chosen = "[st.sprSel, map.current(), st.mapLayer, st.sfxSel, st.sfxWave, "
+                               "st.sfxVol, st.sfxFx, st.musSel].join()";
+    dtr_console_t    *con;
+
+    prv_write_project(
+        "{\"code\": \"dist/main.js\", \"maps\": [\"a.json\", \"b.json\", \"c.json\"]}");
+    prv_save("a.json", LEVEL_A);
+    prv_save("b.json", LEVEL_B);
+    prv_save("c.json", LEVEL_C);
+    // The host makes .dithr, where the settings go; there is no host here
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "0,alpha,0,0,0,5,0,0");
+
+    // A sprite, the third map and its second layer, a sound, a brush and a pattern
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    (void)prv_js(con,
+                 "mapFiles.showMap(2); st.mapLayer = 1; st.sprSel = 37; st.sfxSel = 9; "
+                 "st.sfxWave = 3; st.sfxVol = 2; st.sfxFx = 4; st.musSel = 6; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "37,gamma,1,9,3,2,4,6");
+    prv_close(con);
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "37,gamma,1,9,3,2,4,6");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, map.width(), st.mapDirty].join()"), "3,2,false");
+
+    // A pattern that only follows the music as it plays is not the one kept
+    (void)prv_js(con, "st.musPlaying = true; st.musSel = 20; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"pattern\":6") != NULL);
+    (void)prv_js(con, "st.musPlaying = false; st.musSel = 6; 0");
+    // Another map chosen: its first layer, as it is shown when chosen
+    (void)prv_js(con, "mapFiles.showMap(1); 0");
+    prv_frames(con, 2);
+    prv_close(con);
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "37,beta,0,9,3,2,4,6");
+    prv_close(con);
+
+    // What is no longer there, or is past what there can be, leaves the first chosen
+    prv_save(".dithr/editor.json", GONE);
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "0,alpha,0,0,0,5,0,0");
+    prv_close(con);
+    // And so does what is not a number or a name at all
+    prv_save(".dithr/editor.json", ODD);
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, chosen), "0,alpha,0,0,0,5,0,0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The sheet is scrolled to the sprite a project opens with
+static void test_reopen_shows_the_sprite(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 128, 1024);
+
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    (void)prv_js(con, "st.activeTab = 2; st.sprSel = 1920; 0");
+    prv_frames(con, 2);
+    prv_close(con);
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sprSel, st.sprScrollY > 0].join()"),
+                      "2,1920,true");
+    // Only as it opens: the sheet stays where it is scrolled to after that
+    (void)prv_js(con, "st.sprScrollY = 0; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprScrollY"), "0");
+    prv_close(con);
     DTR_PASS();
 }
 
@@ -18184,6 +18270,8 @@ int main(void)
     DTR_RUN_TEST(test_map_objects_pane);
     DTR_RUN_TEST(test_kept_edits_follow_their_file);
     DTR_RUN_TEST(test_level_file_changes_on_disk);
+    DTR_RUN_TEST(test_reopen_keeps_what_was_chosen);
+    DTR_RUN_TEST(test_reopen_shows_the_sprite);
     DTR_RUN_TEST(test_resize_undo_with_a_narrow_layer);
     DTR_RUN_TEST(test_failed_level_is_not_listed);
     DTR_RUN_TEST(test_map_draw_shows_the_tile_the_game_draws);

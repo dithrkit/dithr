@@ -488,6 +488,9 @@ function pickFromStrip(shell: Shell, scroll: StripScroll): boolean {
     return true;
 }
 
+/** The sheet has been scrolled to the sprite the tab opened with. */
+let shownOnce = false;
+
 /** Scroll the sheet to show the sprite chosen. */
 function showSelected(shell: Shell): void {
     const scroll = stripScroll();
@@ -894,6 +897,11 @@ export function updateSpriteEditor(dt: number) {
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
 
     fitToSheet();
+    // The sprite chosen when the project was last closed may be far down the sheet
+    if (!shownOnce) {
+        shownOnce = true;
+        showSelected(shell);
+    }
     stepAnim(dt);
 
     const mx = mouse.x();

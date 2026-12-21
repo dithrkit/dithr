@@ -33,7 +33,10 @@ import {
     TAB_GAME,
     TAB_NAMES,
 } from './config.js';
-import { MOD_NAME, status } from './helpers.js';
+import { MOD_NAME, status, tileH, tileW } from './helpers.js';
+import { NUM_PATTERNS } from './music_song.js';
+import { NUM_SFX } from './sfx_notes.js';
+import { OWN_COUNT, OWN_FIRST } from './waves.js';
 import { lastEditOf, pushAsset } from './live.js';
 import {
     fileDirty,
@@ -382,9 +385,15 @@ const OLD_TABS: Record<number, string> = ['CODE', 'SPRITES', 'MAP', 'SFX', 'MUSI
 /** The most widths of columns that are kept: more than there are. */
 const PANE_W_MAX = 32;
 
+/** The most a wave, a volume and an effect of the SFX brush can be. */
+const BRUSH_MAX = [OWN_FIRST + OWN_COUNT - 1, 7, 7];
+
 let prefsSaved = '';
+/** The pattern last chosen by hand: one that follows the music as it plays is not kept. */
+let patternKept = 0;
 
 function prefsJson(): string {
+    if (!st.musPlaying) patternKept = st.musSel;
     return jsonText({
         // The tab to open on next time; the game's shows nothing until it plays
         tab: TAB_NAMES[st.editTab],
@@ -398,6 +407,13 @@ function prefsJson(): string {
         stripZoom: st.stripZoom,
         mapZoom: st.mapZoom,
         mapRecent: st.mapRecent.map((used) => [used.tile, used.w, used.h]),
+        // What was chosen on each tab, to open on next time
+        sprite: st.sprSel,
+        map: map.width() > 0 ? map.current() : '',
+        mapLayer: st.mapLayer,
+        sound: st.sfxSel,
+        brush: [st.sfxWave, st.sfxVol, st.sfxFx],
+        pattern: patternKept,
         filesOpen: st.filesOpen,
         sideShut: st.sideShut,
         apiShut: st.apiShut,
@@ -409,6 +425,38 @@ function prefsJson(): string {
         popOut: dev.popOut(),
         gameWindow: dev.gameWindow(),
     });
+}
+
+/** Whether a value read from the settings is a whole number from 0 to `most`. */
+function isUpTo(value: unknown, most: number): value is number {
+    return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= most;
+}
+
+/**
+ * Choose what was chosen on each tab when the project was last closed. What is
+ * no longer there, as a sprite of a sheet since made smaller or a map since
+ * deleted, leaves the first one chosen.
+ */
+function loadChosen(prefs: Record<string, unknown>): void {
+    const sprites = Math.floor(gfx.sheetW() / tileW()) * Math.floor(gfx.sheetH() / tileH());
+    const brush = prefs.brush;
+
+    if (isUpTo(prefs.sprite, sprites - 1)) st.sprSel = prefs.sprite;
+    if (isUpTo(prefs.sound, NUM_SFX - 1)) st.sfxSel = prefs.sound;
+    // A wave that is empty now is left by the SFX tab as it opens
+    if (
+        Array.isArray(brush) &&
+        brush.length === BRUSH_MAX.length &&
+        brush.every((value, at) => isUpTo(value, BRUSH_MAX[at]))
+    ) {
+        [st.sfxWave, st.sfxVol, st.sfxFx] = brush;
+    }
+    if (isUpTo(prefs.pattern, NUM_PATTERNS - 1)) st.musSel = prefs.pattern;
+    // The layer is one of the map that was shown: with another map it is the first
+    const name = prefs.map;
+    if (typeof name !== 'string' || name === '' || !map.list().includes(name)) return;
+    if (name !== map.current() && !map.load(name)) return;
+    if (isUpTo(prefs.mapLayer, map.layers().length - 1)) st.mapLayer = prefs.mapLayer;
 }
 
 /** Read the editor's settings for this project. */
@@ -462,6 +510,7 @@ export function loadPrefs(): void {
                 .slice(0, MAP_RECENT_MAX)
                 .map((used: number[]) => ({ tile: used[0], w: used[1], h: used[2] }));
         }
+        loadChosen(prefs);
         // Folders that are no longer there are left out when the tree is read
         if (Array.isArray(prefs.filesOpen)) {
             st.filesOpen = [
