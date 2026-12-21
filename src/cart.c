@@ -927,7 +927,10 @@ char *dtr_cart_save_root(const char *folder, bool make)
         return NULL;
     }
     len = SDL_strlen(base);
-    sep = len > 0 ? base[len - 1] : '/';
+    sep = '/';
+    if (len > 0) {
+        sep = base[len - 1];
+    }
     dir = NULL;
     if (SDL_asprintf(&dir, "%s%s%c", base, folder, sep) < 0) {
         dir = NULL;
