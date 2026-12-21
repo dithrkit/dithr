@@ -6,7 +6,7 @@
 # Available examples:
 #   lamplighter        - The flagship: a small game made of editor files
 #   hello_world        - Minimal starter cart
-#   tilemap            - Tile map rendering & scrolling
+#   cinderdeep         - A Brogue-style roguelike of eight made floors
 #   platformer         - Simple side-scrolling platformer
 #   spritemark         - Bunnymark-style sprite benchmark
 #   synth_demo         - Procedural sound synthesis with the synth API
@@ -16,7 +16,7 @@
 install(DIRECTORY
     lamplighter
     hello_world
-    tilemap
+    cinderdeep
     platformer
     spritemark
     synth_demo

@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### Added
+
+- **Cinderdeep, an example roguelike** in the manner of Brogue, in place of the `tilemap`
+  example. Each of its eight floors is made from the run's seed and kept as it was left: rooms
+  grown out of one another, with loops, doors and stairs set into the walls. It moves in turns
+  and has sight that walls block, remembered cells drawn in dark blues, a click to travel along
+  a route it shows, and a key that explores the floor. Its art is 16×16 on a 640×360 screen:
+  the view follows the player, moving only when they come near its edge, a larger window shows
+  more of the floor, and V (MAP on a touch screen) shows all of it. Nine kinds of monster sleep,
+  wander or hunt; a blow on one that hasn't noticed you does triple damage, and some shoot,
+  split, summon or steal. There is no experience: power comes from what you find. Potions
+  and scrolls are unknown until used, with colours and titles new to each seed; weapons
+  strike in their own shapes, armour may be better or worse than it looks, staffs are aimed
+  and recharge, and scrolls of enchanting make one item better each. Fire spreads through
+  grass and burns doors to ash, caustic gas spreads and poisons, methane from vents explodes
+  when lit, and lakes of deep water put fire out but may take what you carry. Half the
+  floors have a vault, opened by a key found elsewhere on the floor, with three items on
+  altars, of which you may take one. Some hold a captive who fights beside you once freed,
+  and follows you up and down the stairs. The last floor is drawn by hand: the Eternal Ember
+  lies in its hearth, guarded by the Warden, which fire cannot hurt, which leaves fire where it
+  walks and is slowed by water, and which rises again after it falls. Then comes the climb
+  out: the Ember lights far but hides nothing, sets the grass behind you alight, and draws
+  deeper monsters up to each floor you come back to, while the Warden follows you up the
+  stairs and the colours turn warm. Carry it out of the first floor to win. Its sounds and
+  music are in the editor's format, played by name: a slow theme for the way down, a quick one
+  for the climb out, and M or the title screen turns the music off.
+
 ### Changed
 
 - **The editor's top bar is in three parts.** The tabs lost their numbers; the keys

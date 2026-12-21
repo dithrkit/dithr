@@ -1,0 +1,987 @@
+// Cinderdeep
+//
+// A small roguelike in the manner of Brogue. Go down eight floors for the Eternal
+// Ember, then climb back out with it. Every floor is made from the run's seed, so a
+// seed always gives the same dungeon, and each floor is kept as you left it.
+//
+// The game moves in turns: nothing happens until you act. Walk with the arrows or
+// WASD (Q, E, Z and C for diagonals), click a cell to travel there, X to explore,
+// . or Enter to take the stairs, I for the pack, M to turn the music off or on.
+//
+//   level.ts   tiles, and the flags in flags.hex that say what they do
+//   gen.ts     making a floor: rooms grown out of one another, loops, stairs, vaults,
+//              and the last floor, drawn by hand
+//   fov.ts     what the player can see
+//   path.ts    which steps are allowed, and distance maps to travel by
+//   game.ts    the run and its turns
+//   monsters.ts  the creatures, fights, captives and allies, and the Warden
+//   items.ts   potions, scrolls, weapons, armour and staffs, and what they do
+//   terrain.ts fire, gas and water, and what they do to whoever is in them
+//   pack.ts    the list of what the player carries
+//   fx.ts      what a fight looks like
+//   sound.ts   the sounds and the music, from sfx.json and music.json
+//   view.ts    the layout, and drawing the floor, the sidebar and the log
+//   touch.ts   the d-pad and buttons of a touch screen
+//
+// On a touch screen a tap on a cell travels there. Holding a finger on the floor shows
+// what is under it, larger, above the finger, with the route; lifting it travels there,
+// and sliding it off the floor does not.
+
+import * as C from './colours';
+import { clearFx, initFx, updateFx } from './fx';
+import { endTurn, floor, game, monstersInView, newGame, rest, say, step } from './game';
+import {
+    boltReach,
+    canCarry,
+    drink,
+    drop,
+    hasEmber,
+    enchant,
+    equip,
+    identify,
+    Item,
+    itemName,
+    read,
+    throwPath,
+    throwPotion,
+    zap,
+} from './items';
+import { aName, foe, Monster } from './monsters';
+import { initSound, musicIsOn, setScene, toggleMusic, Tune } from './sound';
+import { drawPack, openPack, Pack, PackAction, updatePack } from './pack';
+import { F_SOLID, F_STAIRS, idx, inside, Point, readTileFlags, TILE } from './level';
+import { distanceMap, downhill, frontier, route, UNREACHED } from './path';
+import {
+    AIM_BUTTONS,
+    ButtonSpec,
+    buttonRects,
+    drawButtons,
+    drawPad,
+    hit,
+    PadCell,
+    padCells,
+    PLAY_BUTTONS,
+} from './touch';
+import {
+    describe,
+    dragLog,
+    drawAim,
+    drawFade,
+    drawFloor,
+    drawLog,
+    drawLoupe,
+    drawOverview,
+    drawSide,
+    drawStatus,
+    Layout,
+    layout,
+    resetCamera,
+    updateMonsterFlash,
+} from './view';
+
+type Mode = 'title' | 'play' | 'dead' | 'won';
+
+const DIRECTIONS: [string, number, number][] = [
+    ['left', -1, 0],
+    ['right', 1, 0],
+    ['up', 0, -1],
+    ['down', 0, 1],
+    ['upleft', -1, -1],
+    ['upright', 1, -1],
+    ['downleft', -1, 1],
+    ['downright', 1, 1],
+];
+const REPEAT_FIRST = 0.22;
+const REPEAT_NEXT = 0.08;
+const TRAVEL_STEP = 0.045;
+const STEP_TIME = 0.07;
+
+let mode: Mode = 'title';
+let screenW = 480;
+let screenH = 270;
+let lay: Layout;
+
+// Holding a direction walks on, after a pause
+let heldDir = '';
+let heldTime = 0;
+
+// Travelling, one step each TRAVEL_STEP: to a cell, to the stairs, or exploring
+type Travel = { kind: 'cell'; to: Point } | { kind: 'explore' };
+let travel: Travel | null = null;
+let travelTimer = 0;
+
+// The player's sprite slides from the last cell to the new one
+let fromPx: Point = { x: 0, y: 0 };
+let slide: DithrTweenHandle | null = null;
+
+// The floor fades in when the player arrives
+let fade: DithrTweenHandle | null = null;
+
+// Touch: on from a touch, off from a key. What each finger began on, by its index.
+let touching = false;
+type Finger =
+    | { kind: 'pad'; cell: PadCell; held: number }
+    | { kind: 'map'; cell: Point | null; x: number; y: number }
+    | { kind: 'log'; moved: number }
+    | { kind: 'button'; id: string }
+    | { kind: 'none' };
+const fingers: (Finger | undefined)[] = [];
+// The journal, open over the floor
+let logOpen = false;
+// The map of the whole floor is open over the screen
+let overview = false;
+
+// The pack, while it is open, and a staff or a potion being aimed
+let pack: Pack | null = null;
+let aim: { item: Item; how: 'zap' | 'throw'; target: Point } | null = null;
+
+// The title screen's seed field
+let seedText = '';
+let seedCaret = 0;
+let seedFocus = false;
+let titleTime = 0;
+
+// Monsters slide from their last cells in each turn, as the player does
+let monsterSlide: DithrTweenHandle | null = null;
+let lastTurn = -1;
+// The run ends a moment after the killing blow, so that it can be seen
+let deathTime = 0;
+const BEST_KEY = 'deepest';
+const WINS_KEY = 'escapes';
+let deepestEver = 0;
+let wins = 0;
+
+export function _init(): void {
+    readTileFlags();
+    initFx();
+    initSound();
+    deepestEver = Number(cart.load(BEST_KEY)) || 0;
+    wins = Number(cart.load(WINS_KEY)) || 0;
+    map.create(50, 28, 'floor');
+    evt.on('floor', () => {
+        resetCamera();
+        overview = false;
+        fade = tween.start(1, 0, 0.35, 'easeOutQuad');
+        slide = null;
+    });
+}
+
+function startRun(): void {
+    const seed = seedText !== '' ? seedText : String(100000 + math.rndInt(900000));
+    seedFocus = false;
+    sys.textInput(false);
+    clearFx();
+    resetCamera();
+    overview = false;
+    newGame(seed);
+    travel = null;
+    pack = null;
+    aim = null;
+    lastTurn = game.turn;
+    deathTime = 0;
+    mode = 'play';
+}
+
+// =====================================================================
+// Update
+// =====================================================================
+
+// How far the palette has warmed, for the Ember
+let warmth = 0;
+
+function updateWarmth(dt: number): void {
+    const target = mode !== 'title' && game !== undefined && hasEmber() ? 1 : 0;
+    if (warmth === target) return;
+    warmth = target > warmth ? Math.min(target, warmth + dt / 2) : Math.max(target, warmth - dt);
+    C.warmPalette(warmth);
+}
+
+/** The music for where the game is: none once a run is over. */
+function sceneTune(): Tune | null {
+    if (mode === 'title') return 'title';
+    if (mode !== 'play' || game.hp <= 0 || game.won) return null;
+    return hasEmber() ? 'escape' : 'deep';
+}
+
+export function _update(dt: number): void {
+    tween.tick(dt);
+    updateWarmth(dt);
+    if (key.btnp(key.M) && !seedFocus) toggleMusic();
+    setScene(sceneTune());
+    noteInputKind();
+    screenW = sys.width();
+    screenH = sys.height();
+    if (mode === 'title') {
+        titleTime += dt;
+        updateTitle();
+        // A run that starts now is laid out for its first frame, and takes input from the next
+        if (playing()) lay = layout(screenW, screenH, playerPx(), touching);
+        return;
+    }
+    lay = layout(screenW, screenH, playerPx(), touching);
+    updateFx(dt);
+    updateMonsterFlash(dt);
+    if (mode === 'dead' || mode === 'won') {
+        deathTime += dt;
+        if (
+            deathTime > 1 &&
+            (input.btnp('stairs') ||
+                input.btnp('rest') ||
+                anyFingerDown() ||
+                mouse.btnp(mouse.LEFT))
+        ) {
+            mode = 'title';
+            titleTime = 0;
+        }
+        return;
+    }
+    if (game.hp <= 0) {
+        travel = null;
+        pack = null;
+        aim = null;
+        deathTime += dt;
+        if (deathTime > 1.2) endRun();
+        return;
+    }
+    updatePlay(dt);
+    if (game.won) {
+        travel = null;
+        endRun();
+        mode = 'won';
+        return;
+    }
+    if (game.turn !== lastTurn) {
+        lastTurn = game.turn;
+        monsterSlide = tween.start(0, 1, STEP_TIME, 'easeOutQuad');
+    }
+}
+
+function endRun(): void {
+    mode = 'dead';
+    deathTime = 0;
+    if (game.deepest > deepestEver) {
+        deepestEver = game.deepest;
+        cart.save(BEST_KEY, String(deepestEver));
+    }
+    if (game.won) {
+        wins++;
+        cart.save(WINS_KEY, String(wins));
+    }
+}
+
+/** The monsters in view that fight the player, nearest first. */
+function foesInView(): Monster[] {
+    return monstersInView().filter(foe);
+}
+
+/** An awake monster the player can see, which explore and travel will not walk past. */
+function threat(): Monster | undefined {
+    return foesInView().find((m) => m.state !== 'sleep');
+}
+
+function playing(): boolean {
+    return mode === 'play';
+}
+
+function noteInputKind(): void {
+    for (let i = 0; i < touch.MAX_FINGERS; i++) if (touch.pressed(i)) touching = true;
+    const actions = [
+        'rest',
+        'explore',
+        'stairs',
+        'cancel',
+        'items',
+        'map',
+        ...DIRECTIONS.map(([d]) => d),
+    ];
+    for (const a of actions) {
+        if (input.btnp(a)) touching = false;
+    }
+}
+
+function anyFingerDown(): boolean {
+    for (let i = 0; i < touch.MAX_FINGERS; i++) if (touch.pressed(i)) return true;
+    return false;
+}
+
+function updatePlay(dt: number): void {
+    // The map of the floor closes on its key, Escape, a click or a tap, and takes nothing else
+    if (overview) {
+        if (input.btnp('map') || input.btnp('cancel') || mouse.btnp(mouse.LEFT) || anyFingerDown())
+            overview = false;
+        return;
+    }
+    // Any key, click or tap stops a journey
+    const pressedDir = DIRECTIONS.find(([a]) => input.btnp(a));
+    const anyPress =
+        pressedDir !== undefined ||
+        input.btnp('rest') ||
+        input.btnp('explore') ||
+        input.btnp('stairs') ||
+        input.btnp('cancel') ||
+        input.btnp('items') ||
+        input.btnp('map') ||
+        (!touching && mouse.btnp(mouse.LEFT)) ||
+        anyFingerDown();
+    if (travel !== null && anyPress) {
+        travel = null;
+        // A finger that stopped the journey does nothing else
+        for (let i = 0; i < touch.MAX_FINGERS; i++)
+            if (touch.pressed(i)) fingers[i] = { kind: 'none' };
+        return;
+    }
+
+    if (travel !== null) {
+        // Fingers lifted while travelling let go of what they held
+        for (let i = 0; i < touch.MAX_FINGERS; i++) if (touch.released(i)) fingers[i] = undefined;
+        travelTimer -= dt;
+        if (travelTimer <= 0) {
+            travelTimer = TRAVEL_STEP;
+            travelOnce();
+        }
+        return;
+    }
+
+    if (pack !== null) {
+        updatePackMode();
+        return;
+    }
+    if (aim !== null) {
+        updateAim();
+        return;
+    }
+
+    // Walking
+    if (pressedDir !== undefined) {
+        heldDir = pressedDir[0];
+        heldTime = 0;
+        walk(pressedDir[1], pressedDir[2]);
+    } else if (heldDir !== '' && input.btn(heldDir)) {
+        heldTime += dt;
+        if (heldTime >= REPEAT_FIRST) {
+            heldTime -= REPEAT_NEXT;
+            const d = DIRECTIONS.find(([a]) => a === heldDir);
+            walk(d[1], d[2]);
+        }
+    } else {
+        heldDir = '';
+    }
+
+    if (input.btnp('rest')) rest();
+    if (input.btnp('explore')) startExplore();
+    if (input.btnp('stairs')) goToStairs();
+    if (input.btnp('items')) pack = openPack({ kind: 'browse' });
+    if (input.btnp('map')) overview = true;
+
+    // Click a cell to travel there
+    if (!touching) {
+        const cell = pointerCell();
+        if (mouse.btnp(mouse.LEFT) && cell !== null) travelTo(cell);
+    }
+    updateFingers(dt);
+}
+
+function updateFingers(dt: number): void {
+    for (let i = 0; i < touch.MAX_FINGERS; i++) {
+        const x = touch.x(i);
+        const y = touch.y(i);
+        if (touch.pressed(i)) fingers[i] = fingerDown(x, y);
+        const f = fingers[i];
+        if (f === undefined) continue;
+        if (touch.active(i)) {
+            if (f.kind === 'pad') {
+                f.held += dt;
+                if (f.held >= REPEAT_FIRST) {
+                    f.held -= REPEAT_NEXT;
+                    padStep(f.cell);
+                }
+            } else if (f.kind === 'map') {
+                f.cell = cellAt(x, y);
+                f.x = x;
+                f.y = y;
+            } else if (f.kind === 'log') {
+                f.moved += Math.abs(touch.dy(i));
+                if (logOpen) dragLog(touch.dy(i));
+            }
+        }
+        if (touch.released(i)) {
+            if (f.kind === 'map' && f.cell !== null) travelTo(f.cell);
+            if (f.kind === 'log' && f.moved < 4) logOpen = !logOpen;
+            fingers[i] = undefined;
+        }
+    }
+}
+
+function fingerDown(x: number, y: number): Finger {
+    const logRect = journalRect();
+    if (hit(logRect, x, y)) return { kind: 'log', moved: 0 };
+    if (lay.pad !== null) {
+        const cell = padCells(lay.pad).find((c) => hit(c.rect, x, y));
+        if (cell !== undefined) {
+            padStep(cell);
+            return { kind: 'pad', cell, held: 0 };
+        }
+    }
+    if (lay.buttons !== null) {
+        const b = buttonRects(lay.buttons, PLAY_BUTTONS).find((c) => hit(c.rect, x, y));
+        if (b !== undefined) {
+            if (b.enabled && b.id === 'explore') startExplore();
+            if (b.enabled && b.id === 'stairs') goToStairs();
+            if (b.enabled && b.id === 'items') pack = openPack({ kind: 'browse' });
+            if (b.enabled && b.id === 'map') overview = true;
+            if (!b.enabled) say('That comes in a later version.', C.STONE);
+            return { kind: 'button', id: b.id };
+        }
+    }
+    const cell = cellAt(x, y);
+    if (cell !== null) return { kind: 'map', cell, x, y };
+    return { kind: 'none' };
+}
+
+// =====================================================================
+// The pack and aiming
+// =====================================================================
+
+/** The pack covers the floor and the journal. */
+function packRect(): DithrRect {
+    const a = lay.map;
+    const b = lay.log;
+    const x = Math.min(a.x, b.x);
+    const y = Math.min(a.y, b.y);
+    return ui.rect(x, y, Math.max(a.x + a.w, b.x + b.w) - x, Math.max(a.y + a.h, b.y + b.h) - y);
+}
+
+/**
+ * Fingers while the pack is open or a staff aimed: the touch buttons, and the cell of the
+ * floor a finger went down on. The pack's own list takes its fingers itself.
+ */
+function modalFingers(specs: ButtonSpec[]): { button: string; cell: Point | null } {
+    let button = '';
+    let cell: Point | null = null;
+    for (let i = 0; i < touch.MAX_FINGERS; i++) {
+        if (touch.released(i)) fingers[i] = undefined;
+        if (!touch.pressed(i)) continue;
+        const x = touch.x(i);
+        const y = touch.y(i);
+        const b =
+            lay.buttons !== null
+                ? buttonRects(lay.buttons, specs).find((c) => c.enabled && hit(c.rect, x, y))
+                : undefined;
+        if (b !== undefined) {
+            button = b.id;
+            fingers[i] = { kind: 'button', id: b.id };
+        } else {
+            fingers[i] = { kind: 'none' };
+            cell = cellAt(x, y);
+        }
+    }
+    return { button, cell };
+}
+
+function updatePackMode(): void {
+    const { button } = modalFingers(PLAY_BUTTONS);
+    let a: PackAction = updatePack(pack, packRect(), touching);
+    if (button === 'items') a = { kind: 'close' };
+    if (a.kind === 'none') return;
+    if (a.kind === 'close') {
+        if (pack.purpose.kind !== 'browse') say('You roll the scroll up again.', C.STONE);
+        pack = null;
+        return;
+    }
+    const item = a.item;
+    if (a.kind === 'drop') {
+        pack = null;
+        if (drop(item)) endTurn();
+        return;
+    }
+    if (a.kind === 'throw') {
+        pack = null;
+        startAim(item, 'throw');
+        return;
+    }
+    if (a.kind === 'choose') {
+        const purpose = pack.purpose;
+        pack = null;
+        if (purpose.kind === 'enchant') enchant(purpose.scroll, item);
+        if (purpose.kind === 'identify') identify(purpose.scroll, item);
+        endTurn();
+        return;
+    }
+    pack = null;
+    switch (item.kind.category) {
+        case 'potion':
+            drink(item);
+            endTurn();
+            break;
+        case 'scroll': {
+            const r = read(item);
+            if (r === 'done') endTurn();
+            else pack = openPack({ kind: r, scroll: item });
+            break;
+        }
+        case 'staff':
+            if (item.charges <= 0) {
+                say(`Your ${itemName(item, false)} has no charges left.`, C.STONE);
+                break;
+            }
+            startAim(item, 'zap');
+            break;
+        case 'weapon':
+        case 'armour':
+            equip(item);
+            endTurn();
+            break;
+    }
+}
+
+function startAim(item: Item, how: 'zap' | 'throw'): void {
+    aim = { item, how, target: firstTarget() };
+    // The mouse aims only once it moves from where it is now
+    aimMouseX = mouse.x();
+    aimMouseY = mouse.y();
+}
+
+/** What is aimed is first aimed at the nearest creature in view. */
+function firstTarget(): Point {
+    const m = foesInView()[0];
+    return m !== undefined ? { x: m.x, y: m.y } : { x: game.x, y: game.y };
+}
+
+let aimMouseX = -1;
+let aimMouseY = -1;
+
+function updateAim(): void {
+    const { button, cell } = modalFingers(AIM_BUTTONS);
+    const t = aim.target;
+    if (input.btnp('cancel') || button === 'cancel') {
+        aim = null;
+        return;
+    }
+    // The arrows move the target, Tab goes to the next creature in view
+    for (const [a, dx, dy] of DIRECTIONS) {
+        if (input.btnp(a) && inside(t.x + dx, t.y + dy)) aim.target = { x: t.x + dx, y: t.y + dy };
+    }
+    if (key.btnp(key.TAB) || button === 'next') {
+        const list = foesInView();
+        if (list.length > 0) {
+            const at = list.findIndex((m) => m.x === t.x && m.y === t.y);
+            const m = list[(at + 1) % list.length];
+            aim.target = { x: m.x, y: m.y };
+        }
+    }
+    // The mouse aims where it points once it moves, and a click fires
+    if (!touching) {
+        const moved = mouse.x() !== aimMouseX || mouse.y() !== aimMouseY;
+        aimMouseX = mouse.x();
+        aimMouseY = mouse.y();
+        const c = cellAt(mouse.x(), mouse.y());
+        if (c !== null && (moved || mouse.btnp(mouse.LEFT))) aim.target = c;
+        if (c !== null && mouse.btnp(mouse.LEFT)) {
+            fire();
+            return;
+        }
+    }
+    // A tap aims, and a tap on the target fires
+    if (cell !== null) {
+        if (cell.x === aim.target.x && cell.y === aim.target.y) {
+            fire();
+            return;
+        }
+        aim.target = cell;
+    }
+    if (key.btnp(key.ENTER) || input.btnp('rest') || button === 'fire') fire();
+}
+
+function fire(): void {
+    if (aim.target.x === game.x && aim.target.y === game.y) {
+        say('Choose where to aim first.', C.STONE);
+        return;
+    }
+    const { item, how, target } = aim;
+    const path = how === 'zap' ? boltReach(floor(), item, target) : throwPath(floor(), target);
+    if (path.length === 0) {
+        say('A wall is in the way.', C.STONE);
+        return;
+    }
+    aim = null;
+    if (how === 'zap') zap(item, target);
+    else throwPotion(item, target);
+    endTurn();
+}
+
+function padStep(cell: PadCell): void {
+    if (cell.dx === 0 && cell.dy === 0) rest();
+    else walk(cell.dx, cell.dy);
+}
+
+/** The journal's place: its own, or over the floor too while it is open. */
+function journalRect(): DithrRect {
+    const l = lay.log;
+    if (!logOpen) return l;
+    const top = Math.min(l.y, lay.map.y);
+    return ui.rect(l.x, top, l.w, l.y + l.h - top);
+}
+
+function walk(dx: number, dy: number): void {
+    const before = playerPx();
+    const result = step(dx, dy);
+    if (result === 'moved') startSlide(before);
+}
+
+function startSlide(before: Point): void {
+    fromPx = before;
+    slide = tween.start(0, 1, STEP_TIME, 'easeOutQuad');
+}
+
+function travelTo(cell: Point): void {
+    const f = floor();
+    const i = idx(cell.x, cell.y);
+    if (f.seen[i] === 0) {
+        say('You have not been there.', C.STONE);
+        return;
+    }
+    if (cell.x === game.x && cell.y === game.y) return;
+    travel = { kind: 'cell', to: cell };
+    travelTimer = 0;
+}
+
+function startExplore(): void {
+    const m = threat();
+    if (m !== undefined) {
+        say(`Not with ${aName(m.kind)} in view.`, C.STONE);
+        return;
+    }
+    travel = { kind: 'explore' };
+    travelTimer = 0;
+}
+
+function goToStairs(): void {
+    const f = floor();
+    // With the Ember, the way is up
+    if (hasEmber()) {
+        if (f.seen[idx(f.up.x, f.up.y)] === 0) {
+            say('You have not found the stairs up yet. Press X to explore.', C.STONE);
+            return;
+        }
+        travel = { kind: 'cell', to: f.up };
+        travelTimer = 0;
+        return;
+    }
+    if (f.down === null) {
+        say('There are no stairs down from here.', C.STONE);
+        return;
+    }
+    if (f.seen[idx(f.down.x, f.down.y)] === 0) {
+        say('You have not found the stairs down yet. Press X to explore.', C.STONE);
+        return;
+    }
+    travel = { kind: 'cell', to: f.down };
+    travelTimer = 0;
+}
+
+function travelOnce(): void {
+    const f = floor();
+    if (threat() !== undefined && travel.kind === 'explore') {
+        travel = null;
+        return;
+    }
+    let dist: Uint16Array;
+    if (travel.kind === 'explore') {
+        // The edge of what is known, and items seen and not yet picked up: not those on
+        // altars, nor the Ember, which are the player's to choose
+        const goals = frontier(f);
+        for (const fi of f.items) {
+            const chosen = fi.altar || fi.item.kind.category === 'relic';
+            if (fi.spotted && !fi.dropped && !chosen && canCarry(fi.item))
+                goals.push(idx(fi.x, fi.y));
+        }
+        dist = distanceMap(f, goals);
+        if (goals.length === 0 || dist[idx(game.x, game.y)] === UNREACHED) {
+            say(
+                f.down
+                    ? 'You have explored this floor. Press . to go to the stairs.'
+                    : 'You have explored this floor.',
+                C.LIGHT_STONE,
+            );
+            travel = null;
+            return;
+        }
+    } else {
+        dist = distanceMap(f, [idx(travel.to.x, travel.to.y)]);
+    }
+    const s = downhill(f, dist, game.x, game.y);
+    if (s === null) {
+        if (travel.kind === 'cell' && !(game.x === travel.to.x && game.y === travel.to.y)) {
+            say('You see no way there.', C.STONE);
+        }
+        travel = null;
+        return;
+    }
+    const depth = game.depth;
+    const before = playerPx();
+    const alertsBefore = game.alerts;
+    const result = step(s.x, s.y);
+    if (result === 'moved') startSlide(before);
+    // Stop on arriving, on reaching another floor, and when something new is seen
+    if (result !== 'moved' || game.depth !== depth || game.alerts !== alertsBefore) travel = null;
+    else if (travel.kind === 'cell' && game.x === travel.to.x && game.y === travel.to.y)
+        travel = null;
+}
+
+// =====================================================================
+// The pointer
+// =====================================================================
+
+function cellAt(px: number, py: number): Point | null {
+    const m = lay.map;
+    if (px < m.x || py < m.y || px >= m.x + m.w || py >= m.y + m.h) return null;
+    const cx = math.flr((px - lay.ox) / TILE);
+    const cy = math.flr((py - lay.oy) / TILE);
+    return inside(cx, cy) ? { x: cx, y: cy } : null;
+}
+
+// The mouse is not shown pointing at anything until it moves
+let mouseMoved = false;
+let mouseStartX = -1;
+let mouseStartY = -1;
+
+function pointerCell(): Point | null {
+    if (!mouseMoved) {
+        if (mouseStartX < 0) {
+            mouseStartX = mouse.x();
+            mouseStartY = mouse.y();
+        }
+        mouseMoved = mouse.x() !== mouseStartX || mouse.y() !== mouseStartY;
+        if (!mouseMoved) return null;
+    }
+    return cellAt(mouse.x(), mouse.y());
+}
+
+/** The cells of the route to where the mouse points, while the player is not travelling. */
+function hoverRoute(cell: Point | null): Point[] {
+    if (cell === null || travel !== null) return [];
+    const f = floor();
+    const i = idx(cell.x, cell.y);
+    if (f.seen[i] === 0 || map.flag(cell.x, cell.y, F_SOLID)) return [];
+    if (map.flag(cell.x, cell.y, F_STAIRS) && cell.x === game.x && cell.y === game.y) return [];
+    const dist = distanceMap(f, [i]);
+    if (dist[idx(game.x, game.y)] === UNREACHED) return [];
+    return route(f, dist, game.x, game.y).slice(0, -1);
+}
+
+function playerPx(): Point {
+    const x = game.x * TILE;
+    const y = game.y * TILE;
+    if (slide === null || tween.done(slide)) return { x, y };
+    const t = tween.val(slide, 1);
+    return { x: math.round(math.lerp(fromPx.x, x, t)), y: math.round(math.lerp(fromPx.y, y, t)) };
+}
+
+// =====================================================================
+// Draw
+// =====================================================================
+
+export function _draw(): void {
+    gfx.cls(C.BLACK);
+    if (mode === 'title') {
+        drawTitle();
+        return;
+    }
+    // The cell the mouse, or a finger held on the floor, points at
+    const held = fingers.find((f) => f !== undefined && f.kind === 'map');
+    const cell = touching ? (held?.kind === 'map' ? held.cell : null) : pointerCell();
+    const known = cell !== null && floor().seen[idx(cell.x, cell.y)] !== 0;
+    const slideT =
+        monsterSlide === null || tween.done(monsterSlide) ? 1 : tween.val(monsterSlide, 1);
+    drawFloor(lay, playerPx(), known ? cell : null, hoverRoute(cell), slideT);
+    if (fade !== null && !tween.done(fade)) drawFade(lay, tween.val(fade, 0));
+    drawSide(lay, known ? describe(cell) : '');
+    drawStatus(lay);
+    drawLog(journalRect(), touching && !logOpen);
+    if (lay.pad !== null) {
+        const pad = fingers.find((f) => f !== undefined && f.kind === 'pad');
+        drawPad(lay.pad, pad?.kind === 'pad' ? pad.cell : null);
+    }
+    if (aim !== null) {
+        const path =
+            aim.how === 'zap'
+                ? boltReach(floor(), aim.item, aim.target)
+                : throwPath(floor(), aim.target);
+        drawAim(lay, path, aim.target, aim.item, aim.how, touching);
+    }
+    if (pack !== null) drawPack(pack, packRect(), touching);
+    if (lay.buttons !== null) {
+        const b = fingers.find((f) => f !== undefined && f.kind === 'button');
+        const down = pack !== null ? 'items' : b?.kind === 'button' ? b.id : '';
+        drawButtons(lay.buttons, down, aim !== null ? AIM_BUTTONS : PLAY_BUTTONS);
+    }
+    if (held?.kind === 'map' && known) drawLoupe(lay, cell, held.x, held.y, screenW);
+    if (overview && mode === 'play') drawOverview(screenW, screenH, touching);
+    if (mode === 'dead') drawDeath();
+    if (mode === 'won') drawWin();
+}
+
+function drawWin(): void {
+    gfx.fillp(0x5a5a);
+    gfx.rectfill(0, 0, screenW - 1, screenH - 1, C.BLACK);
+    gfx.fillp(0);
+    const w = Math.min(240, screenW - 16);
+    const h = 92;
+    const x = math.flr((screenW - w) / 2);
+    const y = math.flr((screenH - h) / 2);
+    gfx.rectfill(x, y, x + w - 1, y + h - 1, C.NIGHT);
+    gfx.rect(x, y, x + w - 1, y + h - 1, C.YELLOW);
+    gfx.spr(59, x + 8, y + 6);
+    gfx.spr(59, x + w - 24, y + 6);
+    gfx.font('lg', 'mavee', 'bold');
+    centre('You escaped!', y + 8, C.YELLOW);
+    gfx.font('xs');
+    centre('You came out of Cinderdeep with the Eternal Ember.', y + 32, C.PALE);
+    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 44, C.STONE);
+    centre(wins === 1 ? 'Your first escape' : `Escapes so far: ${wins}`, y + 56, C.ORANGE);
+    if (deathTime > 1)
+        centre(touching ? 'Tap to go on' : 'Press Enter to go on', y + 74, C.LIGHT_STONE);
+}
+
+function drawDeath(): void {
+    // The floor darkens behind the stone
+    gfx.fillp(0x5a5a);
+    gfx.rectfill(0, 0, screenW - 1, screenH - 1, C.BLACK);
+    gfx.fillp(0);
+    const w = Math.min(220, screenW - 16);
+    const h = 92;
+    const x = math.flr((screenW - w) / 2);
+    const y = math.flr((screenH - h) / 2);
+    gfx.rectfill(x, y, x + w - 1, y + h - 1, C.NIGHT);
+    gfx.rect(x, y, x + w - 1, y + h - 1, C.RED);
+    gfx.font('lg', 'mavee', 'bold');
+    centre('You died', y + 8, C.RED);
+    gfx.font('xs');
+    const ember = hasEmber() ? ', with the Ember' : '';
+    centre(`Killed by ${game.killedBy} on depth ${game.depth}${ember}`, y + 32, C.PALE);
+    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 44, C.STONE);
+    centre(
+        deepestEver > game.deepest ? `Deepest ever: depth ${deepestEver}` : 'Your deepest yet',
+        y + 56,
+        C.ORANGE,
+    );
+    if (deathTime > 1)
+        centre(touching ? 'Tap to go on' : 'Press Enter to go on', y + 74, C.LIGHT_STONE);
+}
+
+// =====================================================================
+// Title
+// =====================================================================
+
+function updateTitle(): void {
+    const field = seedFieldRect();
+    const fieldPress = ui.press('seed', field);
+    const startPress = ui.press('start', startRect());
+    if (fieldPress.pressed && !seedFocus) {
+        seedFocus = true;
+        seedCaret = seedText.length;
+        sys.textInput(true);
+    }
+    if (seedFocus) {
+        const r = ui.textField(seedText, { caret: seedCaret, max: 9, allow: '0123456789' });
+        seedText = r.text;
+        seedCaret = r.caret;
+        if (r.cancelled) {
+            seedFocus = false;
+            sys.textInput(false);
+        }
+        if (r.submitted) startRun();
+        if (mouse.btnp(mouse.LEFT) && !fieldPress.pressed && !startPress.pressed) {
+            seedFocus = false;
+            sys.textInput(false);
+        }
+    } else if (input.btnp('stairs') || input.btnp('rest')) {
+        startRun();
+    }
+    const musicPress = ui.press('music', musicRect());
+    if (musicPress.clicked) toggleMusic();
+    if (startPress.clicked || (touch.pressed(0) && !musicPress.hover)) startRun();
+}
+
+function startRect(): DithrRect {
+    return ui.rect(math.flr(screenW / 2 - 50), math.flr(screenH / 2 + 30), 100, 16);
+}
+
+function musicRect(): DithrRect {
+    return ui.rect(math.flr(screenW / 2 - 50), math.flr(screenH / 2 + 84), 100, 11);
+}
+
+function seedFieldRect(): DithrRect {
+    return ui.rect(math.flr(screenW / 2 - 50), math.flr(screenH / 2 + 54), 100, 13);
+}
+
+function drawTitle(): void {
+    const cx = math.flr(screenW / 2);
+    const cy = math.flr(screenH / 2) - 40;
+
+    // The Ember's glow
+    const r = 38 + Math.sin(titleTime * 3) * 2;
+    gfx.fillp(0x0401);
+    gfx.circfill(cx, cy, r + 34, C.DARK_RED);
+    gfx.fillp(0x5a5a);
+    gfx.circfill(cx, cy, r + 16, C.DARK_RED);
+    gfx.fillp(0);
+    gfx.circfill(cx, cy, r, C.DARK_RED);
+    gfx.circfill(cx, cy + 2, 10 + Math.sin(titleTime * 7) * 1, C.ORANGE_RED);
+    gfx.circfill(cx, cy + 4, 6, C.ORANGE);
+    gfx.circfill(cx, cy + 5, 3, C.PALE_YELLOW);
+
+    gfx.font('xl', 'mavee', 'bold');
+    centre('CINDERDEEP', cy - 8 - 38, C.ORANGE);
+    gfx.font('sm', 'mavee');
+    centre('Bring the Eternal Ember up from the eighth floor.', cy + 48, C.PALE);
+    gfx.font('xs');
+
+    const start = startRect();
+    const hot = ui.press('start-hover', start).hover;
+    gfx.rectfill(
+        start.x,
+        start.y,
+        start.x + start.w - 1,
+        start.y + start.h - 1,
+        hot ? C.ORANGE_RED : C.DARK_RED,
+    );
+    gfx.rect(start.x, start.y, start.x + start.w - 1, start.y + start.h - 1, C.ORANGE);
+    centre('BEGIN', start.y + 5, C.PALE_YELLOW);
+
+    const field = seedFieldRect();
+    gfx.print('Seed', field.x - 22, field.y + 4, C.STONE);
+    gfx.rectfill(field.x, field.y, field.x + field.w - 1, field.y + field.h - 1, C.NIGHT);
+    gfx.rect(
+        field.x,
+        field.y,
+        field.x + field.w - 1,
+        field.y + field.h - 1,
+        seedFocus ? C.YELLOW : C.SLATE,
+    );
+    const shown = seedText !== '' || seedFocus ? seedText : 'random';
+    gfx.print(shown, field.x + 4, field.y + 4, seedText !== '' ? C.PALE : C.SLATE);
+    if (seedFocus && math.flr(titleTime * 2) % 2 === 0) {
+        const caretX = field.x + 4 + gfx.textWidth(seedText.slice(0, seedCaret));
+        gfx.line(caretX, field.y + 3, caretX, field.y + 9, C.YELLOW);
+    }
+
+    const music = musicRect();
+    const musicHot = ui.press('music-hover', music).hover;
+    centre(
+        `Music: ${musicIsOn() ? 'on' : 'off'} (M)`,
+        music.y + 3,
+        musicHot ? C.PALE_YELLOW : C.SLATE,
+    );
+    if (deepestEver > 0) centre(`Deepest so far: depth ${deepestEver}`, music.y + 16, C.ORANGE);
+    centre('Enter or Space to begin. Click the seed to type one.', screenH - 24, C.SLATE);
+    centre(
+        'Arrows or WASD move, QEZC diagonals, X explores, I opens your pack.',
+        screenH - 14,
+        C.SLATE,
+    );
+}
+
+function centre(text: string, y: number, col: number): void {
+    gfx.print(text, math.flr(screenW / 2 - gfx.textWidth(text) / 2), y, col);
+}
