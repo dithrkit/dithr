@@ -893,36 +893,64 @@ void dtr_cart_save_folder(const dtr_cart_t *cart, char *out, size_t out_sz)
     SDL_snprintf(out, out_sz, "%s-%016" SDL_PRIx64, title, cart->origin);
 }
 
-char *dtr_cart_save_root(const char *folder)
+char *dtr_cart_save_root(const char *folder, bool make)
 {
+    char  *base;
+    char  *dir;
+    size_t len;
+    char   sep;
 #if !defined(__EMSCRIPTEN__)
     const char *root;
 
     // DITHR_SAVE_DIR moves every cart's saves, for a portable copy and for the tests
     root = SDL_getenv_unsafe("DITHR_SAVE_DIR");
     if (root != NULL && root[0] != '\0') {
-        char *dir;
-
         dir = NULL;
         if (SDL_asprintf(&dir, "%s/%s/", root, folder) < 0) {
             return NULL;
         }
-        if (!SDL_CreateDirectory(dir)) {
+        if (make && !SDL_CreateDirectory(dir)) {
             SDL_free(dir);
             return NULL;
         }
         return dir;
     }
 #endif
-    return SDL_GetPrefPath("dithr", folder);
+
+    /*
+     * SDL_GetPrefPath("dithr", folder) names the same folder, but makes it. Only
+     * dithr's own folder is made here: SDL joins the two names with the separator
+     * its answer ends in, so the cart's folder is that answer and the name.
+     */
+    base = SDL_GetPrefPath(NULL, "dithr");
+    if (base == NULL) {
+        return NULL;
+    }
+    len = SDL_strlen(base);
+    sep = '/';
+    if (len > 0) {
+        sep = base[len - 1];
+    }
+    dir = NULL;
+    if (SDL_asprintf(&dir, "%s%s%c", base, folder, sep) < 0) {
+        dir = NULL;
+    }
+    SDL_free(base);
+    if (dir != NULL && make && !SDL_CreateDirectory(dir)) {
+        SDL_free(dir);
+        return NULL;
+    }
+    return dir;
 }
 
 /**
  * \brief           Build the save-file path: <save root of "<title>-<hash>">/save.json
  *
  * The hash comes from where the cart is (dtr_cart_set_origin), not from its title.
+ * The folder is made only with \p make, which a write passes: a cart that never
+ * saves leaves no folder behind.
  */
-static bool prv_save_path(dtr_cart_t *cart, char *out, size_t out_sz)
+static bool prv_save_path(dtr_cart_t *cart, bool make, char *out, size_t out_sz)
 {
     char  folder[sizeof(cart->meta.title) + 17];
     char *pref;
@@ -931,7 +959,7 @@ static bool prv_save_path(dtr_cart_t *cart, char *out, size_t out_sz)
     out[0] = '\0';
 
     dtr_cart_save_folder(cart, folder, sizeof(folder));
-    pref = dtr_cart_save_root(folder);
+    pref = dtr_cart_save_root(folder, make);
     if (pref == NULL) {
         return false;
     }
@@ -1079,7 +1107,7 @@ static bool prv_persist_write(dtr_cart_t *cart)
     int32_t idx;
     bool    first;
 
-    if (!prv_save_path(cart, path, sizeof(path))) {
+    if (!prv_save_path(cart, true, path, sizeof(path))) {
         return false;
     }
 
@@ -1174,7 +1202,7 @@ bool dtr_cart_persist_load(dtr_cart_t *cart)
     char  *json;
     size_t len;
 
-    if (!prv_save_path(cart, path, sizeof(path))) {
+    if (!prv_save_path(cart, false, path, sizeof(path))) {
         return false;
     }
 
