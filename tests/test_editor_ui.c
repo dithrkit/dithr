@@ -8456,13 +8456,16 @@ static void test_empty_states(void)
 // A project with no map has none until it is asked for, and the first one has a file of its own
 static void test_project_without_a_map(void)
 {
-    dtr_console_t *con  = prv_open();
-    const char    *said = "uikit.emptyShown().join('|')";
+    dtr_console_t *con     = prv_open();
+    const char    *said    = "uikit.emptyShown().join('|')";
+    const char    *handles = "[areas['divider:left'].w, areas['divider:right'].w].join()";
 
     prv_ctrl(con, SDL_SCANCODE_4);
     prv_frames(con, 3);
     DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), st.mapDirty].join()"), "0,false");
     DTR_ASSERT_EQ_STR(prv_js(con, said), "This project has no map");
+    // There are no columns at its sides, so no edges to drag
+    DTR_ASSERT_EQ_STR(prv_js(con, handles), "0,0");
     // The keys of the tab do nothing, and the help has a card for it
     prv_tap(con, SDL_SCANCODE_EQUALS);
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
@@ -8486,6 +8489,8 @@ static void test_project_without_a_map(void)
                       "map.json");
     DTR_ASSERT(strstr(prv_json_file("map.json"), "\"name\":\"map_0\"") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(con, said), "");
+    // With a map the columns are there, and their edges
+    DTR_ASSERT_EQ_STR(prv_js(con, handles), "4,4");
     prv_close(con);
 
     // One whose map is there but is no map says that, and leaves the file as it is
@@ -14673,6 +14678,7 @@ static void test_sprite_flag_names(void)
                                "\"flagNames\": [\"solid\", 3, \"oil \\n rig\"]}}";
     const char       *names  = "shownFlagNames().names.slice(0, 4).join('|')";
     const char       *focus  = "String(uikit.focus())";
+    const char       *note   = "shownFlagNames().note";
     dtr_console_t    *con;
 
     prv_write_project(CART);
@@ -14689,12 +14695,19 @@ static void test_sprite_flag_names(void)
     prv_frames(con, 3);
     DTR_ASSERT_EQ_STR(prv_js(con, names), "solid||oil rig|");
     DTR_ASSERT_EQ_STR(prv_js(con, focus), "flagNames:0");
+    // The note shows how code asks for the flag that is being named
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, note),
+        "Code tests flag 0 by its number: gfx.fget(n, 0), or map.flag(cx, cy, 0) on a map");
     prv_type(con, "wall");
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_type(con, "lamp");
     prv_tap(con, SDL_SCANCODE_DOWN);
     prv_tap(con, SDL_SCANCODE_DOWN);
     DTR_ASSERT_EQ_STR(prv_js(con, focus), "flagNames:3");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, note),
+        "Code tests flag 3 by its number: gfx.fget(n, 3), or map.flag(cx, cy, 3) on a map");
     prv_tap(con, SDL_SCANCODE_UP);
     prv_key(con, SDL_SCANCODE_LSHIFT, true);
     for (int idx = 0; idx < 3; ++idx) {
@@ -17991,7 +18004,11 @@ static void test_side_edges_drag(void)
     // Over the canvas, a drag of an edge draws nothing
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprDirty, st.sprCol].join()"), "false,7");
 
-    // Every tab that edits has two edges
+    // Every tab that edits has two edges; the MAP tab once the project has a map
+    (void)prv_js(con, "st.activeTab = 3; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, handles), "0,0");
+    prv_give_map(con);
     for (int tab = 0; tab <= 5; ++tab) {
         char text[128];
 
