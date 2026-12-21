@@ -45,6 +45,47 @@ function installHint() {
 }
 
 /**
+ * Look for a native dithr binary for the current platform: the player
+ * runtime, or with `dev` the dev runtime that adds hot reload. Prints and
+ * exits nothing.
+ * @param {(pkg: string) => string} [load]  Loads a runtime package (tests)
+ * @param {{ dev?: boolean }} [options]
+ * @returns {{ binary: string, lines?: undefined } | { binary?: undefined, lines: string[] }}
+ *   The binary's absolute path, or the lines that say what to do (the first
+ *   says what is wrong)
+ */
+function findBinary(load = require, { dev = false } = {}) {
+    const key = `${process.platform}-${process.arch}`;
+    const pkg = platformPackage();
+
+    if (!pkg) {
+        const lines = [`Unsupported platform: ${key}`];
+        if (key === "win32-arm64") {
+            lines.push("Windows on ARM needs Windows 11 to run the x64 runtime.");
+        }
+        lines.push(installHint());
+        return { lines };
+    }
+
+    let binary;
+    try {
+        binary = load(dev ? `${pkg}/dev.js` : pkg);
+    } catch {
+        return { lines: [`Platform package ${pkg} is not installed.`, `Run: npm install ${pkg}`] };
+    }
+
+    if (!fs.existsSync(binary)) {
+        return {
+            lines: [
+                `${dev ? "dithr-dev" : "dithr"} binary not found at: ${binary}`,
+                `The ${pkg} install looks incomplete. Run: npm install --force ${pkg}`,
+            ],
+        };
+    }
+    return { binary };
+}
+
+/**
  * Resolve the path to a native dithr binary for the current platform: the
  * player runtime, or with `dev` the dev runtime that adds hot reload.
  * Prints what to do and exits if there is no usable binary.
@@ -53,33 +94,12 @@ function installHint() {
  * @returns {string} Absolute path to the binary.
  */
 function getBinaryPath(load = require, { dev = false } = {}) {
-    const key = `${process.platform}-${process.arch}`;
-    const pkg = platformPackage();
-
-    if (!pkg) {
-        console.error(`Unsupported platform: ${key}`);
-        if (key === "win32-arm64") {
-            console.error("Windows on ARM needs Windows 11 to run the x64 runtime.");
-        }
-        console.error(installHint());
+    const found = findBinary(load, { dev });
+    if (found.lines) {
+        for (const line of found.lines) console.error(line);
         process.exit(1);
     }
-
-    let binary;
-    try {
-        binary = load(dev ? `${pkg}/dev.js` : pkg);
-    } catch {
-        console.error(`Platform package ${pkg} is not installed.`);
-        console.error(`Run: npm install ${pkg}`);
-        process.exit(1);
-    }
-
-    if (!fs.existsSync(binary)) {
-        console.error(`${dev ? "dithr-dev" : "dithr"} binary not found at: ${binary}`);
-        console.error(`The ${pkg} install looks incomplete. Run: npm install --force ${pkg}`);
-        process.exit(1);
-    }
-    return binary;
+    return found.binary;
 }
 
 /**
@@ -97,4 +117,4 @@ function hasBinary(load = require) {
     }
 }
 
-module.exports = { getBinaryPath, hasBinary, installHint, platformPackage, PLATFORMS };
+module.exports = { findBinary, getBinaryPath, hasBinary, installHint, platformPackage, PLATFORMS };

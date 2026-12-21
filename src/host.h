@@ -116,6 +116,9 @@ typedef struct dtr_host {
 #if DEV_BUILD
     dtr_dev_log_t      messages; /**< For the editor's console panel (dev.messages) */
     dtr_dev_channel_t *channel;  /**< Lines from dithrkit dev (dtr_host_listen), or NULL */
+    FILE              *requests; /**< Where the editor's requests go (dtr_host_ask_on), or NULL */
+    char              *replies[DTR_DEV_REPLIES_MAX]; /**< Answers the editor has not taken */
+    int32_t            reply_count;
     dtr_dev_watch_t    watch;    /**< The project's files, when the main program is the editor */
     bool               watching; /**< watch is set up */
     uint64_t           watch_due_ns; /**< When to poll the project's files next */
@@ -355,8 +358,32 @@ bool dtr_host_listen(dtr_host_t *host, FILE *input);
 
 /**
  * \brief           Parse and add the lines the channel has read (dtr_host_iterate does this)
+ *
+ * A line that starts with DTR_DEV_REPLY_PREFIX is kept whole for the editor
+ * (dtr_host_take_reply) and is no message.
  */
 void dtr_host_read_channel(dtr_host_t *host);
+
+/**
+ * \brief           Send the editor's requests to dithrkit on \p output
+ * \param[in]       output: Stream to write, such as stdout, or NULL for none; it is not closed
+ */
+void dtr_host_ask_on(dtr_host_t *host, FILE *output);
+
+/**
+ * \brief           Write one request of the editor's, as dev_msg.h describes
+ * \param[in]       text: One line of at most DTR_DEV_REQUEST_MAX bytes, not empty
+ * \return          false with nowhere to send it, a text that is no such line (nothing is
+ *                  written), or a write that failed, as to a pipe nobody reads any more: the
+ *                  program must ignore SIGPIPE for that to be an answer and not its end
+ */
+bool dtr_host_request(dtr_host_t *host, const char *text);
+
+/**
+ * \brief           Take the oldest answer dithrkit sent
+ * \return          The line without its newline, to free with DTR_FREE, or NULL when there is none
+ */
+char *dtr_host_take_reply(dtr_host_t *host);
 
 /** \brief          How often the host looks for files changed in the project, in ms */
 #define DTR_HOST_WATCH_MS 250

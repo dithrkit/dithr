@@ -36,6 +36,15 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   it for flags 0 to 7, and a tile with several flags divided among them. A line at the
   foot of the map names the flags shown, and a click on it opens the list of all 16, to
   show some and not others. F alone is still the fill tool.
+
+- **EXPORT in the editor.** The CART page of SETTINGS has an EXPORT pane, and its Cart
+  file row writes `build/<title>.dithr`, the file `dithrkit export --cart` writes, without
+  a terminal. A press saves everything first; the row then says what was written and how
+  large it is, or why nothing was. The export is made by `dithrkit dev`, which the editor
+  now asks for it, and it does not touch the `dist/main.js` a playing game runs from.
+  The cartridge picture, the web page and the desktop program still come from
+  `dithrkit export`.
+
 - **Exports carry the notices of what is in the player.** The web export, the desktop
   export and each desktop archive now have a `NOTICES.txt` with the licenses of dithr,
   QuickJS-NG, SDL and, for the web player, Emscripten and musl: those licenses ask that

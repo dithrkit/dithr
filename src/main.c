@@ -14,6 +14,7 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <signal.h>
 #ifdef _WIN32
 #include <io.h>
 #else
@@ -412,9 +413,20 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
      * through a pipe. A terminal is left alone: reading it from the
      * background would stop the process (SIGTTIN).
      */
-    if (app->console_options.editor_dir != NULL && !prv_stdin_is_terminal() &&
-        !dtr_host_listen(app->host, stdin)) {
-        SDL_Log("Warning: cannot read messages on standard input");
+    if (app->console_options.editor_dir != NULL && !prv_stdin_is_terminal()) {
+        if (dtr_host_listen(app->host, stdin)) {
+            // What is at the other end reads the editor's requests on standard output
+            dtr_host_ask_on(app->host, stdout);
+#ifdef SIGPIPE
+            /*
+             * When it is gone, a request is written to a pipe nobody reads. That
+             * must fail, which the editor says, and not end the editor.
+             */
+            (void)signal(SIGPIPE, SIG_IGN);
+#endif
+        } else {
+            SDL_Log("Warning: cannot read messages on standard input");
+        }
     }
 #endif
 

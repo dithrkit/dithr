@@ -23,6 +23,7 @@ const {
     onTscCheck,
     tscWatchArgs,
 } = require("../dev-messages.js");
+const { helloLine, serveRequests } = require("../dev-requests.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
 function usage(exitCode = 1) {
@@ -31,7 +32,8 @@ function usage(exitCode = 1) {
     console.log("Build TypeScript in watch mode and open the project in the dithr editor.");
     console.log("Play runs the game beside the editor; saved changes reload it as it runs.");
     console.log("The project's TypeScript compiler checks types in the background; build");
-    console.log("results and type errors show in the editor's console panel.");
+    console.log("results and type errors show in the editor's console panel. EXPORT on the");
+    console.log("CART page of the editor's settings exports the game, as dithrkit export does.");
     console.log("");
     console.log("Options:");
     console.log("  --help, -h            Show help");
@@ -89,6 +91,8 @@ const meta = buildInfo ? makeMetafile() : null;
 process.on("exit", () => meta?.dispose());
 // Build results and type errors for the editor's console panel
 const channel = createDevChannel();
+// The first line the editor gets: what it can ask for
+channel.send("hello", helloLine());
 let esbuildProc = null;
 let tscProc = null;
 
@@ -116,11 +120,13 @@ process.on("SIGTERM", () => {
 function launchRuntime() {
     console.log("[dev] Opening the editor…");
     const child = spawn(binary, devRuntimeArgs(cartJson, editorDir), {
-        // The runtime reads console panel messages on its standard input
-        stdio: ["pipe", "inherit", "inherit"],
+        // The runtime reads console panel messages on its standard input, and
+        // writes the editor's requests among what it prints
+        stdio: ["pipe", "pipe", "inherit"],
         cwd: process.cwd(),
     });
     channel.attach(child.stdin);
+    serveRequests(child, resolvedCartDir);
 
     child.on("close", (code, signal) => {
         cleanup();

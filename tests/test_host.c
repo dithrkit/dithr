@@ -20,6 +20,10 @@
 #include "touch.h"
 
 #include <SDL3/SDL.h>
+#ifndef _WIN32
+#include <signal.h>
+#include <unistd.h>
+#endif
 
 #define TEST_GAME_CART "test_host_game.json"
 #define TEST_FIT_CART  "test_host_fit.json"
@@ -1671,15 +1675,25 @@ static void test_host_console_messages(void)
     static const char lines[] = "{\"source\":\"types\",\"level\":\"error\",\"text\":\"Bad type\","
                                 "\"file\":\"src/main.ts\",\"line\":3,\"col\":5}\n"
                                 "not a message\n"
-                                "{\"source\":\"build\",\"clear\":true}\n";
+                                "{\"reply\":{\"hello\":[\"export\"]}}\n"
+                                "{\"source\":\"build\",\"clear\":true}\n"
+                                "{\"reply\":{\"id\":1,\"ok\":true}}\n";
     const dtr_console_options_t options = {.mute = true};
     dtr_host_t                 *host;
     dtr_console_t              *main_con;
     dtr_console_t              *game;
     FILE                       *input;
-    JSValue                     global;
-    char                       *cwd;
-    char                        cart_path[1024];
+    FILE                       *output;
+#ifndef _WIN32
+    FILE *gone;
+    void (*was_pipe)(int);
+    int pipe_fds[2];
+#endif
+    char   *asked;
+    char    many[64];
+    JSValue global;
+    char   *cwd;
+    char    cart_path[1024];
 
     DTR_ASSERT(SDL_SaveFile(TEST_CODE_CART, json, sizeof(json) - 1));
     DTR_ASSERT(SDL_SaveFile(TEST_CODE_JS, code, sizeof(code) - 1));
@@ -1751,9 +1765,67 @@ static void test_host_console_messages(void)
                         "globalThis.m = dev.messages(), m.length === 1 && "
                         "m[0].text === 'The game stopped'"));
 
+    // Its answers to the editor are no messages: the editor takes each line whole, once
+    DTR_ASSERT(prv_true(main_con,
+                        "JSON.stringify(dev.replies()) === JSON.stringify(["
+                        "'{\"reply\":{\"hello\":[\"export\"]}}', "
+                        "'{\"reply\":{\"id\":1,\"ok\":true}}'])"));
+    DTR_ASSERT(prv_true(main_con, "dev.replies().length === 0"));
+
+    // More answers than are kept: the oldest go
+    for (int32_t idx = 0; idx < DTR_DEV_REPLIES_MAX + 2; ++idx) {
+        SDL_snprintf(many, sizeof(many), "{\"reply\":%d}", idx);
+        DTR_ASSERT(dtr_dev_channel_put(host->channel, many, SDL_strlen(many)));
+    }
+    dtr_host_read_channel(host);
+    DTR_ASSERT(prv_true(main_con,
+                        "globalThis.r = dev.replies(), r.length === 32 && "
+                        "r[0] === '{\"reply\":2}' && r[31] === '{\"reply\":33}'"));
+    // Some left untaken are freed with the host
+    DTR_ASSERT(dtr_dev_channel_put(host->channel, many, SDL_strlen(many)));
+    dtr_host_read_channel(host);
+
+    // A request of the editor's: nowhere to send it at first, then one line, written at once
+    DTR_ASSERT(prv_true(main_con, "dev.request('{\"id\":1}') === false"));
+    output = fopen("test_host_output.txt", "w+b");
+    DTR_ASSERT_NOT_NULL(output);
+    dtr_host_ask_on(host, output);
+    DTR_ASSERT(prv_true(main_con, "dev.request('{\"id\":1,\"do\":\"export\"}') === true"));
+    // Not a text that is no one line, nor one too long, nor what is no text
+    DTR_ASSERT(prv_true(main_con, "dev.request('') === false"));
+    DTR_ASSERT(prv_true(main_con, "dev.request('one\\ntwo') === false"));
+    DTR_ASSERT(prv_true(main_con, "dev.request('one\\rtwo') === false"));
+    DTR_ASSERT(prv_true(main_con, "dev.request('x'.repeat(4097)) === false"));
+    DTR_ASSERT(prv_true(main_con, "dev.request('x'.repeat(4096)) === true"));
+    DTR_ASSERT(prv_true(main_con, "dev.request(7) === false && dev.request() === false"));
+    asked = SDL_LoadFile("test_host_output.txt", NULL);
+    DTR_ASSERT_NOT_NULL(asked);
+    DTR_ASSERT(SDL_strncmp(asked,
+                           "dithr-request: {\"id\":1,\"do\":\"export\"}\ndithr-request: xxxx",
+                           57) == 0);
+    DTR_ASSERT_EQ_INT((int)SDL_strlen(asked), 38 + 15 + 4096 + 1);
+    SDL_free(asked);
+    dtr_host_ask_on(host, NULL);
+    DTR_ASSERT(prv_true(main_con, "dev.request('{\"id\":2}') === false"));
+#ifndef _WIN32
+    // dithrkit is gone: nobody reads the pipe, and the request fails without ending the program
+    DTR_ASSERT_EQ_INT(pipe(pipe_fds), 0);
+    (void)close(pipe_fds[0]);
+    gone = fdopen(pipe_fds[1], "w");
+    DTR_ASSERT_NOT_NULL(gone);
+    was_pipe = signal(SIGPIPE, SIG_IGN);
+    dtr_host_ask_on(host, gone);
+    DTR_ASSERT(prv_true(main_con, "dev.request('{\"id\":3}') === false"));
+    dtr_host_ask_on(host, NULL);
+    (void)fclose(gone);
+    (void)signal(SIGPIPE, was_pipe);
+#endif
+
     dtr_host_destroy(host);
     (void)fclose(input);
+    (void)fclose(output);
     (void)SDL_RemovePath("test_host_input.txt");
+    (void)SDL_RemovePath("test_host_output.txt");
     (void)SDL_RemovePath(TEST_CODE_CART);
     (void)SDL_RemovePath(TEST_CODE_JS);
     DTR_PASS();
