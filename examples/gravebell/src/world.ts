@@ -1,6 +1,6 @@
 // The maps as the game sees them: rooms, layers and what stands in a cell.
 //
-// The village has six layers, the most dithr allows:
+// The village and the tower have six layers, the most dithr allows:
 //   ground  always drawn, and an empty cell of it is outside the world
 //   props   what stands on the ground at any hour: stones, fences, houses
 //   waking  drawn in the waking hour only
@@ -8,7 +8,9 @@
 //   over    drawn above the apprentice: tree crowns, lamp heads
 //   things  the objects: doors, what can be read, who can be spoken to, the lost names
 //
-// The map of rooms indoors has no hour layers: a house is the same at either hour.
+// The other maps have no hour layers: a house, the Barrow and the manor are the same at
+// either hour. In the tower a stair is a tile of an hour's layer with the `bridge` flag, over
+// a stairwell that is solid ground: it can be climbed in that hour only.
 
 import { FLAG_BRIDGE, FLAG_SOLID, TILE } from './sprites';
 

@@ -6,7 +6,7 @@
 //           to say when it does not open
 //   read    a stone, a sign, a book: `text`, and `hour` for one that is there for one hour
 //   talk    someone behind a shutter: `text` in the waking hour, `dead` in the dead hour
-//   bell    the hour bell on the green, or with `rings` set to `den` the bell of a den
+//   bell    an hour bell, or with `rings` set to `den` or `belfry` the bell of a creature's den
 //   name    a lost name under soft earth: `flag` is its number and `text` the name
 //   pickup  a thing to walk onto: the spade, or one that is kept, which has a `flag`: a
 //           `flame` (`text` is what to say of it), a `key`, a `bigkey`

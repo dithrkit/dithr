@@ -24,6 +24,7 @@ export const S_HAMMER = 139;
 export const S_FANG = 140;
 export const S_LANTERN = 141;
 export const S_RING = 142;
+export const S_COMB = 143;
 export const S_SWITCH_ON = 260;
 export const S_CHEST_OPEN = 262;
 export const S_SCONCE_OFF = 277;
@@ -66,6 +67,11 @@ export const WOLF_FRAME = 3;
 // walk, and his cloak thrown wide
 export const S_MOURNE = 326;
 export const S_MOURNE_RAISE = 330;
+/** The Banshee, two sprites by three: adrift in two frames, wailing, and bent. */
+export const S_BANSHEE = 332;
+export const BANSHEE_FRAME = 2;
+export const S_BANSHEE_WAIL = 384;
+export const S_BANSHEE_HUSH = 386;
 /** From one frame of Lord Mourne to the next on the sheet. */
 export const MOURNE_FRAME = 2;
 

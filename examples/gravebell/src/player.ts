@@ -170,6 +170,23 @@ function beThrown(dt: number): boolean {
     return player.x !== fromX || player.y !== fromY;
 }
 
+/** Carry the apprentice a little way, as far as the walls let: a wind, not a blow. */
+export function pushPlayer(dx: number, dy: number): void {
+    if (!blocked(player.x + dx, player.y)) player.x += dx;
+    if (!blocked(player.x, player.y + dy)) player.y += dy;
+}
+
+/** Throw the apprentice back from a pixel of the map for some seconds, without hurting them. */
+export function throwPlayer(fromX: number, fromY: number, seconds: number): void {
+    const dx = player.x + 4 - fromX;
+    const dy = player.y + 4 - fromY;
+    const far = Math.sqrt(dx * dx + dy * dy);
+    player.swing = 0;
+    player.thrown = seconds;
+    player.thrownX = far > 0 ? dx / far : 0;
+    player.thrownY = far > 0 ? dy / far : 1;
+}
+
 /**
  * Hurt the apprentice by one flame, from a pixel of the map: they are thrown back from it
  * and spared for a moment. A chill slows them too. Returns whether it hurt.

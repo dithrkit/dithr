@@ -1,4 +1,4 @@
-// The game kept between plays, in four of the cart's 64 names. It is written each time
+// The game kept between plays, in four of the cart's 64 names, and the best time in a fifth. It is written each time
 // the apprentice comes into a room, so CONTINUE starts at the door of the last one.
 
 export interface Saved {
@@ -28,6 +28,7 @@ const KEY_PLACE = 'place';
 const KEY_TOOLS = 'tools';
 const KEY_WORLD = 'world';
 const KEY_CLOCK = 'clock';
+const KEY_BEST = 'best';
 
 const HOURS = ['waking', 'dead'];
 
@@ -69,4 +70,17 @@ export function readSave(): Saved | null {
 
 export function clearSave(): void {
     for (const key of [KEY_PLACE, KEY_TOOLS, KEY_WORLD, KEY_CLOCK]) cart.delete(key);
+}
+
+/** The best time the night has been ended in, in seconds, or 0 when it never has been. */
+export function readBest(): number {
+    return Number(cart.load(KEY_BEST) ?? '0') || 0;
+}
+
+/** Keep a time if it is the best yet. Returns whether it was. */
+export function keepBest(seconds: number): boolean {
+    const best = readBest();
+    if (best > 0 && seconds >= best) return false;
+    cart.save(KEY_BEST, seconds.toFixed(1));
+    return true;
 }

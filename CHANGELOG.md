@@ -57,8 +57,14 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   over a room says so, and the game lays the dark over it in 4×4 cells with `gfx.fillp`, as
   Lamplighter does, around the grave lantern and each sconce lit. The lantern keeps off the
   Gloom, lights sconces and burns cobwebs and briar; the Vampire is bats and dark until all
-  four sconces of his hall burn. It is begun, not finished: the last dungeon, its creature
-  and the ending are still to come.
+  four sconces of his hall burn. The last, the bell tower, is a fifth map with hour layers
+  of its own: a stair is a tile of one hour's layer with the `bridge` flag over a stairwell
+  of solid ground, so it can be climbed in that hour only, and each floor has a bell to
+  change the hour by. In its belfry the Banshee's wail is drowned by ringing a bell, which
+  turns the hour: in the waking hour the spade reaches her and in the dead hour the
+  hammer's peal. With the third grave filled the Gravebell tolls, the dawn comes, and the
+  time is kept as the best if it is. It can be played from the title to its end; it has no
+  sound yet.
 
 - **Exports carry the notices of what is in the player.** The web export, the desktop
   export and each desktop archive now have a `NOTICES.txt` with the licenses of dithr,

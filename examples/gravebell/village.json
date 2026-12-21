@@ -1285,10 +1285,9 @@
                     "gid": 0,
                     "props": {
                         "map": "tower",
-                        "to": "tower-foot",
+                        "to": "tower-mouth",
                         "push": "up",
-                        "out": "down",
-                        "shut": "The tower door is bound with iron. Far above, something is singing."
+                        "out": "down"
                     }
                 },
                 {

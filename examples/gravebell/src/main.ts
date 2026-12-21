@@ -14,14 +14,16 @@
 // Everything the game shows is in the editor's files beside cart.json, so the whole cart
 // can be opened and changed in `dithr-dev --editor`:
 //   - sprites.hex, flags.hex: the sprite sheet, and the flags named in cart.json
-//   - village.json, indoors.json, barrow.json, manor.json: the maps, their room size set in MAP SETTINGS
+//   - village.json, indoors.json, barrow.json, manor.json, tower.json: the maps, their room size set in MAP SETTINGS
 
 import {
     bossFallen,
     clearBoss,
     drawBoss,
     drawBossInDark,
+    pealBoss,
     raiseBoss,
+    ringBelfry,
     ringDen,
     strikeBoss,
     updateBoss,
@@ -38,7 +40,17 @@ import {
     strikeEnemies,
     updateEnemies,
 } from './enemies';
-import { clearHint, closeSay, drawHud, HUD_H, say, saying, showHint, updateHud } from './hud';
+import {
+    clearHint,
+    closeSay,
+    drawHud,
+    formatTime,
+    HUD_H,
+    say,
+    saying,
+    showHint,
+    updateHud,
+} from './hud';
 import { drawDarkness, Light, setLights } from './light';
 import {
     drawPlayer,
@@ -56,14 +68,16 @@ import {
     walkPlayer,
 } from './player';
 import { drawLayer, leaveRoom, showRoomAt, SLIDE_STEP, sliding, updateView, view } from './room';
-import { clearSave, hasSave, readSave, writeSave } from './save';
+import { clearSave, hasSave, keepBest, readBest, readSave, writeSave } from './save';
 import {
+    COL_AMBER,
     COL_DEEP_NAVY,
     COL_GREY_BLUE,
     COL_LIGHT_SLATE,
     COL_NAVY,
     COL_NIGHT,
     COL_PALE,
+    COL_PALE_FLAME,
     COL_RED,
     COL_SPECTRAL,
     COL_WHITE,
@@ -138,7 +152,9 @@ const FALLS = [
     'Lord Mourne falls, and is dust in a fine coat, and then the coat is empty. ' +
         'His signet ring rolls across the boards. You take it up: it wants its grave. ' +
         'Out in the village, the night deepens.',
-    'She falls.',
+    'The song breaks, and the Banshee is a girl in a grey gown, and then only the gown. ' +
+        'Her silver comb rings on the boards. You take it up: it wants its grave. ' +
+        'Out in the village, the night is at its deepest.',
 ];
 
 /** How far the apprentice sees in a dark room, with the grave lantern and without, in pixels. */
@@ -163,7 +179,20 @@ const DEAD_HOUR_COLOURS = [
     [26, COL_WHITE],
 ];
 
-type Mode = 'title' | 'play';
+/** Seconds the Gravebell tolls for at the end, before the dawn is shown, and when it tolls. */
+const TOLLING = 4.2;
+const TOLLS_AT = [0.3, 1.5, 2.7];
+/** The sky at dawn, from the top of the screen to the graveyard wall: a colour and where it ends. */
+const DAWN_SKY = [
+    [COL_DEEP_NAVY, 30],
+    [27, 58],
+    [28, 82],
+    [29, 102],
+    [24, 118],
+    [COL_AMBER, 132],
+];
+
+type Mode = 'title' | 'play' | 'end';
 
 /** A bit of leaf or earth thrown up by the spade. */
 interface Bit {
@@ -198,6 +227,11 @@ let fallen = 0;
 let pushing = false;
 /** Whether what bars the way is being leaned on, so that it speaks once. */
 let leaning = false;
+/** Whether the third grave is filled: the night ends when what is read of it is closed. */
+let ending = false;
+/** Whether the time of the night just ended is the best yet, and how many tolls have rung. */
+let bestYet = false;
+let tolls = 0;
 /** The lit sconces of the room before, which still light it while the view slides away. */
 let sconcesBefore: Light[] = [];
 let bits: Bit[] = [];
@@ -272,6 +306,7 @@ function beginPlay(): void {
     fallen = 0;
     pushing = false;
     leaning = false;
+    ending = false;
     setMode('play');
 }
 
@@ -352,6 +387,7 @@ function showHour(): void {
 export function _update(dt: number): void {
     modeTime += dt;
     if (mode === 'title') updateTitle();
+    else if (mode === 'end') updateEnd(dt);
     else updatePlay(dt);
 }
 
@@ -365,6 +401,22 @@ function updateTitle(): void {
     else newGame();
 }
 
+/** The night is over: the Gravebell tolls over the graveyard, and then the dawn is shown. */
+function updateEnd(dt: number): void {
+    updateHud(dt);
+    updateBits(dt);
+    if (toll > 0) toll -= dt;
+    if (tolls < TOLLS_AT.length && modeTime >= TOLLS_AT[tolls]) {
+        tolls += 1;
+        toll = TOLL_TIME;
+        showHint('The Gravebell tolls', 1.1);
+    }
+    if (modeTime > TOLLING + 1.5 && input.btnp('start')) {
+        titleLine = 0;
+        setMode('title');
+    }
+}
+
 function updatePlay(dt: number): void {
     updateHud(dt);
     updateBits(dt);
@@ -373,6 +425,11 @@ function updatePlay(dt: number): void {
     // The game waits while something is read, and Z closes it
     if (saying()) {
         if (input.btnp('swing')) closeSay();
+        return;
+    }
+    if (ending) {
+        tolls = 0;
+        setMode('end');
         return;
     }
     if (dark > 0) {
@@ -545,6 +602,7 @@ function peal(): void {
     const x = player.x + 4;
     const y = player.y + 4;
     pealEnemies(x, y, PEAL_REACH);
+    pealBoss(x, y, PEAL_REACH);
 
     for (const thing of thingsNear(x, y, PEAL_REACH)) {
         if (thing.type === 'crack' && !done(thing)) {
@@ -557,21 +615,39 @@ function peal(): void {
             showHint('The cracked stone comes down', 3);
             keepGame();
         } else if (thing.type === 'bell') {
-            if (textOf(thing, 'rings') === '') tollHour();
-            else if (ringDen()) showHint('He reels. Strike!', 2.5);
+            const rings = textOf(thing, 'rings');
+            if (rings === '') tollHour();
+            else if (rings === 'den' && ringDen()) showHint('He reels. Strike!', 2.5);
+            else if (rings === 'belfry' && ringBelfry()) drownWail();
         }
     }
 }
 
 /** The hour bell turns the waking hour to the dead hour, and back. */
 function tollHour(): void {
-    world.hour = world.hour === 'waking' ? 'dead' : 'waking';
-    showHour();
+    turnHour();
     // What is about in the other hour is here now
     enterRoom();
-    toll = TOLL_TIME;
     showHint(world.hour === 'dead' ? 'The dead hour' : 'The waking hour', 4);
     keepGame();
+}
+
+/** The hour turns where the apprentice stands, and the room is as it was but for its colours. */
+function turnHour(): void {
+    world.hour = world.hour === 'waking' ? 'dead' : 'waking';
+    showHour();
+    toll = TOLL_TIME;
+}
+
+/** A bell of the belfry drowned the Banshee's wail: the hour turns, and with it what reaches her. */
+function drownWail(): void {
+    turnHour();
+    showHint(
+        world.hour === 'waking'
+            ? 'Her song breaks. Flesh in the waking hour: strike!'
+            : 'Her song breaks. A spirit now. X: the hammer, beside her',
+        4,
+    );
 }
 
 /** What bars the way opens to the key in hand, or says once what it wants. */
@@ -600,7 +676,7 @@ function leanOn(): void {
             showHint('Locked. It wants a key');
             break;
         case 'biglock':
-            showHint("A great lock, cast as a wolf's head. It wants a great key", 4);
+            showHint('A great lock, cold to the touch. It wants a great key', 4);
             break;
         case 'gate':
             showHint('Iron bars. Something must raise them');
@@ -757,6 +833,19 @@ function bury(cx: number, cy: number): void {
     throwBits(grave.x + grave.w / 2, grave.y + grave.h / 2, 16, [10, 11, 9]);
 
     const count = buriedCount();
+    if (count === CREATURES.length) {
+        // The last grave: the clock stops, and there is no game left to keep
+        clockRuns = false;
+        bestYet = keepBest(runTime);
+        clearSave();
+        ending = true;
+        say(
+            `You lay the ${GRAVE_GOODS[which]} in the grave and fill it in. ` +
+                'Under the earth something sighs, and is still. The third grave is shut. ' +
+                'Up on the hill, a bell that no hand is ringing begins to toll.',
+        );
+        return;
+    }
     const lit = count <= BURIALS_THAT_LIGHT;
     player.healthMax = healthMax();
     player.health = player.healthMax;
@@ -800,6 +889,10 @@ export function _draw(): void {
     gfx.cls(COL_NIGHT);
     if (mode === 'title') {
         drawTitle();
+        return;
+    }
+    if (mode === 'end' && modeTime >= TOLLING) {
+        drawEnd();
         return;
     }
     if (dark <= 0) drawWorld();
@@ -870,15 +963,12 @@ function drawTitle(): void {
     gfx.rectfill(0, 0, SCREEN_W - 1, SCREEN_H - 1, COL_DEEP_NAVY);
     gfx.circfill(272, 40, 22, COL_RED);
     gfx.circfill(263, 35, 20, COL_DEEP_NAVY);
-    gfx.rectfill(0, 132, SCREEN_W - 1, SCREEN_H - 1, COL_NIGHT);
-    for (let x = 6; x < SCREEN_W; x += 22) {
-        gfx.rectfill(x, 122, x + 9, 132, COL_NIGHT);
-        gfx.rectfill(x + 2, 119, x + 7, 121, COL_NIGHT);
-    }
-    gfx.line(0, 132, SCREEN_W - 1, 132, COL_NAVY);
+    drawWall();
 
     printCentred('GRAVEBELL', 58, COL_PALE, 3);
     printCentred('The night will not end', 88, COL_LIGHT_SLATE, 1);
+    const best = readBest();
+    if (best > 0) printCentred(`Best night ${formatTime(best)}`, 104, COL_GREY_BLUE, 1);
 
     if (!hasSave()) {
         printCentred('Arrows or WASD to walk, Z to swing the spade', 144, COL_GREY_BLUE, 1);
@@ -891,6 +981,47 @@ function drawTitle(): void {
         const text = chosen ? `> ${lines[i]} <` : lines[i];
         printCentred(text, 144 + i * 14, chosen ? COL_WHITE : COL_GREY_BLUE, 1);
     }
+}
+
+// The graveyard wall and its headstones, dark against the sky
+function drawWall(): void {
+    gfx.rectfill(0, 132, SCREEN_W - 1, SCREEN_H - 1, COL_NIGHT);
+    for (let x = 6; x < SCREEN_W; x += 22) {
+        gfx.rectfill(x, 122, x + 9, 132, COL_NIGHT);
+        gfx.rectfill(x + 2, 119, x + 7, 121, COL_NIGHT);
+    }
+    gfx.line(0, 132, SCREEN_W - 1, 132, COL_NAVY);
+}
+
+function drawEnd(): void {
+    gfx.pal();
+    const since = modeTime - TOLLING;
+
+    // The sky lightens down to the wall, and the sun comes up behind it
+    let top = 0;
+    for (const band of DAWN_SKY) {
+        gfx.rectfill(0, top, SCREEN_W - 1, band[1] - 1, band[0]);
+        top = band[1];
+    }
+    const rise = math.flr(Math.min(since * 7, 22));
+    gfx.circfill(SCREEN_W / 2, 138 - rise, 22, COL_AMBER);
+    gfx.circfill(SCREEN_W / 2, 138 - rise, 19, COL_PALE_FLAME);
+    drawWall();
+
+    printShadowed('DAWN', 10, 3);
+    printShadowed('The Gravebell tolls, and the night is over', 40, 1);
+    printShadowed(`Your time ${formatTime(runTime)}`, 60, 1);
+    printShadowed(bestYet ? 'A new best night' : `Best night ${formatTime(readBest())}`, 72, 1);
+    printShadowed(`Lost names found: ${namesFound()} of ${namesToFind()}`, 84, 1);
+    if (since > 1.5 && math.flr(modeTime * 2) % 2 === 0) {
+        printCentred('Press Z', 160, COL_WHITE, 1);
+    }
+}
+
+// White text with a dark edge under it, to be read on a bright sky
+function printShadowed(text: string, y: number, scale: number): void {
+    printCentred(text, y + scale, COL_NIGHT, scale);
+    printCentred(text, y, COL_WHITE, scale);
 }
 
 function printCentred(text: string, y: number, colour: number, scale: number): void {

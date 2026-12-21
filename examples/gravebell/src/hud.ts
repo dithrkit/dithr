@@ -11,6 +11,7 @@ import {
     COL_SLATE,
     COL_WHITE,
     S_BIG_KEY,
+    S_COMB,
     S_FANG,
     S_FLAME,
     S_FLAME_OUT,
@@ -26,7 +27,7 @@ import {
 export type Grave = 'open' | 'held' | 'filled';
 
 /** What shows on a headstone while its grave good is in hand, in the order of the graves. */
-const GOODS = [S_FANG, S_RING];
+const GOODS = [S_FANG, S_RING, S_COMB];
 
 /** The strip's height: the room is drawn under it. */
 export const HUD_H = 20;
@@ -134,7 +135,7 @@ export function drawHud(
         gfx.rectfill(x + 1, 6, x + 8, 15, colour);
         gfx.rectfill(x + 2, 4, x + 7, 5, colour);
         gfx.line(x, 16, x + 9, 16, colour);
-        if (graves[i] === 'held' && i < GOODS.length) gfx.spr(GOODS[i], x + 1, 6);
+        if (graves[i] === 'held') gfx.spr(GOODS[i], x + 1, 6);
     }
 
     // The lost names found, of all there are
