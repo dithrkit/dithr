@@ -397,6 +397,14 @@ static size_t prv_png_peak(bool interlaced)
     int32_t  h = 0;
     bool     good;
 
+    // SDL keeps a few blocks from the first picture it reads: take them before counting
+    png = prv_blank_png(8, interlaced, &len);
+    if (png == NULL) {
+        return 0;
+    }
+    DTR_FREE(dtr_import_png_mem(png, len, &w, &h));
+    free(png);
+
     png = prv_blank_png(4096, interlaced, &len);
     if (png == NULL) {
         return 0;
@@ -418,8 +426,8 @@ static size_t prv_png_peak(bool interlaced)
 /*
  * The largest sheet the importer takes, 4096 by 4096, needs twice its 64 MiB of
  * pixels while it is read, and three and a half times when interlaced: the
- * decoder keeps a copy for each pass. Both must stay well inside the web
- * player's heap, whatever version of SDL does the decoding.
+ * decoder reads each pass into a picture of its own before it copies it in. Both must stay well
+ * inside the web player's heap, whatever version of SDL does the decoding.
  */
 static void test_png_largest_fits_web_heap(void)
 {
