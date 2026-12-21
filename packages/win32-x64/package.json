@@ -33,6 +33,7 @@
   "files": [
     "bin/",
     "dev.js",
-    "index.js"
+    "index.js",
+    "NOTICES.txt"
   ]
 }

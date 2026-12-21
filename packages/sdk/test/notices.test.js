@@ -55,3 +55,10 @@ test("the notices have each part's copyright line and its terms", () => {
     assert.equal(notices.match(/shall be\s+included in\s+all\s+copies/g).length, 4);
     assert.match(notices, /Redistributions in binary form must reproduce/);
 });
+
+test("each package with the player in it ships the notices", () => {
+    for (const name of ["win32-x64", "linux-x64", "linux-arm64", "darwin-arm64", "wasm"]) {
+        const pkg = JSON.parse(read(path.join(root, "packages", name, "package.json")));
+        assert.ok(pkg.files.includes("NOTICES.txt"), name);
+    }
+});

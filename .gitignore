@@ -36,3 +36,4 @@ test-results/
 playwright-report/
 # Copied from the repo root when packages are packed
 packages/*/LICENSE
+packages/*/NOTICES.txt
