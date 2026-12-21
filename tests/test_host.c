@@ -788,11 +788,13 @@ static void test_host_view_draws_and_maps_mouse(void)
     // Presenting with the view exercises the second texture
     DTR_ASSERT(dtr_host_iterate(host));
 
-    // Pointer over the game: in the game's pixels, and only the game sees it
+    /* Pointer over the game: the game has it in its own pixels, and the editor
+     * knows where it went, so nothing stays lit under the place it left */
     prv_mouse(host, SDL_EVENT_MOUSE_MOTION, rect.x + rect.w * 0.5f, rect.y + rect.h * 0.25f);
     DTR_ASSERT_NEAR(game->mouse->x, 80.0f, 1.0f);
     DTR_ASSERT_NEAR(game->mouse->y, 22.5f, 1.0f);
-    DTR_ASSERT_NEAR(editor->mouse->x, 50.0f, 0.5f);
+    DTR_ASSERT_NEAR(editor->mouse->x, rect.x + rect.w * 0.5f, 0.5f);
+    DTR_ASSERT_NEAR(editor->mouse->y, rect.y + rect.h * 0.25f, 0.5f);
 
     // Clicking in the game gives it focus, and the button stays with it while held
     prv_mouse(host, SDL_EVENT_MOUSE_BUTTON_DOWN, rect.x + 1.0f, rect.y + 1.0f);
@@ -801,6 +803,8 @@ static void test_host_view_draws_and_maps_mouse(void)
     DTR_ASSERT(!editor->mouse->btn_current[0]);
     prv_mouse(host, SDL_EVENT_MOUSE_MOTION, 2.0f, 2.0f);
     DTR_ASSERT(game->mouse->x < 0.0f);
+    DTR_ASSERT_NEAR(editor->mouse->x, 2.0f, 0.5f);
+    DTR_ASSERT(!editor->mouse->btn_current[0]);
     prv_mouse(host, SDL_EVENT_MOUSE_BUTTON_UP, 2.0f, 2.0f);
     DTR_ASSERT(!game->mouse->btn_current[0]);
     DTR_ASSERT_EQ_INT(host->mouse_capture, -1);

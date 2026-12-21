@@ -395,6 +395,23 @@ export function updateEdit() {
             resetBlink();
             return;
         }
+        if (key.btnr(key.HOME) || key.btnr(key.END)) {
+            // The start of the file, or its end
+            const ox0 = st.cx;
+            const oy0 = st.cy;
+            if (key.btnr(key.HOME)) {
+                st.cy = 0;
+                st.cx = 0;
+            } else {
+                st.cy = st.buf.length - 1;
+                st.cx = st.buf[st.cy].length;
+            }
+            if (shift && !st.anchor) st.anchor = { x: ox0, y: oy0 };
+            if (!shift) st.anchor = null;
+            ensureVisible();
+            resetBlink();
+            return;
+        }
         if (key.btnr(key.DELETE)) {
             // Ctrl+Delete: delete word right
             if (deleteSel()) {

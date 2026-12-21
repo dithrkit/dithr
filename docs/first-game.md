@@ -44,7 +44,8 @@ second after you stop. Only code waits for Ctrl+S.
 ## 2. Draw the sprites
 
 Go to the **SPRITES** tab. A sprite is a small picture, 8 by 8 pixels here, and
-SHEET at the right holds all of them. Each has a number, counted from 0.
+SHEET at the right holds all of them. Each has a number, counted from 0. This
+game leaves sprite 0 empty and starts at sprite 1.
 
 ![The Sprites tab, with the player drawn as sprite 1](first-game/sprites.png)
 
@@ -70,15 +71,17 @@ size 40 × 22 tiles, and press CREATE. That is the size of the game's screen:
 
 ![The Map tab, with walls and coins painted](first-game/map.png)
 
-1. **Show the whole map.** Press **-** until all of it is in view.
+1. **Show the whole map.** Press **-** until all of it is in view. The tiles
+   are small now, which is enough for the next two steps.
 2. **Fill it with wall.** Click the wall in SHEET. Press **R** for the rectangle
    tool, and drag from one corner of the map to the opposite one.
 3. **Empty the inside.** The right button paints with nothing, so it erases.
    Drag with the right button from the cell inside one corner to the cell
    inside the opposite corner. A wall one tile thick is left around the room.
-4. **Add walls inside.** Press **B** for the pen and paint a few walls with the
-   left button. Leave the cell inside the top left corner empty: the player
-   starts there.
+4. **Add walls inside.** Press **=** to come closer again: the arrow keys, or
+   Space and a drag, move the map. Press **B** for the pen and paint a few
+   walls with the left button. Leave the cell inside the top left corner empty:
+   the player starts there.
 5. **Put the coins down.** Click the coin in SHEET and click wherever you want
    one. Check that each can be reached.
 
@@ -178,8 +181,8 @@ What the code does:
   helpers. Type `gfx.` and the editor lists what it has; API HELP, at the right,
   explains the function the caret is on.
 - **`input.btn('left')`** is true while a control for `left` is held. Which keys
-  and buttons that means is in `cart.json`, under `input`: a new project maps
-  the arrow keys, WASD and a gamepad.
+  and buttons that means is under BUTTONS on the CART page of SETTINGS
+  (Ctrl+,): a new project maps the arrow keys, WASD and a gamepad.
 - **`map.flag(cx, cy, SOLID)`** asks whether the sprite in a cell of the map has
   flag 0, which you set on the wall. `free` asks it for the four corners of the
   player.
@@ -193,8 +196,9 @@ What the code does:
   lets the screen grow to the shape of the window, so the code asks instead of
   assuming 320 by 180, and puts the room in the middle.
 
-If you make a mistake, the code gets a wavy red line, and PANEL, at the bottom
-right, lists what is wrong. F8 goes to the next problem.
+The editor looks for mistakes when the code is saved, and F5 saves it. A
+mistake then has a wavy red line under it, and PANEL, at the bottom right, lists
+what is wrong. F8 goes to the next problem.
 
 Now change something while the game is there. Go to the SPRITES tab, draw on
 the player, and come back to GAME: the game has the new picture, and went on
@@ -278,7 +282,8 @@ npx dithrkit export --png       # the same, in a picture of a cartridge
 npx dithrkit export --desktop   # a program for Windows, macOS or Linux, with the game beside it
 ```
 
-The game's title is `title` in `cart.json`, which you can open on the CODE tab.
+The game's title is on the CART page of SETTINGS (Ctrl+,), which writes it
+into `cart.json`.
 
 ## Where to go next
 

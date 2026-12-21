@@ -1990,6 +1990,11 @@ static void prv_route_mouse(dtr_host_t *host, SDL_Event *event, int32_t own)
     target = own >= 0 ? own : prv_mouse_target(host, event);
     switch (event->type) {
         case SDL_EVENT_MOUSE_MOTION:
+            /* The main program hears of the pointer over another's view too:
+             * otherwise it goes on acting as if the pointer were where it left */
+            if (own < 0 && target != DTR_HOST_MAIN) {
+                dtr_console_event(host->programs[DTR_HOST_MAIN].con, event);
+            }
             prv_to_program(host, target, &event->motion.x, &event->motion.y);
             prv_to_program_delta(host, target, &event->motion.xrel, &event->motion.yrel);
             break;

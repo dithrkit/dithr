@@ -56,6 +56,12 @@ for (const [label, args] of [
         const ignored = fs.readFileSync(path.join(projectDir, ".gitignore"), "utf-8").split("\n");
         assert.ok(ignored.includes(".dithr/"));
         assert.equal(fs.readdirSync(path.join(projectDir, "src")).length, 1);
+        // No empty folders: the editor saves sprites, maps and sounds beside cart.json
+        const folders = fs
+            .readdirSync(projectDir, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => entry.name);
+        assert.deepEqual(folders, ["src"]);
         // What the editor lays out its own way does not fail format:check
         const kept = fs.readFileSync(path.join(projectDir, ".prettierignore"), "utf-8").split("\n");
         for (const line of ["/*.json", "!/cart.json", "/fonts/"]) assert.ok(kept.includes(line));
