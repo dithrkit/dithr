@@ -25,6 +25,17 @@
   `+ NEW` in FONTS is under the list, as in FILES, MAPS and LAYERS. SHEET on the Sprites
   tab has a menu, with "Go to a sprite…" (N) and "Export PNG" (Ctrl+Shift+E), which had
   keys alone. No key has changed.
+- **Keys that mean the same on every tab.** Three keys moved, so that one key does one
+  thing wherever it applies:
+    - **Ctrl+E edits a thing on its own tab.** On Music it shows the cell's sound on the
+      SFX tab, which Tab did: Tab no longer leaves the Music tab. On Map it shows the
+      tile on the Sprites tab, as EDIT IN SPRITES does, which had no key.
+    - **Ctrl+Up and Ctrl+Down go through the tab's list.** They chose the font on Font
+      and the sound on SFX already. On Music they now choose the sound that a click
+      puts in, the same list as on SFX, and on Map the layer above and below, as `]`
+      and `[` do. Ctrl and an arrow no longer moves the map's view.
+    - **Page Up and Page Down go eight patterns** on Music, which Ctrl+Up and Ctrl+Down
+      did.
 - **The editor is in US English.** Its buttons, tips, status lines and help say "color",
   "gray" and "canceled", and so do the API's descriptions in API HELP and in
   `dithr.d.ts`, the API reference, the editor guide and the first-game guide. No name
