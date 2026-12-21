@@ -93,6 +93,7 @@ function unseen(tab: number): KeyLine[] {
             ['F2', 'Rename the layer'],
             [`${MOD}+D`, 'Duplicate the layer'],
             [`${MOD}+Shift+O`, 'A new object layer'],
+            [`${MOD}+E`, 'The tile on the Sprites tab'],
         ];
     }
     if (tab === TAB_SFX) {
@@ -109,7 +110,7 @@ function unseen(tab: number): KeyLine[] {
     }
     if (tab === TAB_MUSIC) {
         return [
-            ['Tab', "The cell's sound on the SFX tab"],
+            [`${MOD}+E`, "The cell's sound on the SFX tab"],
             ['Enter', "Hear the cell's sound"],
             ['Delete', 'No sound in the cell'],
             ['M', 'Silence the channel, or hear it again'],
@@ -194,7 +195,7 @@ function tables(tab: number): HelpBox[] {
                 lines: [
                     ['N', 'Go to a sprite by its number'],
                     ['Tab', 'The whole sheet'],
-                    [`${MOD}+wheel`, 'Zoom the sheet'],
+                    [`${MOD}+wheel`, 'Zoom the canvas, or the sheet'],
                     [`${MOD}+Shift+E`, 'Export the sheet as a PNG'],
                     ['A · Shift+A', 'The frames start · end at this sprite'],
                 ],
@@ -228,6 +229,7 @@ function tables(tab: number): HelpBox[] {
                 title: 'LAYERS AND MAPS',
                 lines: [
                     ['[ and ]', 'The layer below · above'],
+                    [`${MOD}+Up and Down`, 'The layer above · below'],
                     ['Double-click one', 'Rename it'],
                     ['Drag a layer', 'Put it higher or lower'],
                 ],
@@ -307,7 +309,7 @@ function tables(tab: number): HelpBox[] {
             {
                 title: 'THE SONG',
                 lines: [
-                    [`${MOD}+Up and Down`, 'Eight patterns up · down'],
+                    ['PgUp · PgDn', 'Eight patterns up · down'],
                     ['Home · End', 'The first pattern · the last'],
                     ['Shift+F', 'It just goes on to the next'],
                     ['Double-click one', 'Name it'],
@@ -320,6 +322,7 @@ function tables(tab: number): HelpBox[] {
                     ['Left and Right', 'The channel before · after'],
                     ['0 to 9', 'Its sound, by number'],
                     ['- and =', 'The sound before · after'],
+                    [`${MOD}+Up and Down`, 'The sound that a click puts in: before · after'],
                 ],
             },
             {

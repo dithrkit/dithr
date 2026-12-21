@@ -912,7 +912,7 @@ export function updateMapEditor() {
     const tsh = tileSizeH();
 
     // ── Map viewport panning (arrow keys) ──
-    if (!busy) {
+    if (!busy && !ctrl) {
         const speed = shift ? 4 : 1;
         if (key.btn(key.LEFT)) st.mapCamX -= speed;
         if (key.btn(key.RIGHT)) st.mapCamX += speed;
@@ -1019,6 +1019,9 @@ export function updateMapEditor() {
     const drawing = buttons.hold !== null;
     if (tapped(key.LBRACKET) && !drawing) next--;
     if (tapped(key.RBRACKET) && !drawing) next++;
+    // Ctrl and an arrow go through the tab's list, as on the other tabs
+    if (ctrl && tapped(key.DOWN) && !drawing) next--;
+    if (ctrl && tapped(key.UP) && !drawing) next++;
     if (next !== st.mapLayer && next >= 0 && next < layers.length) {
         settleMap();
         chooseLayer(next);
@@ -1061,6 +1064,7 @@ export function updateMapEditor() {
     // ── Tool switch ──
     if (tapped(key.B) && !ctrl) chooseTool(TOOL_PEN);
     if (tapped(key.E) && !ctrl) chooseTool(TOOL_ERA);
+    if (tapped(key.E) && ctrl && !shift) editTile();
     if (tapped(key.F) && !ctrl) chooseTool(TOOL_FILL);
     if (tapped(key.R) && !ctrl && !shift) chooseTool(TOOL_RECT);
     if ((tapped(key.S) || tapped(key.V)) && !ctrl) chooseTool(TOOL_SEL);

@@ -8359,10 +8359,18 @@ static void test_map_panes_and_room(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "!!areas.mapList"), "true");
 
-    // EDIT IN SPRITES goes there with the tile
+    // EDIT IN SPRITES goes there with the tile, and so does its key
     prv_click_button(con, "mapEditTile");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sprSel].join()"), "2,14");
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.sprSel = 0; 0");
+    prv_ctrl(con, SDL_SCANCODE_E);
+    prv_frames(con, 2);
+    // ... which is not E alone: the eraser is not chosen
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sprSel, st.mapTool !== 1].join()"),
+                      "2,14,true");
     prv_close(con);
     DTR_PASS();
 }
@@ -13570,10 +13578,24 @@ static void test_music_keys(void)
 
     // Copied whole to another pattern
     prv_ctrl(con, SDL_SCANCODE_C);
-    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_PAGEDOWN);
     prv_ctrl(con, SDL_SCANCODE_V);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel + JSON.stringify(st.musPatterns[9])"),
                       "9{\"ch\":[-1,0,-1,-1],\"flags\":3}");
+    // Page Up and Page Down go eight patterns; Ctrl and an arrow choose the sound that a click
+    // puts in, as on the SFX tab, and leave the pattern where it is
+    prv_tap(con, SDL_SCANCODE_PAGEUP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel"), "1");
+    prv_tap(con, SDL_SCANCODE_PAGEDOWN);
+    (void)prv_js(con, "st.sfxSel = 4; 0");
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musSel, st.sfxSel].join()"), "9,5");
+    prv_ctrl(con, SDL_SCANCODE_UP);
+    prv_ctrl(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musSel, st.sfxSel].join()"), "9,3");
+    (void)prv_js(con, "st.sfxSel = 0; 0");
+    prv_ctrl(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "0");
 
     // MUTE and SOLO on a lane, and its menu
     prv_click_button(con, "musSolo:2");
@@ -13588,9 +13610,13 @@ static void test_music_keys(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[9].ch.join()"), "-1,-1,-1,-1");
 
-    // Tab shows the channel's sound on the SFX tab, and so does the button under SOUNDS
+    // Ctrl+E shows the channel's sound on the SFX tab, and so does the button under SOUNDS.
+    // Tab does not: it leaves no tab
     (void)prv_js(con, "st.musPatterns[9].ch[1] = 21; 0");
     prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "5");
+    prv_ctrl(con, SDL_SCANCODE_E);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "4,21");
     prv_ctrl(con, SDL_SCANCODE_6);
@@ -14525,13 +14551,20 @@ static void test_help_lists_the_keys(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_help_line(con, "F2"), "MAP: Rename the layer");
     DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Shift+O"), "MAP: A new object layer");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+E"), "MAP: The tile on the Sprites tab");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Up and Down"),
+                      "LAYERS AND MAPS: The layer above · below");
     // A key of a control that is not on screen is listed all the same
     prv_click_button(con, "tab:5");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "MUSIC: The cell's sound on the SFX tab");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+E"), "MUSIC: The cell's sound on the SFX tab");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "none");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "PgUp · PgDn"), "THE SONG: Eight patterns up · down");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Up and Down"),
+                      "THE CHANNEL: The sound that a click puts in: before · after");
     (void)prv_js(con, "st.musPatterns[0].ch[0] = 1; 0");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "MUSIC: The cell's sound on the SFX tab");
+    DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+E"), "MUSIC: The cell's sound on the SFX tab");
 
     // With room for all of it the list stays; under the open panel it scrolls
     prv_click_button(con, "tab:4");
@@ -14998,6 +15031,12 @@ static void test_rename_and_duplicate_keys(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[map.layers().length, st.mapLayer].join()"), "2,1");
     prv_button(con, SDL_BUTTON_LEFT, false);
     prv_frames(con, 1);
+    // Ctrl and an arrow go to the layer below and above, as [ and ] do, and leave the view
+    (void)prv_js(con, "globalThis.camWas = st.mapCamY; 0");
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapLayer, st.mapCamY === camWas].join()"), "0,true");
+    prv_ctrl(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapLayer, st.mapCamY === camWas].join()"), "1,true");
     // ... and a map with as many as it can have says so
     (void)prv_js(con, "while (map.addLayer('x') >= 0); 0");
     prv_ctrl(con, SDL_SCANCODE_D);

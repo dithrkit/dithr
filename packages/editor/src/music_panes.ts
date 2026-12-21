@@ -276,7 +276,11 @@ export function drawLaneHeads(heads: DithrRect[], disabled: boolean): LaneAsk | 
                 dots,
                 '',
                 [
-                    { label: 'Edit in SFX', key: 'Tab', does: "The cell's sound on the SFX tab" },
+                    {
+                        label: 'Edit in SFX',
+                        key: `${MOD_NAME}+E`,
+                        does: "The cell's sound on the SFX tab",
+                    },
                     { label: 'Hear it', key: 'Enter', does: "Hear the cell's sound" },
                     'line',
                     { label: 'Clear', key: 'Delete', does: 'No sound in the cell' },
