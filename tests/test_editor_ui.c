@@ -4000,17 +4000,19 @@ static void test_saving(void)
     // The editor's settings go in .dithr: the game panel's scale too
     (void)prv_js(editor, "st.gameScale = 2; st.activeTab = 4; 0");
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_json_file(".dithr/editor.json"),
-                      "{\"tab\":\"SFX\",\"fontTry\":\"The moths fly to the brightest "
-                      "light!\",\"fontTryScale\":2,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
-                      "\"panelH\":0,\"paneW\":{},"
-                      "\"stripZoom\":0,\"mapZoom\":3,\"mapRecent\":[],\"sprite\":0,\"map\":\"\","
-                      "\"mapLayer\":0,\"sound\":0,\"brush\":[0,5,0],\"pattern\":0,"
-                      "\"filesOpen\":[\"src\"],"
-                      "\"sideShut\":false,\"apiShut\":false,\"swatch\":0,\"animShut\":false,"
-                      "\"mapSideShut\":false,"
-                      "\"musSongShut\":false,"
-                      "\"popOut\":false,\"gameWindow\":null}");
+    DTR_ASSERT_EQ_STR(
+        prv_json_file(".dithr/editor.json"),
+        "{\"tab\":\"SFX\",\"fontTry\":\"The moths fly to the brightest "
+        "light!\",\"fontTryScale\":2,\"gameScale\":2,\"panel\":false,\"panelPage\":0,"
+        "\"panelH\":0,\"paneW\":{},"
+        "\"stripZoom\":0,\"mapZoom\":3,\"mapFit\":false,\"mapRecent\":[],\"sprite\":0,"
+        "\"map\":\"\","
+        "\"mapLayer\":0,\"sound\":0,\"brush\":[0,5,0],\"pattern\":0,"
+        "\"filesOpen\":[\"src\"],"
+        "\"sideShut\":false,\"apiShut\":false,\"swatch\":0,\"animShut\":false,"
+        "\"mapSideShut\":false,"
+        "\"musSongShut\":false,"
+        "\"popOut\":false,\"gameWindow\":null}");
 
     // A file changed elsewhere with no edits waiting is loaded again, and the
     // game playing gets it
@@ -10087,6 +10089,134 @@ static void test_map_recent_tiles(void)
 }
 
 // The map view opens with tiles large enough to see and to hit, and keeps the zoom chosen
+/*
+ * FIT shows the whole map with its tiles as large as that lets them be, which
+ * need not be a whole zoom, and - and = pass through it between the whole ones.
+ */
+static void test_map_fit_zoom(void)
+{
+    const char *zoom   = "[st.mapFit, st.mapZoom, mapView.tileSizeW(), mapView.tileSizeH()].join()";
+    const char *cam    = "[st.mapCamX, st.mapCamY].join()";
+    dtr_console_t *con = prv_open();
+    int            view[4];
+    int            full[4];
+    int            box[4];
+    int            fit;
+    char           fitted[64];
+    char           text[64];
+
+    (void)prv_js(con, "map.create(40, 22, 'default'); 0");
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    prv_area(con, "mapView", full);
+    prv_area(con, "mapZoom:value", box);
+    fit = SDL_min(full[2] / 40, full[3] / 22);
+    // The window the tests have shows this map whole between two of the zooms, and so
+    // wide that its corner would lie behind the zoom's box
+    DTR_ASSERT(fit > 8 && fit < 16);
+    DTR_ASSERT(full[0] + (40 * fit) > box[0]);
+    snprintf(fitted, sizeof(fitted), "true,2,%d,%d", fit, fit);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,3,24,24");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapView.canFit()"), "true");
+
+    // - goes from 3 to 2, to the fit, to 1, and stays there
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,2,16,16");
+    (void)prv_js(con, "st.mapCamX = 6; st.mapCamY = 4; 0");
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), fitted);
+    DTR_ASSERT_EQ_STR(prv_js(con, cam), "0,0");
+    // The view starts under the zoom's box, which would hide the map's corner
+    prv_frames(con, 1);
+    prv_area(con, "mapView", view);
+    DTR_ASSERT(view[1] >= box[1] + box[3]);
+    DTR_ASSERT_EQ_INT(view[1] + view[3], full[1] + full[3]);
+    // All of it shows, so there is no minimap
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[40 * mapView.tileSizeW() <= areas.mapView.w, "
+                             "22 * mapView.tileSizeH() <= areas.mapView.h, "
+                             "(areas.mapMinimap?.w ?? 0)].join()"),
+                      "true,true,0");
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,1,8,8");
+    // ... and has that room back at another zoom
+    prv_frames(con, 1);
+    snprintf(text, sizeof(text), "%d", full[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas.mapView.y"), text);
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,1,8,8");
+    // = comes back the same way
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    snprintf(fitted, sizeof(fitted), "true,1,%d,%d", fit, fit);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), fitted);
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,2,16,16");
+
+    // The FIT button, from a view that is scrolled; the stepper steps on from the fit
+    (void)prv_js(con, "st.mapCamX = 6; st.mapCamY = 4; 0");
+    prv_click_button(con, "mapFit");
+    snprintf(fitted, sizeof(fitted), "true,2,%d,%d", fit, fit);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), fitted);
+    DTR_ASSERT_EQ_STR(prv_js(con, cam), "0,0");
+    prv_click_button(con, "mapZoom:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,2,16,16");
+    prv_click_button(con, "mapZoom:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), fitted);
+    prv_click_button(con, "mapZoom:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,1,8,8");
+
+    // 0 is its key. A press paints the cell that is under the pointer at that size
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    prv_tap(con, SDL_SCANCODE_0);
+    snprintf(fitted, sizeof(fitted), "true,1,%d,%d", fit, fit);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), fitted);
+    (void)prv_js(con, "st.mapTile = 3; st.mapTool = 0; 0");
+    prv_click(con, view[0] + (5 * fit) + 1, view[1] + (3 * fit) + 1);
+    prv_click(con, view[0] + (39 * fit) + fit - 1, view[1] + (21 * fit) + fit - 1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[map.get(5, 3), map.get(4, 3), map.get(5, 2), map.get(39, 21)].join()"),
+        "4,0,0,4");
+
+    // An object drawn there has the cells the pointer went over, in the map's own pixels
+    (void)prv_js(con, "map.addObjectLayer('things'); st.mapLayer = 1; 0");
+    prv_frames(con, 2);
+    prv_drag(
+        con, view[0] + (10 * fit), view[1] + (5 * fit), view[0] + (12 * fit), view[1] + (7 * fit));
+    DTR_ASSERT_EQ_STR(
+        prv_js(
+            con,
+            "(() => { const o = map.layerObjects(1)[0]; return [o.x, o.y, o.w, o.h].join(); })()"),
+        "80,40,24,24");
+    (void)prv_js(con, "st.mapLayer = 0; 0");
+
+    // It is kept with the editor's settings, and Home goes back to the zoom the view opens at
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"mapFit\":true") != NULL);
+    prv_tap(con, SDL_SCANCODE_HOME);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,3,24,24");
+    prv_close(con);
+
+    // A map that does not fit at zoom 1 has no fit: 0 says so, and - goes straight to 1
+    con = prv_open();
+    prv_give_map(con);
+    prv_ctrl(con, SDL_SCANCODE_4);
+    (void)prv_js(con, "st.mapZoom = 2; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapView.canFit()"), "false");
+    prv_tap(con, SDL_SCANCODE_0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapFit, st.msg].join()"),
+                      "false,The map is larger than the view at zoom 1");
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,1,8,8");
+    // One that was fitted, in a window it no longer fits, is shown at zoom 1
+    (void)prv_js(con, "st.mapFit = true; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[mapView.tileSizeW(), mapView.mapScale()].join()"), "8,1");
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,2,16,16");
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_map_opens_with_larger_tiles(void)
 {
     dtr_console_t *con = prv_open();
@@ -18290,6 +18420,7 @@ int main(void)
     DTR_RUN_TEST(test_tool_buttons);
     DTR_RUN_TEST(test_map_recent_tiles);
     DTR_RUN_TEST(test_map_opens_with_larger_tiles);
+    DTR_RUN_TEST(test_map_fit_zoom);
     DTR_RUN_TEST(test_hint_line);
     DTR_RUN_TEST(test_top_bar_buttons);
     DTR_RUN_TEST(test_steppers);

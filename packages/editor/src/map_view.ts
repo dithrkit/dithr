@@ -11,7 +11,7 @@ import { beginContent, endContent, inRect } from './layout.js';
 import type { Shell } from './layout.js';
 import { lastEditOf } from './live.js';
 import { isLayerVisible, isObjectLayer } from './map_history.js';
-import { mapShell } from './map_layout.js';
+import { fitTile, mapShell, shownTile } from './map_layout.js';
 import { drawGuides, drawMiniRooms, roomsShown } from './map_rooms.js';
 import { TOOL_PEN, brushCell, brushInHand, tileToSpr } from './map_tiles.js';
 import { st } from './state.js';
@@ -39,12 +39,22 @@ export function viewHasPointer(): boolean {
 
 /** A tile's width on screen, at the zoom of the map view. */
 export function tileSizeW() {
-    return tileW() * st.mapZoom;
+    return shownTile(mapShell().view).w;
 }
 
 /** A tile's height on screen, at the zoom of the map view. */
 export function tileSizeH() {
-    return tileH() * st.mapZoom;
+    return shownTile(mapShell().view).h;
+}
+
+/** How many times its own size a tile is on screen: a whole number, unless the map is fitted. */
+export function mapScale(): number {
+    return tileSizeW() / tileW();
+}
+
+/** Whether the whole map can show at once, with a tile at its own size or larger. */
+export function canFit(): boolean {
+    return fitTile(mapShell().view) !== null;
 }
 
 /** The sheet position of a sprite. */
@@ -121,8 +131,9 @@ export function zoomMap(to: number, pivotX: number, pivotY: number): void {
     const left = Math.floor((pivotX - view.x) / tileSizeW());
     const top = Math.floor((pivotY - view.y) / tileSizeH());
 
-    if (next === st.mapZoom) return;
+    if (next === st.mapZoom && !st.mapFit) return;
     st.mapZoom = next;
+    st.mapFit = false;
     st.mapCamX += left - Math.floor((pivotX - view.x) / tileSizeW());
     st.mapCamY += top - Math.floor((pivotY - view.y) / tileSizeH());
     clampCam();
@@ -132,6 +143,61 @@ export function zoomMap(to: number, pivotX: number, pivotY: number): void {
 export function zoomMiddle(to: number): void {
     const { view } = mapShell();
     zoomMap(to, view.x + (view.w >> 1), view.y + (view.h >> 1));
+}
+
+/** Show the whole map, at the largest tile that lets it; nothing when it cannot all show. */
+export function fitMap(): void {
+    if (!canFit()) return;
+    st.mapFit = true;
+    st.mapCamX = 0;
+    st.mapCamY = 0;
+}
+
+/** A place the zoom can be: a whole zoom, or the one that fits the map. */
+export interface ZoomRung {
+    fit: boolean;
+    zoom: number;
+}
+
+/**
+ * Where the zoom is after `steps` steps in (above 0) or out. The steps are the
+ * whole zooms, with the fit between the two it lies between: one that is a
+ * whole zoom is that zoom's step. At an end it stays.
+ */
+export function zoomAfter(steps: number): ZoomRung {
+    const fit = fitTile(mapShell().view);
+    const fitScale = fit ? fit.w / tileW() : 0;
+    const between = fit !== null && !Number.isInteger(fitScale);
+    const out = steps < 0;
+    let now = mapScale();
+
+    for (let left = Math.abs(steps); left > 0; left--) {
+        const whole = out ? Math.ceil(now) - 1 : Math.floor(now) + 1;
+        if (
+            between &&
+            (out ? whole < fitScale && fitScale < now : now < fitScale && fitScale < whole)
+        ) {
+            now = fitScale;
+        } else if (whole >= 1 && whole <= MAP_ZOOM_MAX) {
+            now = whole;
+        } else {
+            break;
+        }
+    }
+    return between && now === fitScale
+        ? { fit: true, zoom: st.mapZoom }
+        : { fit: false, zoom: now };
+}
+
+/** Step the zoom in or out, about a place on the screen or the middle of the view. */
+export function stepZoom(steps: number, pivotX?: number, pivotY?: number): void {
+    const { view } = mapShell();
+    const to = zoomAfter(steps);
+
+    if (to.fit) fitMap();
+    else if (to.zoom !== mapScale() || st.mapFit) {
+        zoomMap(to.zoom, pivotX ?? view.x + (view.w >> 1), pivotY ?? view.y + (view.h >> 1));
+    }
 }
 
 /** Scroll the view so that the place at `px`, `py` of the minimap is in its middle. */
@@ -318,7 +384,7 @@ export function drawMapView(shell: Shell): void {
     const visRows = Math.ceil(view.h / tsh) + 1;
     const tw = tileW();
     const th = tileH();
-    const zoomed1 = st.mapZoom === 1;
+    const zoomed1 = tsw === tw && tsh === th;
     const srcs = tileSrcTable(sheetCols, tw, th);
 
     // ── Map viewport: tiles in the content layer ──
@@ -407,13 +473,14 @@ export function drawMapView(shell: Shell): void {
             const objs = map.layerObjects(li);
             const camPx = st.mapCamX * tw;
             const camPy = st.mapCamY * th;
-            const ghostScale = st.mapZoom;
+            const ghostX = tsw / tw;
+            const ghostY = tsh / th;
             for (let oi = 0; oi < objs.length; oi++) {
                 const o = objs[oi];
-                const ox = view.x + (o.x - camPx) * ghostScale;
-                const oy = view.y + (o.y - camPy) * ghostScale;
-                const ow2 = Math.max(o.w * ghostScale, 4);
-                const oh2 = Math.max(o.h * ghostScale, 4);
+                const ox = view.x + (o.x - camPx) * ghostX;
+                const oy = view.y + (o.y - camPy) * ghostY;
+                const ow2 = Math.max(o.w * ghostX, 4);
+                const oh2 = Math.max(o.h * ghostY, 4);
                 gfx.rect(
                     Math.floor(ox),
                     Math.floor(oy),
@@ -491,13 +558,14 @@ export function drawMapView(shell: Shell): void {
         const objs = map.layerObjects(st.mapLayer);
         const camPx = st.mapCamX * tw;
         const camPy = st.mapCamY * th;
-        const scale = st.mapZoom;
+        const scaleX = tsw / tw;
+        const scaleY = tsh / th;
         for (let i = 0; i < objs.length; i++) {
             const o = objs[i];
-            const ox = view.x + (o.x - camPx) * scale;
-            const oy = view.y + (o.y - camPy) * scale;
-            const ow = Math.max(o.w * scale, 4);
-            const oh = Math.max(o.h * scale, 4);
+            const ox = view.x + (o.x - camPx) * scaleX;
+            const oy = view.y + (o.y - camPy) * scaleY;
+            const ow = Math.max(o.w * scaleX, 4);
+            const oh = Math.max(o.h * scaleY, 4);
             const col = i === st.mapObjSel ? UI_BLUE : UI_GREEN;
             gfx.rect(
                 Math.floor(ox),
@@ -515,10 +583,10 @@ export function drawMapView(shell: Shell): void {
         // Resize handle on selected object
         if (st.mapObjSel >= 0 && st.mapObjSel < objs.length) {
             const so = objs[st.mapObjSel];
-            const sox = view.x + (so.x - camPx) * scale;
-            const soy = view.y + (so.y - camPy) * scale;
-            const sow = Math.max(so.w * scale, 4);
-            const soh = Math.max(so.h * scale, 4);
+            const sox = view.x + (so.x - camPx) * scaleX;
+            const soy = view.y + (so.y - camPy) * scaleY;
+            const sow = Math.max(so.w * scaleX, 4);
+            const soh = Math.max(so.h * scaleY, 4);
             const hx = Math.floor(sox + sow - 3);
             const hy = Math.floor(soy + soh - 3);
             gfx.rectfill(hx, hy, hx + 4, hy + 4, UI_BLUE);

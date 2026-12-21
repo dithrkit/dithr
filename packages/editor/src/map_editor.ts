@@ -109,7 +109,9 @@ import {
     tileUnderPointer,
     viewHasPointer,
     viewTiles,
-    zoomMap,
+    canFit,
+    fitMap,
+    stepZoom,
     zoomMiddle,
 } from './map_view.js';
 import { files } from './project.js';
@@ -902,12 +904,16 @@ export function updateMapEditor() {
         inRect(bodyRect(), mouse.x(), mouse.y())
     ) {
         const by = wheel > 0 ? 1 : -1;
-        if (inRect(view, mouse.x(), mouse.y())) zoomMap(st.mapZoom + by, mouse.x(), mouse.y());
-        else zoomMiddle(st.mapZoom + by);
+        if (inRect(view, mouse.x(), mouse.y())) stepZoom(by, mouse.x(), mouse.y());
+        else stepZoom(by);
         return;
     }
-    if (tapped(key.MINUS) && !ctrl) zoomMiddle(st.mapZoom - 1);
-    if (tapped(key.EQUALS) && !ctrl) zoomMiddle(st.mapZoom + 1);
+    if (tapped(key.MINUS) && !ctrl) stepZoom(-1);
+    if (tapped(key.EQUALS) && !ctrl) stepZoom(1);
+    if (tapped(key.NUM0) && !ctrl) {
+        if (canFit()) fitMap();
+        else status('The map is larger than the view at zoom 1');
+    }
     const tsw = tileSizeW();
     const tsh = tileSizeH();
 
@@ -1083,6 +1089,7 @@ export function updateMapEditor() {
         st.mapCamX = 0;
         st.mapCamY = 0;
         st.mapZoom = mapOpenZoom();
+        st.mapFit = false;
     }
 
     // ── Save map (Ctrl+S) ──
@@ -1382,7 +1389,9 @@ export function drawMapEditor(covered: boolean): void {
     drawFooter(shell.footer);
     if (!covered && !kit.blocked() && !kit.overlayOpen()) drawStripHover(shell, scroll);
 
-    if (zoom !== null) zoomMiddle(zoom);
+    if (zoom?.fit) fitMap();
+    else if (zoom?.steps) stepZoom(zoom.steps);
+    else if (zoom?.to !== undefined) zoomMiddle(zoom.to);
     if (railAsk !== null) pressRail(railAsk);
     if (tileAsk.size) chooseSize(tileAsk.size.w, tileAsk.size.h);
     if (tileAsk.again) setBrush(tileAsk.right ?? false, tileAsk.again);

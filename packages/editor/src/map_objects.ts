@@ -9,7 +9,7 @@ import { status, tileH, tileW } from './helpers.js';
 import { pushAsset } from './live.js';
 import { mapCommit, mapHist, objectSpec } from './map_history.js';
 import { mapShell } from './map_layout.js';
-import { viewHasPointer } from './map_view.js';
+import { tileSizeH, tileSizeW, viewHasPointer } from './map_view.js';
 import { st } from './state.js';
 import { record } from './stroke_history.js';
 
@@ -153,8 +153,8 @@ export function objectTool(held: boolean, pressed: boolean): void {
     }
     if (!viewHasPointer()) return;
     // The pointer in pixels of the map, and in its tiles
-    const px = (mouse.x() - view.x) / st.mapZoom + st.mapCamX * tw;
-    const py = (mouse.y() - view.y) / st.mapZoom + st.mapCamY * th;
+    const px = ((mouse.x() - view.x) * tw) / tileSizeW() + st.mapCamX * tw;
+    const py = ((mouse.y() - view.y) * th) / tileSizeH() + st.mapCamY * th;
     const col = Math.floor(px / tw);
     const row = Math.floor(py / th);
     drawnTo = { x: col, y: row };

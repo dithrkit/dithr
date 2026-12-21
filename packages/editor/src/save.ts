@@ -406,6 +406,7 @@ function prefsJson(): string {
         paneW: st.paneW,
         stripZoom: st.stripZoom,
         mapZoom: st.mapZoom,
+        mapFit: st.mapFit,
         mapRecent: st.mapRecent.map((used) => [used.tile, used.w, used.h]),
         // What was chosen on each tab, to open on next time
         sprite: st.sprSel,
@@ -496,6 +497,7 @@ export function loadPrefs(): void {
         ) {
             st.mapZoom = prefs.mapZoom;
         }
+        if (typeof prefs.mapFit === 'boolean') st.mapFit = prefs.mapFit;
         // Tiles that are no longer on the sheet are left out where the list is shown
         if (Array.isArray(prefs.mapRecent)) {
             st.mapRecent = prefs.mapRecent

@@ -10,7 +10,7 @@
 // dragged up over most of it. What has no room then is left out, from the least used:
 // MAPS, TILE, and the minimap.
 
-import { TAB_H, TAB_MAP } from './config.js';
+import { MAP_ZOOM_MAX, TAB_H, TAB_MAP } from './config.js';
 import { foldKey } from './fold.js';
 import { tileH, tileW } from './helpers.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
@@ -66,13 +66,42 @@ export function holdMinimap(held: boolean): void {
     dragged = held;
 }
 
+/**
+ * The size of a tile at which the whole map just shows in `view`, in the shape
+ * of the cart's tile and no larger than the view's most zoom makes it. null
+ * when the map does not fit with a tile at its own size: a smaller one could
+ * not be read.
+ */
+export function fitTile(view: DithrRect): { w: number; h: number } | null {
+    const tw = tileW();
+    const th = tileH();
+    const cols = map.width();
+    const rows = map.height();
+    if (cols <= 0 || rows <= 0) return null;
+    const w = Math.min(
+        Math.floor(view.w / cols),
+        Math.floor((view.h * tw) / (rows * th)),
+        tw * MAP_ZOOM_MAX,
+    );
+    return w < tw ? null : { w, h: Math.max(1, Math.floor((w * th) / tw)) };
+}
+
+/** The size of a tile on screen in `view`: at the zoom, or the one that fits the map. */
+export function shownTile(view: DithrRect): { w: number; h: number } {
+    const fit = st.mapFit ? fitTile(view) : null;
+    // A map that no longer fits is shown at the smallest zoom
+    const zoom = st.mapFit ? 1 : st.mapZoom;
+    return fit ?? { w: tileW() * zoom, h: tileH() * zoom };
+}
+
 /** Whether all of the map shows in the view as it is scrolled. */
 function allInView(view: DithrRect): boolean {
+    const tile = shownTile(view);
     return (
         st.mapCamX === 0 &&
         st.mapCamY === 0 &&
-        map.width() * tileW() * st.mapZoom <= view.w &&
-        map.height() * tileH() * st.mapZoom <= view.h
+        map.width() * tile.w <= view.w &&
+        map.height() * tile.h <= view.h
     );
 }
 
@@ -97,23 +126,49 @@ function miniSize(viewH: number): { w: number; h: number } {
  * `miniPane`, with the `minimap` in it, unless the whole map is in view.
  */
 export function mapShell(): Shell {
-    const bare = shellWith({ w: 0, h: 0 });
+    const full = shellWith({ w: 0, h: 0 }, 0);
+    const inset = fitInset(full);
+    const bare = inset > 0 ? shellWith({ w: 0, h: 0 }, inset) : full;
     const mini = miniSize(bodyRect().h - 2 * GAP);
 
     // Over the view, the minimap takes no room from anything
     if (mini.w === 0 || (allInView(bare.view) && !dragged)) return bare;
-    return shellWith(mini);
+    return shellWith(mini, inset);
 }
 
-/** The tab's rects with a minimap of a size; none when that is nothing. */
-function shellWith(mini: { w: number; h: number }): Shell {
+/**
+ * How far down the view starts while the map is fitted: under the zoom's box,
+ * when the map would otherwise have its corner behind it, where its tiles
+ * could be neither seen nor painted. 0 when the map ends before the box, and
+ * when the room that takes would leave the map not fitting at all.
+ */
+function fitInset(full: Shell): number {
+    const { view, zoomBox } = full;
+    const fit = st.mapFit ? fitTile(view) : null;
+    const inset = zoomBox.y + zoomBox.h + FLOAT - view.y;
+
+    if (!fit || map.width() * fit.w <= zoomBox.x - FLOAT - view.x) return 0;
+    return fitTile({ ...view, y: view.y + inset, h: view.h - inset }) ? inset : 0;
+}
+
+/**
+ * The tab's rects with a minimap of a size, none when that is nothing, and the
+ * view starting `inset` pixels down, which leaves the zoom's box a row of its own.
+ */
+function shellWith(mini: { w: number; h: number }, inset: number): Shell {
     const room = bodyRect().h - 2 * GAP;
     const noMaps = room - GAP < 2 * MIN_LIST_H;
     const noTile = room - GAP - TILE_H < MIN_SHEET_H;
     const rail = railW(room, RAIL_TOOLS, RAIL_SWITCHES);
     const miniW = Math.max(mini.w, kit.textW('MINIMAP')) + 2 * kit.size.inner;
-    const zoomW = kit.textW('Zoom') + kit.size.gap + kit.stepperW(1) + kit.size.inner + 2;
-    const key = `map:${foldKey(TAB_MAP)}:${widthKey(TAB_MAP)}:${noMaps}:${noTile}:${rail}:${mini.w}x${mini.h}:${sheetPaneKey()}`;
+    const zoomW =
+        kit.textW('Zoom') +
+        2 * kit.size.gap +
+        kit.buttonW('FIT') +
+        kit.stepperW(3) +
+        kit.size.inner +
+        2;
+    const key = `map:${foldKey(TAB_MAP)}:${widthKey(TAB_MAP)}:${noMaps}:${noTile}:${rail}:${mini.w}x${mini.h}:${inset}:${sheetPaneKey()}`;
 
     return screenLayout(key, () => ({
         dir: 'col',
@@ -137,10 +192,12 @@ function shellWith(mini: { w: number; h: number }): Shell {
                     }),
                     { id: 'rail', w: rail },
                     {
-                        id: 'view',
+                        dir: 'col',
                         basis: 0,
                         grow: 1,
                         children: [
+                            { h: inset, hidden: inset === 0 },
+                            { id: 'view', basis: 0, grow: 1 },
                             {
                                 id: 'zoomBox',
                                 position: 'absolute',

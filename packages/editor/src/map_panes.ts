@@ -16,6 +16,7 @@ import { isLayerVisible, isObjectLayer } from './map_history.js';
 import { layerRoom } from './map_layers.js';
 import { OBJECT_TEXT_MAX, chosenObject } from './map_objects.js';
 import type { ObjectFields } from './map_objects.js';
+import { canFit, mapScale, zoomAfter } from './map_view.js';
 import { brushCell, brushOf, recentTiles, sameTile, tileToSpr } from './map_tiles.js';
 import type { Brush } from './map_tiles.js';
 import { paneRow } from './pane_layout.js';
@@ -592,28 +593,63 @@ export function drawObjectPane(rect: DithrRect, disabled: boolean): ObjectAsk {
     return ask;
 }
 
-/** Draw the stepper of the view's zoom, over its corner; gives the zoom it changes to, or null. */
-export function drawZoomBox(shell: Shell, max: number, disabled: boolean): number | null {
+/** What the zoom's box asks for: the whole map in view, steps in or out, or a zoom that was typed. */
+export interface ZoomAsk {
+    fit?: boolean;
+    steps?: number;
+    to?: number;
+}
+
+/**
+ * Draw FIT and the stepper of the view's zoom, over its corner; gives what
+ * they ask for, or null. The stepper shows how many times its size a tile is,
+ * which is not a whole number while the map is fitted, and steps through the
+ * fit on its way between the whole zooms.
+ */
+export function drawZoomBox(shell: Shell, max: number, disabled: boolean): ZoomAsk | null {
     const { zoomBox } = shell;
-    const wide = kit.stepperW(1);
+    const wide = kit.stepperW(3);
+    const fitW = kit.buttonW('FIT');
     const top = zoomBox.y + 2;
+    const left = zoomBox.x + zoomBox.w - 2 - wide;
+    const shown = Math.round(mapScale() * 10) / 10;
+    const fits = canFit();
+    let steps = 0;
 
     kit.fill(zoomBox, kit.theme.panel);
     kit.label({ x: zoomBox.x + kit.size.inner, y: top, w: 40, h: kit.size.ctrl }, 'Zoom', {
         kind: 'dim',
     });
-    const zoom = kit.stepper(
-        'mapZoom',
-        { x: zoomBox.x + zoomBox.w - 2 - wide, y: top, w: wide, h: kit.size.ctrl },
-        st.mapZoom,
+    const fit = kit.button(
+        'mapFit',
+        { x: left - kit.size.gap - fitW, y: top, w: fitW, h: kit.size.ctrl },
+        'FIT',
         {
-            min: 1,
-            max,
-            name: 'Zoom of the map',
-            key: '- and =',
-            does: 'Zoom the map out · in',
-            disabled,
+            on: st.mapFit,
+            name: 'Fit the map',
+            key: '0',
+            tip: fits
+                ? 'Show the whole map, with its tiles as large as that lets them be'
+                : 'The map is larger than the view at zoom 1',
+            disabled: disabled || !fits,
         },
     );
-    return zoom.changed ? zoom.value : null;
+    const zoom = kit.stepper('mapZoom', { x: left, y: top, w: wide, h: kit.size.ctrl }, shown, {
+        min: 1,
+        max,
+        // The steps are not all as long: the view says where each one goes
+        move: (from, by) => {
+            const to = zoomAfter(by);
+            steps = by;
+            if (!to.fit) return to.zoom;
+            return by > 0 ? Math.floor(from) + 1 : Math.ceil(from) - 1;
+        },
+        name: 'Zoom of the map',
+        key: '- and =',
+        does: 'Zoom the map out · in',
+        disabled,
+    });
+    if (fit.pressed) return { fit: true };
+    if (steps !== 0) return { steps };
+    return zoom.changed ? { to: Math.round(zoom.value) } : null;
 }
