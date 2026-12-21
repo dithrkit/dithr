@@ -115,7 +115,7 @@ Two ways to make it harder were looked at:
 A PNG is read from its start and a zip from its end, so one file can be both. The
 player already runs such a file. Nothing here may change that, and a test keeps it
 so. The PNG cartridge itself came after this work: see "PNG cartridge images" in
-[the roadmap](roadmap.md).
+[the refocus plan](refocus-plan.md).
 
 ## 6. Order of work
 

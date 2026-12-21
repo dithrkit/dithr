@@ -3,7 +3,8 @@
 Status: **approved** on 2026-12-09, with the decisions at the end.
 The plan is complete as of 0.10.0 and is kept as a record. The sections below describe
 the code as it was before the work, not as it is now. It covers milestone 3
-in [roadmap.md](roadmap.md), as the roadmap requires before any code is written.
+in [the refocus plan](refocus-plan.md), the roadmap of the time, as it requires
+before any code is written.
 The roadmap's decisions are taken as given, and this document decides how to
 build them. The questions it cannot settle alone are listed at the end.
 

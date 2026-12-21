@@ -13,9 +13,9 @@ Rendering is fully **software** into an 8-bit indexed framebuffer (default
 macOS (Clang), and the web (Emscripten/WASM). It ships to npm as `@dithrkit/*`
 packages (SDK/CLI, per-platform runtime binaries, wasm, `create`).
 
-**Direction:** dithr is being refocused on a narrower goal. Read
+**Direction:** dithr was refocused on a narrower goal in 0.10.0. Read
 `docs/roadmap.md` before planning work, and do not add to or extend anything it
-lists as removed or deferred.
+lists as removed, not planned or deferred.
 
 ## Repository map
 
