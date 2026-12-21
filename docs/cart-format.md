@@ -624,7 +624,8 @@ they are kept in `save.json` in the folder
 absolute path: of its `cart.json`, or of its cart file. Two carts with the same
 title keep separate saves, and a cart can't read another's by taking its title.
 Moving or renaming a cart starts it with no saves. A desktop export's saves
-follow its cart file beside the player.
+follow its cart file beside the player. The folder is made when the cart first
+saves: a cart that keeps nothing leaves none.
 
 Setting the environment variable `DITHR_SAVE_DIR` to a folder keeps every
 cart's save folder there instead (`<DITHR_SAVE_DIR>/<title>-<hash>/save.json`),

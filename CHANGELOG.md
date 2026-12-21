@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A cart that saves nothing leaves no save folder.** Opening a cart made its folder in
+  the user settings folder (`dithr/<title>-<hash>/`) at once, so each cart ever opened,
+  and each place it was opened from, left an empty one. The folder is now made when the
+  cart first saves. Saves are where they were, and empty folders from before can be
+  deleted.
+
 ## 0.14.0
 
 ### Migrating from 0.13

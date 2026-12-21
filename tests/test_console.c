@@ -2668,7 +2668,7 @@ static void test_console_quit_keeps_unreadable_save(void)
     DTR_ASSERT_NOT_NULL(con);
     dtr_cart_save_folder(con->cart, folder, sizeof(folder));
     dtr_console_destroy(con);
-    dir = dtr_cart_save_root(folder);
+    dir = dtr_cart_save_root(folder, true);
     DTR_ASSERT_NOT_NULL(dir);
     SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
     (void)SDL_RemovePath(file);

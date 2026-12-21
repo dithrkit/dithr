@@ -415,14 +415,17 @@ void dtr_cart_set_origin(dtr_cart_t *cart, const char *origin);
 void dtr_cart_save_folder(const dtr_cart_t *cart, char *out, size_t out_sz);
 
 /**
- * \brief           The folder a save folder of that name is in, made if missing
+ * \brief           The path of the save folder of that name
  *
- * The user's settings folder (SDL_GetPrefPath("dithr", folder)), or
- * "<DITHR_SAVE_DIR>/<folder>/" when that environment variable is set.
+ * "<user settings>/dithr/<folder>/", or "<DITHR_SAVE_DIR>/<folder>/" when that
+ * environment variable is set. Reading passes false for \p make, so that a cart
+ * which never saves leaves no folder behind.
  *
+ * \param[in]       folder: The folder's name, from dtr_cart_save_folder
+ * \param[in]       make: Make the folder when it is missing
  * \return          The path with a trailing separator (free with SDL_free), or NULL
  */
-char *dtr_cart_save_root(const char *folder);
+char *dtr_cart_save_root(const char *folder, bool make);
 
 // Disk persistence — flush/load dslots + kv to/from a JSON file
 bool dtr_cart_persist_save(dtr_cart_t *cart);
