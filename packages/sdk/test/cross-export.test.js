@@ -13,6 +13,7 @@ const zlib = require("node:zlib");
 const { readPackageTgz, writeTar, writeTarGz, writeZipDeflated } = require("../lib/archive.js");
 const { readCartFile } = require("../lib/cart-reader.js");
 const { writeDesktopArchive } = require("../lib/desktop-export.js");
+const { noticesPath } = require("../lib/notices.js");
 const {
     cacheKey,
     defaultCacheDir,
@@ -734,9 +735,11 @@ test("writeDesktopArchive writes a tar.gz for Linux with the player at 0755", (t
             ["desk-top-linux-arm64/", 0o755],
             ["desk-top-linux-arm64/dithr", 0o755],
             ["desk-top-linux-arm64/desk-top.dithr", 0o644],
+            ["desk-top-linux-arm64/NOTICES.txt", 0o644],
         ],
     );
     assert.equal(entries[1].data.toString(), "ELF");
+    assert.deepEqual(entries[3].data, fs.readFileSync(noticesPath));
     const cart = readCartFile(entries[2].data).map((e) => e.name);
     assert.deepEqual(cart, ["cart.json", "main.js"]);
 });
@@ -759,6 +762,7 @@ test("writeDesktopArchive writes a zip for Windows, without the source", (t) => 
             "desk-top-win32-x64/",
             "desk-top-win32-x64/dithr.exe",
             "desk-top-win32-x64/desk-top.dithr",
+            "desk-top-win32-x64/NOTICES.txt",
         ],
     );
     assert.equal(entries[1].data.toString(), "MZ");

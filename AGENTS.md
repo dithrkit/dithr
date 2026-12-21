@@ -182,6 +182,14 @@ When adding or changing a function in a namespace (or a new namespace):
   `node packages/sdk/scripts/build-shell-text.js`: the editor holds a copy of the
   page (`packages/editor/src/shell_text.ts`), and an SDK test checks it.
 
+## Licenses in exports
+
+Every export with a player in it carries `packages/sdk/templates/NOTICES.txt`: the
+licenses of dithr, QuickJS-NG, SDL and, in the web player, Emscripten and musl. When
+you change the `GIT_TAG` of SDL or QuickJS-NG in `CMakeLists.txt`, read that version's
+license again and update the file and its version headings (an SDK test compares the
+headings with the tags). A new library that ends up in the player needs a section.
+
 ## Git, commits, PRs
 
 - Work on a branch (`feat/…`, `fix/…`, `perf/…`, `ci/…`); PRs target `main`.
