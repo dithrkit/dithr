@@ -36,7 +36,8 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   meets itself; you draw on the one in the middle. Onion skin (Shift+O) shows the frame
   before under the sprite, where the sprite is empty, as every other pixel: the frames
   are those of ANIMATION, and the top of CANVAS says which one it is. O alone is still
-  the circle.
+  the circle. The canvas no longer draws its grid where a pixel of the sprite is less
+  than 6 pixels of the screen: there the lines hid more of the sprite than they showed.
 - **The Map tab shows the flags of the tiles.** A new switch on the rail (Shift+F)
   marks every tile whose sprite has a flag: an edge in the flag's colour, with dots in
   it for flags 0 to 7, and a tile with several flags divided among them. A line at the

@@ -562,6 +562,12 @@ function computeLayout() {
 /** How many times the sprite is shown each way in the tiled view: itself, and a copy at each side. */
 const TILED_SPAN = 3;
 
+/** The least zoom at which the canvas has its grid: under it the lines would hide the pixels. */
+const GRID_MIN_ZOOM = 6;
+
+/** How long the corners are that mark the sprite drawn on in the tiled view, where it has no line round it. */
+const CORNER = 3;
+
 /** Where the copies of the tiled view are, in sprites from the one drawn on. */
 const TILED_COPIES: [number, number][] = [
     [-1, -1],
@@ -1901,7 +1907,19 @@ export function drawSpriteEditor(disabled: boolean) {
         canvasOx,
         canvasOy,
         zoom,
-        st.sprTiled ? TILED_COPIES : [],
+        // The copies that the canvas has room for: at a large zoom most of them are out of it
+        st.sprTiled
+            ? TILED_COPIES.filter(([cx, cy]) => {
+                  const left = canvasOx + cx * canvasPixW;
+                  const top = canvasOy + cy * canvasPixH;
+                  return (
+                      left < canvas.x + canvas.w &&
+                      left + canvasPixW > canvas.x &&
+                      top < canvas.y + canvas.h &&
+                      top + canvasPixH > canvas.y
+                  );
+              })
+            : [],
     );
     if (onion && onion.sprite >= 0) {
         const under = {
@@ -1932,12 +1950,13 @@ export function drawSpriteEditor(disabled: boolean) {
     }
     endContent();
 
-    // Grid lines
-    for (let px = 0; px <= cw; px++) {
+    // Grid lines, where a pixel is large enough to show beside them
+    const fine = zoom < GRID_MIN_ZOOM;
+    for (let px = 0; px <= cw && !fine; px++) {
         const x = canvasOx + px * zoom;
         gfx.line(x, canvasOy, x, canvasOy + canvasPixH - 1, GRIDC);
     }
-    for (let py = 0; py <= ch; py++) {
+    for (let py = 0; py <= ch && !fine; py++) {
         const y = canvasOy + py * zoom;
         gfx.line(canvasOx, y, canvasOx + canvasPixW - 1, y, GRIDC);
     }
@@ -1954,9 +1973,26 @@ export function drawSpriteEditor(disabled: boolean) {
         }
     }
 
-    // In the tiled view, the sprite that is drawn on has a line round it
+    // In the tiled view, the sprite that is drawn on has a line round it. The line is on the
+    // copies' nearest pixels, so where those are small it is its corners alone
     if (st.sprTiled) {
-        gfx.rect(canvasOx - 1, canvasOy - 1, canvasOx + canvasPixW, canvasOy + canvasPixH, FG);
+        const x0 = canvasOx - 1;
+        const y0 = canvasOy - 1;
+        const x1 = canvasOx + canvasPixW;
+        const y1 = canvasOy + canvasPixH;
+        if (!fine) {
+            gfx.rect(x0, y0, x1, y1, FG);
+        } else {
+            for (const [x, y, dx, dy] of [
+                [x0, y0, 1, 1],
+                [x1, y0, -1, 1],
+                [x0, y1, 1, -1],
+                [x1, y1, -1, -1],
+            ]) {
+                gfx.line(x, y, x + dx * CORNER, y, FG);
+                gfx.line(x, y, x, y + dy * CORNER, FG);
+            }
+        }
     }
 
     if (part) drawFlagTiles(canvas, part, canvasOx, canvasOy, zoom);

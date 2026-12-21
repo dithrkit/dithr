@@ -249,7 +249,7 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
   code chooses its own frames.
 - **The tiled view** (T, on the rail) shows the sprite with copies of itself at
   every side, to see how a tile meets itself. You draw on the one in the
-  middle, which has a line round it, and the copies follow.
+  middle, which is marked, and the copies follow.
 - **Onion skin** (Shift+O, on the rail) shows the frame before, where the
   sprite is empty, as every other pixel. The frames are those of ANIMATION, and
   the top of CANVAS says which one is under the sprite. The frame before the

@@ -13087,6 +13087,20 @@ static void test_sprite_tiled_and_onion(void)
     DTR_ASSERT_EQ_INT(gfx->framebuffer[(place[2] - 8 * zoom + 3 * zoom + 1) * gfx->width +
                                        place[1] - 8 * zoom + 3 * zoom + 1],
                       9);
+    // A sprite of 4 by 4 tiles is small there: it has no grid over it, which would hide it,
+    // and corners in place of the line, which would lie on its copies' pixels
+    DTR_ASSERT(!prv_is_colour(con, place[1] + zoom, place[2] + 1, "0"));
+    (void)prv_js(con, "st.sprSel = 0; st.sprSizeW = 4; st.sprSizeH = 4; 0");
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    prv_canvas_place(con, 32, 3, place);
+    DTR_ASSERT(place[0] >= 1 && place[0] < 4);
+    DTR_ASSERT(prv_is_colour(con, place[1] + place[0], place[2] + 1, "0"));
+    DTR_ASSERT(prv_is_colour(con, place[1] - 1, place[2] - 1, "10"));
+    DTR_ASSERT(prv_is_colour(con, place[1] + 32 * place[0], place[2] + 32 * place[0], "10"));
+    DTR_ASSERT(!prv_is_colour(con, place[1] - 1, place[2] + 12 * place[0], "10"));
+    (void)prv_js(con, "st.sprSel = 2; st.sprSizeW = 1; st.sprSizeH = 1; 0");
+    prv_frames(con, 2);
     // T is its key: the sprite fills the canvas again
     prv_tap(con, SDL_SCANCODE_T);
     prv_frames(con, 2);
@@ -13112,7 +13126,9 @@ static void test_sprite_tiled_and_onion(void)
     DTR_ASSERT_EQ_STR(prv_js(con, state), "false,true,0");
     DTR_ASSERT_EQ_STR(prv_js(con, under), "4|Onion skin · sprite 4 under 5");
     // Where the sprite is empty, the frame before shows as every other pixel
-    DTR_ASSERT_EQ_INT(prv_count_in(gfx, cell, 5), (zoom * zoom + 1) / 2);
+    // (a square of an odd side has a pixel more or less, by where it begins)
+    DTR_ASSERT(prv_count_in(gfx, cell, 5) >= zoom * zoom / 2);
+    DTR_ASSERT(prv_count_in(gfx, cell, 5) <= (zoom * zoom + 1) / 2);
     // ... and where the sprite has a pixel, nothing of it does
     cell[0] = wide[1] + 2 * zoom;
     DTR_ASSERT_EQ_INT(prv_count_in(gfx, cell, 5), 0);
