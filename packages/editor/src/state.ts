@@ -82,6 +82,8 @@ export const st = {
     sprDither: 0, // dither pattern index (0=off, 1-4=presets)
     sprMirrorX: false, // horizontal symmetry
     sprMirrorY: false, // vertical symmetry
+    sprTiled: false, // the sprite is shown with copies of itself round it
+    sprOnion: false, // the frame before the sprite shows under it
     sprPalScrollY: 0, // palette vertical scroll (in rows)
     sprAnimPlay: false, // animation preview playing
     sprAnimFrom: 0, // animation range start sprite

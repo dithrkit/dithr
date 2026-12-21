@@ -219,7 +219,7 @@ function spriteCards(): TourStep[] {
             title: 'TOOLS',
             rect: railUsed(),
             badge: 'below',
-            text: 'The tools are at the top, from the pen to select. Under the line is how they draw: filled shapes, a pattern of dots, and a mirror each way. An orange mark says that one of these is on.',
+            text: 'The tools are at the top, from the pen to select. Under the line is how they draw: filled shapes, a pattern of dots, and a mirror each way. The last two are what the canvas shows: copies of the sprite round it, to see it as a tile, and the frame before it in the animation, seen through it. An orange mark says that one of these is on.',
             keys: [
                 ['B E F', 'pen, eraser, fill'],
                 ['R L O', 'rectangle, line, circle'],
@@ -227,6 +227,8 @@ function spriteCards(): TourStep[] {
                 ['G', 'filled shapes'],
                 ['D', 'the next pattern'],
                 ['Shift+X or Y', 'mirror'],
+                ['T', 'the tiled view'],
+                ['Shift+O', 'onion skin'],
             ],
         },
         {

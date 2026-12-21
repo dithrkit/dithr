@@ -81,6 +81,19 @@ export function roundSteps(count: number, back: boolean, loop: boolean): number 
     return loop ? 2 * count - 2 : 2 * count - 1;
 }
 
+/**
+ * The frame that plays before frame `at` of `count`, which onion skin shows
+ * under it, or -1 when there is none: the sprite is no frame, or the only
+ * one, or the first of an animation that plays once. The first of one that
+ * goes round has the last before it, or the second when it goes there and back.
+ */
+export function frameUnder(at: number, count: number, loop: boolean, back: boolean): number {
+    if (at < 0 || at >= count || count < 2) return -1;
+    if (at > 0) return at - 1;
+    if (!loop) return -1;
+    return back ? 1 : count - 1;
+}
+
 /** The frame that step `step` of a round shows. */
 export function frameOfStep(step: number, count: number): number {
     return step < count ? step : Math.max(0, 2 * count - 2 - step);
