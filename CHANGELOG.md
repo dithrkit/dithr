@@ -31,6 +31,12 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 
 ### Added
 
+- **An outline of the code.** OUTLINE, under FILES on the Code tab, lists the functions,
+  classes, types and enums of the file shown, in the order they are written. The one the
+  caret is in is lit, and a click on one goes to it. A `const` is in the list when its
+  value is a function; other variables, and what is declared inside a function or a
+  class, are not. The arrow at its title folds it down to leave the column to FILES,
+  which the editor's settings keep.
 - **Gravebell, an example top-down adventure**, in place of the `platformer` example. Its
   village is one map of 48 rooms, each a screen of 40 by 20 tiles of 8 pixels: the view holds
   on a room and slides to the next when you walk off an edge, and the game reads the room

@@ -7,7 +7,7 @@
 // palette or the map without knowing the layout. `consoleEntries` lists the
 // console's messages, `consoleFollows` tells whether its list stays at the
 // newest, `problems` is the list of what builds and checks found wrong
-// (problems.ts), `game` the GAME tab (game.ts), `filesPane` the code tab's tree of files (files_pane.ts), `conflictOpen` tells whether the editor asks
+// (problems.ts), `game` the GAME tab (game.ts), `filesPane` the code tab's tree of files (files_pane.ts), `outlinePane` the outline under it (outline_pane.ts), `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
 // `setEditorNumber` its edit of cart.json (`jsonEdit` the module), `cartForm` what the settings' CART page holds (cart_form.ts), `cartPage` the page (cart_page.ts), `cartExport` what its EXPORT pane asks for (cart_export.ts), `cartButtons` the game's buttons on it (cart_buttons.ts), `cartWeb` its web page (cart_web.ts), and `openFile` opens a code file.
@@ -63,6 +63,7 @@ import * as problems from "../../packages/editor/src/problems.js";
 import { codeSaved, conflictOpen, somethingToSave } from "../../packages/editor/src/save.js";
 import { failedText } from "../../packages/editor/src/save_fail.js";
 import * as filesPane from "../../packages/editor/src/files_pane.js";
+import * as outlinePane from "../../packages/editor/src/outline_pane.js";
 import { codeShell } from "../../packages/editor/src/layout.js";
 import * as searchPane from "../../packages/editor/src/search_pane.js";
 import * as game from "../../packages/editor/src/game.js";
@@ -142,6 +143,7 @@ Object.assign(globalThis, {
     problems,
     game,
     filesPane,
+    outlinePane,
     searchPane,
     codeMarks,
     apiShown,
