@@ -138,15 +138,24 @@ function roundCorner(moveX: number, moveY: number): number {
     return 0;
 }
 
-/** The cell the spade lands in. */
-function struckCell(): { cx: number; cy: number } {
-    let px = player.x + 4;
-    let py = player.y + 5;
-    if (player.dir === 'left') px -= REACH;
-    if (player.dir === 'right') px += REACH;
-    if (player.dir === 'up') py -= REACH;
-    if (player.dir === 'down') py += REACH;
-    return { cx: math.flr(px / TILE), cy: math.flr(py / TILE) };
+/** The pixel of the map in front of the apprentice that the spade, or a hand, reaches. */
+export function reaches(): { x: number; y: number } {
+    let x = player.x + 4;
+    let y = player.y + 5;
+    if (player.dir === 'left') x -= REACH;
+    if (player.dir === 'right') x += REACH;
+    if (player.dir === 'up') y -= REACH;
+    if (player.dir === 'down') y += REACH;
+    return { x, y };
+}
+
+/** Stand the apprentice somewhere, facing a way: on the far side of a door. */
+export function placePlayer(x: number, y: number, dir: Dir): void {
+    player.x = x;
+    player.y = y;
+    player.dir = dir;
+    player.moving = false;
+    player.swing = 0;
 }
 
 /** Swing the spade, if it is in hand and at rest. Returns what it met, and where. */
@@ -154,7 +163,9 @@ export function swingSpade(): { struck: Struck; cx: number; cy: number } | null 
     if (!player.hasSpade || player.swing > 0) return null;
     player.swing = SWING_TIME;
 
-    const { cx, cy } = struckCell();
+    const at = reaches();
+    const cx = math.flr(at.x / TILE);
+    const cy = math.flr(at.y / TILE);
     const sprite = spriteAt(cx, cy, world.props);
     let struck: Struck = 'nothing';
     if (sprite >= 0 && gfx.fget(sprite, FLAG_CUT)) {

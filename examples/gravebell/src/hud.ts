@@ -1,4 +1,5 @@
-// The status strip along the top of the screen, and the line of help at the foot.
+// The status strip along the top of the screen, and at the foot the line of help and
+// the box of what is read or said.
 
 import { player } from './player';
 import {
@@ -11,6 +12,7 @@ import {
     COL_WHITE,
     S_FLAME,
     S_FLAME_OUT,
+    S_NAME_PLATE,
     S_SPADE_V,
 } from './sprites';
 
@@ -22,8 +24,16 @@ const SCREEN_H = 180;
 /** How many grave goods there are to bury. */
 const GRAVES = 3;
 
+/** The width of the text in the box of what is read or said. */
+const SAY_W = 288;
+/** From the top of one line of it to the top of the next, in pixels. */
+const SAY_LINE = 10;
+
 let hint = '';
 let hintTime = 0;
+/** What is being read or said, or '' for nothing. The game waits while it shows. */
+let said: string[] = [];
+let sayTime = 0;
 
 /** Show a line at the foot of the screen for a few seconds. */
 export function showHint(text: string, seconds = 3): void {
@@ -35,8 +45,41 @@ export function clearHint(): void {
     hintTime = 0;
 }
 
+/** Show a text in a box at the foot of the screen until it is closed. */
+export function say(text: string): void {
+    said = wrap(text, SAY_W);
+    sayTime = 0;
+    hintTime = 0;
+}
+
+export function saying(): boolean {
+    return said.length > 0;
+}
+
+export function closeSay(): void {
+    said = [];
+}
+
+/** Break a text into lines no wider than a width, at its spaces. */
+function wrap(text: string, width: number): string[] {
+    const lines: string[] = [];
+    let line = '';
+    for (const word of text.split(' ')) {
+        const longer = line === '' ? word : `${line} ${word}`;
+        if (line !== '' && gfx.textWidth(longer) > width) {
+            lines.push(line);
+            line = word;
+        } else {
+            line = longer;
+        }
+    }
+    if (line !== '') lines.push(line);
+    return lines;
+}
+
 export function updateHud(dt: number): void {
     if (hintTime > 0) hintTime -= dt;
+    sayTime += dt;
 }
 
 export function formatTime(seconds: number): string {
@@ -47,7 +90,7 @@ export function formatTime(seconds: number): string {
     return `${m}:${s < 10 ? '0' : ''}${s}.${tenths}`;
 }
 
-export function drawHud(runTime: number, buried: number): void {
+export function drawHud(runTime: number, buried: number, names: number, namesInAll: number): void {
     gfx.rectfill(0, 0, SCREEN_W - 1, HUD_H - 1, COL_NIGHT);
     gfx.line(0, HUD_H - 1, SCREEN_W - 1, HUD_H - 1, COL_NAVY);
 
@@ -70,10 +113,26 @@ export function drawHud(runTime: number, buried: number): void {
         gfx.line(x, 16, x + 9, 16, colour);
     }
 
+    // The lost names found, of all there are
+    gfx.spr(S_NAME_PLATE, 204, 6);
+    gfx.print(`${names}/${namesInAll}`, 215, 7, names > 0 ? COL_PALE : COL_GREY_BLUE);
+
     const time = formatTime(runTime);
     gfx.print(time, SCREEN_W - 5 - gfx.textWidth(time), 7, COL_LIGHT_SLATE);
 
-    if (hintTime > 0 && hint !== '') {
+    if (said.length > 0) {
+        const left = math.flr(SCREEN_W / 2 - SAY_W / 2);
+        const top = SCREEN_H - 9 - said.length * SAY_LINE;
+        gfx.rectfill(left - 6, top - 5, left + SAY_W + 5, SCREEN_H - 4, COL_NIGHT);
+        gfx.rect(left - 6, top - 5, left + SAY_W + 5, SCREEN_H - 4, COL_SLATE);
+        for (let i = 0; i < said.length; i++) {
+            gfx.print(said[i], left, top + i * SAY_LINE, COL_WHITE);
+        }
+        // A mark that blinks: Z closes the box
+        if (math.flr(sayTime * 3) % 2 === 0) {
+            gfx.rectfill(left + SAY_W, SCREEN_H - 9, left + SAY_W + 2, SCREEN_H - 7, COL_PALE);
+        }
+    } else if (hintTime > 0 && hint !== '') {
         const w = gfx.textWidth(hint);
         const left = math.flr(SCREEN_W / 2 - w / 2);
         gfx.rectfill(left - 4, SCREEN_H - 15, left + w + 3, SCREEN_H - 4, COL_NIGHT);

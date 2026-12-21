@@ -32,15 +32,20 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 ### Added
 
 - **Gravebell, an example top-down adventure**, in place of the `platformer` example. Its
-  village is one map of rooms, each a screen of 40 by 20 tiles of 8 pixels: the view holds on
-  a room and slides to the next when you walk off an edge, and the game reads the room size
-  from the map, where MAP SETTINGS keeps it. The map uses all six layers a map may have: the
-  ground, what stands on it, one layer for each of the two hours the village will have, what
-  is drawn over the player, and the objects. Its sprites are 8×8, and the large things (the
-  hut, a tree, an open grave) are blocks of them side by side on the sheet. What is solid,
-  what the spade cuts and where it digs are sprite flags. It is begun, not finished: so far
-  there are the eight rooms of the lower graveyard, the spade, and the three open graves the
-  game is about.
+  village is one map of 48 rooms, each a screen of 40 by 20 tiles of 8 pixels: the view holds
+  on a room and slides to the next when you walk off an edge, and the game reads the room
+  size from the map, where MAP SETTINGS keeps it. The map uses all six layers a map may have:
+  the ground, what stands on it, one layer for each of the village's two hours, what is drawn
+  over the player, and the objects. Striking the hour bell changes the hour: another layer is
+  drawn and walked on, and the screen's colors change with `gfx.pal`. A second map holds the
+  rooms indoors; a door is an object that names an object of the other map, and `map.load`
+  takes the game there. Signs, gravestones, villagers and the lost names to dig up are
+  objects too, read a room at a time with `map.objectsIn`. The game is kept with `cart.save`
+  each time a room is entered, and the title offers CONTINUE. Its sprites are 8×8, and the
+  large things (a house, a tree, an open grave) are blocks of them side by side on the sheet.
+  What is solid, what the spade cuts, where it digs and what bridges water are sprite flags.
+  It is begun, not finished: the village can be walked at both hours, and its enemies, its
+  three dungeons and its ending are still to come.
 
 - **Exports carry the notices of what is in the player.** The web export, the desktop
   export and each desktop archive now have a `NOTICES.txt` with the licenses of dithr,

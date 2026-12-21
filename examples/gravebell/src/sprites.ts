@@ -6,6 +6,9 @@ export const TILE = 8;
 // Sprites, counted along the sheet's rows of 16
 export const S_DUG_HOLE = 7;
 export const S_WEEDS_CUT = 9;
+/** The four gravestones, in a row on the sheet. */
+export const S_STONE_FIRST = 16;
+export const S_STONE_LAST = 19;
 export const S_SPADE_STUCK = 20;
 export const S_SPADE_V = 21;
 export const S_SPADE_H = 22;
@@ -14,12 +17,15 @@ export const S_FLAME_OUT = 24;
 export const S_PLAYER_DOWN = 32;
 export const S_PLAYER_UP = 34;
 export const S_PLAYER_SIDE = 36;
+export const S_NAME_PLATE = 157;
 
 // Sprite flags, as cart.json names them
 export const FLAG_SOLID = 0;
 export const FLAG_DIG = 1;
 export const FLAG_CUT = 2;
 export const FLAG_GRAVE = 3;
+/** What can be walked on where the ground cannot: a jetty over water. */
+export const FLAG_BRIDGE = 4;
 
 // Colours (palette indices)
 export const COL_NIGHT = 1;
@@ -34,3 +40,4 @@ export const COL_BLOOD = 22;
 export const COL_RED = 23;
 export const COL_AMBER = 25;
 export const COL_PALE_FLAME = 26;
+export const COL_SPECTRAL = 31;

@@ -16,7 +16,7 @@
   "sprites": {
     "sheet": "sprites.hex",
     "flags": "flags.hex",
-    "flagNames": ["solid", "dig", "cut", "grave"],
+    "flagNames": ["solid", "dig", "cut", "grave", "bridge", "water"],
     "tileW": 8,
     "tileH": 8
   },
@@ -32,5 +32,6 @@
     }
   },
   "code": "dist/main.js",
-  "maps": ["village.json"]
+  "maps": ["village.json", "indoors.json"],
+  "startMap": "indoors.json"
 }

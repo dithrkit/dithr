@@ -89,8 +89,9 @@ export function roomRect(): DithrRect {
     };
 }
 
-/** Draw a tile layer where the view is: only the cells that show. */
+/** Draw a tile layer where the view is: only the cells that show. A map without it draws nothing. */
 export function drawLayer(layer: number): void {
+    if (layer < 0) return;
     const cx = math.flr(view.x / TILE);
     const cy = math.flr(view.y / TILE);
     map.draw(cx, cy, cx * TILE, cy * TILE, world.roomW + 1, world.roomH + 1, layer);

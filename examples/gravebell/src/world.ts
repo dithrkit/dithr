@@ -1,90 +1,117 @@
-// The map as the game sees it: its rooms, its layers and what stands in a cell.
+// The maps as the game sees them: rooms, layers and what stands in a cell.
 //
-// A map has six layers, the most dithr allows:
+// The village has six layers, the most dithr allows:
 //   ground  always drawn, and an empty cell of it is outside the world
-//   props   what stands on the ground at any hour: stones, fences, the hut
+//   props   what stands on the ground at any hour: stones, fences, houses
 //   waking  drawn in the waking hour only
 //   dead    drawn in the dead hour only
 //   over    drawn above the apprentice: tree crowns, lamp heads
-//   things  the objects: where the game starts, what can be picked up, the graves
+//   things  the objects: doors, what can be read, who can be spoken to, the lost names
+//
+// The map of rooms indoors has no hour layers: a house is the same at either hour.
 
-import { FLAG_SOLID, TILE } from './sprites';
+import { FLAG_BRIDGE, FLAG_SOLID, TILE } from './sprites';
 
 export type Hour = 'waking' | 'dead';
 
 interface World {
+    /** The name of the map in use. */
+    name: string;
     /** The map's size in tiles. */
     w: number;
     h: number;
     /** A room's size in tiles, as MAP SETTINGS has it. */
     roomW: number;
     roomH: number;
-    /** The number of each tile layer. */
+    /** The number of each tile layer, or -1 where the map has none of that name. */
     ground: number;
     props: number;
     waking: number;
     dead: number;
     over: number;
     hour: Hour;
-    /** The props layer as the map file has it, to put back for a new game. */
-    propsAtStart: number[];
 }
 
 export const world: World = {
+    name: '',
     w: 0,
     h: 0,
     roomW: 40,
     roomH: 20,
     ground: 0,
     props: 1,
-    waking: 2,
-    dead: 3,
-    over: 4,
+    waking: -1,
+    dead: -1,
+    over: -1,
     hour: 'waking',
-    propsAtStart: [],
 };
 
-/** Read the map in use: call once after it loads. */
-export function readWorld(): void {
+/** The map the game starts on: the one cart.json names in startMap. */
+export let firstMap = '';
+
+/** Each map's props layer as its file has it, to put back for a new game. */
+const propsAtStart: Record<string, number[]> = {};
+
+/** Use a map from now on. False when the cart has none of that name. */
+export function enterMap(name: string): boolean {
+    if (!map.load(name)) return false;
     const data = map.data();
     const names = map.layers();
-    const layerNamed = (name: string, otherwise: number): number => {
-        const at = names.indexOf(name);
-        return at >= 0 ? at : otherwise;
-    };
 
+    world.name = name;
     world.w = map.width();
     world.h = map.height();
     world.roomW = data?.roomW ?? 40;
     world.roomH = data?.roomH ?? 20;
-    world.ground = layerNamed('ground', 0);
-    world.props = layerNamed('props', 1);
-    world.waking = layerNamed('waking', 2);
-    world.dead = layerNamed('dead', 3);
-    world.over = layerNamed('over', 4);
-    world.propsAtStart = data?.layers[world.props]?.data?.slice() ?? [];
+    world.ground = names.indexOf('ground');
+    world.props = names.indexOf('props');
+    world.waking = names.indexOf('waking');
+    world.dead = names.indexOf('dead');
+    world.over = names.indexOf('over');
+    return true;
 }
 
-/** Put back what the game has cut and dug. */
+/** Do something on each map of the cart in turn, then come back to the one in use. */
+export function onEachMap(visit: () => void): void {
+    const back = world.name;
+    for (const name of map.list()) {
+        if (enterMap(name)) visit();
+    }
+    if (back !== '') enterMap(back);
+}
+
+/** Read every map once: call when the cart starts. */
+export function readMaps(): void {
+    firstMap = map.current();
+    onEachMap(() => {
+        propsAtStart[world.name] = map.data()?.layers[world.props]?.data?.slice() ?? [];
+    });
+    enterMap(firstMap);
+}
+
+/** Put back what the game has cut and dug, on every map. */
 export function resetWorld(): void {
     world.hour = 'waking';
-    for (let at = 0; at < world.propsAtStart.length; at++) {
-        const cx = at % world.w;
-        const cy = math.flr(at / world.w);
-        if (map.get(cx, cy, world.props) !== world.propsAtStart[at]) {
-            map.set(cx, cy, world.propsAtStart[at], world.props);
+    onEachMap(() => {
+        const start = propsAtStart[world.name] ?? [];
+        for (let at = 0; at < start.length; at++) {
+            const cx = at % world.w;
+            const cy = math.flr(at / world.w);
+            if (map.get(cx, cy, world.props) !== start[at]) {
+                map.set(cx, cy, start[at], world.props);
+            }
         }
-    }
+    });
 }
 
-/** The layer drawn for the hour it is. */
+/** The layer drawn for the hour it is, or -1 on a map that has none. */
 export function hourLayer(): number {
     return world.hour === 'waking' ? world.waking : world.dead;
 }
 
-/** The sprite in a cell of a layer, or -1 for an empty cell. */
+/** The sprite in a cell of a layer, or -1 for an empty cell or a layer the map has not. */
 export function spriteAt(cx: number, cy: number, layer: number): number {
-    return map.get(cx, cy, layer) - 1;
+    return layer < 0 ? -1 : map.get(cx, cy, layer) - 1;
 }
 
 /** Whether a sprite flag is set on what stands in a cell: the props or the hour's layer. */
@@ -97,9 +124,11 @@ export function standingFlag(cx: number, cy: number, flag: number): boolean {
 /** Whether a cell cannot be walked on. */
 export function solidCell(cx: number, cy: number): boolean {
     if (cx < 0 || cy < 0 || cx >= world.w || cy >= world.h) return true;
+    if (standingFlag(cx, cy, FLAG_SOLID)) return true;
+    // A bridge carries the apprentice over ground that would not: water
+    if (standingFlag(cx, cy, FLAG_BRIDGE)) return false;
     const floor = spriteAt(cx, cy, world.ground);
-    if (floor < 0 || gfx.fget(floor, FLAG_SOLID)) return true;
-    return standingFlag(cx, cy, FLAG_SOLID);
+    return floor < 0 || gfx.fget(floor, FLAG_SOLID);
 }
 
 /** Whether a pixel of the world cannot be walked on. */

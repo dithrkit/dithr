@@ -15,5 +15,6 @@ examples/lamplighter/sfx.json
 examples/cinderdeep/music.json
 examples/cinderdeep/sfx.json
 examples/gravebell/village.json
+examples/gravebell/indoors.json
 # The editor bundle, written by dithrkit dev and the Run Editor task in a checkout
 packages/sdk/editor/
