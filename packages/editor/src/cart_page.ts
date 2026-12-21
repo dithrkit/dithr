@@ -871,12 +871,8 @@ function drawWeb(rect: DithrRect, off: boolean): number {
         },
     );
 
-    // One the export refuses has none lit, and says so
-    kit.label(
-        row(1, ''),
-        which < 0 ? 'Not one of these: the web export fails' : TOOLBAR_NOTES[which],
-        { kind: which < 0 ? 'warning' : 'dim' },
-    );
+    // What the one chosen does. A value the export refuses has none lit, and no line
+    if (which >= 0) kit.label(row(1, ''), TOOLBAR_NOTES[which], { kind: 'dim' });
     if (chosen.changed) {
         edit((text) => withToolbar(text, chosen.value), `Toolbar: ${TOOLBAR_LABELS[chosen.value]}`);
     }
