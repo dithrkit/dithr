@@ -2185,7 +2185,8 @@ static bool prv_load_sheet(dtr_console_t *con)
     cart->sprite_rgba_h = h;
     if (cart->sprite_rgba == NULL) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                     "Rejected %s: not a PNG of at most %d by %d pixels",
+                     "Rejected %s: expected a PNG of 8 bits a channel or less, at most %d by %d "
+                     "pixels",
                      cart->sprite_sheet_path,
                      DTR_SHEET_MAX_DIM,
                      DTR_SHEET_MAX_DIM);

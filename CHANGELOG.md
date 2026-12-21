@@ -23,9 +23,11 @@ start of the game, not of the program, and moves once a frame: to time something
 a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
 
 A sprite sheet is at most 1024×1024 pixels, where it could be 4096×4096. A larger
-sheet is not loaded, and `gfx.sheetCreate` returns `false` for one: make the sheet
-smaller. No game could use more of a larger sheet as sprites anyway: there are 1024
-sprites at most, which a sheet of 1024×1024 holds at 32×32 pixels each.
+sheet is not loaded, and `gfx.sheetCreate` and `gfx.sheetLoad` return `false` for one:
+make the sheet smaller. With sprites of 32×32 pixels or less that loses nothing, as a
+sheet of 1024×1024 holds the 1024 sprites there can be. With larger sprites it holds
+fewer than a larger sheet did: 256 of 64×64, the largest `cart.json` takes. Art that a
+game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 
 ### Added
 
@@ -55,7 +57,8 @@ sprites at most, which a sheet of 1024×1024 holds at 32×32 pixels each.
 
 - **Breaking:** **A sprite sheet is at most 1024×1024 pixels.** It was 4096×4096. A
   sheet larger than that, as a PNG or a `.hex` file, is refused when the game loads,
-  and `gfx.sheetCreate` refuses a sheet or a tile with a side over 1024. Reading a
+  `gfx.sheetCreate` refuses a sheet or a tile with a side over 1024, and
+  `gfx.sheetLoad` a text with more rows or longer ones. Reading a
   PNG of the old largest size took up to 224 MiB of the web player's 512 MiB; the
   new largest takes 14 MiB.
 - **The editor's lists say the same thing the same way.** A thing that goes is deleted,

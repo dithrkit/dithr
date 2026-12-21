@@ -579,7 +579,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['hex: string'],
                                 gives: 'boolean',
-                                text: 'Load the sprite sheet from hex text: that of `sheetData` for a sheet of the same size, or that of a .hex file, whose lines give the size. Returns false, changing nothing, for any other.',
+                                text: 'Load the sprite sheet from hex text: that of `sheetData` for a sheet of the same size, or that of a .hex file, whose lines give the size, at most 1024 by 1024 pixels. Returns false, changing nothing, for any other.',
                             },
                         ],
                         text: '',
