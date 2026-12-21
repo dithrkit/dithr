@@ -417,7 +417,7 @@ function mapCards(): TourStep[] {
                 ? {
                       title: 'OBJECT',
                       rect: tilePane,
-                      text: 'The object you chose on the map: its name, its type, its place and its size in pixels. Your game finds it by its name, with map.object. On a tile layer this pane is TILE.',
+                      text: 'The object you chose on the map: its name, its type, its place and its size in pixels. Your game finds it by its name, with map.object. Under those are its properties, which are yours to name: a speed, where a door goes. The game reads one as obj.props.speed. A value is a number, true or false when it reads as one, and text otherwise. + NEW offers the names your other objects use. On a tile layer this pane is TILE.',
                       keys: [
                           ['Drag', 'draw an object on an empty place, or move one'],
                           ['Shift+click', 'a copy of the one chosen'],

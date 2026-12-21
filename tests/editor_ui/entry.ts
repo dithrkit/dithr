@@ -65,6 +65,7 @@ import { failedText } from "../../packages/editor/src/save_fail.js";
 import * as filesPane from "../../packages/editor/src/files_pane.js";
 import * as outlinePane from "../../packages/editor/src/outline_pane.js";
 import { codeShell } from "../../packages/editor/src/layout.js";
+import { mapShell } from "../../packages/editor/src/map_layout.js";
 import * as searchPane from "../../packages/editor/src/search_pane.js";
 import * as game from "../../packages/editor/src/game.js";
 import * as fontData from "../../packages/editor/src/font_data.js";
@@ -151,6 +152,7 @@ Object.assign(globalThis, {
     completion,
     completionAt,
     codeShell,
+    mapShell,
     clearConsole,
     consoleEntries,
     consoleFollows,

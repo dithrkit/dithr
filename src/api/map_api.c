@@ -1500,7 +1500,7 @@ js_map_remove_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
 }
 
 // ------------------------------------------------------------------
-// map.set_object(layerIdx, objIdx, {fields}, slot?)
+// map.set_object(layerIdx, objIdx, {name,type,x,y,w,h,gid,props}, slot?)
 // ------------------------------------------------------------------
 
 static JSValue
@@ -1520,20 +1520,24 @@ js_map_set_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 
     // Read the fields first: this can run cart code (see prv_read_obj_fields)
     prv_read_obj_fields(ctx, argv[2], &fields);
+    prv_read_obj_props(ctx, argv[2], &fields);
 
     level = prv_get_level(ctx, argc, argv, 3);
     if (level == NULL) {
+        prv_free_fields_props(ctx, &fields);
         return JS_FALSE;
     }
 
     lay_idx = prv_arg_int(ctx, argc, argv, 0, -1);
     if (lay_idx < 0 || lay_idx >= level->layer_count) {
+        prv_free_fields_props(ctx, &fields);
         return JS_FALSE;
     }
 
     layer   = &level->layers[lay_idx];
     obj_idx = prv_arg_int(ctx, argc, argv, 1, -1);
     if (obj_idx < 0 || obj_idx >= layer->object_count) {
+        prv_free_fields_props(ctx, &fields);
         return JS_FALSE;
     }
 
@@ -1558,6 +1562,16 @@ js_map_set_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     }
     if (fields.has_gid) {
         obj->gid = fields.val.gid;
+    }
+    // New props take the place of the old ones, whole
+    if (!JS_IsUndefined(fields.val.props)) {
+        JSContext *owner;
+
+        owner = dtr_api_get_console(ctx)->cart->ctx;
+        if (!JS_IsUndefined(obj->props)) {
+            JS_FreeValue(owner != NULL ? owner : ctx, obj->props);
+        }
+        obj->props = fields.val.props;
     }
 
     return JS_TRUE;

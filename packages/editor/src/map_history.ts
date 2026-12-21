@@ -6,6 +6,7 @@
 
 import { clamp, tileH, tileW } from './helpers.js';
 import { pushAsset } from './live.js';
+import { objectsChanged } from './object_form.js';
 import { st } from './state.js';
 import { commit, createHistory, record } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
@@ -249,6 +250,7 @@ export function applyMapOp(op: MapOp): MapOp {
         const was: Record<string, unknown> = {};
         for (const name of Object.keys(op.was)) was[name] = now[name];
         map.setObject(op.layer, op.idx, op.was);
+        objectsChanged();
         return { type: 'editObj', layer: op.layer, idx: op.idx, was };
     }
     map.set(op.x, op.y, op.prev, op.layer);

@@ -14,7 +14,8 @@ import { startRow } from './levels.js';
 import { mapRoom, mapsLoaded, shownSlot } from './map_files.js';
 import { isLayerVisible, isObjectLayer } from './map_history.js';
 import { layerRoom } from './map_layers.js';
-import { OBJECT_TEXT_MAX, chosenObject } from './map_objects.js';
+import { OBJECT_TEXT_MAX, chosenObject, objectKey } from './map_objects.js';
+import { drawProps, propsHeight, typeList } from './object_form.js';
 import type { ObjectFields } from './map_objects.js';
 import { canFit, mapScale, zoomAfter } from './map_view.js';
 import { brushCell, brushOf, recentTiles, sameTile, tileToSpr } from './map_tiles.js';
@@ -521,7 +522,6 @@ const OBJECT_MAX = 99999;
 /** Draw OBJECT, in the place of TILE on an object layer: the object chosen. */
 export function drawObjectPane(rect: DithrRect, disabled: boolean): ObjectAsk {
     const obj = chosenObject();
-    const props = obj?.props ? Object.keys(obj.props).length : 0;
     const { body } = kit.pane('mapObject', rect, 'OBJECT');
     const high = kit.size.ctrl;
     const step = high + kit.size.gap;
@@ -541,7 +541,13 @@ export function drawObjectPane(rect: DithrRect, disabled: boolean): ObjectAsk {
         return ask;
     }
     const text = (id: string, label: string, field: 'name' | 'type', hint: string) => {
-        const at = kit.formRow(paneRow(body, top), label, LABEL_W);
+        let at = kit.formRow(paneRow(body, top), label, LABEL_W);
+        if (field === 'type') {
+            // The types the cart's other objects have, to take one of
+            const types = typeList(at, obj.type, disabled);
+            at = types.field;
+            if (types.picked !== null) ask.fields = { ...ask.fields, type: types.picked };
+        }
         const res = kit.textField(id, at, obj[field], { max: OBJECT_TEXT_MAX, hint, disabled });
         if (res.changed) ask.fields = { ...ask.fields, [field]: res.text };
         top += step;
@@ -576,8 +582,16 @@ export function drawObjectPane(rect: DithrRect, disabled: boolean): ObjectAsk {
     kit.formRow(paneRow(body, top), 'Size', LABEL_W);
     number('mapObjW', body.x + LABEL_W, 'W', 'w');
     number('mapObjH', second, 'H', 'h');
+    top += step;
 
     const foot = { ...footRow(body), w: kit.buttonW('DELETE') };
+    // What else it has, between its size and the foot
+    const propsRect = { x: body.x, y: top, w: body.w, h: foot.y - kit.size.gap - top };
+    const fits = propsRect.h >= propsHeight(0);
+    if (fits) {
+        const props = drawProps(propsRect, objectKey(), obj, disabled);
+        if (props) ask.fields = { ...ask.fields, props };
+    }
     const gone = kit.button('mapObjDelete', foot, 'DELETE', {
         kind: 'danger',
         name: 'Delete the object',
@@ -585,9 +599,11 @@ export function drawObjectPane(rect: DithrRect, disabled: boolean): ObjectAsk {
         disabled,
     });
     if (gone.pressed) ask.remove = true;
-    if (props > 0) {
+    // In a pane too low for them, its properties are counted
+    const count = Object.keys(obj.props ?? {}).length;
+    if (!fits && count > 0) {
         const at = foot.x + foot.w + kit.size.group;
-        const note = `${props} ${props === 1 ? 'property' : 'properties'}, kept as ${props === 1 ? 'it is' : 'they are'}`;
+        const note = `${count} ${count === 1 ? 'property' : 'properties'}`;
         kit.label({ x: at, y: foot.y, w: body.x + body.w - at, h: high }, note, { kind: 'dim' });
     }
     return ask;

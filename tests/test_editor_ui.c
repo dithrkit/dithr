@@ -14072,6 +14072,344 @@ static void test_map_objects_pane(void)
     DTR_PASS();
 }
 
+#define PROPS "JSON.stringify(map.layerObjects(1)[st.mapObjSel].props)"
+
+/*
+ * The properties of an object, in OBJECT: a value typed, a name taken when its
+ * field is left, the names and types the cart's other objects use, and undo
+ */
+static void test_map_object_properties(void)
+{
+    dtr_console_t *con   = prv_open_tiled(8, 8, 128, 64);
+    const char    *drawn = "['mapObjProp:0:name', 'mapObjProp:1:value', 'mapObjTypes']"
+                           ".map(n => n in areas).join()";
+    const char    *clear = "for (const n of Object.keys(areas)) "
+                           "if (n.startsWith('mapObj')) delete areas[n]; 0";
+    int            pane[4];
+    int            tile;
+    int            at;
+
+    prv_map_tab(con);
+    prv_frames(con, 2);
+    tile = SDL_atoi(prv_js(con, "mapShell().tilePane.h"));
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
+    prv_frames(con, 2);
+    (void)prv_js(con,
+                 "map.addObject(1, { name: 'a', type: 'door', x: 16, y: 16, w: 8, h: 8 }); "
+                 "map.addObject(1, { name: 'b', type: 'door', x: 32, y: 16, w: 8, h: 8, "
+                 "props: { to: 'cave', locked: false } }); "
+                 "map.addObject(1, { name: 'c', type: 'moth', x: 48, y: 16, w: 8, h: 8, "
+                 "props: { speed: 2, path: [1, 2] } }); "
+                 "map.addObject(1, { name: 'd', type: 'moth', x: 64, y: 16, w: 8, h: 8, "
+                 "props: { speed: 3 } }); st.mapObjSel = 0; 0");
+    prv_frames(con, 2);
+
+    // On a layer of objects the pane is taller than TILE, for the rows
+    prv_area(con, "mapObjDelete", pane);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapShell().tilePane.h > 190"), "true");
+    DTR_ASSERT(SDL_atoi(prv_js(con, "mapShell().tilePane.h")) > tile);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{}");
+
+    // + NEW offers the names the cart's objects use: those of its type
+    // first, then the others, and a name of its own last
+    prv_click_button(con, "mapObjPropNew");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "true");
+    prv_click_button(con, "mapObjPropNew:menu:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"to\":\"\"}");
+    // Its value has the keys
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "mapObjProp:0:value");
+    prv_type(con, "cave");
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"to\":\"cave\"}");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    // ... and starts as the others have it: false where they have true or false
+    prv_click_button(con, "mapObjPropNew");
+    prv_frames(con, 2);
+    prv_click_button(con, "mapObjPropNew:menu:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"to\":\"cave\",\"locked\":false}");
+    // What is typed over it is true, not the text
+    prv_type(con, "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"to\":\"cave\",\"locked\":true}");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    // The names of the other type come after, the one more of them have first
+    prv_click_button(con, "mapObjPropNew");
+    prv_frames(con, 2);
+    prv_click_button(con, "mapObjPropNew:menu:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"to\":\"cave\",\"locked\":true,\"speed\":0}");
+
+    // A number is one while it is typed: the dot stays in the field
+    prv_type(con, "1.");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layerObjects(1)[0].props.speed"), "1");
+    prv_type(con, "5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layerObjects(1)[0].props.speed"), "1.5");
+    // Text that would be a number goes in double quotes
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "\"5\"");
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(map.layerObjects(1)[0].props.speed)"), "\"5\"");
+    // Esc puts back what it had when it took the keys
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(map.layerObjects(1)[0].props.speed)"), "0");
+
+    // A name of its own: the last line makes one to type over
+    prv_click_button(con, "mapObjPropNew");
+    prv_frames(con, 2);
+    prv_click_button(con, "mapObjPropNew:menu:2");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[Object.keys(map.layerObjects(1)[0].props), uikit.focus()].join()"),
+        "to,locked,speed,prop,mapObjProp:3:name");
+    // Half a name is not the property's: a name another has is refused at Enter
+    prv_type(con, "to");
+    DTR_ASSERT_EQ_STR(prv_js(con, "Object.keys(map.layerObjects(1)[0].props).join()"),
+                      "to,locked,speed,prop");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[Object.keys(map.layerObjects(1)[0].props), st.msg].join()"),
+                      "to,locked,speed,prop,The object has a property named to");
+    // ... and so is none
+    prv_click_button(con, "mapObjProp:3:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[Object.keys(map.layerObjects(1)[0].props), st.msg].join()"),
+                      "to,locked,speed,prop,A property needs a name");
+    // A free one is taken when the field is left, in the property's place
+    prv_click_button(con, "mapObjProp:3:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "hp");
+    DTR_ASSERT_EQ_STR(prv_js(con, "Object.keys(map.layerObjects(1)[0].props).join()"),
+                      "to,locked,speed,prop");
+    prv_click_button(con, "mapObjProp:3:value");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "Object.keys(map.layerObjects(1)[0].props).join()"),
+                      "to,locked,speed,hp");
+    prv_type(con, "3");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"to\":\"cave\",\"locked\":true,\"speed\":0,\"hp\":3}");
+    prv_click_button(con, "mapObjProp:0:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "goes");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS),
+                      "{\"goes\":\"cave\",\"locked\":true,\"speed\":0,\"hp\":3}");
+
+    /*
+     * A name is one step back. So is what was typed while the keys went from
+     * field to field: the name hp and its 3, as the name and the type of the
+     * object are
+     */
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"to\":\"cave\",\"locked\":true,\"speed\":0,\"hp\":3}");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS),
+                      "{\"to\":\"cave\",\"locked\":true,\"speed\":0,\"prop\":\"\"}");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS),
+                      "{\"goes\":\"cave\",\"locked\":true,\"speed\":0,\"hp\":3}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapDirty"), "true");
+
+    // The cross takes a property away, and undo brings it back where it was
+    prv_click_button(con, "mapObjProp:1:delete");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"goes\":\"cave\",\"speed\":0,\"hp\":3}");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS),
+                      "{\"goes\":\"cave\",\"locked\":true,\"speed\":0,\"hp\":3}");
+
+    // A value typed and put back by Esc is no step: undo takes back the one before it
+    prv_click_button(con, "mapObjProp:3:value");
+    prv_type(con, "9");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layerObjects(1)[0].props.hp"), "39");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layerObjects(1)[0].props.hp"), "3");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"to\":\"cave\",\"locked\":true,\"speed\":0,\"hp\":3}");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS),
+                      "{\"goes\":\"cave\",\"locked\":true,\"speed\":0,\"hp\":3}");
+
+    // The list beside Type has the types of the other objects: the one picked is its type
+    prv_click_button(con, "mapObjTypes");
+    prv_frames(con, 2);
+    prv_click_button(con, "mapObjTypes:menu:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layerObjects(1)[0].type"), "moth");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layerObjects(1)[0].type"), "door");
+
+    // A value that is a list is shown and kept as it is: it has no field,
+    // and stays when another of the object's is changed
+    (void)prv_js(con, "st.mapObjSel = 2; 0");
+    (void)prv_js(con, clear);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, drawn), "true,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "'mapObjProp:0:value' in areas"), "true");
+    prv_click_button(con, "mapObjProp:0:value");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "7");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"speed\":7,\"path\":[1,2]}");
+    prv_click_button(con, "mapObjProp:1:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "way");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"speed\":7,\"way\":[1,2]}");
+
+    /*
+     * A press of a button comes while the field still has the keys. A name
+     * being typed is taken before the cross of another row does its work,
+     * and both are one step back
+     */
+    prv_click_button(con, "mapObjProp:0:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "quick");
+    prv_click_button(con, "mapObjProp:1:delete");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"quick\":7}");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"speed\":7,\"way\":[1,2]}");
+    // The cross of its own row takes the property away, whatever was typed
+    prv_click_button(con, "mapObjProp:0:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "way");
+    prv_click_button(con, "mapObjProp:0:delete");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" PROPS ", st.msg.includes('named way')].join(' ')"),
+                      "{\"way\":[1,2]} false");
+
+    /*
+     * UNDO in the top bar works while a name is typed. The name is taken and
+     * then taken back: it is not left to name the property that the step
+     * before brings back into the row
+     */
+    prv_click_button(con, "mapObjProp:0:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "quick");
+    prv_click_button(con, "top:undo");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"way\":[1,2]}");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"quick\":[1,2]}");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"speed\":7,\"way\":[1,2]}");
+
+    // A name being typed is taken when the tab is left, not when it is come back to
+    (void)prv_js(con, "st.mapDirty = false; 0");
+    prv_click_button(con, "mapObjProp:1:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "path");
+    prv_click_button(con, "tab:0");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[JSON.stringify(map.layerObjects(1)[2].props), st.mapDirty].join(' ')"),
+        "{\"speed\":7,\"path\":[1,2]} true");
+    prv_map_tab(con);
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapObjSel, " PROPS "].join(' ')"),
+                      "2 {\"speed\":7,\"path\":[1,2]}");
+
+    // A number too large to hold is text: the field stays, and no null is saved
+    prv_click_button(con, "mapObjProp:0:value");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "1e999");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" PROPS ", uikit.focus()].join(' ')"),
+                      "{\"speed\":\"1e999\",\"path\":[1,2]} mapObjProp:0:value");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"speed\":7,\"path\":[1,2]}");
+
+    // A property can be named __proto__, and is kept when another goes
+    prv_click_button(con, "mapObjProp:0:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "__proto__");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"__proto__\":7,\"path\":[1,2]}");
+    prv_click_button(con, "mapObjProp:1:delete");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"__proto__\":7}");
+
+    // The text typed for one property is not another's: when the row has
+    // another property, as after the map was read again, it is dropped
+    prv_click_button(con, "mapObjProp:0:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "fast");
+    (void)prv_js(con, "map.setObject(1, 2, { props: { other: 1, speed: 7 } }); 0");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"other\":1,\"speed\":7}");
+    (void)prv_js(con, "uikit.setFocus(null); 0");
+    prv_frames(con, 2);
+
+    // An object with as many as the form adds gets no more from it
+    (void)prv_js(con,
+                 "map.setObject(1, 3, { props: Object.fromEntries("
+                 "Array.from({ length: 32 }, (_, i) => ['p' + i, i])) }); st.mapObjSel = 3; 0");
+    prv_frames(con, 2);
+    // ... and its rows scroll: + NEW is under the last of them
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollTo('mapObjProps', 9999); 0"), "0");
+    prv_frames(con, 2);
+    prv_click_button(con, "mapObjPropNew");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[uikit.overlayOpen(), "
+                             "Object.keys(map.layerObjects(1)[3].props).length].join()"),
+                      "false,32");
+
+    // An object alone in the cart has no list of types, and + NEW makes a name at once
+    for (at = 0; at < 3; ++at) {
+        (void)prv_js(con, "map.removeObject(1, 1); 0");
+    }
+    (void)prv_js(con, "map.setObject(1, 0, { props: {} }); st.mapObjSel = 0; 0");
+    // What the cart's objects use is read again within half a second
+    prv_frames(con, 32);
+    (void)prv_js(con, clear);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, drawn), "false,false,false");
+    prv_click_button(con, "mapObjPropNew");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.overlayOpen(), uikit.focus()].join()"),
+                      "false,mapObjProp:0:name");
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"prop\":\"\"}");
+    // A name being typed is taken before + NEW adds the next
+    prv_type(con, "ax");
+    prv_click_button(con, "mapObjPropNew");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" PROPS ", uikit.focus()].join(' ')"),
+                      "{\"ax\":\"\",\"prop\":\"\"} mapObjProp:1:name");
+
+    // Where the sheet cannot spare the room the pane is as tall as TILE, and
+    // has no rows: the fields of the object are all there
+    DTR_ASSERT(dtr_console_resize(con, 640, 480));
+    (void)prv_js(con, "uikit.setFocus(null); st.panelOpen = true; st.panelH = 200; 0");
+    prv_frames(con, 3);
+    (void)prv_js(con, clear);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "mapShell().tilePane.h")), tile);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "['mapObjName', 'mapObjDelete', 'mapObjPropNew', "
+                             "'mapObjProp:0:name'].map(n => n in areas).join()"),
+                      "true,true,false,false");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 /*
  * The middle of a note's column on a part of the SFX tab's board: the `loop`, the `numbers`, a
  * row of `rows`, or where the pitch or the volume `value` is on `pitches` or `volumes`
@@ -19189,6 +19527,7 @@ int main(void)
     DTR_RUN_TEST(test_map_panes_and_room);
     DTR_RUN_TEST(test_map_two_buttons);
     DTR_RUN_TEST(test_map_objects_pane);
+    DTR_RUN_TEST(test_map_object_properties);
     DTR_RUN_TEST(test_kept_edits_follow_their_file);
     DTR_RUN_TEST(test_level_file_changes_on_disk);
     DTR_RUN_TEST(test_reopen_keeps_what_was_chosen);
