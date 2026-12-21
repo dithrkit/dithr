@@ -1366,6 +1366,19 @@ static void test_sprite_goto(void)
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), st.sprSel].join()"), "false,5");
 
+    // SHEET's menu asks the same, for who does not know the key
+    prv_click_button(con, "sprSheet:more");
+    prv_click_button(con, "sprSheet:more:menu:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.tabAskOpen()"), "true");
+    prv_type(con, "7");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[tabAsk.tabAskOpen(), st.sprSel].join()"), "false,7");
+    // Its other line writes the sheet as a PNG, as Ctrl+Shift+E does
+    prv_click_button(con, "sprSheet:more");
+    prv_click_button(con, "sprSheet:more:menu:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Exported spritesheet.png");
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/spritesheet.png"));
+
     prv_close(con);
     DTR_PASS();
 }
@@ -4045,7 +4058,7 @@ static void test_palette_editing(void)
     snprintf(code, sizeof(code), "gfx.sget(%d, %d)", hover_x, hover_y);
     DTR_ASSERT_EQ_STR(prv_js(con, code), "6");
 
-    // The menu's Remove on colour 5: the colour before it is offered, a press on
+    // The menu's Delete on colour 5: the colour before it is offered, a press on
     // the pop-up's own swatches or an arrow key picks another, and Enter removes it
     (void)prv_js(con, "st.sprCol = 5; globalThis.six = dev.palette()[6]; 0");
     prv_frames(con, 1);
@@ -4076,6 +4089,7 @@ static void test_palette_editing(void)
                              "gfx.sget(0, 0), gfx.sget(1, 0), gfx.sget(2, 0), st.sprCol, "
                              "st.sprDirty, st.palDirty].join()"),
                       ",32,true,8,5,4,8,true,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Deleted color 5");
     // The undo history was renumbered with the sheet
     prv_ctrl(con, SDL_SCANCODE_Z);
     snprintf(code, sizeof(code), "gfx.sget(%d, %d)", hover_x, hover_y);
@@ -9319,7 +9333,7 @@ static void test_hint_line(void)
     prv_area(con, "sprPal", area);
     prv_move(con, area[0] + 3, area[1] + 3);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Click: the colour on L  Right-click: on R");
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Click: the color on L  Right-click: on R");
     DTR_ASSERT(prv_count_in(con->graphics->overlay, foot, grey) > 40);
     prv_strip_cell(con, "sprGrid", 3, &pos_x, &pos_y);
     prv_move(con, pos_x, pos_y);
@@ -9328,7 +9342,7 @@ static void test_hint_line(void)
     prv_area(con, "sprCanvas", area);
     prv_move(con, area[0] + area[2] / 2, area[1] + area[3] / 3);
     prv_frames(con, 2);
-    DTR_ASSERT(strstr(prv_js(con, hint), "Alt+click: pick colour") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, hint), "Alt+click: pick color") != NULL);
 
     // A status message is news: it is shown in the hint's place
     (void)prv_js(con, "st.msg = 'Saved'; st.msgT = 3; 0");
@@ -11129,6 +11143,7 @@ static void test_music_rows_and_names(void)
     prv_click_button(con, "musPattern:more:menu:2");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, both), "verse7,-1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Deleted pattern 002: those after it moved up");
     // Undo brings back the pattern with its name, and the one it was inserted as before
     prv_ctrl(con, SDL_SCANCODE_Z);
     DTR_ASSERT_EQ_STR(prv_js(con, both), "-1,verse7");
@@ -11648,7 +11663,7 @@ static void test_sprite_palette_pane(void)
     prv_frames(con, 2);
     prv_click_button(con, "sprColour:add");
     DTR_ASSERT_EQ_STR(prv_js(con, "[dev.paletteSize(), shownColour()].join()"), "256,");
-    DTR_ASSERT(strstr(prv_js(con, "st.msg"), "256 colours") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, "st.msg"), "256 colors") != NULL);
     // An added colour is scrolled to
     snprintf(code, sizeof(code), "%s(64), st.sprCol = 2, st.sprPalScrollY = 0, 0", resize);
     (void)prv_js(con, code);
@@ -16310,7 +16325,9 @@ static void test_font_from_a_copy(void)
                              "(fileio.readText('fonts/talk.json'))"),
                       "true");
 
-    // A mono one, from the pane's button. Esc makes none
+    // A mono one, from the pane's button, which is under the list. Esc makes none
+    DTR_ASSERT_EQ_STR(prv_js(con, "areas['fontFonts:new'].y > areas['fontFonts:more'].y + 20"),
+                      "true");
     prv_press(con, "fontFonts:new");
     prv_press(con, "fontNew:start:2");
     prv_tap(con, SDL_SCANCODE_ESCAPE);

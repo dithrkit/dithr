@@ -65,17 +65,6 @@ export function drawFontsPane(rect: DithrRect, disabled: boolean): FontsAsk {
     const none = chosenFont() === null;
     const opts: kit.PaneOpts = {
         disabled,
-        buttons: [
-            {
-                id: 'new',
-                label: '+ NEW',
-                name: 'New font',
-                tip: isFull
-                    ? `A cart has at most ${fontsMax()} fonts`
-                    : "With no letters yet, or a copy of one of dithr's",
-                disabled: disabled || isFull,
-            },
-        ],
         menu: [
             { label: 'Rename', key: 'F2', does: 'Name the font', disabled: none },
             {
@@ -92,7 +81,18 @@ export function drawFontsPane(rect: DithrRect, disabled: boolean): FontsAsk {
     const pane = none
         ? kit.pane('fontFonts', rect, 'FONTS', opts)
         : columnPane('fontFonts', rect, 'FONTS', { tab: TAB_FONT, side: 'left' }, opts);
-    if (pane.pressed === 'new') ask.picked = 'new';
+    // + NEW is under the list, as in every pane that lists what the project has
+    const high = kit.size.ctrl;
+    const foot = paneRow(pane.body, pane.body.y + pane.body.h - high);
+    const body = { ...pane.body, h: pane.body.h - high - kit.size.gap };
+    const add = kit.button('fontFonts:new', { ...foot, w: kit.buttonW('+ NEW') }, '+ NEW', {
+        name: 'New font',
+        tip: isFull
+            ? `A cart has at most ${fontsMax()} fonts`
+            : "With no letters yet, or a copy of one of dithr's",
+        disabled: disabled || isFull,
+    });
+    if (add.pressed) ask.picked = 'new';
     if (pane.picked === 0) ask.picked = 'rename';
     if (pane.picked === 1) ask.picked = 'duplicate';
     if (pane.picked === 3) ask.picked = 'delete';
@@ -100,7 +100,7 @@ export function drawFontsPane(rect: DithrRect, disabled: boolean): FontsAsk {
     const at = fonts.findIndex(({ path }) => path === st.fontPath);
     const list = kit.list(
         'fontList',
-        pane.body,
+        body,
         fonts.length,
         at,
         (row, box, state) => {
