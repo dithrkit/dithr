@@ -742,8 +742,14 @@ static void test_gfx_sheet_create_rejects_huge_sizes(void)
     // width * height would overflow the int32 pixel index (and 32-bit size_t)
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(46341, 46341, 8, 8)"));
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(65536, 65536, 8, 8)"));
-    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(4097, 8, 8, 8)"));
-    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetCreate(4096, 16, 8, 8)"));
+    // A sheet is at most 1024 pixels either way, and so is a tile
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(1025, 8, 8, 8)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(8, 1025, 8, 8)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(4096, 16, 8, 8)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(16, 16, 1025, 8)"));
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetCreate(1024, 16, 8, 8)"));
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetCreate(1024, 1024, 8, 8)"));
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetW() === 1024 && gfx.sheetH() === 1024"));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -801,8 +807,8 @@ static void test_gfx_spr_batch_large_tiles(void)
 
     prv_register(tc, dtr_gfx_api_register);
     DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetCreate(512, 256, 256, 256)"));
-    // A tile wider than the largest sheet is refused: its area would not fit an int32
-    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(64, 64, 4097, 8)"));
+    // A tile wider than the largest sheet is refused
+    DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(64, 64, 1025, 8)"));
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.sheetCreate(64, 64, 8, 2147483647)"));
     prv_eval_void(tc,
                   "for (let i = 0; i < 16; i++) { gfx.sset(i, i, 3); gfx.sset(256 + i, 0, 5); }");
@@ -815,7 +821,7 @@ static void test_gfx_spr_batch_large_tiles(void)
                   "globalThis.got = []; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++)"
                   " got.push(gfx.pget(x, y));");
     DTR_ASSERT(prv_eval_bool(tc, "want.join() === got.join() && want.includes(3)"));
-    // No copies of the tiles were made: 16 of these would be 2 MiB, of a 4096 px tile 512 MiB
+    // No copies of the tiles were made: 16 of these would be 2 MiB, of a 1024 px tile 32 MiB
     DTR_ASSERT(tc->con.graphics->tile_cache.pixels == NULL);
 
     // A tile of an ordinary size is batched from remapped copies

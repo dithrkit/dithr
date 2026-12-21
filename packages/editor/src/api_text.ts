@@ -552,7 +552,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'tileH?: number',
                                 ],
                                 gives: 'boolean',
-                                text: "Make an empty sprite sheet in place of the one there is: 128 by 128 pixels with sprites of 8 by 8, unless given. Every sprite's flags are cleared. Returns false for a side over 4096, or of 0 or less.",
+                                text: "Make an empty sprite sheet in place of the one there is: 128 by 128 pixels with sprites of 8 by 8, unless given. Every sprite's flags are cleared. Returns false for a side over 1024, or of 0 or less.",
                             },
                         ],
                         text: '',

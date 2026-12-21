@@ -493,6 +493,10 @@ the right, and so on.
 The image is decoded into an indexed pixel buffer: each pixel becomes the
 nearest colour in the cart's [palette](#palette).
 
+A sheet is at most 1024×1024 pixels, as a PNG or as a `.hex` file. A larger one is
+not loaded: the game starts with no sprites, and the console says which file was
+refused. That size holds the 1024 sprites there can be at 32×32 pixels each.
+
 The sheet can also be a `.hex` file, as the editor saves it. It holds colour
 numbers, not colours, so it needs no matching:
 

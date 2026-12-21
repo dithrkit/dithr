@@ -2740,16 +2740,26 @@ static void test_console_names_bad_assets(void)
         {"{\"sprites\":{\"flags\":\"gone.hex\"}}", "Cannot read gone.hex"},
         {"{\"sprites\":{\"sheet\":\"bad.hex\"}}", "Rejected bad.hex: expected 2 hex digits"},
         {"{\"sprites\":{\"sheet\":\"gone.hex\"}}", "Cannot read gone.hex"},
-        {"{\"sprites\":{\"sheet\":\"bad.png\"}}", "Rejected bad.png"},
+        {"{\"sprites\":{\"sheet\":\"bad.png\"}}",
+         "Rejected bad.png: not a PNG of at most 1024 by 1024 pixels"},
+        // Two rows of 1025 pixels: one more than a sheet is wide
+        {"{\"sprites\":{\"sheet\":\"wide.hex\",\"tileW\":1,\"tileH\":1}}",
+         "Rejected wide.hex: expected 2 hex digits a pixel, in rows of one length, at most 1024 by "
+         "1024 pixels"},
         {"{\"fonts\":\"talk.json\"}", "fonts: expected a list"},
     };
     static const char     BAD[] = "0001\n<<<<<<< mine\n0002\n";
+    static char           wide[2 * (2 * (DTR_SHEET_MAX_DIM + 1) + 1)];
     SDL_LogOutputFunction old_fn;
     void                 *old_data;
 
     DTR_ASSERT(SDL_CreateDirectory("test_console_bad"));
     DTR_ASSERT(SDL_SaveFile("test_console_bad/bad.hex", BAD, sizeof(BAD) - 1));
     DTR_ASSERT(SDL_SaveFile("test_console_bad/bad.png", BAD, sizeof(BAD) - 1));
+    SDL_memset(wide, '0', sizeof(wide));
+    wide[sizeof(wide) / 2 - 1] = '\n';
+    wide[sizeof(wide) - 1]     = '\n';
+    DTR_ASSERT(SDL_SaveFile("test_console_bad/wide.hex", wide, sizeof(wide)));
     SDL_GetLogOutputFunction(&old_fn, &old_data);
     for (size_t idx = 0; idx < SDL_arraysize(CASES); ++idx) {
         dtr_console_t *con;
@@ -2767,6 +2777,7 @@ static void test_console_names_bad_assets(void)
     (void)SDL_RemovePath("test_console_bad/cart.json");
     (void)SDL_RemovePath("test_console_bad/bad.hex");
     (void)SDL_RemovePath("test_console_bad/bad.png");
+    (void)SDL_RemovePath("test_console_bad/wide.hex");
     (void)SDL_RemovePath("test_console_bad");
     DTR_PASS();
 }

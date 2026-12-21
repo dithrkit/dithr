@@ -4,6 +4,7 @@
  */
 
 #include "cart_import.h"
+#include "graphics.h"
 #include "test_harness.h"
 
 #include <stdio.h>
@@ -173,8 +174,9 @@ static void test_png_header_oversize_refused(void)
 // The memory the largest PNG takes
 // ------------------------------------------------------------------
 
-// The web player's heap ends at 512 MiB (MAXIMUM_MEMORY in CMakeLists.txt)
-#define MEM_LIMIT ((size_t)256 * 1024 * 1024)
+// Four times the 4 MiB of pixels in the largest sheet. The web player's heap
+// ends at 512 MiB (MAXIMUM_MEMORY in CMakeLists.txt)
+#define MEM_LIMIT ((size_t)16 * 1024 * 1024)
 #define MEM_HEAD  16
 
 static size_t prv_mem_now;
@@ -405,15 +407,15 @@ static size_t prv_png_peak(bool interlaced)
     DTR_FREE(dtr_import_png_mem(png, len, &w, &h));
     free(png);
 
-    png = prv_blank_png(4096, interlaced, &len);
+    png = prv_blank_png(DTR_SHEET_MAX_DIM, interlaced, &len);
     if (png == NULL) {
         return 0;
     }
     before       = prv_mem_now;
     prv_mem_peak = prv_mem_now;
     pixels       = dtr_import_png_mem(png, len, &w, &h);
-    good         = pixels != NULL && w == 4096 && h == 4096 && pixels[0] == 0 &&
-                   pixels[(size_t)4096 * 4096 * 4 - 1] == 0;
+    good = pixels != NULL && w == DTR_SHEET_MAX_DIM && h == DTR_SHEET_MAX_DIM && pixels[0] == 0 &&
+           pixels[(size_t)DTR_SHEET_MAX_DIM * DTR_SHEET_MAX_DIM * 4 - 1] == 0;
     DTR_FREE(pixels);
     free(png);
     // Nothing of the decoder stays behind
@@ -424,10 +426,10 @@ static size_t prv_png_peak(bool interlaced)
 }
 
 /*
- * The largest sheet the importer takes, 4096 by 4096, needs twice its 64 MiB of
+ * The largest sheet the importer takes, 1024 by 1024, needs twice its 4 MiB of
  * pixels while it is read, and three and a half times when interlaced: the
- * decoder reads each pass into a picture of its own before it copies it in. Both must stay well
- * inside the web player's heap, whatever version of SDL does the decoding.
+ * decoder reads each pass into a picture of its own before it copies it in.
+ * An update of SDL that decodes another way must not take much more.
  */
 static void test_png_largest_fits_web_heap(void)
 {
@@ -440,8 +442,25 @@ static void test_png_largest_fits_web_heap(void)
     DTR_ASSERT(interlaced > 0);
     DTR_ASSERT(plain <= MEM_LIMIT);
     DTR_ASSERT(interlaced <= MEM_LIMIT);
-    // The count works: the pixels handed back are 64 MiB of it
-    DTR_ASSERT(plain >= (size_t)64 * 1024 * 1024);
+    // The count works: the pixels handed back are 4 MiB of it
+    DTR_ASSERT(plain >= (size_t)4 * 1024 * 1024);
+    DTR_PASS();
+}
+
+/** A whole PNG one pixel larger than a sheet can be is refused, either way up */
+static void test_png_over_sheet_limit_refused(void)
+{
+    size_t   len = 0;
+    uint8_t *png;
+    int32_t  w = 1;
+    int32_t  h = 1;
+
+    png = prv_blank_png(DTR_SHEET_MAX_DIM + 1, false, &len);
+    DTR_ASSERT(png != NULL);
+    DTR_ASSERT(dtr_import_png_mem(png, len, &w, &h) == NULL);
+    DTR_ASSERT_EQ_INT(w, 0);
+    DTR_ASSERT_EQ_INT(h, 0);
+    free(png);
     DTR_PASS();
 }
 
@@ -469,6 +488,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_bmp_refused);
     DTR_RUN_TEST(test_png_header_oversize_refused);
     DTR_RUN_TEST(test_png_largest_fits_web_heap);
+    DTR_RUN_TEST(test_png_over_sheet_limit_refused);
 
     DTR_TEST_END();
 }

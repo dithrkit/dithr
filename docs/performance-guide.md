@@ -228,10 +228,10 @@ ctest --test-dir build/scalar --output-on-failure
 - Initial memory is 64 MB with `ALLOW_MEMORY_GROWTH`, capped at **512 MB**
   via `-sMAXIMUM_MEMORY` to prevent runaway allocations from crashing the
   browser tab.
-- The largest PNG sprite sheet the engine takes, 4096×4096, needs 128 MiB while
-  it is read, and 224 MiB when it is interlaced: SDL's decoder reads each pass
-  into a picture of its own before it copies it in. Measured in a WASM build with SDL 3.4.20, where the heap grew to
-  233 MiB. `test_cart_import` fails if either passes 256 MiB, half the heap.
+- The largest PNG sprite sheet the engine takes, 1024×1024, needs 8 MiB while
+  it is read, and 14 MiB when it is interlaced: SDL's decoder reads each pass
+  into a picture of its own before it copies it in. `test_cart_import` fails if
+  either passes 16 MiB. The limit was 4096×4096 up to 0.14, which took 224 MiB.
 - SIMD is available via `-msimd128` when `DTR_ENABLE_SIMD=ON` (default).
 - Minimize the number of JS→C API calls per frame — each crossing has
   overhead in Emscripten.

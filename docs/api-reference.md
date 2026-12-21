@@ -313,7 +313,7 @@ gfx.tilemap(tiles, 4, 2, colors);
 | `sset`        | `x?, y?, col?`           | —       | Set palette index at spritesheet pixel                                               |
 | `sheetW`      |                          | `int`   | Spritesheet width in pixels                                                          |
 | `sheetH`      |                          | `int`   | Spritesheet height in pixels                                                         |
-| `sheetCreate` | `w?, h?, tileW?, tileH?` | `bool`  | Create empty sheet (default 128×128 8×8). `false` for a sheet or tile side over 4096 |
+| `sheetCreate` | `w?, h?, tileW?, tileH?` | `bool`  | Create empty sheet (default 128×128 8×8). `false` for a sheet or tile side over 1024 |
 
 ```js
 // Create a sheet at runtime if none was loaded
