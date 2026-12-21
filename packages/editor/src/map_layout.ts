@@ -51,7 +51,11 @@ const MIN_OVER_MINI = 60;
 defineColumns(TAB_MAP, {
     left: { id: () => 'maps', start: () => SIDE_W, min: () => SIDE_W, max: SIDE_MAX_W },
     right: sheetColumn,
-    rect: (side) => mapShell()[side === 'left' ? 'leftCol' : 'rightCol'],
+    // A project with no map shows no columns, so it has no edges to drag
+    rect: (side) =>
+        map.width() === 0
+            ? ui.rect(0, 0, 0, 0)
+            : mapShell()[side === 'left' ? 'leftCol' : 'rightCol'],
 });
 
 /** The minimap is dragged on: it stays until that ends. */

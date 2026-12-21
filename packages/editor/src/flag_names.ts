@@ -31,12 +31,20 @@ interface Naming {
 
 let naming: Naming | null = null;
 
-/** What the pop-up has, or null when it is not open. For tests. */
-export function shownFlagNames(): { names: string[]; error: string } | null {
-    return naming && { names: naming.names, error: naming.error };
+const fieldId = (flag: number): string => `flagNames:${flag}`;
+
+/** How code asks for the flag whose name has the keys: the pop-up's note. */
+function noteText(): string {
+    const at = kit.focus();
+    let flag = 0;
+    for (let idx = 0; idx < FLAGS; idx++) if (at === fieldId(idx)) flag = idx;
+    return `Code tests flag ${flag} by its number: gfx.fget(n, ${flag}), or map.flag(cx, cy, ${flag}) on a map`;
 }
 
-const fieldId = (flag: number): string => `flagNames:${flag}`;
+/** What the pop-up has, or null when it is not open. For tests. */
+export function shownFlagNames(): { names: string[]; error: string; note: string } | null {
+    return naming && { names: naming.names, error: naming.error, note: noteText() };
+}
 
 /** Open the pop-up. */
 export function askFlagNames(): void {
@@ -125,7 +133,7 @@ function drawNaming(): boolean {
                 if (field.cancelled) quit = true;
             }
             const note = { ...body, y: body.y + 2 + ROWS * rowH, h: kit.size.line };
-            kit.label(note, 'Code tests a flag by its number: gfx.fget(n, 1)', { kind: 'dim' });
+            kit.label(note, noteText(), { kind: 'dim' });
             const foot = kit.popupFoot('flagNames', body, 'OK', { error: ask.error });
             done ||= foot.done;
             quit ||= foot.quit;
