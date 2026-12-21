@@ -408,8 +408,8 @@ games).
 
 | Function         | Parameters                                | Returns                 | Description                                                                                                                                                                                                                                                                |
 | ---------------- | ----------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get`            | `cx, cy, layer?, slot?`                   | `int`                   | Tile ID at cell position                                                                                                                                                                                                                                                   |
-| `set`            | `cx, cy, tile, layer?, slot?`             | —                       | Set a tile ID                                                                                                                                                                                                                                                              |
+| `get`            | `cx, cy, layer?, slot?`                   | `int`                   | The tile in a cell: 0 for an empty cell, and otherwise the sprite's number plus one, so sprite 0 is tile 1                                                                                                                                                                 |
+| `set`            | `cx, cy, tile, layer?, slot?`             | —                       | Put a tile in a cell: 0 empties it, and a sprite's number plus one puts that sprite there                                                                                                                                                                                  |
 | `flag`           | `cx, cy, f, slot?`                        | `bool`                  | Test sprite flag `f` on tile at (cx, cy)                                                                                                                                                                                                                                   |
 | `draw`           | `sx, sy, dx, dy, tw?, th?, layer?, slot?` | —                       | Draw a map region. `tw`/`th` default to the full map size                                                                                                                                                                                                                  |
 | `width`          | `slot?`                                   | `int`                   | Map width in tiles                                                                                                                                                                                                                                                         |
@@ -434,6 +434,11 @@ games).
 | `removeObject`   | `layerIdx, objIdx, slot?`                 | `bool`                  | Remove an object from a layer (shifts remaining objects)                                                                                                                                                                                                                   |
 | `setObject`      | `layerIdx, objIdx, fields, slot?`         | `bool`                  | Update object fields (name, type, x, y, w, h, gid)                                                                                                                                                                                                                         |
 | `data`           | `slot?`                                   | `object` or `null`      | Full map data for serialization: `name`, `width`, `height`, `tileW`, `tileH` and `layers`. A tile layer carries its tiles in `data`, with `width` and `height`; an object layer carries `objects`. A map with rooms also has `roomW` and `roomH`, the size of one in tiles |
+
+A cell holds a tile number: 0 for an empty cell, and otherwise the number of a
+sprite plus one. The editor's Map tab names a tile by its sprite, so what it
+calls tile 3 is 4 to `map.get` and `map.set`. `map.flag` and `map.draw` take
+care of the difference themselves.
 
 An object's `props` are plain data. A hot reload (and Play in the editor)
 copies them to the new code as JSON would, but without running any code: own
@@ -460,9 +465,9 @@ nested deeper than 32 levels or holding more than 65536 values are dropped.
 const tile = 8;
 map.draw(math.flr(cam.get().x / tile), math.flr(cam.get().y / tile), 0, 0, 41, 24);
 
-// Read and modify tiles
+// Read and modify tiles: a tile is a sprite's number plus one, and 0 is an empty cell
 const id = map.get(10, 5); // tile at column 10, row 5
-map.set(10, 5, 0); // clear it
+if (id === 3 + 1) map.set(10, 5, 0); // sprite 3 is there: clear the cell
 
 // Query objects placed on an object layer
 const spawn = map.object("player_spawn");
