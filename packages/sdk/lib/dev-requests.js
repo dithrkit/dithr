@@ -10,7 +10,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { ExportError, exportProject } = require("./export-project.js");
+const { ExportError, exportNeeds, exportProject } = require("./export-project.js");
 
 /** What a request line starts with: DTR_DEV_REQUEST_PREFIX in the engine. */
 const REQUEST_PREFIX = "dithr-request: ";
@@ -18,8 +18,11 @@ const REQUEST_PREFIX = "dithr-request: ";
 /** What can be exported from the editor: the targets of `dithrkit export`. */
 const EXPORT_TARGETS = ["cart", "png", "web", "desktop"];
 
-/** What `dithrkit dev` can be asked for, as its first line to the editor says. */
-const ABILITIES = ["export"];
+/**
+ * What `dithrkit dev` can be asked for, as its first line to the editor says:
+ * an export, and before it what each export needs installed.
+ */
+const ABILITIES = ["export", "can-export"];
 
 /**
  * The line that answers a request, or says hello.
@@ -128,10 +131,22 @@ function runExport(cartDir, target, log) {
             bytes: totalBytes(written.dir, written.files),
         };
     } catch (error) {
-        const reply = { ok: false, error: error instanceof Error ? error.message : String(error) };
+        // The editor shows paths from the project's folder, as its file list does
+        const root = path.resolve(cartDir) + path.sep;
+        const local = (text) => text.split(root).join("").split(path.sep).join("/");
+        const reply = {
+            ok: false,
+            error: local(error instanceof Error ? error.message : String(error)),
+        };
         if (error instanceof ExportError) {
             if (error.hint) reply.hint = error.hint;
             if (error.reason) reply.reason = error.reason;
+            if (error.reason === "other-carts") {
+                // The command's words name --out, which the editor has none of
+                const names = error.otherCarts.join(", ");
+                reply.error = `build/desktop already holds ${names}: delete it first`;
+                reply.hint = "The player runs the only cart file in its folder";
+            }
         }
         return reply;
     }
@@ -141,7 +156,8 @@ function runExport(cartDir, target, log) {
  * Do what the editor asked and give the answer, with the request's id.
  *
  * @param {string} cartDir  The project's folder
- * @param {unknown} request  `{ id, do: "export", target }`
+ * @param {unknown} request  `{ id, do: "export", target }`, or `{ id, do: "can-export" }`
+ *   for what each export needs installed: `{ needs: { web?, desktop? } }`
  * @param {(line: string) => void} [log]  Gets what the work says as it goes
  * @returns {object}  The reply: `{ id, ok, ... }`
  */
@@ -149,6 +165,7 @@ function answerRequest(cartDir, request, log = () => {}) {
     const asked = typeof request === "object" && request !== null ? request : {};
     const id = asked.id;
     if (asked.do === "export") return { id, ...runExport(cartDir, asked.target, log) };
+    if (asked.do === "can-export") return { id, ok: true, needs: exportNeeds() };
     return {
         id,
         ok: false,

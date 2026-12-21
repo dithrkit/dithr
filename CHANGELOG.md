@@ -44,13 +44,14 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   foot of the map names the flags shown, and a click on it opens the list of all 16, to
   show some and not others. F alone is still the fill tool.
 
-- **EXPORT in the editor.** The CART page of SETTINGS has an EXPORT pane, and its Cart
-  file row writes `build/<title>.dithr`, the file `dithrkit export --cart` writes, without
-  a terminal. A press saves everything first; the row then says what was written and how
-  large it is, or why nothing was. The export is made by `dithrkit dev`, which the editor
-  now asks for it, and it does not touch the `dist/main.js` a playing game runs from.
-  The cartridge picture, the web page and the desktop program still come from
-  `dithrkit export`.
+- **EXPORT in the editor.** The CART page of SETTINGS has an EXPORT pane with a row for
+  each thing `dithrkit export` makes: the cart file, the cartridge picture, the web page
+  and the desktop program for the system you are on. Each is written where the command
+  writes it, under `build/`, without a terminal. A press saves everything first; the row
+  then says what was written and how large it is, or why nothing was. A row whose player
+  is not installed says what to install. The export is made by `dithrkit dev`, which the
+  editor now asks for it, and it does not touch the `dist/main.js` a playing game runs
+  from. A desktop program for another system is still the command's (`--target`).
 
 - **Exports carry the notices of what is in the player.** The web export, the desktop
   export and each desktop archive now have a `NOTICES.txt` with the licenses of dithr,

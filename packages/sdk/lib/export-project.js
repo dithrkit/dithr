@@ -2,7 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { findBinary } = require("./binary.js");
+const { findBinary, platformPackage } = require("./binary.js");
 const { buildSync, detectBuild, makeBuildDir } = require("./build-helper.js");
 const { checkScreen, missingFiles, readCartJson } = require("./cart-files.js");
 const { cartFileList, cartFileName, writeCartFile } = require("./cart-writer.js");
@@ -15,13 +15,15 @@ const { resolveWebConfig, webConfigScript } = require("./web-config.js");
 
 /**
  * Why an export stopped: `message` says what, `hint` (when set) what to do.
- * `reason` is "build" when the project's code did not build.
+ * `reason` is "build" when the project's code did not build, and
+ * "other-carts" when the desktop export's folder holds other cart files,
+ * which `otherCarts` then names.
  */
 class ExportError extends Error {
     /**
      * @param {string} message
      * @param {string} [hint]
-     * @param {"build"} [reason]
+     * @param {"build" | "other-carts"} [reason]
      */
     constructor(message, hint, reason) {
         super(message);
@@ -46,7 +48,56 @@ function asExportError(error, entryHint = false) {
         entryHint && /entry point|Runtime path/.test(message)
             ? 'If the entry point is a build output, run "dithrkit build" first.'
             : undefined;
-    return new ExportError(message, hint);
+    const others = error instanceof Error ? error.otherCarts : undefined;
+    const wrapped = new ExportError(message, hint, others ? "other-carts" : undefined);
+    if (others) wrapped.otherCarts = others;
+    return wrapped;
+}
+
+/**
+ * The web player's two files, from @dithrkit/wasm.
+ *
+ * @param {(pkg: string) => { jsPath: string, wasmPath: string }} [load]  Loads the package (tests)
+ * @returns {{ jsPath: string, wasmPath: string, missing?: undefined } | { missing: "package" | "files" }}
+ */
+function findWebPlayer(load = require) {
+    let wasmPkg;
+    try {
+        wasmPkg = load("@dithrkit/wasm");
+    } catch {
+        return { missing: "package" };
+    }
+    if (!fs.existsSync(wasmPkg.jsPath) || !fs.existsSync(wasmPkg.wasmPath)) {
+        return { missing: "files" };
+    }
+    return { jsPath: wasmPkg.jsPath, wasmPath: wasmPkg.wasmPath };
+}
+
+/**
+ * What has to be installed before each export can be made, as a command to
+ * run: nothing for one that can be. The cart file and the cartridge picture
+ * need nothing but the SDK.
+ *
+ * @param {{
+ *   web?: (pkg: string) => { jsPath: string, wasmPath: string },
+ *   desktop?: (pkg: string) => string,
+ * }} [load]  Load the packages (tests)
+ * @returns {{ web?: string, desktop?: string }}
+ */
+function exportNeeds(load = {}) {
+    const needs = {};
+    const web = findWebPlayer(load.web);
+    if (web.missing === "package") needs.web = "npm install @dithrkit/wasm";
+    else if (web.missing) needs.web = "npm install --force @dithrkit/wasm";
+
+    const pkg = platformPackage();
+    const found = findBinary(load.desktop);
+    if (found.lines) {
+        if (!pkg) needs.desktop = "a system dithr has a player for";
+        else if (/is not installed/.test(found.lines[0])) needs.desktop = `npm install ${pkg}`;
+        else needs.desktop = `npm install --force ${pkg}`;
+    }
+    return needs;
 }
 
 /**
@@ -198,17 +249,14 @@ function exportWeb({ root, cart, code, log }, out, shownOut, shellOverride) {
     }
 
     // Resolve WASM runtime
-    let wasmPkg;
-    try {
-        wasmPkg = require("@dithrkit/wasm");
-    } catch {
+    const wasmPkg = findWebPlayer();
+    if (wasmPkg.missing === "package") {
         throw new ExportError(
             "@dithrkit/wasm is not installed.",
             "Install it: npm install @dithrkit/wasm",
         );
     }
-
-    if (!fs.existsSync(wasmPkg.jsPath) || !fs.existsSync(wasmPkg.wasmPath)) {
+    if (wasmPkg.missing) {
         throw new ExportError(
             "WASM runtime files not found in @dithrkit/wasm.",
             "The package may not have been built yet.",
@@ -297,4 +345,4 @@ function exportDesktopTargets({ root, cart, code, log }, out, shownOut, desktopT
     return { target: "desktop", dir: out, files };
 }
 
-module.exports = { ExportError, exportProject };
+module.exports = { ExportError, exportNeeds, exportProject };

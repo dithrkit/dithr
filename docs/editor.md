@@ -113,7 +113,8 @@ in a window of that shape; at 1X to 4X it has its own size, `display.width` by
 screen. There it plays on while you work on other tabs, and Esc goes to the game.
 
 **SET LABEL** puts the picture the game shows on the
-[cartridge](cart-format.md#label-art) that `dithrkit export --png` makes. PAUSE
+[cartridge](cart-format.md#label-art) that the Cartridge row of EXPORT makes, on
+the CART page of SETTINGS (or `dithrkit export --png`). PAUSE
 and STEP first, to choose the frame. The picture is saved as the file `cart.json`
 names as its `label`, or as `label.png`, which `cart.json` then names. The editor
 asks before it replaces one. A game in [expand mode](cart-format.md#expand-mode)
@@ -403,14 +404,25 @@ built-in one until CUSTOMIZE gives the project a copy to change,
 has the file's path, and DEFAULT goes back to the built-in page and keeps the
 file. A file the project already has there is used as it is, not written over.
 
-**EXPORT** makes the game into something to share, without a terminal. Cart
-file writes one file with the whole game, `build/<title>.dithr`, which anyone
-who has dithr plays: what `dithrkit export --cart` writes. A press saves
-everything first, as RUN does, and the row then says what was written and how
-large it is, or why nothing was. Code that does not build is not exported:
-PROBLEMS on the CODE tab lists what stops it. A game that is playing plays on,
-and its code is not touched. The other exports are still `dithrkit export`'s,
-as [the first-game guide](first-game.md#7-share-it) lists them. The export is the work of
+**EXPORT** makes the game into something to share, without a terminal. Each
+row is one of the things [`dithrkit export`](cli.md) makes, written where the
+command writes it:
+
+| Row       | Writes                                                              | For                                                       |
+| --------- | ------------------------------------------------------------------- | --------------------------------------------------------- |
+| Cart file | `build/<title>.dithr`                                               | Anyone who has dithr: one file with the whole game        |
+| Cartridge | `build/<title>.dithr.png`                                           | The same file in a picture of a cartridge, with the label |
+| Web page  | `build/web/`, a folder with the page, the player and the game       | A website: the game plays in the browser                  |
+| Desktop   | `build/desktop/`, the player for the system you are on and the game | People on that system, with nothing to install            |
+
+A press saves everything first, as RUN does, and the row then says what was
+written and how large it is, or why nothing was. Code that does not build is
+not exported: PROBLEMS on the CODE tab lists what stops it. A game that is
+playing plays on, and its code is not touched. The web page and the desktop
+program are made with players that are packages of their own, which come with
+the SDK: a row whose package is not there says what to install, and can be
+pressed once it is. A desktop program for another system is the command's:
+`dithrkit export --desktop --target`. The export is the work of
 `dithrkit dev`, which started the editor; an editor started any other way says
 so in the pane.
 

@@ -83,6 +83,11 @@ game's logs and uncaught errors; the terminal shows them too. Type errors do
 not stop the build or the game. `dithrkit dev` sends these to the runtime on
 its standard input, one JSON object per line.
 
+EXPORT on the CART page of the editor's settings exports the game without
+another terminal: the cart file, the cartridge picture, the web page and the
+desktop program for this system, each where `dithrkit export` writes it.
+`dithrkit dev` makes them when the editor asks, and prints what it wrote.
+
 ```bash
 dithrkit dev
 ```

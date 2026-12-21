@@ -3452,22 +3452,40 @@ static void prv_reply(dtr_host_t *host, const char *line)
     prv_host_frames(host, 2);
 }
 
+// The last line written to a stream opened to be read too, without its newline
+static const char *prv_last_written(FILE *stream)
+{
+    static char line[8192];
+    const char *text = prv_written(stream);
+    size_t      len  = SDL_strlen(text);
+    size_t      from;
+
+    if (len > 0 && text[len - 1] == '\n') {
+        --len;
+    }
+    for (from = len; from > 0 && text[from - 1] != '\n'; --from) {}
+    SDL_memcpy(line, text + from, len - from);
+    line[len - from] = '\0';
+    return line;
+}
+
 /*
  * EXPORT on the CART page: the editor asks dithrkit dev, which is not there
- * until it says so, and the row says how the export went.
+ * until it says so, and each row says how its export went, or what it needs.
  */
 static void test_cart_page_export(void)
 {
-    static const char           hello[] = "{\"reply\":{\"hello\":[\"export\"]}}\n";
+    static const char           hello[] = "{\"reply\":{\"hello\":[\"export\",\"can-export\"]}}\n";
     static const char           asked[] = "test_editor_ui_requests.txt";
     const char                 *shown   = "cartPage.cartExportShown()";
+    const char                 *cart    = "cartPage.cartExportShown().split('|')[0]";
+    const char                 *web     = "cartPage.cartExportShown().split('|')[2]";
     const dtr_console_options_t options = {
         .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
     dtr_host_t    *host;
     dtr_console_t *editor;
     FILE          *input;
     FILE          *output;
-    const char    *text;
 
     prv_write_project(CART_JSON);
     host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -3482,11 +3500,12 @@ static void test_cart_page_export(void)
 
     // An editor that dithrkit dev did not start says so, and asks for nothing
     DTR_ASSERT_EQ_STR(prv_js(editor, shown),
-                      "Start the editor with dithrkit dev to export from here|cart:idle:build/");
+                      "Start the editor with dithrkit dev to export from here|"
+                      "cart:idle:build/|png:idle:build/|web:idle:build/web/|"
+                      "desktop:idle:build/desktop/");
     prv_click_button(editor, "cart:export:cart");
     prv_host_frames(host, 2);
-    text = prv_written(output);
-    DTR_ASSERT_EQ_STR(text, "");
+    DTR_ASSERT_EQ_STR(prv_written(output), "");
 
     // dithrkit dev says what it can be asked for: the line goes
     input = fopen("test_editor_ui_input.txt", "w+b");
@@ -3499,7 +3518,21 @@ static void test_cart_page_export(void)
     }
     DTR_ASSERT(dtr_dev_channel_ended(host->channel));
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, shown), "cart:idle:build/");
+    DTR_ASSERT_EQ_STR(prv_js(editor, shown),
+                      "cart:idle:build/|png:idle:build/|web:idle:build/web/|"
+                      "desktop:idle:build/desktop/");
+
+    // The page asks, when it opens, what each export needs installed: a row that
+    // needs something says what, and exports nothing
+    prv_ctrl(editor, SDL_SCANCODE_COMMA);
+    prv_ctrl(editor, SDL_SCANCODE_COMMA);
+    DTR_ASSERT_EQ_STR(prv_last_written(output), "dithr-request: {\"id\":1,\"do\":\"can-export\"}");
+    prv_reply(host,
+              "{\"reply\":{\"id\":1,\"ok\":true,"
+              "\"needs\":{\"web\":\"npm install @dithrkit/wasm\"}}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, web), "web:needs:Needs npm install @dithrkit/wasm");
+    prv_click_button(editor, "cart:export:web");
+    DTR_ASSERT_EQ_STR(prv_last_written(output), "dithr-request: {\"id\":1,\"do\":\"can-export\"}");
 
     // A press writes a title being typed, then asks; no second export starts before the answer
     prv_click_button(editor, "cart:title");
@@ -3507,68 +3540,91 @@ static void test_cart_page_export(void)
     prv_type(editor, "Coins");
     prv_click_button(editor, "cart:export:cart");
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"title\": \"Coins\"") != NULL);
-    DTR_ASSERT_EQ_STR(prv_js(editor, shown), "cart:working:Exporting\xE2\x80\xA6");
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:working:Exporting\xE2\x80\xA6");
     prv_click_button(editor, "cart:export:cart");
-    text = prv_written(output);
-    DTR_ASSERT_EQ_STR(text, "dithr-request: {\"id\":1,\"do\":\"export\",\"target\":\"cart\"}\n");
+    prv_click_button(editor, "cart:export:png");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":2,\"do\":\"export\",\"target\":\"cart\"}");
 
     // An answer to another request changes nothing; its own says what was written
     prv_reply(host, "{\"reply\":{\"id\":9,\"ok\":true,\"dir\":\"x\",\"files\":[\"y\"]}}");
-    DTR_ASSERT_EQ_STR(prv_js(editor, shown), "cart:working:Exporting\xE2\x80\xA6");
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:working:Exporting\xE2\x80\xA6");
     prv_reply(host,
-              "{\"reply\":{\"id\":1,\"ok\":true,\"dir\":\"build\","
+              "{\"reply\":{\"id\":2,\"ok\":true,\"dir\":\"build\","
               "\"files\":[\"coins.dithr\"],\"bytes\":14336}}");
-    DTR_ASSERT_EQ_STR(prv_js(editor, shown), "cart:done:build/coins.dithr, 14 KB");
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:done:build/coins.dithr, 14 KB");
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Exported: build/coins.dithr, 14 KB");
+
+    // After an export the page asks again what is needed: the package is there now
+    DTR_ASSERT_EQ_STR(prv_last_written(output), "dithr-request: {\"id\":3,\"do\":\"can-export\"}");
+    prv_reply(host, "{\"reply\":{\"id\":3,\"ok\":true,\"needs\":{}}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, web), "web:idle:build/web/");
+
+    // Several files are named as their folder
+    prv_click_button(editor, "cart:export:web");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":4,\"do\":\"export\",\"target\":\"web\"}");
+    prv_reply(host,
+              "{\"reply\":{\"id\":4,\"ok\":true,\"dir\":\"build/web\","
+              "\"files\":[\"index.html\",\"dithr.js\"],\"bytes\":1400000}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, web), "web:done:build/web/, 2 files, 1.3 MB");
+    // The cart file's row still says what its own export came to
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:done:build/coins.dithr, 14 KB");
 
     // Code that does not build: the row says so, and the bar where the reasons are
     prv_click_button(editor, "cart:export:cart");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":6,\"do\":\"export\",\"target\":\"cart\"}");
     prv_reply(host,
-              "{\"reply\":{\"id\":2,\"ok\":false,\"reason\":\"build\","
+              "{\"reply\":{\"id\":6,\"ok\":false,\"reason\":\"build\","
               "\"error\":\"The build failed, so nothing was exported.\"}}");
-    DTR_ASSERT_EQ_STR(prv_js(editor, shown), "cart:failed:Not exported: the code does not build");
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:failed:Not exported: the code does not build");
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"),
                       "Not exported: PROBLEMS on the CODE tab lists what stops the build");
 
     // Any other reason is given as it came, and what to do about it on the bar
-    prv_click_button(editor, "cart:export:cart");
+    prv_click_button(editor, "cart:export:desktop");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":8,\"do\":\"export\",\"target\":\"desktop\"}");
     prv_reply(host,
-              "{\"reply\":{\"id\":3,\"ok\":false,\"error\":\"The cart has no room\","
-              "\"hint\":\"Make room\"}}");
-    DTR_ASSERT_EQ_STR(prv_js(editor, shown), "cart:failed:Not exported: The cart has no room");
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Make room");
-
-    // Several files are named as their folder
-    prv_click_button(editor, "cart:export:cart");
-    prv_reply(host,
-              "{\"reply\":{\"id\":4,\"ok\":true,\"dir\":\"build/web\","
-              "\"files\":[\"index.html\",\"dithr.js\"],\"bytes\":1400000}}");
-    DTR_ASSERT_EQ_STR(prv_js(editor, shown), "cart:done:build/web/, 2 files, 1.3 MB");
+              "{\"reply\":{\"id\":8,\"ok\":false,"
+              "\"error\":\"build/desktop already holds old.dithr: delete it first\","
+              "\"hint\":\"The player runs the only cart file in its folder\"}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[3]"),
+                      "desktop:failed:Not exported: build/desktop already holds old.dithr: "
+                      "delete it first");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "The player runs the only cart file in its folder");
 
     // Sizes as a person reads them
     DTR_ASSERT_EQ_STR(prv_js(editor, "[812, 1024, 1400000].map(cartExport.sizeText).join()"),
                       "812 bytes,1 KB,1.3 MB");
 
     // No answer: the wait ends, and another export can start
-    prv_click_button(editor, "cart:export:cart");
-    DTR_ASSERT_EQ_STR(prv_js(editor, shown), "cart:working:Exporting\xE2\x80\xA6");
+    prv_click_button(editor, "cart:export:png");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":10,\"do\":\"export\",\"target\":\"png\"}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
+                      "png:working:Exporting\xE2\x80\xA6");
     prv_frames(editor, 30 * 60);
-    DTR_ASSERT_EQ_STR(prv_js(editor, shown),
-                      "cart:failed:Not exported: no answer from dithrkit dev");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
+                      "png:failed:Not exported: no answer from dithrkit dev");
     // Its answer, late, is dropped
-    prv_reply(host, "{\"reply\":{\"id\":5,\"ok\":true,\"dir\":\"build\",\"files\":[\"z\"]}}");
-    DTR_ASSERT_EQ_STR(prv_js(editor, shown),
-                      "cart:failed:Not exported: no answer from dithrkit dev");
-    prv_click_button(editor, "cart:export:cart");
-    text = prv_written(output);
-    DTR_ASSERT(strstr(text, "dithr-request: {\"id\":6,\"do\":\"export\",\"target\":\"cart\"}\n") !=
-               NULL);
+    prv_reply(host, "{\"reply\":{\"id\":10,\"ok\":true,\"dir\":\"build\",\"files\":[\"z\"]}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
+                      "png:failed:Not exported: no answer from dithrkit dev");
+    prv_click_button(editor, "cart:export:png");
+    DTR_ASSERT_EQ_STR(prv_last_written(output),
+                      "dithr-request: {\"id\":12,\"do\":\"export\",\"target\":\"png\"}");
+    prv_reply(host,
+              "{\"reply\":{\"id\":12,\"ok\":true,\"dir\":\"build\","
+              "\"files\":[\"coins.dithr.png\"],\"bytes\":812}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
+                      "png:done:build/coins.dithr.png, 812 bytes");
 
     // dithrkit dev gone, so that the request cannot be written: the row says so at once
-    prv_reply(host, "{\"reply\":{\"id\":6,\"ok\":true,\"dir\":\"build\",\"files\":[\"z\"]}}");
     dtr_host_ask_on(host, NULL);
     prv_click_button(editor, "cart:export:cart");
-    DTR_ASSERT_EQ_STR(prv_js(editor, shown),
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart),
                       "cart:failed:Not exported: dithrkit dev could not be asked");
 
     dtr_host_destroy(host);
