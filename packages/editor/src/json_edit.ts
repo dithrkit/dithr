@@ -284,6 +284,41 @@ export function setEditorNumber(text: string, key: string, value: number): strin
     return append(text, editor.object, `${JSON.stringify(key)}: ${number}`);
 }
 
+/**
+ * Set a value of a cart.json, `['title']` or `['timing', 'fps']`, to a text, a
+ * number or a yes or no, changing nothing else in it. One that is new goes
+ * after the last of `before` that is there, the members it comes after, or at
+ * the end; a section that is new is made for it. Null when the text is not a
+ * JSON object, or the section is something else.
+ */
+export function setValue(
+    text: string,
+    steps: string[],
+    value: string | number | boolean,
+    before: string[] = [],
+): string | null {
+    const root = rootOf(text);
+    if (!root) return null;
+    const name = steps[steps.length - 1];
+    const json = JSON.stringify(value);
+    const member = `${JSON.stringify(name)}: ${json}`;
+    let inside = root;
+
+    if (steps.length > 1) {
+        const section = memberOf(root, steps[0]);
+        if (!section) return append(text, root, `${JSON.stringify(steps[0])}: { ${member} }`);
+        if (!section.object) return null;
+        inside = section.object;
+    }
+    const old = memberOf(inside, name);
+    if (old) return splice(text, old.valueStart, old.valueEnd, json);
+    for (let at = before.length - 1; at >= 0; at--) {
+        const prior = memberOf(inside, before[at]);
+        if (prior) return addAfter(text, prior, member);
+    }
+    return append(text, inside, member);
+}
+
 /** Set a member of a cart.json to a list of paths. */
 function setList(text: string, key: string, paths: string[]): string | null {
     const root = rootOf(text);

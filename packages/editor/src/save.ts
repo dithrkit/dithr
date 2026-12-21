@@ -526,6 +526,12 @@ function codeDirty(idx: number): boolean {
     return idx === st.fileIdx ? st.dirty : st.openFiles[idx].dirty;
 }
 
+/** The open code file at a path when it has unsaved edits, or -1: rewriteFile then leaves it. */
+export function unsavedCode(path: string): number {
+    const idx = openFileIndex(path);
+    return idx >= 0 && codeDirty(idx) ? idx : -1;
+}
+
 /** Read an asset file (at path) into the editor; false if it could not be. */
 function loadKind(kind: SaveKind, text: string, path: string): boolean {
     switch (kind) {

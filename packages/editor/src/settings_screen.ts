@@ -1,14 +1,18 @@
 // ─── The settings page ───────────────────────────────────────────────────────
 //
 // Opened with Mod+, or the SETTINGS button at the right of the top bar. It
-// fills the window: a bar with its name and the cross that closes it, a pane
-// for each part of the editor with its settings, and at the foot the files
-// they are kept in (see settings.ts). Every change is saved at once, so there
-// is nothing to confirm: the bar says so, or says what went wrong.
+// fills the window: a bar with its name, its two pages and the cross that
+// closes it. EDITOR has a pane for each part of the editor with its settings,
+// and at the foot the files they are kept in (see settings.ts). CART is the
+// form for what cart.json says about the game (cart_page.ts). Every change is
+// saved at once, so there is nothing to confirm: the bar says so, or says
+// what went wrong.
 //
-// Up and Down choose a setting, Left and Right change it, and Esc or Mod+,
-// closes the page. The controls are the kit's, pressed as they are drawn.
+// On EDITOR, Up and Down choose a setting and Left and Right change it. Esc
+// or Mod+, closes the page. The controls are the kit's, pressed as they are
+// drawn.
 
+import { drawCartPage, settleCartPage } from './cart_page.js';
 import { closeAskOpen } from './close_ask.js';
 import { CODE_FONT, FONT_SIZES } from './config.js';
 import { fileOpOpen } from './file_ops.js';
@@ -76,8 +80,14 @@ const CONTROL_X = 92;
 const OWNER_X = 560;
 /** Where the paths at the foot start. */
 const WHERE_X = 160;
-/** What the bar says while there is no message. */
-const HINT = 'Up/Down choose   Left/Right change   Saved as you change them';
+/** The pages, and what the bar says on each while there is no message. */
+export const PAGE_EDITOR = 0;
+export const PAGE_CART = 1;
+const PAGES = ['EDITOR', 'CART'];
+const HINTS = [
+    'Up/Down choose   Left/Right change   Saved as you change them',
+    'Kept in cart.json, saved as you change them',
+];
 /** The indents offered, in spaces. */
 const INDENTS = Array.from({ length: MAX_INDENT }, (_, idx) => idx + 1);
 
@@ -197,6 +207,8 @@ const ROWS: Row[] = GROUPS.flatMap((group) => group.rows);
 
 /** Open or close the settings page. */
 export function toggleSettings(): void {
+    // A text being typed on the cart's page is written, not dropped
+    if (st.settingsOpen) settleCartPage();
     st.settingsOpen = !st.settingsOpen;
     // Neither a control of the tab under it nor one of its own keeps the keys
     kit.setFocus(null);
@@ -222,7 +234,16 @@ export function updateSettingsScreen(): boolean {
         toggleSettings();
         return true;
     }
-    if (!st.settingsOpen) return false;
+    if (!st.settingsOpen) {
+        // The game may have closed the page, with a text half typed on it
+        settleCartPage();
+        return false;
+    }
+    if (st.settingsPage === PAGE_CART) {
+        // Esc in a field of the form puts its text back: the field takes it
+        if (key.btnp(key.ESCAPE) && !kit.typing()) toggleSettings();
+        return true;
+    }
     if (key.btnp(key.ESCAPE)) toggleSettings();
     else if (key.btnr(key.UP)) st.settingsRow = Math.max(0, st.settingsRow - 1);
     else if (key.btnr(key.DOWN)) st.settingsRow = Math.min(ROWS.length - 1, st.settingsRow + 1);
@@ -231,7 +252,17 @@ export function updateSettingsScreen(): boolean {
     return true;
 }
 
-/** The bar of the page: its name, what became of the last change, and the cross. */
+/** Show one of the pages. */
+export function showSettingsPage(page: number): void {
+    if (page === st.settingsPage) return;
+    st.msg = '';
+    // After that: the bar says what was written of a text that was being typed
+    settleCartPage();
+    kit.setFocus(null);
+    st.settingsPage = page;
+}
+
+/** The bar of the page: its name, its pages, what became of the last change, and the cross. */
 function drawBar(bar: DithrRect, disabled: boolean): void {
     const top = bar.y + ((bar.h - kit.size.ctrl) >> 1);
     const cross = {
@@ -240,11 +271,21 @@ function drawBar(bar: DithrRect, disabled: boolean): void {
         w: kit.size.ctrl,
         h: kit.size.ctrl,
     };
-    const left = bar.x + kit.size.inner + kit.textW('SETTINGS') + kit.size.group;
+    const pagesX = bar.x + kit.size.inner + kit.textW('SETTINGS') + kit.size.group;
+    const left = pagesX + kit.tabsW(PAGES) + kit.size.group;
+    const hint = HINTS[st.settingsPage];
 
     kit.fill(bar, kit.theme.bar);
     kit.label({ x: bar.x + kit.size.inner, y: bar.y, w: bar.w, h: bar.h }, 'SETTINGS');
-    kit.label({ x: left, y: bar.y, w: cross.x - kit.size.group - left, h: bar.h }, st.msg || HINT, {
+    const page = kit.tabs(
+        'settings:page',
+        { x: pagesX, y: bar.y, w: left - pagesX, h: bar.h },
+        PAGES,
+        st.settingsPage,
+        { bar: true, disabled },
+    );
+    if (page.changed) showSettingsPage(page.value);
+    kit.label({ x: left, y: bar.y, w: cross.x - kit.size.group - left, h: bar.h }, st.msg || hint, {
         kind: st.msg ? 'plain' : 'dim',
         align: 'right',
     });
@@ -301,6 +342,11 @@ export function drawSettingsScreen(): void {
 
     kit.fill({ x: 0, y: 0, w: sys.width(), h: sys.height() }, kit.theme.back);
     drawBar(bar, disabled);
+    if (st.settingsPage === PAGE_CART) {
+        const area = { x: GAP, y: top, w: wide, h: sys.height() - GAP - top };
+        drawCartPage(area, disabled, toggleSettings);
+        return;
+    }
     for (const group of GROUPS) {
         const tall = kit.size.title + group.rows.length * ROW_H - ROW_GAP + kit.size.inner;
         const { body } = kit.pane(

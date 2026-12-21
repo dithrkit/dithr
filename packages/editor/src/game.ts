@@ -26,6 +26,7 @@
 import { st } from './state.js';
 import { FOOTBG, FOOTFG, TAB_GAME, UI_BLACK, textMid } from './config.js';
 import { buildDue } from './build_wait.js';
+import { settleCartPage } from './cart_page.js';
 import { saveAllCode } from './buffer.js';
 import { fileExists, normalPath } from './fileio.js';
 import { MOD_NAME, modKey, status } from './helpers.js';
@@ -158,6 +159,8 @@ function uncoverGame(): void {
  * about it: the game would not be what the editor shows.
  */
 export function play(): void {
+    // The game reads cart.json: a text being typed on the settings' CART page is written first
+    settleCartPage();
     const saved = saveAllCode() >= 0;
 
     // The game loads its assets from disk: write unsaved ones first. The host

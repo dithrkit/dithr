@@ -102,6 +102,7 @@ export const st = {
     helpKeys: false, // ... the list of keys
     settingsOpen: false, // show the settings page (settings_screen.ts)
     settingsRow: 0, // the setting chosen on it
+    settingsPage: 0, // which of its pages shows: the editor's, or the cart's (cart_page.ts)
 
     // map editor state
     mapCamX: 0, // viewport offset in tiles

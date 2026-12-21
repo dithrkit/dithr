@@ -10,7 +10,7 @@
 // (problems.ts), `game` the GAME tab (game.ts), `filesPane` the code tab's tree of files (files_pane.ts), `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
-// `setEditorNumber` its edit of cart.json (`jsonEdit` the module), and `openFile` opens a code file.
+// `setEditorNumber` its edit of cart.json (`jsonEdit` the module), `cartForm` what the settings' CART page holds (cart_form.ts), and `openFile` opens a code file.
 // `sheetStrip` is the sheet of the sprite and map tabs,
 // `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `fontData`, `fonts`, `fontLayout` and `fontView` are the FONT tab's, `shownNewFont` its pop-up for a new one, `fold` which side columns are folded away (fold.ts), `paneWidth` how wide they are (pane_width.ts), `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
@@ -42,6 +42,7 @@ import {
     startOfShown,
     startRow,
 } from "../../packages/editor/src/levels.js";
+import * as cartForm from "../../packages/editor/src/cart_form.js";
 import { setEditorNumber } from "../../packages/editor/src/json_edit.js";
 import * as jsonEdit from "../../packages/editor/src/json_edit.js";
 import { musNames, saveMusToDisk } from "../../packages/editor/src/music_data.js";
@@ -160,6 +161,7 @@ Object.assign(globalThis, {
     reserveLevelFile,
     setEditorNumber,
     jsonEdit,
+    cartForm,
     settleSprites,
     musNames,
     saveMusToDisk,

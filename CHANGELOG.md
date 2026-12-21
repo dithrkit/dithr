@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- **A CART page in the editor's settings.** SETTINGS has two pages now: EDITOR, with what
+  it had, and CART, a form for what `cart.json` says about the game. It starts with the
+  title, author, version, app id and description, the frames a second and the fixed
+  updates a second. Each value is written into `cart.json` as it is changed, within the
+  limits the engine has, and the rest of the file is left as it is. While `cart.json` is
+  open on the CODE tab with edits that are not saved, the form waits for them to be saved.
+
 ### Fixed
 
 - **A cart that saves nothing leaves no save folder.** Opening a cart made its folder in
