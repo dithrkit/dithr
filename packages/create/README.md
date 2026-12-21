@@ -40,11 +40,8 @@ my-game/
 ├── .editorconfig
 ├── .gitignore
 ├── README.md
-├── src/
-│   └── main.ts
-└── assets/
-    ├── sprites/
-    └── maps/
+└── src/
+    └── main.ts
 ```
 
 ## License

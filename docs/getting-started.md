@@ -37,12 +37,12 @@ my-game/
 ├── .editorconfig
 ├── .gitignore
 ├── README.md
-├── src/
-│   └── main.ts         # Game entry point
-└── assets/
-    ├── sprites/
-    └── maps/
+└── src/
+    └── main.ts         # Game entry point
 ```
+
+The editor saves what you draw and compose beside `cart.json`: `sprites.hex`,
+`flags.hex`, a file for each map, `sfx.json` and `music.json`.
 
 Games are written in TypeScript. `src/main.ts` is bundled to `dist/main.js`,
 which is what the runtime loads.

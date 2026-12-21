@@ -166,6 +166,7 @@ function tables(tab: number): HelpBox[] {
                     [`${MOD}+G`, 'Go to a line by its number'],
                     [`${MOD}+Left and Right`, 'A word along'],
                     ['Home', 'The first letter of the line, then its start'],
+                    [`${MOD}+Home · End`, 'The start of the file · its end'],
                     ['Shift+arrows', 'Select'],
                     [`${MOD}+A`, 'Select everything'],
                     ['Double-click', 'Select a word; a third click, the line'],

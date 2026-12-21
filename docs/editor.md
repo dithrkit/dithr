@@ -154,7 +154,8 @@ opens a second field for the new text, and the list shows what each line
 becomes before you change anything. A replacement is an edit like any other:
 undo takes it back, and SAVE ALL writes it.
 
-Ctrl+G goes to a line, and Ctrl+B hides the column at the left.
+Ctrl+G goes to a line, Ctrl+Home and Ctrl+End go to the start of the file and
+its end, and Ctrl+B hides the column at the left.
 
 ![What gfx has that starts with s, with the arguments of each](editor/complete.png)
 

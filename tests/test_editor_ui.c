@@ -1988,6 +1988,46 @@ static void test_code_keys_after_a_click(void)
     DTR_PASS();
 }
 
+/**
+ * Ctrl+Home and Ctrl+End go to the start of the file and its end, and with
+ * Shift they select up to there.
+ */
+static void test_code_file_start_and_end(void)
+{
+    dtr_console_t *con = prv_open();
+
+    prv_ctrl(con, SDL_SCANCODE_END);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.anchor === null, st.cy === st.buf.length - 1,"
+                             " st.cx === st.buf[st.cy].length, st.cy > 3].join()"),
+                      "true,true,true,true");
+    prv_ctrl(con, SDL_SCANCODE_HOME);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.anchor === null, st.cy, st.cx].join()"), "true,0,0");
+
+    // With Shift the text from the caret to the end is selected, and typing replaces it
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_END);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.anchor.y, st.anchor.x, st.cy === st.buf.length - 1].join()"),
+                      "3,0,true");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.buf.length, st.buf[3], st.cy].join('|')"), "4||3");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+
+    // And back from the end to the start
+    prv_ctrl(con, SDL_SCANCODE_END);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_HOME);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.anchor.y === st.buf.length - 1, st.cy, st.cx].join()"),
+                      "true,0,0");
+    // A plain Ctrl+Home lets go of the selection
+    prv_ctrl(con, SDL_SCANCODE_HOME);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.anchor === null"), "true");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_code_click_when_scrolled(void)
 {
     dtr_console_t *con = prv_open();
@@ -18055,6 +18095,7 @@ int main(void)
     DTR_RUN_TEST(test_code_click_places_cursor);
     DTR_RUN_TEST(test_code_double_and_triple_click);
     DTR_RUN_TEST(test_code_keys_after_a_click);
+    DTR_RUN_TEST(test_code_file_start_and_end);
     DTR_RUN_TEST(test_code_click_when_scrolled);
     DTR_RUN_TEST(test_code_font_size);
     DTR_RUN_TEST(test_sprite_palette_and_canvas);

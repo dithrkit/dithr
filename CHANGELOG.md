@@ -74,6 +74,15 @@ a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
   lines at its left and top, on the Sprites tab and on the Map tab, so a new project's
   sheet is a grid of squares to click and not a black box. No line is drawn over a
   sprite that has a drawing. The guides' pictures of the two tabs are retaken.
+- **Ctrl+Home and Ctrl+End in the code.** They go to the start of the file and to its
+  end, and with Shift they select up to there. Before, they did nothing.
+- **A new project has no empty `assets/` folders.** `dithrkit create` made
+  `assets/sprites/` and `assets/maps/`, which the editor never writes to: it saves the
+  sheet, the maps and the sounds beside `cart.json`. A project made before can delete
+  them if they are empty. `assets/` is still the place for other files a game ships.
+- **The first-game guide says what its reader has to find out.** After the room is
+  filled, `=` zooms the map in again; mistakes in the code are looked for when it is
+  saved; and the game's title and buttons are on the CART page of SETTINGS.
 
 ### Fixed
 
@@ -97,6 +106,11 @@ a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
   takes its place. A second press, or Home, End or an arrow key, leaves the number to be
   changed digit by digit; Ctrl+A or a double press chooses it again. This is every
   number box in the editor.
+- **A tip stayed up while the pointer was over the game.** With the game beside the
+  editor, the editor was told nothing of the pointer once it was over the game's
+  picture, so a button the pointer had left stayed lit and its tip stayed over the
+  game. The editor now hears where the pointer is there too; clicks, the wheel and the
+  position the game reads are as they were.
 
 ### Removed
 
