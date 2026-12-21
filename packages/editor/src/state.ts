@@ -130,6 +130,7 @@ export const st = {
     mapPickScrollX: 0, // the sheet's first column and row in the map tab
     mapPickScrollY: 0,
     mapZoom: 1, // zoom of the map view, 1 to MAP_ZOOM_MAX; set from mapOpenZoom when a project opens
+    mapFit: false, // the view shows the whole map instead, at the largest tile that lets it
     mapHoverX: -1, // tile coord under cursor (-1 = none)
     mapHoverY: -1,
     mapDirty: false, // unsaved map changes

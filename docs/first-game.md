@@ -71,17 +71,16 @@ size 40 × 22 tiles, and press CREATE. That is the size of the game's screen:
 
 ![The Map tab, with walls and coins painted](first-game/map.png)
 
-1. **Show the whole map.** Press **-** until all of it is in view. The tiles
-   are small now, which is enough for the next two steps.
+1. **Show the whole map.** Press **FIT**, beside Zoom over the map's corner, or
+   the **0** key.
 2. **Fill it with wall.** Click the wall in SHEET. Press **R** for the rectangle
    tool, and drag from one corner of the map to the opposite one.
 3. **Empty the inside.** The right button paints with nothing, so it erases.
    Drag with the right button from the cell inside one corner to the cell
    inside the opposite corner. A wall one tile thick is left around the room.
-4. **Add walls inside.** Press **=** to come closer again: the arrow keys, or
-   Space and a drag, move the map. Press **B** for the pen and paint a few
-   walls with the left button. Leave the cell inside the top left corner empty:
-   the player starts there.
+4. **Add walls inside.** Press **B** for the pen and paint a few walls with the
+   left button. Leave the cell inside the top left corner empty: the player
+   starts there.
 5. **Put the coins down.** Click the coin in SHEET and click wherever you want
    one. Check that each can be reached.
 

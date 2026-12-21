@@ -353,6 +353,7 @@ function mapCards(): TourStep[] {
                       ['Arrows', 'move the view'],
                       ['Space+drag', 'move it too'],
                       ['- and =', 'zoom out, and in'],
+                      ['0', 'fit the whole map'],
                       ['Home', 'the view as it opens'],
                   ],
               }
@@ -366,6 +367,7 @@ function mapCards(): TourStep[] {
                       ['Arrows', 'move the view'],
                       ['Space+drag', 'move it too'],
                       ['- and =', 'zoom out, and in'],
+                      ['0', 'fit the whole map'],
                       ['Home', 'the view as it opens'],
                   ],
               },
