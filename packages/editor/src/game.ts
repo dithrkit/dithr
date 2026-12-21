@@ -26,7 +26,7 @@
 import { st } from './state.js';
 import { FOOTBG, FOOTFG, TAB_GAME, UI_BLACK, textMid } from './config.js';
 import { buildDue } from './build_wait.js';
-import { gameStartsNow, settleCartPage } from './cart_page.js';
+import { cartPageAsks, cartPageWaits, gameStartsNow, settleCartPage } from './cart_page.js';
 import { saveAllCode } from './buffer.js';
 import { fileExists, normalPath } from './fileio.js';
 import { MOD_NAME, modKey, status } from './helpers.js';
@@ -279,8 +279,13 @@ export function setPopOut(out: boolean): void {
 export function updateGameKeys(): void {
     // What is asked on a tab goes with it, and what was typed or drawn there too: the game
     // comes to the front once it is answered
-    const held = !dev.popOut() && st.activeTab !== TAB_GAME && tabAskOpen();
-    if (waiting && !buildDue() && !held) start();
+    // The CART page waits for what is to press a button of the game: a key is that, not a shortcut
+    const bound = st.settingsOpen && cartPageWaits();
+    // ... or asks, as a tab does
+    const held =
+        (!dev.popOut() && st.activeTab !== TAB_GAME && tabAskOpen()) ||
+        (st.settingsOpen && cartPageAsks() && !bound);
+    if (waiting && !buildDue() && !held && !bound) start();
 
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
 
@@ -289,15 +294,17 @@ export function updateGameKeys(): void {
     const alt = key.btn(key.LALT) || key.btn(key.RALT);
     const chord = modKey() && !shift && !alt;
     const plays = (key.btnp(key.F5) && !shift) || (chord && key.btnp(key.R));
-    if (held && (plays || key.btnp(key.F6) || key.btnp(key.F7))) {
+    if (held && !bound && (plays || key.btnp(key.F6) || key.btnp(key.F7))) {
         status('Close the pop-up first: the game would take its place');
         return;
     }
-    if (plays) play();
-    else if (key.btnp(key.F5) || (chord && key.btnp(key.PERIOD))) stop();
-    if (key.btnp(key.F6)) togglePause();
-    // Held down it runs on slowly, at the pace of a key's repeats
-    if (key.btnp(key.F7) || (key.btn(key.F7) && key.btnr(key.F7))) stepGame();
+    if (!bound) {
+        if (plays) play();
+        else if (key.btnp(key.F5) || (chord && key.btnp(key.PERIOD))) stop();
+        if (key.btnp(key.F6)) togglePause();
+        // Held down it runs on slowly, at the pace of a key's repeats
+        if (key.btnp(key.F7) || (key.btn(key.F7) && key.btnr(key.F7))) stepGame();
+    }
     // A game that comes back from its own window is seen, and so is one that
     // has the keyboard
     const out = dev.popOut();

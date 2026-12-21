@@ -2719,6 +2719,383 @@ static void test_cart_page_screen(void)
     DTR_PASS();
 }
 
+static void test_cart_buttons_text(void)
+{
+    static const char BASE[] =
+        "'{\\n  \"title\": \"A\",\\n  \"input\": {\\n    \"default_mappings\": "
+        "{\\n      \"left\": [\"KEY_LEFT\", \"PAD_LEFT\"],\\n      \"a \\\\\"b\\\\\"\": "
+        "[\"KEY_Z\"]\\n    }\\n  }\\n}\\n'";
+    dtr_console_t *con = prv_open();
+    char           code[1024];
+
+    // The buttons as the engine reads them: a member that is no list is none, and a binding
+    // that is no text is the text made of it
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "JSON.stringify([{}, {input: 4}, {input: {default_mappings: [1]}},"
+                             " {input: {default_mappings: {a: ['KEY_Z', 5], b: 'KEY_X', c: []}}}]"
+                             ".map((cart) => cartButtons.buttonsOf(cart)))"),
+                      "[[],[],[],[{\"name\":\"a\",\"bindings\":[\"KEY_Z\",\"5\"]},{\"name\":\"c\","
+                      "\"bindings\":[]}]]");
+    // The bindings the engine knows, and how the page shows one
+    DTR_ASSERT_EQ_STR(
+        prv_js(
+            con,
+            "['KEY_LEFT', 'KEY_0', 'KEY_NUM0', 'KEY_left', 'KEY_', 'PAD_A', 'PAD_GUIDE', 'PAD_L4',"
+            " 'PAD_AXIS_LX', 'PAD_AXIS_L2', 'MOUSE_MIDDLE', 'MOUSE_4', 'TOUCH_0', 'TOUCH_9',"
+            " 'TOUCH_10', 'TOUCH_-1', 'TOUCH_x', 'LEFT', '']"
+            ".map((one) => (cartButtons.knownBinding(one) ? 1 : 0)).join('')"),
+        "1100011010101100100");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "['KEY_LEFT', 'PAD_A', 'PAD_AXIS_LX', 'MOUSE_LEFT', 'TOUCH_0', 'odd']"
+                             ".map(cartButtons.bindingText).join()"),
+                      "LEFT,PAD A,STICK LX,MOUSE LEFT,TOUCH 0,odd");
+    // A name: not empty, not another's, and no longer than the engine keeps
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[cartButtons.nameProblem('jump', ['left']),"
+               " cartButtons.nameProblem('', []), cartButtons.nameProblem('left', ['left']),"
+               " cartButtons.nameProblem('x'.repeat(31), []),"
+               " cartButtons.nameProblem('x'.repeat(32), []),"
+               " cartButtons.newName([]), cartButtons.newName(['button1', 'button3'])]"
+               ".join('|')"),
+        "|A button needs a name|There is a button called left already||"
+        "A name is 31 characters at the most|button1|button2");
+    // Things laid out in a row go to the next line when they do not fit
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "JSON.stringify([cartButtons.flow([10, 10, 10], 34, 2),"
+               " cartButtons.flow([10, 10, 10], 33, 2), cartButtons.flow([50], 20, 2),"
+               " cartButtons.flow([], 20, 2)].map((one) =>"
+               " one.places.map((place) => place.x + '/' + place.line).join(' ') + ' in '"
+               " + one.lines))"),
+        "[\"0/0 12/0 24/0 in 1\",\"0/0 12/0 0/1 in 2\",\"0/0 in 1\",\" in 1\"]");
+
+    // A new button goes after the others, and the sections it needs are made
+    snprintf(code, sizeof(code), "JSON.stringify(cartButtons.withButton(%s, 'jump'))", BASE);
+    DTR_ASSERT(strstr(prv_js(con, code), "[\\\"KEY_Z\\\"],\\n      \\\"jump\\\": []\\n    }") !=
+               NULL);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "cartButtons.withButton('{ \"title\": \"A\" }', 'jump')"),
+        "{ \"title\": \"A\", \"input\": { \"default_mappings\": { \"jump\": [] } } }");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartButtons.withButton('{ \"input\": {} }', 'jump')"),
+                      "{ \"input\": { \"default_mappings\": { \"jump\": [] } } }");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(cartButtons.withButton('{ \"input\": 4 }', 'jump'))"),
+                      "null");
+    // A binding more, and one fewer: the list is written on one line, the rest is as it was
+    snprintf(
+        code, sizeof(code), "JSON.stringify(cartButtons.withBinding(%s, 'left', 'KEY_A'))", BASE);
+    DTR_ASSERT(strstr(prv_js(con, code),
+                      "\\\"left\\\": [\\\"KEY_LEFT\\\", \\\"PAD_LEFT\\\", \\\"KEY_A\\\"],\\n      "
+                      "\\\"a \\\\\\\"b\\\\\\\"\\\": [\\\"KEY_Z\\\"]\\n") != NULL);
+    snprintf(code,
+             sizeof(code),
+             "JSON.stringify(cartButtons.withoutBinding(%s, 'left', 0, 'KEY_LEFT'))",
+             BASE);
+    DTR_ASSERT(strstr(prv_js(con, code), "\\\"left\\\": [\\\"PAD_LEFT\\\"],\\n") != NULL);
+    snprintf(code,
+             sizeof(code),
+             "[cartButtons.withoutBinding(%s, 'left', 2, 'KEY_LEFT'),"
+             " cartButtons.withoutBinding(%s, 'up', 0, 'KEY_LEFT'),"
+             " cartButtons.withoutBinding(%s, 'left', 0, 'PAD_LEFT'),"
+             " cartButtons.withBinding(%s, 'up', 'KEY_A')].map(String).join()",
+             BASE,
+             BASE,
+             BASE,
+             BASE);
+    // ... and not one that is no longer where the page showed it
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "null,null,null,null");
+    // A button is named again where it is, whatever its name had in it, and taken out whole
+    snprintf(code,
+             sizeof(code),
+             "JSON.stringify(cartButtons.withButtonNamed(%s, 'a \"b\"', 'fire'))",
+             BASE);
+    DTR_ASSERT(strstr(prv_js(con, code),
+                      "\\\"PAD_LEFT\\\"],\\n      \\\"fire\\\": [\\\"KEY_Z\\\"]\\n    }") != NULL);
+    snprintf(code, sizeof(code), "JSON.stringify(cartButtons.withoutButton(%s, 'left'))", BASE);
+    DTR_ASSERT(strstr(prv_js(con, code),
+                      "\\\"default_mappings\\\": {\\n      \\\"a \\\\\\\"b\\\\\\\"\\\": "
+                      "[\\\"KEY_Z\\\"]\\n    }") != NULL);
+    snprintf(code,
+             sizeof(code),
+             "[cartButtons.withoutButton(%s, 'up'), cartButtons.withButtonNamed(%s, 'up', 'x')]"
+             ".map(String).join()",
+             BASE,
+             BASE);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "null,null");
+
+    // Every name of the list counts, of a member that is no list too: none is given twice,
+    // and a new button does not take the place of what has its name
+    (void)prv_js(con,
+                 "globalThis.ODD = '{\"input\":{\"default_mappings\":{\"a\":[\"KEY_Z\"],"
+                 "\"b\":4,\"__proto__\":[\"KEY_C\"]}}}';"
+                 "globalThis.DUP = '{\"input\":{\"default_mappings\":{\"a\":[\"KEY_Z\"],"
+                 "\"b\":[],\"a\":[\"KEY_X\"]}}}';"
+                 "globalThis.ONE = '{\"input\":{\"default_mappings\":{\"a\":[\"KEY_Z\"]}}}'; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[cartButtons.namesOf(JSON.parse(ODD)).join(),"
+                             " cartButtons.namesOf({input: {default_mappings: [1]}}).join(),"
+                             " cartButtons.withButton(ODD, 'a'), cartButtons.withButton(ODD, 'b'),"
+                             " cartButtons.withButtonNamed(ODD, 'a', 'b'),"
+                             " cartButtons.withButtonNamed(ONE, 'a', 'a') === ONE].join('|')"),
+                      "a,b,__proto__|||||true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartButtons.withButton(ODD, 'c')"),
+                      "{\"input\":{\"default_mappings\":{\"a\":[\"KEY_Z\"],\"b\":4,"
+                      "\"__proto__\":[\"KEY_C\"],\"c\": []}}}");
+    // A name like `__proto__` is one like another
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[cartButtons.withBinding(ODD, '__proto__', 'KEY_V').slice(-33),"
+               " String(cartButtons.withBinding(ODD, 'toString', 'KEY_V'))].join('|')"),
+        "\"__proto__\":[\"KEY_C\", \"KEY_V\"]}}}|null");
+    // A number alone is no name: the engine would read that button before the others
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[cartButtons.nameProblem('12', []), cartButtons.nameProblem('1a', [])]"
+               ".join('|')"),
+        "A name is not a number alone|");
+    // The only button goes, and the last; of members that share a name every one goes, and
+    // the one that is read is the one named again
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[cartButtons.withoutButton(ONE, 'a'),"
+                             " cartButtons.withoutButton(DUP, 'a'),"
+                             " cartButtons.withButtonNamed(DUP, 'a', 'c')].join('|')"),
+                      "{\"input\":{\"default_mappings\":{}}}|"
+                      "{\"input\":{\"default_mappings\":{\"b\":[]}}}|"
+                      "{\"input\":{\"default_mappings\":{\"b\":[],\"c\":[\"KEY_X\"]}}}");
+    snprintf(code, sizeof(code), "JSON.stringify(cartButtons.withoutButton(%s, 'a \"b\"'))", BASE);
+    DTR_ASSERT(strstr(prv_js(con, code),
+                      "{\\n      \\\"left\\\": [\\\"KEY_LEFT\\\", \\\"PAD_LEFT\\\"]\\n    }") !=
+               NULL);
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+static void test_cart_page_buttons(void)
+{
+    static const char WITH[] = "{\n"
+                               "  \"title\": \"Score keeper\",\n"
+                               "  \"code\": \"dist/main.js\",\n"
+                               "  \"input\": {\n"
+                               "    \"default_mappings\": {\n"
+                               "      \"left\": [\"KEY_LEFT\", \"PAD_LEFT\"]\n"
+                               "    }\n"
+                               "  }\n"
+                               "}\n";
+    dtr_console_t    *con    = prv_open_project(WITH);
+    int               rect[4];
+    char              code[2048];
+
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    prv_click_button(con, "settings:page:1");
+
+    // + NEW adds a button after the others, and its name has the keys: typed over, it is
+    // named again where it is
+    prv_click_button(con, "cart:pane:BUTTONS:new");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"PAD_LEFT\"],\n      \"button1\": []\n") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), st.msg].join()"),
+                      "cart:btn:1:name,New button: button1, in cart.json");
+    prv_type(con, "jump");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"PAD_LEFT\"],\n      \"jump\": []\n") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "button1 is now jump, in cart.json");
+    // Not the name of another, nor none: the file stays, and the bar says why
+    prv_click_button(con, "cart:btn:1:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "left");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"jump\": []") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "There is a button called left already");
+
+    // + in its row waits for what is to press it, and takes the first key
+    prv_click_button(con, "cart:btn:1:add");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartPageAsks()"), "true");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"jump\": [\"KEY_SPACE\"]\n") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[cartPage.cartPageAsks(), st.msg].join()"),
+                      "false,jump: SPACE added, in cart.json");
+    // Esc gives the wait up, and leaves the settings open; so does CANCEL
+    prv_click_button(con, "cart:btn:1:add");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[cartPage.cartPageAsks(), st.settingsOpen].join()"),
+                      "false,true");
+    prv_click_button(con, "cart:btn:1:add");
+    prv_click_button(con, "cart:capture:cancel");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartPageAsks()"), "false");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"jump\": [\"KEY_SPACE\"]\n") != NULL);
+    // One it has already is not written twice
+    prv_click_button(con, "cart:btn:1:add");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"jump\": [\"KEY_SPACE\"]\n") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "SPACE presses jump already");
+    // A button of the mouse is pressed in the box of the pop-up; a press beside it is none
+    prv_click_button(con, "cart:btn:1:add");
+    prv_area(con, "cart:capture:mouse", rect);
+    prv_click(con, rect[0] + rect[2] / 2, rect[1] - 6);
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartPageAsks()"), "true");
+    prv_click(con, rect[0] + rect[2] / 2, rect[1] + rect[3] / 2);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"jump\": [\"KEY_SPACE\", \"MOUSE_LEFT\"]\n") !=
+               NULL);
+    // A button of a pad, and a stick once it is pushed: one pushed as the wait began is not taken
+    (void)prv_js(con,
+                 "globalThis.padDown = -1; globalThis.sticks = [0, 0, 0, 0];"
+                 "pad.count = () => 1; pad.btnp = (code) => code === padDown;"
+                 "pad.axis = (axis) => sticks[axis]; 0");
+    // The row is where it is now once the pop-up is gone
+    prv_frames(con, 2);
+    prv_click_button(con, "cart:btn:1:add");
+    (void)prv_js(con, "padDown = 4; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "padDown = -1; 0");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"MOUSE_LEFT\", \"PAD_A\"]\n") != NULL);
+    (void)prv_js(con, "sticks[1] = -1; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "cart:btn:1:add");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartPageAsks()"), "true");
+    (void)prv_js(con, "sticks[2] = 0.9; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"PAD_A\", \"PAD_AXIS_RX\"]\n") != NULL);
+    (void)prv_js(con, "sticks = [0, 0, 0, 0]; 0");
+    prv_frames(con, 2);
+
+    // The cross of a binding takes it out
+    prv_click_button(con, "cart:btn:1:1:remove");
+    DTR_ASSERT(strstr(prv_file("cart.json"),
+                      "\"jump\": [\"KEY_SPACE\", \"PAD_A\", \"PAD_AXIS_RX\"]\n") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "jump: MOUSE LEFT removed, in cart.json");
+
+    // The cross of a button asks first when something presses it
+    prv_click_button(con, "cart:btn:1:delete");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartPageAsks()"), "true");
+    prv_click_button(con, "cart:delete:0");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"jump\": [") != NULL);
+    prv_click_button(con, "cart:btn:1:delete");
+    prv_click_button(con, "cart:delete:1");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), WITH);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "jump deleted, in cart.json");
+    // ... and not for one that nothing presses
+    prv_click_button(con, "cart:pane:BUTTONS:new");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"button1\": []") != NULL);
+    prv_click_button(con, "cart:btn:1:delete");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), WITH);
+
+    // A name that is being typed is written before + NEW names a button: the new one does
+    // not take its name, and what presses the other stays
+    prv_frames(con, 2);
+    prv_click_button(con, "cart:btn:0:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "button1");
+    prv_click_button(con, "cart:pane:BUTTONS:new");
+    DTR_ASSERT(strstr(prv_file("cart.json"),
+                      "\"button1\": [\"KEY_LEFT\", \"PAD_LEFT\"],\n      \"button2\": []\n") !=
+               NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "cart:btn:1:name");
+    // ... and before + of its row waits: the wait is for the button by its new name
+    prv_type(con, "fire");
+    prv_click_button(con, "cart:btn:1:add");
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"fire\": [\"KEY_SPACE\"]\n") != NULL);
+    // ... and before its cross asks
+    prv_frames(con, 2);
+    prv_click_button(con, "cart:btn:1:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "gone");
+    prv_click_button(con, "cart:btn:1:delete");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"gone\": [\"KEY_SPACE\"]\n") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartPageAsks()"), "true");
+    // The game is not played over the question
+    prv_tap(con, SDL_SCANCODE_F5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[cartPage.cartPageAsks(), st.settingsOpen, st.msg].join()"),
+                      "true,true,Close the pop-up first: the game would take its place");
+    prv_click_button(con, "cart:delete:1");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"PAD_LEFT\"]\n    }") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "gone deleted, in cart.json");
+    // A number alone is no name
+    prv_frames(con, 2);
+    prv_click_button(con, "cart:btn:0:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "7");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"button1\": [") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "A name is not a number alone");
+
+    // A key that is a shortcut of the editor's is a binding like another while the page waits
+    prv_frames(con, 2);
+    prv_click_button(con, "cart:btn:0:add");
+    prv_tap(con, SDL_SCANCODE_F5);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"PAD_LEFT\", \"KEY_F5\"]\n") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[cartPage.cartPageAsks(), st.settingsOpen].join()"),
+                      "false,true");
+    // A question of the editor's over the wait has the keys: the one that answers it is no
+    // binding, and the wait goes on
+    prv_frames(con, 2);
+    prv_click_button(con, "cart:btn:0:add");
+    (void)prv_js(con,
+                 "st.sfxDirty = true; globalThis.changes = ['sfx.json'];"
+                 "dev.fileChanges = () => changes.splice(0); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[conflictOpen(), cartPage.cartPageAsks()].join()"), "true,true");
+    prv_tap(con, SDL_SCANCODE_K);
+    (void)prv_js(con, "st.sfxDirty = false; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[conflictOpen(), cartPage.cartPageAsks()].join()"),
+                      "false,true");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "KEY_K") == NULL);
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"KEY_F5\", \"KEY_SPACE\"]\n") != NULL);
+    // A binding that is no longer where the page shows it is not the one its cross takes out
+    prv_frames(con, 2);
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", WITH, strlen(WITH)));
+    prv_click_button(con, "cart:btn:0:0:remove");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), WITH);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Could not change cart.json as it is now");
+
+    // A button holds eight bindings and a game sixteen buttons: + does nothing past that
+    snprintf(code,
+             sizeof(code),
+             "'{\"input\": {\"default_mappings\": {' + Array.from({length: 16}, (_, at) => "
+             "'\"b' + at + '\": [' + Array.from({length: at === 0 ? 8 : 0}, () => '\"KEY_Z\"')"
+             ".join() + ']').join() + '}}}'");
+    {
+        const char *full = prv_js(con, code);
+
+        DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", full, strlen(full)));
+        prv_frames(con, 40);
+        prv_click_button(con, "cart:pane:BUTTONS:new");
+        prv_click_button(con, "cart:btn:0:add");
+        DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartPageAsks()"), "false");
+        DTR_ASSERT(strstr(prv_file("cart.json"), "button1") == NULL);
+        // The button with eight has a second line, and the rest are under it
+        prv_area(con, "cart:btn:0:name", rect);
+        code[0] = '\0';
+        snprintf(code, sizeof(code), "areas['cart:btn:1:name'].y - %d", rect[1]);
+        DTR_ASSERT(atoi(prv_js(con, code)) >= 19);
+
+        // A cart.json that stops reading takes the wait with it: Esc closes the settings
+        prv_click_button(con, "cart:btn:1:add");
+        DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartPageAsks()"), "true");
+        DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", "{", 1));
+        prv_frames(con, 40);
+        DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartPageAsks()"), "false");
+        prv_tap(con, SDL_SCANCODE_ESCAPE);
+        DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "false");
+    }
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 static void test_cart_page_text_before_play(void)
 {
     dtr_console_t *con = prv_open();
@@ -2963,6 +3340,23 @@ static void test_cart_page_restart(void)
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, notice), "The game was 320x182|UNDO");
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"height\": 181") != NULL);
+
+    // While the page waits for what presses a button, the keys that pause the game and play
+    // it are bindings like another: the game goes on, and the settings stay
+    prv_host_click(host, "cart:pane:BUTTONS:new");
+    prv_host_click(host, "cart:btn:0:add");
+    (void)prv_js(editor, "globalThis.pausedWas = dev.pause(); 0");
+    prv_host_tap(host, SDL_SCANCODE_F6);
+    prv_host_frames(host, 3);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"button1\": [\"KEY_F6\"]") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.pause() === pausedWas, st.settingsOpen].join()"),
+                      "true,true");
+    prv_host_click(host, "cart:btn:0:add");
+    prv_host_tap(host, SDL_SCANCODE_F5);
+    prv_host_frames(host, 3);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"button1\": [\"KEY_F6\", \"KEY_F5\"]") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[cartPage.cartPageAsks(), st.settingsOpen].join()"),
+                      "false,true");
 
     dtr_host_destroy(host);
     DTR_PASS();
@@ -17303,6 +17697,8 @@ int main(void)
     DTR_RUN_TEST(test_settings_screen);
     DTR_RUN_TEST(test_cart_page);
     DTR_RUN_TEST(test_cart_page_screen);
+    DTR_RUN_TEST(test_cart_buttons_text);
+    DTR_RUN_TEST(test_cart_page_buttons);
     DTR_RUN_TEST(test_cart_page_text_before_play);
     DTR_RUN_TEST(test_play_edit_and_stop);
     DTR_RUN_TEST(test_cart_page_restart);

@@ -336,7 +336,7 @@ in every project, you in this one, or everyone who works on the project.
 version, app id and description; the size of the game and of its window, how
 the game fills a window of another size, and whether it starts fullscreen, Esc
 pauses it and frames wait for the display; how many frames it draws a second,
-and how often `_fixedUpdate` runs.
+and how often `_fixedUpdate` runs; and the game's buttons.
 
 ![The CART page of the settings](editor/settings-cart.png)
 
@@ -349,7 +349,18 @@ The game can be 64×64 to 640×480 pixels, either way up, and the steppers stop
 there. What you have drawn was drawn for the size the game had, so once you
 change it a line under the form says what it was: UNDO puts it back, and while
 a game plays, RESTART THE GAME starts it again at the new size. 3X and 4X make
-the window that many times the game. While `cart.json` is open on the CODE tab with edits that are not saved,
-the form waits: SAVE CART.JSON on the page saves them.
+the window that many times the game.
+
+**BUTTONS** has the names your code asks for, as in `input.btn('jump')`, and
+what presses each. `+ NEW` adds a button, and its name is typed in its row.
+`+` in a row waits for what is to press it: press a key, a button of a pad,
+push a stick, or press a button of the mouse in the box of the pop-up. Esc
+gives the wait up, so Esc itself is bound in `cart.json`. The cross of a
+binding takes it out, and the red cross at the end of a row deletes the
+button. A game has 16 buttons at the most, each with up to 8 bindings, and a
+name is not a number alone.
+
+While `cart.json` is open on the CODE tab with edits that are not saved, the
+form waits: SAVE CART.JSON on the page saves them.
 [The cart format](cart-format.md) has every field, with those the page does
 not show yet.

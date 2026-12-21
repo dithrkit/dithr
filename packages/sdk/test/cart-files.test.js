@@ -236,6 +236,49 @@ test("checkScreen has the engine's limits, and so has the editor", () => {
     assert.equal(ofForm("WINDOW_SCALE"), defined("CONSOLE_WINDOW_SCALE"));
 });
 
+test("the editor names bindings as the engine does", () => {
+    const root = path.resolve(__dirname, "..", "..", "..");
+    const read = (...names) => fs.readFileSync(path.join(root, ...names), "utf-8");
+    const engine = read("src", "input.c");
+    const editor = read("packages", "editor", "src", "cart_buttons.ts");
+    const quoted = (text) => [...text.matchAll(/["']([^"']*)["']/g)].map((found) => found[1]);
+    const list = (name) => quoted(editor.match(new RegExp(`const ${name} = \\[([^\\]]*)\\]`))[1]);
+    const number = (text, name) => Number(text.match(new RegExp(`${name} +=? *(\\d+)`))[1]);
+
+    // Keys by their numbers: the engine's table has one that is no key first
+    const keys = quoted(engine.match(/KEY_NAMES\[DTR_KEY_COUNT\] = \{([^}]*)\}/)[1]);
+    assert.equal(keys[0], "NONE");
+    assert.ok(keys.length > 80);
+    assert.deepEqual(list("KEY_NAMES"), keys.slice(1));
+    // Pad buttons by their numbers, which are the order of the enum, and every name the parser takes
+    const header = read("src", "input.h");
+    const buttons = [...header.matchAll(/DTR_PAD_([A-Z0-9]+)(?: = 0)?,\n/g)]
+        .map((found) => found[1])
+        .filter((name) => !name.startsWith("AXIS"));
+    assert.equal(buttons.length, 17);
+    assert.deepEqual(list("PAD_NAMES"), buttons);
+    const parsed = [...engine.matchAll(/\{ "([A-Z0-9]+)", +DTR_PAD_/g)].map((found) => found[1]);
+    assert.deepEqual([...parsed].sort(), [...buttons].sort());
+    // The four axes of the sticks, and the mouse's buttons
+    const axes = [...engine.matchAll(/SDL_strcmp\(name, "([LR][XY])"\)/g)].map((found) => found[1]);
+    assert.equal(axes.length, 4);
+    assert.deepEqual(list("AXIS_NAMES"), axes);
+    const mice = [...header.matchAll(/DTR_MOUSE_(LEFT|MIDDLE|RIGHT)(?: = 0)?,/g)].map(
+        (found) => found[1],
+    );
+    assert.equal(mice.length, 3);
+    assert.deepEqual(list("MOUSE_NAMES"), mice);
+    // How many there may be
+    const cart = read("src", "cart.h");
+    assert.equal(number(editor, "MAX_BUTTONS"), number(cart, "DTR_CART_MAX_INPUT_ACTIONS"));
+    assert.equal(number(editor, "MAX_BINDINGS"), number(cart, "DTR_CART_MAX_INPUT_BINDINGS"));
+    assert.equal(number(editor, "NAME_MAX") + 1, Number(cart.match(/char +action\[(\d+)\];/)[1]));
+    assert.equal(
+        number(editor, "MAX_FINGERS"),
+        number(read("src", "touch.h"), "#define DTR_MAX_FINGERS"),
+    );
+});
+
 test("exportedCartJson leaves out the editor section and adds cartFormat", (t) => {
     const { dir } = makeCart(
         t,
