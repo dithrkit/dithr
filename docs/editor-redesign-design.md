@@ -170,7 +170,7 @@ cart sounds, so they are better done before a release than after it.
     - The note envelope. _Cart. Built._
     - Waves of your own. _Cart. Built._
 - Settings
-    - The cart's page. Today the editor has no form for the cart.
+    - The cart's page. _Built._
     - Your defaults, and over them the settings of one project, in a file that
       can be shared.
 - `uikit` for games: pad focus, and the four controls drawn for games.
@@ -212,7 +212,7 @@ In this order, each step a pull request or more:
    of a built-in one. _Built._ The plan is in [Fonts in a cart](fonts-design.md).
 
 Every size has the 95 printable ASCII characters. TrueType stays out: see
-"Deferred" in [the roadmap](roadmap.md).
+"Not planned" in [the roadmap](roadmap.md).
 
 The look comes from the chunky letters of the 8-bit home computers, drawn from
 scratch and not traced from their fonts:
