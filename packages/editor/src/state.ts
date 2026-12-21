@@ -129,6 +129,8 @@ export const st = {
     sideShut: false,
     /** The API HELP column at its right is folded away. Kept with the editor's settings. */
     apiShut: false,
+    /** OUTLINE, under FILES, is folded down to its title. Kept with the editor's settings. */
+    outlineShut: false,
     /** MAPS and LAYERS are folded away. Kept with the editor's settings. */
     mapSideShut: false,
     mapPickScrollX: 0, // the sheet's first column and row in the map tab

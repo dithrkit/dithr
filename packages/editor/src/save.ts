@@ -418,6 +418,7 @@ function prefsJson(): string {
         filesOpen: st.filesOpen,
         sideShut: st.sideShut,
         apiShut: st.apiShut,
+        outlineShut: st.outlineShut,
         swatch: st.sprSwatch,
         animShut: st.animShut,
         mapSideShut: st.mapSideShut,
@@ -528,6 +529,7 @@ export function loadPrefs(): void {
         }
         if (typeof prefs.sideShut === 'boolean') st.sideShut = prefs.sideShut;
         if (typeof prefs.apiShut === 'boolean') st.apiShut = prefs.apiShut;
+        if (typeof prefs.outlineShut === 'boolean') st.outlineShut = prefs.outlineShut;
         if ([0, 1, 2, 3].includes(prefs.swatch)) st.sprSwatch = prefs.swatch;
         if (typeof prefs.animShut === 'boolean') st.animShut = prefs.animShut;
         if (typeof prefs.mapSideShut === 'boolean') st.mapSideShut = prefs.mapSideShut;

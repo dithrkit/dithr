@@ -237,6 +237,11 @@ static void test_mark_text(void)
     DTR_PASS();
 }
 
+static void test_outline_text(void)
+{
+    prv_run_js_test_with("test_outline_text.js", "outline_text");
+}
+
 static void test_sprite_frames(void)
 {
     prv_run_js_test_with("test_sprite_frames.js", "sprite_frames");
@@ -273,6 +278,7 @@ int main(void)
     DTR_RUN_TEST(test_tokenizer);
     DTR_RUN_TEST(test_search_text);
     DTR_RUN_TEST(test_mark_text);
+    DTR_RUN_TEST(test_outline_text);
     DTR_RUN_TEST(test_sprite_frames);
     DTR_RUN_TEST(test_uikit);
 

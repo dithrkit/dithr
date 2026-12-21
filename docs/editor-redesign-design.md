@@ -145,7 +145,7 @@ cart sounds, so they are better done before a release than after it.
 - Fonts: dithr's own, `mavee mono` and the variable-width `mavee`, and a FONT tab.
   The steps are in "Fonts" below. _Cart. Built._
 - Code
-    - The outline.
+    - The outline. _Built._
     - API help, in a column at the right. _Built._
     - Completion that knows the API, with its arguments, and the names in every
       file. _Built._
