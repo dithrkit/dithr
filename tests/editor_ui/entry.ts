@@ -57,7 +57,7 @@ import * as sfxData from "../../packages/editor/src/sfx_data.js";
 import * as soundNames from "../../packages/editor/src/sound_names.js";
 import * as sfxLayout from "../../packages/editor/src/sfx_layout.js";
 import * as sfxView from "../../packages/editor/src/sfx_view.js";
-import { settleSprites } from "../../packages/editor/src/sprite_editor.js";
+import { onionUnder, settleSprites } from "../../packages/editor/src/sprite_editor.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import * as problems from "../../packages/editor/src/problems.js";
 import { codeSaved, conflictOpen, somethingToSave } from "../../packages/editor/src/save.js";
@@ -173,6 +173,7 @@ Object.assign(globalThis, {
     cartExport,
     cartPage,
     settleSprites,
+    onionUnder,
     musNames,
     saveMusToDisk,
     files,

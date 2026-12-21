@@ -10291,7 +10291,7 @@ static void test_tool_buttons(void)
                    "[rail.length, new Set(rail.map((at) => at.x + ',' + at.y)).size, "
                    "rail.every((at) => at.x + at.w <= cv.x && at.x >= 175 && "
                    "at.y + at.h <= cv.y + cv.h + 8)].join(); }"),
-            "11,11,true");
+            "13,13,true");
     }
     (void)prv_js(con, "st.panelH = 330; 0");
     prv_frames(con, 2);
@@ -13159,6 +13159,162 @@ static const char *prv_play_frames(dtr_console_t *con, const char *done)
         SDL_Delay(5);
     }
     return prv_js(con, done);
+}
+
+// Where the sprite canvas draws its sprite of `size` pixels a side: its zoom, and its corner
+static void prv_canvas_place(dtr_console_t *con, int size, int span, int place[3])
+{
+    int canvas[4];
+    int zoom_w;
+    int zoom_h;
+
+    prv_area(con, "sprCanvas", canvas);
+    zoom_w   = (canvas[2] - 2) / (size * span);
+    zoom_h   = (canvas[3] - 2) / (size * span);
+    place[0] = zoom_w < zoom_h ? zoom_w : zoom_h;
+    place[1] = canvas[0] + (canvas[2] - place[0] * size) / 2;
+    place[2] = canvas[1] + (canvas[3] - place[0] * size) / 2;
+}
+
+// The tiled view and onion skin: what the canvas shows round the sprite, and under it
+static void test_sprite_tiled_and_onion(void)
+{
+    dtr_console_t        *con   = prv_open_tiled(8, 8, 128, 64);
+    const dtr_graphics_t *gfx   = con->graphics;
+    const char           *state = "[st.sprTiled, st.sprOnion, st.sprTool].join()";
+    const char           *under = "[onionUnder().sprite, onionUnder().text].join('|')";
+    int                   place[3];
+    int                   wide[3];
+    int                   cell[4];
+    int                   zoom;
+
+    prv_ctrl(con, SDL_SCANCODE_3);
+    // Sprite 2 has one pixel of colour 5 in its corner
+    (void)prv_js(con,
+                 "for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) gfx.sset(x, y, 0);"
+                 "gfx.sset(16, 0, 5); st.sprSel = 2; st.sprTool = 0; st.sprZoom = 0; 0");
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    prv_canvas_place(con, 8, 1, wide);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,false,0");
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(wide[2] + 2) * gfx->width + wide[1] + 2], 5);
+
+    // The tiled view: the sprite a third as large, with a copy of it at every side
+    prv_click_button(con, "sprTools:tiled");
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,false,0");
+    prv_canvas_place(con, 8, 3, place);
+    zoom = place[0];
+    DTR_ASSERT(zoom >= 2 && zoom <= wide[0] / 3);
+    for (int row = -1; row <= 1; ++row) {
+        for (int col = -1; col <= 1; ++col) {
+            int pos_x = place[1] + col * 8 * zoom;
+            int pos_y = place[2] + row * 8 * zoom;
+
+            DTR_ASSERT_EQ_INT(gfx->framebuffer[(pos_y + 1) * gfx->width + pos_x + 1], 5);
+            DTR_ASSERT(gfx->framebuffer[(pos_y + 1) * gfx->width + pos_x + zoom + 1] != 5);
+        }
+    }
+    // The one that is drawn on has a line round it, and the copies have none
+    DTR_ASSERT(prv_is_colour(con, place[1] - 1, place[2] + 4 * zoom, "10"));
+    DTR_ASSERT(prv_is_colour(con, place[1] + 8 * zoom, place[2] + 4 * zoom, "10"));
+    DTR_ASSERT(!prv_is_colour(con, place[1] - 8 * zoom - 1, place[2] + 4 * zoom, "10"));
+    // A press on a copy paints nothing; one on the sprite paints it and all its copies
+    (void)prv_js(con, "st.sprCol = 9; 0");
+    prv_click(con, place[1] + 8 * zoom + 3 * zoom + 1, place[2] + 3 * zoom + 1);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[gfx.sget(19, 3), st.sprDirty].join()"), "0,false");
+    prv_click(con, place[1] + 3 * zoom + 1, place[2] + 3 * zoom + 1);
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sget(19, 3)"), "9");
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(place[2] + 3 * zoom + 1) * gfx->width + place[1] +
+                                       8 * zoom + 3 * zoom + 1],
+                      9);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(place[2] - 8 * zoom + 3 * zoom + 1) * gfx->width +
+                                       place[1] - 8 * zoom + 3 * zoom + 1],
+                      9);
+    // A sprite of 4 by 4 tiles is small there: it has no grid over it, which would hide it,
+    // and corners in place of the line, which would lie on its copies' pixels
+    DTR_ASSERT(!prv_is_colour(con, place[1] + zoom, place[2] + 1, "0"));
+    (void)prv_js(con, "st.sprSel = 0; st.sprSizeW = 4; st.sprSizeH = 4; 0");
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    prv_canvas_place(con, 32, 3, place);
+    DTR_ASSERT(place[0] >= 1 && place[0] < 4);
+    DTR_ASSERT(prv_is_colour(con, place[1] + place[0], place[2] + 1, "0"));
+    DTR_ASSERT(prv_is_colour(con, place[1] - 1, place[2] - 1, "10"));
+    DTR_ASSERT(prv_is_colour(con, place[1] + 32 * place[0], place[2] + 32 * place[0], "10"));
+    DTR_ASSERT(!prv_is_colour(con, place[1] - 1, place[2] + 12 * place[0], "10"));
+    (void)prv_js(con, "st.sprSel = 2; st.sprSizeW = 1; st.sprSizeH = 1; 0");
+    prv_frames(con, 2);
+    // T is its key: the sprite fills the canvas again
+    prv_tap(con, SDL_SCANCODE_T);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,false,0");
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(wide[2] + 2) * gfx->width + wide[1] + 2], 5);
+    DTR_ASSERT(gfx->framebuffer[(wide[2] + 2) * gfx->width + wide[1] - 8 * wide[0] + 2] != 5);
+
+    // Onion skin. Sprites 4 to 6 are an animation: 4 has colour 5 in two pixels of its top
+    // row, and 5, the one chosen, has colour 6 in the second of them and in a third
+    (void)prv_js(con,
+                 "gfx.sset(32, 0, 5); gfx.sset(34, 0, 5); gfx.sset(42, 0, 6); gfx.sset(43, 0, 6);"
+                 "st.sprAnimFrom = 4; st.sprAnimTo = 6; st.sprSel = 5; 0");
+    prv_frames(con, 2);
+    zoom    = wide[0];
+    cell[0] = wide[1];
+    cell[1] = wide[2];
+    cell[2] = zoom;
+    cell[3] = zoom;
+    DTR_ASSERT_EQ_INT(prv_count_in(gfx, cell, 5), 0);
+    prv_click_button(con, "sprTools:onion");
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,true,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "4|Onion skin · sprite 4 under 5");
+    // Where the sprite is empty, the frame before shows as every other pixel
+    // (a square of an odd side has a pixel more or less, by where it begins)
+    DTR_ASSERT(prv_count_in(gfx, cell, 5) >= zoom * zoom / 2);
+    DTR_ASSERT(prv_count_in(gfx, cell, 5) <= (zoom * zoom + 1) / 2);
+    // ... and where the sprite has a pixel, nothing of it does
+    cell[0] = wide[1] + 2 * zoom;
+    DTR_ASSERT_EQ_INT(prv_count_in(gfx, cell, 5), 0);
+    DTR_ASSERT_EQ_INT(prv_count_in(gfx, cell, 6), zoom * zoom);
+    // Where both are empty there is nothing
+    cell[0] = wide[1] + 5 * zoom;
+    DTR_ASSERT_EQ_INT(prv_count_in(gfx, cell, 5) + prv_count_in(gfx, cell, 6), 0);
+
+    // The frame before the first is the last of one that goes round, the second of one that
+    // goes there and back, and none of one that plays once
+    (void)prv_js(con, "st.sprSel = 4; st.sprAnimLoop = true; st.sprAnimBack = false; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "6|Onion skin · sprite 6 under 4");
+    (void)prv_js(con, "st.sprAnimBack = true; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "5|Onion skin · sprite 5 under 4");
+    (void)prv_js(con, "st.sprAnimLoop = false; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "-1|Onion skin · the first frame");
+    // A sprite that is no frame has none, and neither has the only frame
+    (void)prv_js(con, "st.sprSel = 9; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "-1|Onion skin · sprite 9 is not a frame");
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.sprAnimFrom = 9; st.sprAnimTo = 9; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, under), "-1|Onion skin · one frame");
+    prv_frames(con, 2);
+
+    // Shift+O is its key, and not the circle's; O alone is the circle's, and not its
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,false,0");
+    prv_tap(con, SDL_SCANCODE_O);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,false,5");
+
+    // Both are kept when the editor's code is loaded again
+    (void)prv_js(con, "st.sprTiled = true; st.sprOnion = true; globalThis.kept = _save(); 0");
+    (void)prv_js(con, "st.sprTiled = false; st.sprOnion = false; _restore(kept); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,true,5");
+    prv_close(con);
+    DTR_PASS();
 }
 
 // ANIMATION and PREVIEW: the frames, playing them, and folding the two away
@@ -18770,6 +18926,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_palette_pane);
     DTR_RUN_TEST(test_sprite_pane);
     DTR_RUN_TEST(test_sprite_animation);
+    DTR_RUN_TEST(test_sprite_tiled_and_onion);
     DTR_RUN_TEST(test_sprite_two_colours);
     DTR_RUN_TEST(test_sprite_flag_names);
     DTR_RUN_TEST(test_map_tile_flags);
