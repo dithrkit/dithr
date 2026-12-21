@@ -820,6 +820,11 @@ jobs:
                   for pkg in sdk create wasm win32-x64 linux-x64 linux-arm64 darwin-arm64; do
                     # npm only ships a LICENSE from the package folder itself
                     cp LICENSE "packages/$pkg/LICENSE"
+                    # A package with the player in it carries the notices of what the player holds
+                    case "$pkg" in
+                      sdk | create) ;;
+                      *) cp packages/sdk/templates/NOTICES.txt "packages/$pkg/NOTICES.txt" ;;
+                    esac
                     npm pack "./packages/$pkg" --pack-destination build/npm-tarballs
                   done
 
@@ -844,6 +849,14 @@ jobs:
                   for tarball in build/npm-tarballs/*.tgz; do
                     if ! tar tzf "$tarball" | grep -qx "package/LICENSE"; then
                       echo "::error::$(basename "$tarball") is missing LICENSE"
+                      failed=1
+                    fi
+                  done
+
+                  # Every package with the player in it must ship the notices
+                  for pkg in wasm win32-x64 linux-x64 linux-arm64 darwin-arm64; do
+                    if ! tar tzf build/npm-tarballs/dithrkit-"$pkg"-*.tgz | grep -qx "package/NOTICES.txt"; then
+                      echo "::error::$pkg package is missing NOTICES.txt"
                       failed=1
                     fi
                   done

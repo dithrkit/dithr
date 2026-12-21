@@ -69,6 +69,7 @@ jobs:
                   mkdir dist
                   Copy-Item build/release/Release/dithr.exe dist/
                   Copy-Item LICENSE dist/
+                  Copy-Item packages/sdk/templates/NOTICES.txt dist/
                   Copy-Item README.md dist/
                   Compress-Archive -Path dist/* -DestinationPath dithr-windows-x64.zip
 
@@ -137,7 +138,7 @@ jobs:
               run: |
                   mkdir dist
                   cp build/release/dithr dist/
-                  cp LICENSE README.md dist/
+                  cp LICENSE README.md packages/sdk/templates/NOTICES.txt dist/
                   tar czf dithr-linux-x64.tar.gz -C dist .
 
             - name: Stage npm package
@@ -213,7 +214,7 @@ jobs:
               run: |
                   mkdir dist
                   cp build/release/dithr dist/
-                  cp LICENSE README.md dist/
+                  cp LICENSE README.md packages/sdk/templates/NOTICES.txt dist/
                   tar czf dithr-macos-universal.tar.gz -C dist .
 
             - name: Stage npm package
@@ -280,7 +281,7 @@ jobs:
               run: |
                   mkdir dist
                   cp build/release/dithr dist/
-                  cp LICENSE README.md dist/
+                  cp LICENSE README.md packages/sdk/templates/NOTICES.txt dist/
                   tar czf dithr-linux-arm64.tar.gz -C dist .
 
             - name: Stage npm package
@@ -415,8 +416,11 @@ jobs:
             - name: Inspect release archives
               run: |
                   unzip -t dist/dithr-windows-x64.zip
+                  unzip -Z1 dist/dithr-windows-x64.zip > dist/windows.list
+                  grep -qx 'NOTICES.txt' dist/windows.list
                   for archive in dist/dithr-*-*.tar.gz; do
-                    tar tzf "$archive" >/dev/null
+                    tar tzf "$archive" > "$archive.list"
+                    grep -qx './NOTICES.txt' "$archive.list"
                   done
 
             - name: Verify published Linux executable
@@ -482,6 +486,10 @@ jobs:
                   for pkg in win32-x64 linux-x64 linux-arm64 darwin-arm64 wasm sdk create; do
                     cp LICENSE "packages/$pkg/LICENSE"
                   done
+                  # A package with the player in it carries the notices of what the player holds
+                  for pkg in win32-x64 linux-x64 linux-arm64 darwin-arm64 wasm; do
+                    cp packages/sdk/templates/NOTICES.txt "packages/$pkg/NOTICES.txt"
+                  done
                   chmod 0755 \
                       packages/linux-x64/bin/dithr packages/linux-x64/bin/dithr-dev \
                       packages/linux-arm64/bin/dithr packages/linux-arm64/bin/dithr-dev \
@@ -500,6 +508,9 @@ jobs:
                   test -s packages/wasm/bin/dithr.wasm
                   for pkg in win32-x64 linux-x64 linux-arm64 darwin-arm64 wasm sdk create; do
                     test -s "packages/$pkg/LICENSE"
+                  done
+                  for pkg in win32-x64 linux-x64 linux-arm64 darwin-arm64 wasm; do
+                    test -s "packages/$pkg/NOTICES.txt"
                   done
 
             - name: Set package versions from tag
