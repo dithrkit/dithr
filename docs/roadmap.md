@@ -41,8 +41,7 @@ This is not a schedule. One item is agreed at a time, before it is begun.
 
 - **The rest of the editor's design.** What was drawn and is not built: themes,
   HISTORY, the panel's pages for sprites, maps and sounds (PROBLEMS, USES,
-  PERFORMANCE), an outline of the code, and a form for an object's
-  properties.
+  PERFORMANCE), and a form for an object's properties.
   Section 1 of [the editor's design](editor-redesign-design.md) has the list.
 - **A cart format that has settled, and then 1.0.** `1.0` comes once the cart
   file format has settled through real use. From then on a cart made for one

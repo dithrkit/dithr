@@ -31,6 +31,12 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 
 ### Added
 
+- **An outline of the code.** OUTLINE, under FILES on the Code tab, lists the functions,
+  classes, types and enums of the file shown, in the order they are written. The one the
+  caret is in is lit, and a click on one goes to it. A `const` is in the list when its
+  value is a function; other variables, and what is declared inside a function or a
+  class, are not. The arrow at its title folds it down to leave the column to FILES,
+  which the editor's settings keep.
 - **A tiled view and onion skin on the Sprites tab.** Two new switches on the rail. The
   tiled view (T) shows the sprite with copies of itself at every side, to see how a tile
   meets itself; you draw on the one in the middle. Onion skin (Shift+O) shows the frame

@@ -47,6 +47,7 @@ import { drawHint } from './call_hint.js';
 import { isShut } from './fold.js';
 import { completing, drawList } from './complete_list.js';
 import { drawFilesPane, focusFiles } from './files_pane.js';
+import { drawOutlinePane, splitSide } from './outline_pane.js';
 import { drawSearchPane, searchMarks } from './search_pane.js';
 import { SIDE_SEARCH, drawSideShut } from './side.js';
 import { tourOpen } from './help_tour.js';
@@ -68,10 +69,19 @@ export function drawFileTabs() {
         tip: file.path,
     }));
 
-    // The left column: the tree of the project's files, or the search
-    if (isShut(TAB_CODE, 'left')) drawSideShut(files, disabled && !tourOpen());
-    else if (st.sideTab === SIDE_SEARCH) drawSearchPane(files, disabled);
-    else drawFilesPane(files, disabled);
+    // The left column: the tree of the project's files with the outline of the
+    // one shown under it, or the search
+    if (isShut(TAB_CODE, 'left')) {
+        drawSideShut(files, disabled && !tourOpen());
+    } else if (st.sideTab === SIDE_SEARCH) {
+        drawSearchPane(files, disabled);
+    } else {
+        const split = splitSide(files);
+        // The gap between the two, which was a pane's when the split was another
+        if (split.outline) kit.fill(files, kit.theme.back);
+        drawFilesPane(split.files, disabled);
+        if (split.outline) drawOutlinePane(split.outline, disabled && !tourOpen());
+    }
     // A press that showed its other pane, or folded it, gave it another
     // width: the pane is drawn in it from the next frame
     const { files: now } = codeShell();
