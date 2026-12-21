@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
+
+### Migrating from 0.13
+
+Update a project with `npm install --save-dev @dithrkit/sdk@latest`. Games run
+unchanged: this version changes the editor and the examples, not the API or the cart
+format.
+
+- **PLAY and STOP** moved from the GAME tab's bar to **RUN** in the top bar, on every
+  tab. F5 still plays the game.
+- **A UI scale on a scaled Mac display** shows the editor a little larger than the same
+  number did, as it now counts the panel's own pixels. Choose a smaller one in the
+  settings if it is too large.
+- **The `tilemap` example** is gone: `cinderdeep` takes its place.
 
 ### Added
 
