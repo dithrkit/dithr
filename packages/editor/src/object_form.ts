@@ -7,7 +7,9 @@
 // value's text means.
 //
 // A value is the object's at every key. A name is taken when its field is
-// left or Enter is pressed, since half a name may be another property's.
+// left or Enter is pressed, since half a name may be another property's; and
+// before anything else is done to the object (takeName), since a press of a
+// button comes while the field still has the keys.
 
 import { status } from './helpers.js';
 import {
@@ -52,9 +54,17 @@ const DOWN_ICON: kit.Icon = [
 /**
  * The text typed into a field of a row, while the field has the keys: a
  * value's text is not always the text of the value it stands for (`1.` is 1),
- * and a name is not the property's until it is taken.
+ * and a name is not the property's until it is taken. `name` is the name the
+ * row's property had: when the row has another, as after an undo, the text
+ * was not typed for it.
  */
-let draft: { owner: string; row: number; field: 'name' | 'value'; text: string } | null = null;
+let draft: {
+    owner: string;
+    row: number;
+    name: string;
+    field: 'name' | 'value';
+    text: string;
+} | null = null;
 
 /**
  * The field that takes the keys when it is next drawn, with its text chosen:
@@ -83,6 +93,37 @@ function cartObjects(): readonly PropsOwner[] {
 /** Read the cart's objects again before they are next asked for. */
 export function objectsChanged(): void {
     known = null;
+}
+
+/**
+ * The properties with the name that is being typed as the name of its
+ * property, or null when no name is being typed for `owner`, or the one typed
+ * changes nothing. A name that cannot be one says why in the status line.
+ * The text typed is done with either way.
+ */
+export function takeName(owner: string, props: Props): Props | null {
+    const typed = draft;
+
+    if (typed?.field !== 'name' || typed.owner !== owner) return null;
+    draft = null;
+    if (Object.keys(props)[typed.row] !== typed.name) return null;
+    const why = nameProblem(props, typed.name, typed.text);
+    if (why) {
+        status(why);
+        return null;
+    }
+    return typed.text === typed.name ? null : renamed(props, typed.name, typed.text);
+}
+
+/** Whether a name is being typed for a property. */
+export function nameTyped(): boolean {
+    return draft?.field === 'name';
+}
+
+/** Forget what is being typed: the map is another now. */
+export function dropTyped(): void {
+    draft = null;
+    wants = null;
 }
 
 /** How tall the rows of `count` properties are, with their heading and + NEW. */
@@ -135,20 +176,36 @@ export function drawProps(
     const names = Object.keys(props);
     const high = kit.size.ctrl;
     const step = high + kit.size.gap;
-    let next: Props | null = null;
+    // The properties as they are to be: each change of this frame is made to the last
+    let now = props;
+    // How many rows above the one being drawn were deleted in this frame
+    let removed = 0;
     // The row whose field takes the keys once it is there, and the field
     let focus: { row: number; field: 'name' | 'value' } | null = null;
 
-    if (draft && (draft.owner !== owner || draft.row >= names.length)) draft = null;
+    if (draft && (draft.owner !== owner || names[draft.row] !== draft.name)) draft = null;
     if (wants) {
         if (wants.owner === owner && !disabled) kit.setFocus(wants.id, true);
         wants = null;
     }
     const typed = (row: number, field: 'name' | 'value') =>
         draft && draft.row === row && draft.field === field ? draft.text : null;
-    const add = (name: string, field: 'name' | 'value') => {
-        next = withValue(props, name, startValue(cartObjects(), name));
-        focus = { row: names.length, field };
+    // The name being typed is taken before another change is made
+    const settle = () => {
+        now = takeName(owner, now) ?? now;
+    };
+    // One more property: of a name the cart's objects use, or of a new one to type over
+    const add = (offered: string | null) => {
+        settle();
+        const name = offered ?? freeName(now);
+        const at = Object.keys(now).indexOf(name);
+        if (at >= 0) {
+            // The name just typed is the one picked
+            focus = { row: at, field: 'value' };
+            return;
+        }
+        focus = { row: Object.keys(now).length, field: offered === null ? 'name' : 'value' };
+        now = withValue(now, name, startValue(cartObjects(), name));
     };
 
     kit.scrollArea(AREA, rect, propsHeight(names.length), (inner) => {
@@ -164,6 +221,8 @@ export function drawProps(
         names.forEach((name, row) => {
             const value = props[name];
             const id = `mapObjProp:${row}`;
+            // The name the row's property has by now
+            const key = () => Object.keys(now)[row - removed];
             const nameText = typed(row, 'name') ?? name;
             const named = kit.textField(
                 `${id}:name`,
@@ -182,14 +241,12 @@ export function drawProps(
                 draft = null;
             } else if (named.focused && !named.entered) {
                 if (named.changed || typed(row, 'name') !== null) {
-                    draft = { owner, row, field: 'name', text: named.text };
+                    draft = { owner, row, name, field: 'name', text: named.text };
                 }
             } else if (typed(row, 'name') !== null || named.changed) {
                 // Enter, or the keys went elsewhere: the name is the property's, if it can be
-                const why = nameProblem(props, name, named.text);
-                draft = null;
-                if (why) status(why);
-                else if (named.text !== name) next = renamed(props, name, named.text);
+                draft = { owner, row, name, field: 'name', text: named.text };
+                settle();
             }
 
             const valueRect = { x: valueAt, y: top, w: fields - nameW, h: high };
@@ -215,11 +272,14 @@ export function drawProps(
                     disabled,
                 });
                 if (res.changed || res.cancelled) {
-                    const now = parseValue(res.text);
-                    if (now !== value) next = withValue(props, name, now);
+                    const to = parseValue(res.text);
+                    settle();
+                    if (to !== value) now = withValue(now, key(), to);
                 }
                 if (res.focused && !res.entered && !res.cancelled) {
-                    if (res.changed) draft = { owner, row, field: 'value', text: res.text };
+                    if (res.changed) {
+                        draft = { owner, row, name: key(), field: 'value', text: res.text };
+                    }
                 } else if (typed(row, 'value') !== null) {
                     draft = null;
                 }
@@ -232,7 +292,11 @@ export function drawProps(
                 { icon: kit.CROSS_ICON, name: `Delete ${name}`, disabled },
             );
             if (gone.pressed) {
-                next = without(props, name);
+                // A name being typed for the row that goes is not taken
+                if (draft?.row === row) draft = null;
+                settle();
+                now = without(now, key());
+                removed++;
                 draft = null;
                 kit.setFocus(null);
             }
@@ -248,9 +312,7 @@ export function drawProps(
             disabled: disabled || full,
         };
         if (offered.length === 0) {
-            if (kit.button('mapObjPropNew', box, '+ NEW', opts).pressed) {
-                add(freeName(props), 'name');
-            }
+            if (kit.button('mapObjPropNew', box, '+ NEW', opts).pressed) add(null);
         } else {
             const res = kit.menuButton(
                 'mapObjPropNew',
@@ -259,10 +321,7 @@ export function drawProps(
                 [...offered.map((label) => ({ label })), 'line', { label: 'New name' }],
                 opts,
             );
-            if (res.picked !== null) {
-                if (res.picked < offered.length) add(offered[res.picked], 'value');
-                else add(freeName(props), 'name');
-            }
+            if (res.picked !== null) add(res.picked < offered.length ? offered[res.picked] : null);
         }
     });
     if (focus !== null) {
@@ -272,5 +331,5 @@ export function drawProps(
         wants = { owner, id: `mapObjProp:${row}:${field}` };
         draft = null;
     }
-    return next;
+    return now === props ? null : now;
 }

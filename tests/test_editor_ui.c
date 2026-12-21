@@ -14268,16 +14268,93 @@ static void test_map_object_properties(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"speed\":7,\"way\":[1,2]}");
 
-    // What is being typed is not another object's: a name half typed is dropped
+    /*
+     * A press of a button comes while the field still has the keys. A name
+     * being typed is taken before the cross of another row does its work,
+     * and both are one step back
+     */
     prv_click_button(con, "mapObjProp:0:name");
     prv_ctrl(con, SDL_SCANCODE_A);
     prv_type(con, "quick");
-    (void)prv_js(con, "uikit.setFocus(null); st.mapObjSel = 3; 0");
+    prv_click_button(con, "mapObjProp:1:delete");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"speed\":3}");
-    (void)prv_js(con, "st.mapObjSel = 2; 0");
-    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"quick\":7}");
+    prv_ctrl(con, SDL_SCANCODE_Z);
     DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"speed\":7,\"way\":[1,2]}");
+    // The cross of its own row takes the property away, whatever was typed
+    prv_click_button(con, "mapObjProp:0:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "way");
+    prv_click_button(con, "mapObjProp:0:delete");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" PROPS ", st.msg.includes('named way')].join(' ')"),
+                      "{\"way\":[1,2]} false");
+
+    /*
+     * UNDO in the top bar works while a name is typed. The name is taken and
+     * then taken back: it is not left to name the property that the step
+     * before brings back into the row
+     */
+    prv_click_button(con, "mapObjProp:0:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "quick");
+    prv_click_button(con, "top:undo");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"way\":[1,2]}");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"quick\":[1,2]}");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"speed\":7,\"way\":[1,2]}");
+
+    // A name being typed is taken when the tab is left, not when it is come back to
+    (void)prv_js(con, "st.mapDirty = false; 0");
+    prv_click_button(con, "mapObjProp:1:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "path");
+    prv_click_button(con, "tab:0");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[JSON.stringify(map.layerObjects(1)[2].props), st.mapDirty].join(' ')"),
+        "{\"speed\":7,\"path\":[1,2]} true");
+    prv_map_tab(con);
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapObjSel, " PROPS "].join(' ')"),
+                      "2 {\"speed\":7,\"path\":[1,2]}");
+
+    // A number too large to hold is text: the field stays, and no null is saved
+    prv_click_button(con, "mapObjProp:0:value");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "1e999");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" PROPS ", uikit.focus()].join(' ')"),
+                      "{\"speed\":\"1e999\",\"path\":[1,2]} mapObjProp:0:value");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"speed\":7,\"path\":[1,2]}");
+
+    // A property can be named __proto__, and is kept when another goes
+    prv_click_button(con, "mapObjProp:0:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "__proto__");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"__proto__\":7,\"path\":[1,2]}");
+    prv_click_button(con, "mapObjProp:1:delete");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"__proto__\":7}");
+
+    // The text typed for one property is not another's: when the row has
+    // another property, as after the map was read again, it is dropped
+    prv_click_button(con, "mapObjProp:0:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "fast");
+    (void)prv_js(con, "map.setObject(1, 2, { props: { other: 1, speed: 7 } }); 0");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"other\":1,\"speed\":7}");
+    (void)prv_js(con, "uikit.setFocus(null); 0");
+    prv_frames(con, 2);
 
     // An object with as many as the form adds gets no more from it
     (void)prv_js(con,
@@ -14309,6 +14386,12 @@ static void test_map_object_properties(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.overlayOpen(), uikit.focus()].join()"),
                       "false,mapObjProp:0:name");
     DTR_ASSERT_EQ_STR(prv_js(con, PROPS), "{\"prop\":\"\"}");
+    // A name being typed is taken before + NEW adds the next
+    prv_type(con, "ax");
+    prv_click_button(con, "mapObjPropNew");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" PROPS ", uikit.focus()].join(' ')"),
+                      "{\"ax\":\"\",\"prop\":\"\"} mapObjProp:1:name");
 
     // Where the sheet cannot spare the room the pane is as tall as TILE, and
     // has no rows: the fields of the object are all there

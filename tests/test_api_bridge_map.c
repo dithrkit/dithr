@@ -751,6 +751,10 @@ static void test_map_set_object_props(void)
     // An object that had none gets them
     DTR_ASSERT(prv_eval_bool(tc, "map.setObject(1, 1, {props: {speed: 2}})"));
     DTR_ASSERT(prv_eval_bool(tc, "map.layerObjects(1)[1].props.speed === 2"));
+    // Props that throw when they are read are no props: the other fields are set
+    DTR_ASSERT(prv_eval_bool(tc, "map.setObject(1, 1, {x: 4, get props() { throw 1; }})"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.layerObjects(1)[1].props.speed === 2"));
+    DTR_ASSERT(prv_eval_f64(tc, "map.layerObjects(1)[1].x") == 4.0);
     // An object that is not there leaves nothing behind
     DTR_ASSERT(!prv_eval_bool(tc, "map.setObject(1, 99, {props:{a:1}})"));
     DTR_ASSERT(!prv_eval_bool(tc, "map.setObject(99, 0, {props:{a:1}})"));

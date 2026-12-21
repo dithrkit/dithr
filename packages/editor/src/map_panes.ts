@@ -14,7 +14,7 @@ import { startRow } from './levels.js';
 import { mapRoom, mapsLoaded, shownSlot } from './map_files.js';
 import { isLayerVisible, isObjectLayer } from './map_history.js';
 import { layerRoom } from './map_layers.js';
-import { OBJECT_TEXT_MAX, chosenObject } from './map_objects.js';
+import { OBJECT_TEXT_MAX, chosenObject, objectKey } from './map_objects.js';
 import { drawProps, propsHeight, typeList } from './object_form.js';
 import type { ObjectFields } from './map_objects.js';
 import { canFit, mapScale, zoomAfter } from './map_view.js';
@@ -589,8 +589,7 @@ export function drawObjectPane(rect: DithrRect, disabled: boolean): ObjectAsk {
     const propsRect = { x: body.x, y: top, w: body.w, h: foot.y - kit.size.gap - top };
     const fits = propsRect.h >= propsHeight(0);
     if (fits) {
-        const owner = `${map.current()}:${st.mapLayer}:${st.mapObjSel}`;
-        const props = drawProps(propsRect, owner, obj, disabled);
+        const props = drawProps(propsRect, objectKey(), obj, disabled);
         if (props) ask.fields = { ...ask.fields, props };
     }
     const gone = kit.button('mapObjDelete', foot, 'DELETE', {

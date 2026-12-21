@@ -123,6 +123,35 @@
     eq(nameProblem(props, "hp", "to"), "The object has a property named to", "a name taken");
     eq(nameProblem(props, "hp", "toString"), "", "a name that every object has by birth");
 
+    // A number too large to hold is text, not a value that is saved as null
+    eq(
+        ["1e999", "-1e999", "9".repeat(400), "1e308"].map(parseValue),
+        ["1e999", "-1e999", "9".repeat(400), 1e308],
+        "numbers too large",
+    );
+    eq(valueText(parseValue("1e999")), "1e999", "the text of a number too large");
+    eq(isPlain(parseValue("1e999")), true, "a number too large is edited as text");
+
+    // __proto__ is a name like any other: the property is the object's own
+    {
+        const odd = renamed({ a: 1, b: 2 }, "a", "__proto__");
+        eq(Object.keys(odd), ["__proto__", "b"], "renamed to __proto__");
+        eq(Object.getOwnPropertyDescriptor(odd, "__proto__").value, 1, "the value of __proto__");
+        eq(Object.getPrototypeOf(odd) === Object.prototype, true, "not what it is made of");
+        eq(Object.keys(renamed(odd, "b", "c")), ["__proto__", "c"], "kept when another is renamed");
+        eq(Object.keys(without(odd, "b")), ["__proto__"], "kept when another is taken away");
+        eq(Object.keys(without(odd, "__proto__")), ["b"], "taken away");
+        eq(Object.keys(withValue(odd, "b", 3)), ["__proto__", "b"], "kept when a value changes");
+        eq(Object.keys(renamed(odd, "__proto__", "a")), ["a", "b"], "renamed from __proto__");
+        const read = JSON.parse('{"__proto__": [1], "hp": 2}');
+        eq(JSON.stringify(without(read, "hp")), '{"__proto__":[1]}', "as a file of a map has it");
+        eq(
+            nameProblem(odd, "b", "__proto__"),
+            "The object has a property named __proto__",
+            "taken",
+        );
+    }
+
     // A name for a new one
     eq(freeName({}), "prop", "the first free name");
     eq(freeName({ prop: 1 }), "prop_2", "the second");

@@ -45,7 +45,8 @@ export function isPlain(value: unknown): value is PropValue {
 export function parseValue(text: string): PropValue {
     if (text === 'true') return true;
     if (text === 'false') return false;
-    if (NUMBER.test(text)) return Number(text);
+    // A number too large to hold is the text it was typed as
+    if (NUMBER.test(text) && Number.isFinite(Number(text))) return Number(text);
     if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
         try {
             const inner: unknown = JSON.parse(text);
@@ -70,13 +71,13 @@ export function withValue(props: Props, name: string, value: unknown): Props {
     return { ...props, [name]: value };
 }
 
-/** The properties without one of them. */
+/**
+ * The properties without one of them. Made from pairs, as `renamed` is: a
+ * name such as `__proto__` is a property like any other that way, and is not
+ * one when it is set with `=`.
+ */
 export function without(props: Props, name: string): Props {
-    const rest: Props = {};
-    for (const key of Object.keys(props)) {
-        if (key !== name) rest[key] = props[key];
-    }
-    return rest;
+    return Object.fromEntries(Object.entries(props).filter(([key]) => key !== name));
 }
 
 /**
@@ -93,9 +94,9 @@ export function nameProblem(props: Props, from: string, to: string): string {
 
 /** The properties with another name for one of them, in the place it had. */
 export function renamed(props: Props, from: string, to: string): Props {
-    const next: Props = {};
-    for (const key of Object.keys(props)) next[key === from ? to : key] = props[key];
-    return next;
+    return Object.fromEntries(
+        Object.entries(props).map(([key, value]) => [key === from ? to : key, value]),
+    );
 }
 
 /** A name that no property of the object has: `prop`, `prop_2`, and so on. */

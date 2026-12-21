@@ -9,7 +9,7 @@ import { status, tileH, tileW } from './helpers.js';
 import { pushAsset } from './live.js';
 import { mapCommit, mapHist, objectSpec } from './map_history.js';
 import { mapShell } from './map_layout.js';
-import { objectsChanged } from './object_form.js';
+import { dropTyped, nameTyped, objectsChanged, takeName } from './object_form.js';
 import { sameProps } from './object_props.js';
 import type { Props } from './object_props.js';
 import { tileSizeH, tileSizeW, viewHasPointer } from './map_view.js';
@@ -50,13 +50,27 @@ export function editObject(fields: ObjectFields): void {
     pushAsset('map');
 }
 
-/** Put the change that went on into the history, if it changed anything. */
+/** What names the object chosen to the OBJECT pane: the text typed in it is that object's. */
+export function objectKey(): string {
+    return `${map.current()}:${st.mapLayer}:${st.mapObjSel}`;
+}
+
+/**
+ * Put the change that went on into the history, if it changed anything. A
+ * name being typed for a property is taken first: what comes next, an undo,
+ * a save or another tab, comes after it.
+ */
 export function settleObject(): void {
+    if (nameTyped()) {
+        const chosen = chosenObject();
+        const props = chosen && takeName(objectKey(), chosen.props ?? {});
+        if (props) editObject({ props });
+    }
     const done = edit;
     edit = null;
     const now: any = done && map.layerObjects(done.layer)[done.idx];
     if (!done || !now) return;
-    // The properties are a copy each time they are read: the same when they say the same
+    // Not the same object after a change of them: the same when they say the same
     const same = (name: string) =>
         name === 'props' ? sameProps(done.was.props, now.props) : done.was[name] === now[name];
     if (Object.keys(done.was).every(same)) return;
@@ -67,6 +81,7 @@ export function settleObject(): void {
 /** Forget the change that goes on, as the history was dropped. */
 export function dropObjectEdit(): void {
     edit = null;
+    dropTyped();
 }
 
 /** Choose an object of the layer, or none with -1. */
