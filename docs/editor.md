@@ -435,7 +435,10 @@ command writes it:
 A press saves everything first, as RUN does, and the row then says what was
 written and how large it is, or why nothing was. SHOW, at the end of a row
 that was written, opens its folder in Finder, Explorer or the file manager of
-the system. Code that does not build is
+the system. TRY, on the Web page row, opens the page in the browser: the
+folder is served on this machine, at `http://127.0.0.1:8080` or at another
+port when that one is taken, until the editor closes. A page that is open
+gets a later export when it is loaded again. Code that does not build is
 not exported: PROBLEMS on the CODE tab lists what stops it. A game that is
 playing plays on, and its code is not touched. The web page and the desktop
 program are made with players that are packages of their own, which come with

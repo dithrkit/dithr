@@ -268,18 +268,10 @@ Web page row.
 ![The CART page of SETTINGS: the Web page row of EXPORT says what it wrote](first-game/export.png)
 
 The row then says what it wrote: `build/web/`, a folder with a page, the player
-and your game. SHOW, at the end of the row, opens that folder. Upload it as it
-is to any web host, such as itch.io or GitHub Pages, and anyone can play in a
-browser.
-
-To try the page before you upload it, open a second terminal in the project's
-folder:
-
-```bash
-npx dithrkit serve
-```
-
-It serves the folder at `http://localhost:8080`.
+and your game. TRY, on the same row, opens the page in your browser, and a
+click on it starts the game. SHOW, beside it, opens the folder. Upload the
+folder as it is to any web host, such as itch.io or GitHub Pages, and anyone
+can play in a browser.
 
 The other rows are other ways to share the game:
 
@@ -290,9 +282,9 @@ The other rows are other ways to share the game:
 The game's title is on the same page, which writes it into `cart.json`.
 
 > Each row is a command too, for a terminal or a script:
-> `npx dithrkit export --web`, `--cart`, `--png` and `--desktop`. See
-> [the commands](cli.md), which can also make the desktop program for another
-> system.
+> `npx dithrkit export --web`, `--cart`, `--png` and `--desktop`, and
+> `npx dithrkit serve` for what TRY does. See [the commands](cli.md), which can
+> also make the desktop program for another system.
 
 ## Where to go next
 

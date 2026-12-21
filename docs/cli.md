@@ -86,10 +86,13 @@ its standard input, one JSON object per line.
 EXPORT on the CART page of the editor's settings exports the game without
 another terminal: the cart file, the cartridge picture, the web page and the
 desktop program for this system, each where `dithrkit export` writes it.
-`dithrkit dev` makes them when the editor asks, and prints what it wrote.
-SHOW on a row opens the folder it was written to in the system's file manager:
+`dithrkit dev` makes them when the editor asks, and prints what it wrote. SHOW
+on a row opens the folder it was written to in the system's file manager:
 `build/`, `build/web/` or `build/desktop/` and nothing else, and not through a
-link.
+link. TRY on the Web page row serves `build/web/` as [`dithrkit
+serve`](#dithrkit-serve-port) does, to this machine only, and opens it in the
+browser. It asks for port 8080 and takes another when that one is in use; the
+page is served until `dithrkit dev` ends.
 
 ```bash
 dithrkit dev

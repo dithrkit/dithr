@@ -6,7 +6,8 @@
 // runs at a time. The web page and the desktop program are made with players
 // that are packages of their own: a row whose package is not installed says
 // what to install, and exports nothing until it is. SHOW on a row that was
-// exported asks for its folder in the system's file manager.
+// exported asks for its folder in the system's file manager, and TRY on the
+// web page's for the page in the browser, which dithrkit dev serves.
 
 import { saveAllCode } from './buffer.js';
 import { ask, canAsk, forgetAsked, type DevReply } from './dev_ask.js';
@@ -197,6 +198,26 @@ export function showExport(row: ExportRow): void {
     });
 
     if (id === 0) status(`Could not show ${dir}/: dithrkit dev could not be asked`, 6);
+}
+
+/** Whether a row's export can be tried: the web page, once written, where dithrkit dev serves it. */
+export function canTry(row: ExportRow): boolean {
+    return row.target === 'web' && exportState(row).phase === 'done' && canAsk('try');
+}
+
+/** Try the web page: dithrkit dev serves it on this machine and opens it in the browser. */
+export function tryExport(row: ExportRow): void {
+    if (!canTry(row)) return;
+    const id = ask('try', {}, (reply) => {
+        const url = typeof reply.url === 'string' ? reply.url : '';
+        const why = typeof reply.error === 'string' ? reply.error : 'dithrkit dev did not say why';
+
+        if (reply.ok === true) status(`Opening ${url} in the browser`, 5);
+        else if (url) status(`The page is at ${url}, but no browser opened: ${why}`, 8);
+        else status(`Could not try the web page: ${why}`, 6);
+    });
+
+    if (id === 0) status('Could not try the web page: dithrkit dev could not be asked', 6);
 }
 
 /** Count the wait for an answer, and give up on one that does not come; call every frame. */

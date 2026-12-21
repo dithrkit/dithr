@@ -78,11 +78,13 @@ import {
     FILE_MANAGER,
     canExport,
     canShow,
+    canTry,
     checkExports,
     exportState,
     exporting,
     showExport,
     startExport,
+    tryExport,
 } from './cart_export.js';
 import {
     SHELL_FILE,
@@ -1015,13 +1017,14 @@ function drawExport(rect: DithrRect, off: boolean): number {
             disabled: off || !able || exporting() || state.phase === 'needs',
         }).pressed;
 
-        note.w = line.x + line.w - note.x;
         // What was written can be looked at: SHOW, at the end of its row
+        let end = line.x + line.w;
+
         if (canShow(row)) {
             const showW = kit.buttonW('SHOW');
             const show = kit.button(
                 `cart:export:show:${row.target}`,
-                { ...line, x: line.x + line.w - showW, w: showW },
+                { ...line, x: end - showW, w: showW },
                 'SHOW',
                 {
                     name: `Show: ${row.label}`,
@@ -1030,9 +1033,27 @@ function drawExport(rect: DithrRect, off: boolean): number {
                 },
             );
 
-            note.w -= showW + kit.size.gap;
+            end -= showW + kit.size.gap;
             if (show.pressed) showExport(row);
         }
+        // And the web page played: TRY, before it
+        if (canTry(row)) {
+            const tryW = kit.buttonW('TRY');
+            const tried = kit.button(
+                `cart:export:try:${row.target}`,
+                { ...line, x: end - tryW, w: tryW },
+                'TRY',
+                {
+                    name: `Try: ${row.label}`,
+                    tip: 'Open the page in the browser, served from this machine until the editor closes',
+                    disabled: off,
+                },
+            );
+
+            end -= tryW + kit.size.gap;
+            if (tried.pressed) tryExport(row);
+        }
+        note.w = end - note.x;
         if (state.phase === 'done') kit.label(note, state.text, { col: kit.theme.good });
         else if (state.phase === 'failed') kit.label(note, state.text, { kind: 'error' });
         else if (state.phase === 'needs') kit.label(note, state.text, { kind: 'warning' });

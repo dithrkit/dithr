@@ -9,9 +9,11 @@
  */
 
 const fs = require("node:fs");
+const http = require("node:http");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { ExportError, exportNeeds, exportProject } = require("./export-project.js");
+const { createStaticHandler } = require("./static-server.js");
 
 /** What a request line starts with: DTR_DEV_REQUEST_PREFIX in the engine. */
 const REQUEST_PREFIX = "dithr-request: ";
@@ -22,9 +24,10 @@ const EXPORT_TARGETS = ["cart", "png", "web", "desktop"];
 /**
  * What `dithrkit dev` can be asked for, as its first line to the editor says:
  * an export, before it what each export needs installed, and after it its
- * folder shown in the system's file manager.
+ * folder shown in the system's file manager and the web page tried in the
+ * browser.
  */
-const ABILITIES = ["export", "can-export", "show"];
+const ABILITIES = ["export", "can-export", "show", "try"];
 
 /**
  * The line that answers a request, or says hello.
@@ -174,41 +177,31 @@ function folderOpener(dir, platform = process.platform) {
 }
 
 /**
- * Show the folder of an export in the system's file manager. Only one of
- * SHOWN_FOLDERS, which is there and is the project's own folder: a link is
- * not followed, as it could lead out of the project, or to a program that the
- * system would run where it shows a folder (an .app on macOS).
+ * How a page is opened in the system's browser.
  *
- * @param {string} cartDir
- * @param {unknown} dir  The folder, from the project's: `build/web`
- * @param {typeof spawn} [start]  Starts the program (tests)
- * @returns {Promise<object>}  `{ ok: true }` once the program has started, or
- *   `{ ok: false, error }`
+ * @param {string} url
+ * @param {string} [platform]
+ * @returns {{ command: string, args: string[] }}
  */
-function showFolder(cartDir, dir, start = spawn) {
-    const no = (error) => Promise.resolve({ ok: false, error });
+function pageOpener(url, platform = process.platform) {
+    if (platform === "darwin") return { command: "open", args: [url] };
+    if (platform === "win32") return { command: "explorer.exe", args: [url] };
+    return { command: "xdg-open", args: [url] };
+}
 
-    if (typeof dir !== "string" || dir === "") return no("No folder to show");
-    if (!SHOWN_FOLDERS.includes(dir)) return no(`${dir} is not the folder of an export`);
-    let full;
-    try {
-        full = fs.realpathSync(path.resolve(cartDir));
-        for (const part of dir.split("/")) {
-            full = path.join(full, part);
-            const stat = fs.lstatSync(full);
-            if (stat.isSymbolicLink()) {
-                return no(`${dir} is reached by a link, which is not followed`);
-            }
-            if (!stat.isDirectory()) return no(`${dir} is not a folder`);
-        }
-    } catch {
-        return no(`${dir} is not there`);
-    }
-    const { command, args, cwd } = folderOpener(full);
+/**
+ * Start a program of the system's that shows something, and say whether it
+ * started. It is its own program, which outlives dithrkit dev: nothing of it
+ * is waited for.
+ *
+ * @param {{ command: string, args: string[], cwd?: string }} program
+ * @param {typeof spawn} [start]  Starts the program (tests)
+ * @returns {Promise<object>}  `{ ok: true }`, or `{ ok: false, error }`
+ */
+function startProgram({ command, args, cwd }, start = spawn) {
     return new Promise((resolve) => {
         let child;
         try {
-            // Its own program, which outlives dithrkit dev: nothing of it is waited for
             child = start(command, args, { cwd, detached: true, stdio: "ignore" });
         } catch (error) {
             resolve({ ok: false, error: `${command} did not start: ${error.message}` });
@@ -225,16 +218,160 @@ function showFolder(cartDir, dir, start = spawn) {
 }
 
 /**
+ * The folder of an export, checked. Only one of SHOWN_FOLDERS, which is there
+ * and is the project's own folder: a link is not followed, as it could lead
+ * out of the project, or to a program that the system would run where it
+ * shows a folder (an .app on macOS).
+ *
+ * @param {string} cartDir
+ * @param {unknown} dir  The folder, from the project's: `build/web`
+ * @returns {{ full: string } | { error: string }}  Its full path, or why not
+ */
+function exportFolder(cartDir, dir) {
+    if (typeof dir !== "string" || dir === "") return { error: "No folder to show" };
+    if (!SHOWN_FOLDERS.includes(dir)) return { error: `${dir} is not the folder of an export` };
+    let full;
+    try {
+        full = fs.realpathSync(path.resolve(cartDir));
+        for (const part of dir.split("/")) {
+            full = path.join(full, part);
+            const stat = fs.lstatSync(full);
+            if (stat.isSymbolicLink()) {
+                return { error: `${dir} is reached by a link, which is not followed` };
+            }
+            if (!stat.isDirectory()) return { error: `${dir} is not a folder` };
+        }
+    } catch {
+        return { error: `${dir} is not there` };
+    }
+    return { full };
+}
+
+/**
+ * Show the folder of an export in the system's file manager.
+ *
+ * @param {string} cartDir
+ * @param {unknown} dir  The folder, from the project's: `build/web`
+ * @param {typeof spawn} [start]  Starts the program (tests)
+ * @returns {Promise<object>}  `{ ok: true }` once the program has started, or
+ *   `{ ok: false, error }`
+ */
+function showFolder(cartDir, dir, start = spawn) {
+    const folder = exportFolder(cartDir, dir);
+
+    if ("error" in folder) return Promise.resolve({ ok: false, error: folder.error });
+    return startProgram(folderOpener(folder.full), start);
+}
+
+/** Where the web page is tried: this machine only, as `dithrkit serve` has it. */
+const TRY_HOST = "127.0.0.1";
+
+/** The port the web page is tried on, when it is free: the one of `dithrkit serve`. */
+const TRY_PORT = 8080;
+
+/**
+ * Serve a folder on this machine and give its address. One server does for
+ * every call with the same `served`; it reads the files as they are asked
+ * for, so a later export is what a reload gets. It does not keep
+ * dithrkit dev running. A port that another server has is left for any free
+ * one. The address is the number, not `localhost`: that name can be another
+ * address of this machine (::1), where another program may have the same
+ * port.
+ *
+ * @param {string} root  The folder's full path
+ * @param {{ ready?: Promise<string> | null, server?: http.Server }} served
+ *   Kept between calls: the server, once there is one
+ * @param {number} port  The port to ask for first; 0 for any
+ * @param {() => boolean} still  Asked before each file: whether the folder is
+ *   still one to serve
+ * @returns {Promise<string>}  `http://127.0.0.1:<port>`
+ */
+function serveFolder(root, served, port, still) {
+    const before = (req, res) => {
+        if (still()) return false;
+        res.writeHead(404);
+        res.end("Not Found");
+        return true;
+    };
+    const listen = (at) =>
+        new Promise((resolve, reject) => {
+            const server = http.createServer(createStaticHandler({ root, host: TRY_HOST, before }));
+            server.once("error", reject);
+            server.listen(at, TRY_HOST, () => {
+                server.removeListener("error", reject);
+                // Nothing a later error could be told to: the page stops answering
+                server.on("error", () => {});
+                server.unref();
+                resolve(server);
+            });
+        });
+
+    served.ready ??= listen(port)
+        .catch((error) => {
+            if (error.code !== "EADDRINUSE" || port === 0) throw error;
+            return listen(0);
+        })
+        .then(
+            (server) => {
+                served.server = server;
+                return `http://${TRY_HOST}:${server.address().port}`;
+            },
+            (error) => {
+                served.ready = null;
+                throw error;
+            },
+        );
+    return served.ready;
+}
+
+/**
+ * Try the web export: serve `build/web` on this machine and open it in the
+ * system's browser. The page is served until dithrkit dev ends.
+ *
+ * @param {string} cartDir
+ * @param {(line: string) => void} log
+ * @param {{ start?: typeof spawn, served?: object, port?: number }} [with_]
+ *   `served` keeps the server between calls; `start` and `port` are for tests
+ * @returns {Promise<object>}  `{ ok: true, url }` once the browser's program
+ *   has started; `{ ok: false, error, url }` when the page is served and it
+ *   did not; `{ ok: false, error }` when nothing is served
+ */
+function tryWeb(cartDir, log, with_ = {}) {
+    const dir = "build/web";
+    const folder = exportFolder(cartDir, dir);
+
+    if ("error" in folder) return Promise.resolve({ ok: false, error: folder.error });
+    if (!fs.existsSync(path.join(folder.full, "index.html"))) {
+        return Promise.resolve({ ok: false, error: `${dir} has no page: export it first` });
+    }
+    const served = with_.served ?? {};
+    const first = !served.ready;
+    // A link put there later is not followed either
+    const still = () => exportFolder(cartDir, dir).full === folder.full;
+    return serveFolder(folder.full, served, with_.port ?? TRY_PORT, still).then(
+        (url) => {
+            if (first) log(`Serving ${dir} at ${url} until dithrkit dev ends`);
+            return startProgram(pageOpener(url), with_.start).then((reply) => ({ ...reply, url }));
+        },
+        (error) => ({ ok: false, error: `The page could not be served: ${error.message}` }),
+    );
+}
+
+/**
  * Do what the editor asked and give the answer, with the request's id.
  *
  * @param {string} cartDir  The project's folder
  * @param {unknown} request  `{ id, do: "export", target }`; `{ id, do: "can-export" }`
  *   for what each export needs installed, `{ needs: { web?, desktop? } }`; or
- *   `{ id, do: "show", dir }` for the folder of an export in the file manager
+ *   `{ id, do: "show", dir }` for the folder of an export in the file manager;
+ *   or `{ id, do: "try" }` for the web page in the browser, `{ url }`
  * @param {(line: string) => void} [log]  Gets what the work says as it goes
- * @param {{ start?: typeof spawn }} [with_]  `start` starts a program (tests)
+ * @param {{ start?: typeof spawn, served?: object, port?: number }} [with_]
+ *   `served` keeps the server of the web page between requests; `start` starts
+ *   a program and `port` is asked for first (tests)
  * @returns {object | Promise<object>}  The reply: `{ id, ok, ... }`. Showing a
- *   folder answers later, when its program has started or has not.
+ *   folder and trying the page answer later, when the program has started or
+ *   has not.
  */
 function answerRequest(cartDir, request, log = () => {}, with_ = {}) {
     const asked = typeof request === "object" && request !== null ? request : {};
@@ -244,6 +381,7 @@ function answerRequest(cartDir, request, log = () => {}, with_ = {}) {
     if (asked.do === "show") {
         return showFolder(cartDir, asked.dir, with_.start).then((reply) => ({ id, ...reply }));
     }
+    if (asked.do === "try") return tryWeb(cartDir, log, with_).then((reply) => ({ id, ...reply }));
     return {
         id,
         ok: false,
@@ -264,20 +402,32 @@ function answerRequest(cartDir, request, log = () => {}, with_ = {}) {
  *   error?: (line: string) => void,
  *   passOn?: (text: string) => void,
  *   start?: typeof spawn,
+ *   port?: number,
  * }} [say]  `log` gets what the work says, `error` why it failed, and
- *   `passOn` everything else the runtime prints; `start` starts a program (tests)
- * @returns {void}
+ *   `passOn` everything else the runtime prints; `start` starts a program and
+ *   `port` is the first asked for to serve the web page (tests)
+ * @returns {{ server?: http.Server }}  Holds the server of the web page, once
+ *   it is tried
  */
 function serveRequests(child, cartDir, say = {}) {
     const log = say.log ?? ((line) => console.log(`[export] ${line}`));
     const error = say.error ?? ((line) => console.error(`[export] ${line}`));
     const passOn = say.passOn ?? ((text) => process.stdout.write(text));
+    const served = {};
 
     onRequests(
         child.stdout,
         (request) => {
             // Work that throws is an answer too: nothing here may stop dithrkit dev
-            new Promise((resolve) => resolve(answerRequest(cartDir, request, log, say)))
+            new Promise((resolve) =>
+                resolve(
+                    answerRequest(cartDir, request, log, {
+                        start: say.start,
+                        port: say.port,
+                        served,
+                    }),
+                ),
+            )
                 .catch((failure) => ({
                     id: request?.id,
                     ok: false,
@@ -293,12 +443,14 @@ function serveRequests(child, cartDir, say = {}) {
         },
         passOn,
     );
+    return served;
 }
 
 module.exports = {
     ABILITIES,
     EXPORT_TARGETS,
     folderOpener,
+    pageOpener,
     SHOWN_FOLDERS,
     REQUEST_PREFIX,
     answerRequest,
