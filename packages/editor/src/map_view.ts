@@ -204,6 +204,39 @@ export function stepZoom(steps: number, pivotX?: number, pivotY?: number): void 
     }
 }
 
+/** How long the mark of a cell lasts, in frames, and how long one blink of it is. */
+const MARK_FRAMES = 180;
+const MARK_BLINK = 30;
+
+/** The cell that is marked: on the map and the layer shown when it was. */
+let marked: { map: string; layer: number; x: number; y: number; at: number } | null = null;
+
+/**
+ * Show a cell of the map: in the middle of the view, with a mark around it
+ * that blinks for a few seconds. For what leads to a cell from elsewhere.
+ */
+export function showCell(x: number, y: number): void {
+    const { cols, rows } = viewTiles();
+
+    st.mapCamX = x - (cols >> 1);
+    st.mapCamY = y - (rows >> 1);
+    clampCam();
+    marked = { map: map.current(), layer: st.mapLayer, x, y, at: sys.frame() };
+}
+
+/** The mark while it lasts and its map and layer are the ones shown, or null. */
+function markShown(): typeof marked {
+    if (!marked || marked.map !== map.current() || marked.layer !== st.mapLayer) return null;
+    const since = sys.frame() - marked.at;
+    return since >= 0 && since < MARK_FRAMES ? marked : null;
+}
+
+/** The cell that is marked now, or null: for the tests. */
+export function markedCell(): { x: number; y: number } | null {
+    const mark = markShown();
+    return mark ? { x: mark.x, y: mark.y } : null;
+}
+
 /** Scroll the view so that the place at `px`, `py` of the minimap is in its middle. */
 export function goToMini(px: number, py: number): void {
     const { minimap } = mapShell();
@@ -560,6 +593,14 @@ export function drawMapView(shell: Shell): void {
     }
 
     drawGuides(view);
+
+    // The cell a problem led to, while its mark lasts: over the grid's lines
+    const mark = markShown();
+    if (mark && (sys.frame() - mark.at) % MARK_BLINK < MARK_BLINK >> 1) {
+        const px = view.x + (mark.x - st.mapCamX) * tsw;
+        const py = view.y + (mark.y - st.mapCamY) * tsh;
+        gfx.rect(px - 1, py - 1, px + tsw, py + tsh, kit.theme.warning);
+    }
 
     // Hover cursor (outline)
     if (st.mapHoverX >= 0 && st.mapHoverY >= 0) {

@@ -146,6 +146,16 @@ declare const dev: {
      * is not JSON, undefined if it cannot be read.
      */
     mapName(path: string): string | null | undefined;
+    /**
+     * The first cell, row by row, of a tile layer of the map in a slot (the
+     * one in use) whose tile is not one of 0 to `most`, and how many such
+     * cells the layer has. Null when it has none, and for another layer.
+     */
+    tilesOver(
+        layer: number,
+        most: number,
+        slot?: number,
+    ): { tile: number; x: number; y: number; cells: number } | null;
     /** The tiles of a tile layer of the map in use, in rows of w; null for another layer. */
     layerTiles(layer: number): { w: number; tiles: Int32Array } | null;
     /**

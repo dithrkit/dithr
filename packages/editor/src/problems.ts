@@ -4,12 +4,16 @@
 // warnings among the console's `build` and `types` messages (console_panel.ts),
 // after the files that cart.json names and that are not there (cart_files.ts).
 // A new build or check replaces the last one's, so the list is always the
-// current state. The PROBLEMS page of the panel lists them (panel.ts), the
-// status bar counts them, and F8 and Shift+F8 step through them from any tab:
-// each step opens the problem's file at its line.
+// current state. After them come the problems of the maps and the music
+// (asset_checks.ts), which have a place on a tab and no line of a file. The
+// PROBLEMS page of the panel lists them (panel.ts), the status bar counts
+// them, and F8 and Shift+F8 step through them from any tab: each step goes to
+// the problem's place.
 
 import { st } from './state.js';
 import { TAB_CODE } from './config.js';
+import { assetProblems } from './asset_checks.js';
+import type { AssetProblem } from './asset_checks.js';
 import { openFile } from './buffer.js';
 import { markOf } from './code_marks.js';
 import { consoleEntries, consoleStamp, placeOf } from './console_panel.js';
@@ -25,41 +29,69 @@ const PLACE_CHARS = 32;
 /** Between a row's edge and its mark, and between its parts. */
 const ROW_PAD = 4;
 
+/** A problem: a message of the build, the type check or the editor, or one of an asset. */
+export type Problem = DevMessage | AssetProblem;
+
+/** Whether a problem is an asset's, which has a place of its own to go to. */
+function ofAsset(msg: Problem): msg is AssetProblem {
+    return 'go' in msg;
+}
+
+/** What a problem is in, as its row names it: the tab of an asset, CART for cart.json, CODE. */
+export function kindOf(msg: Problem): string {
+    if (ofAsset(msg)) return msg.kind;
+    if (!msg.file) return '';
+    return msg.file === 'cart.json' ? 'CART' : 'CODE';
+}
+
+/** Where a problem is, as its row says it. */
+export function placeText(msg: Problem): string {
+    return ofAsset(msg) ? msg.place : placeOf(msg);
+}
+
+/** The widest of the kinds, in characters. */
+const KIND_CHARS = 5;
+
 /** The list, its counts and its widest place, made again only when what it is made from changes. */
-let found: DevMessage[] = [];
+let found: Problem[] = [];
 let broken: DevMessage[] = [];
 let counted = { errors: 0, warnings: 0 };
 let placeChars = 0;
 let foundStamp = '';
 
 /** The problem last gone to, while it is still listed. */
-let current: DevMessage | null = null;
+let current: Problem | null = null;
 
 /** Make the list again if the console's messages changed, or the files that are missing. */
 function refresh(): void {
     const { list, stamp: looks } = missingFiles();
-    const stamp = `${consoleStamp()}/${looks}`;
+    const assets = assetProblems();
+    const stamp = `${consoleStamp()}/${looks}/${assets.stamp}`;
     if (stamp === foundStamp) return;
     foundStamp = stamp;
     found = [];
     broken = [];
     counted = { errors: 0, warnings: 0 };
     placeChars = 0;
-    for (const msg of [...list, ...consoleEntries()]) {
-        if (!list.includes(msg) && msg.source !== 'build' && msg.source !== 'types') continue;
-        if (msg.level !== 'error' && msg.level !== 'warning') continue;
+    const add = (msg: Problem): void => {
         found.push(msg);
         if (msg.level === 'error') counted.errors++;
         else counted.warnings++;
+        placeChars = Math.max(placeChars, placeText(msg).length);
+    };
+    for (const msg of [...list, ...consoleEntries()]) {
+        if (!list.includes(msg) && msg.source !== 'build' && msg.source !== 'types') continue;
+        if (msg.level !== 'error' && msg.level !== 'warning') continue;
+        add(msg);
         if (msg.source === 'build' && msg.level === 'error') broken.push(msg);
-        placeChars = Math.max(placeChars, placeOf(msg).length);
     }
+    assets.list.forEach(add);
     placeChars = Math.min(placeChars, PLACE_CHARS);
     if (current !== null && !found.includes(current)) current = null;
 }
 
 /** The problems, in the order they were found. */
-export function problems(): readonly DevMessage[] {
+export function problems(): readonly Problem[] {
     refresh();
     return found;
 }
@@ -124,7 +156,7 @@ export function showProblem(at: number): void {
     if (msg === undefined) return;
     current = msg;
     // One with no place is only named
-    if (msg.file && !goToPlace(msg)) return;
+    if (ofAsset(msg) ? !msg.go() : msg.file && !goToPlace(msg)) return;
     status(`${at + 1} of ${all.length}: ${msg.text.split('\n')[0]}`, 6);
 }
 
@@ -174,13 +206,14 @@ export function updateProblemKeys(): boolean {
 export function drawProblemList(rect: DithrRect, disabled: boolean): void {
     const all = problems();
     const placeW = placeChars * kit.charW();
+    const kindW = KIND_CHARS * kit.charW();
 
     if (all.length === 0) {
         kit.fill(rect, kit.theme.back);
         if (rect.h >= 2 * kit.size.line) {
             kit.emptyState('problemsNone', rect, 'No problems', {
                 tone: 'good',
-                detail: 'What a build or a type check finds wrong is listed here, and files that are missing',
+                detail: 'What a build or a type check finds wrong is listed here, files that are missing, and what is wrong in the maps and the music',
             });
         }
         return;
@@ -194,7 +227,7 @@ export function drawProblemList(rect: DithrRect, disabled: boolean): void {
             const msg = all[row];
             const bad = msg.level === 'error';
             const col = bad ? kit.theme.error : kit.theme.warning;
-            const place = placeOf(msg);
+            const place = placeText(msg);
             const markY = box.y + ((box.h - kit.MARK_W) >> 1);
             let left = box.x + ROW_PAD;
 
@@ -202,6 +235,8 @@ export function drawProblemList(rect: DithrRect, disabled: boolean): void {
             if (state.chosen) kit.fill(box, kit.theme.hover);
             kit.drawRuns(bad ? kit.ERROR_MARK : kit.WARNING_MARK, left, markY, col);
             left += kit.MARK_W + ROW_PAD;
+            kit.label({ x: left, y: box.y, w: kindW, h: box.h }, kindOf(msg), { kind: 'dim' });
+            left += kindW + 2 * kit.charW();
             if (place) {
                 kit.label({ x: left, y: box.y, w: placeW, h: box.h }, place, {
                     kind: 'link',

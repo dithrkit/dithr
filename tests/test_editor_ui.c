@@ -12514,6 +12514,275 @@ static void test_files_edge_cases(void)
     DTR_PASS();
 }
 
+/*
+ * PROBLEMS lists what is wrong in the maps and the music, after the code's
+ * problems and the files': a tile that is not on the sprite sheet, an object
+ * drawn with one, a pattern that plays a sound with no notes. A press on a
+ * row, or F8, goes to its place on its tab.
+ */
+static void test_asset_problems(void)
+{
+    dtr_console_t *con  = prv_open_tiled(8, 8, 128, 64);
+    const char    *rows = "problems.problems().map(p => [problems.kindOf(p), "
+                          "problems.placeText(p), p.text].join('|')).join('\\n')";
+    const char    *at   = "[st.activeTab, map.current(), st.mapLayer, st.mapObjSel, "
+                          "JSON.stringify(mapView.markedCell())].join(' ')";
+    // Whether the corner of the mark round cell 40,30 is drawn, and the corner across from it
+    const char *lit = "(() => { const v = mapShell().view; "
+                      "const x = v.x + (40 - st.mapCamX) * mapView.tileSizeW(); "
+                      "const y = v.y + (30 - st.mapCamY) * mapView.tileSizeH(); "
+                      "return gfx.pget(x - 1, y - 1) === uikit.theme.warning && "
+                      "gfx.pget(x + mapView.tileSizeW(), y + mapView.tileSizeH()) === "
+                      "uikit.theme.warning; })()";
+    int         list[4];
+
+    prv_map_tab(con);
+    prv_frames(con, 30);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "");
+
+    // The sheet has 128 sprites, so 128 is its last tile: 129 is not on it
+    (void)prv_js(con,
+                 "map.set(2, 1, 128, 0); map.set(40, 30, 129, 0); map.set(41, 30, 500, 0); "
+                 "live.pushAsset('map'); 0");
+    // Not at once: the maps are read again when their changes have rested
+    prv_frames(con, 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows),
+                      "MAP|default \xc2\xb7 40,30|Tile 128 on layer Layer 1 is not on the sprite "
+                      "sheet, nor is 1 more cell of the layer");
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(problems.problemCounts())"),
+                      "{\"errors\":0,\"warnings\":1}");
+    // What a row says a problem is in: an asset's tab, CART for cart.json, CODE
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[{ file: 'cart.json' }, { file: 'src/main.ts' }, {}]"
+                             ".map(problems.kindOf).join()"),
+                      "CART,CODE,");
+
+    // A press on the row shows the cell from any tab: on the MAP tab, in
+    // the view, with a mark that lasts a few seconds
+    (void)prv_js(con, "st.mapFit = false; st.mapZoom = 2; st.mapCamX = 0; st.mapCamY = 0; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.activeTab = 0; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "problemCounts");
+    prv_frames(con, 2);
+    prv_area(con, "problems", list);
+    prv_click(con, list[0] + 200, list[1] + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, at), "3 default 0 -1 {\"x\":40,\"y\":30}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"),
+                      "1 of 1: Tile 128 on layer Layer 1 is not on the sprite sheet, nor is 1 "
+                      "more cell of the layer");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const v = mapView.viewTiles(); "
+                             "return [st.mapCamX === 40 - (v.cols >> 1), "
+                             "st.mapCamY === 30 - (v.rows >> 1), st.mapCamX > 0].join(); })()"),
+                      "true,true,true");
+    // The mark is drawn round the cell, over the grid, and is gone when it has lasted
+    DTR_ASSERT_EQ_STR(prv_js(con, lit), "true");
+    prv_frames(con, 185);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(mapView.markedCell())"), "null");
+    DTR_ASSERT_EQ_STR(prv_js(con, lit), "false");
+
+    // An object drawn with a tile that is not on the sheet has a row of its
+    // own: one drawn with the last tile, or with none, has not
+    (void)prv_js(con,
+                 "map.addObjectLayer('things'); "
+                 "map.addObject(1, { name: 'ok', x: 8, y: 8, w: 8, h: 8, gid: 128 }); "
+                 "map.addObject(1, { name: 'door', x: 80, y: 16, w: 8, h: 8, gid: 700 }); "
+                 "map.addObject(1, { name: 'plain', x: 0, y: 0, w: 8, h: 8 }); "
+                 "live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "problems.problems().slice(1).map(p => [problems.kindOf(p), "
+                             "problems.placeText(p), p.text].join('|')).join('\\n')"),
+                      "MAP|default \xc2\xb7 10,2|Object door on layer things is drawn with tile "
+                      "699, which is not on the sprite sheet");
+    // F8 goes to it from another tab: its layer, and the object chosen
+    (void)prv_js(con, "st.activeTab = 0; 0");
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, at), "3 default 1 1 {\"x\":10,\"y\":2}");
+    // Its row leads to the object where it is now: one before it in the layer is gone
+    (void)prv_js(con, "map.removeObject(1, 0); live.pushAsset('map'); st.mapObjSel = -1; 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problemAt()"), "1");
+    (void)prv_js(con, "problems.showProblem(1); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, at), "3 default 1 0 {\"x\":10,\"y\":2}");
+
+    // A pattern that plays a sound with no notes: sound 2 has one, sound 9 has none
+    (void)prv_js(con,
+                 "synth.set(2, [{ pitch: 44, waveform: 0, volume: 5 }], 9); "
+                 "st.musPatterns[3].ch = [2, -1, 9, -1]; 0");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "problems.problems().slice(2).map(p => [problems.kindOf(p), "
+                             "problems.placeText(p), p.text].join('|')).join('\\n')"),
+                      "MUSIC|pattern 003 \xc2\xb7 CH2|Plays sound 009, which has no notes");
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problemCounts().warnings"), "3");
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel, st.msg].join()"),
+                      "5,3,3 of 3: Plays sound 009, which has no notes");
+    // The one gone to is still the one marked in the list when another row leaves
+    (void)prv_js(con, "map.removeObject(1, 0); live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[problems.problems().length, problems.problemAt()].join()"),
+                      "2,1");
+    // ... and leaves the list itself when the pattern plays the sound no more
+    (void)prv_js(con, "st.musPatterns[3].ch = [2, -1, -1, -1]; 0");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[problems.problems().length, problems.problemAt()].join()"),
+                      "1,-1");
+
+    // A map that is not the one shown is checked too, its layers by their own
+    // kinds, and a press on a row of it shows it
+    (void)prv_js(con, "st.activeTab = 3; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.newMap('attic', 16, 16)"), "");
+    prv_frames(con, 2);
+    (void)prv_js(con,
+                 "map.set(3, 4, 200, 0); map.addLayer('upper'); map.addObjectLayer('lights'); "
+                 "map.addObject(2, { name: 'lamp', x: 16, y: 8, w: 8, h: 8, gid: 300 }); "
+                 "live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(problems.placeText).join()"),
+                      "default \xc2\xb7 40,30,attic \xc2\xb7 3,4,attic \xc2\xb7 2,1");
+    // ... looked through again while another map is the one shown
+    (void)prv_js(con, "mapFiles.showMap(0); live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), problems.problems().length].join()"),
+                      "default,3");
+    (void)prv_js(con, "problems.showProblem(1); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, at), "3 attic 0 -1 {\"x\":3,\"y\":4}");
+    (void)prv_js(con, "mapFiles.showMap(0); 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "problems.showProblem(2); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, at), "3 attic 2 0 {\"x\":2,\"y\":1}");
+    // A row leaves when its tiles are on the sheet again
+    (void)prv_js(con, "map.set(3, 4, 5, 0); live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(problems.placeText).join()"),
+                      "default \xc2\xb7 40,30,attic \xc2\xb7 2,1");
+
+    // Two rows that read the same are two: F8 goes through both, each to its own object
+    (void)prv_js(con,
+                 "map.addObject(2, { name: 'lamp', x: 16, y: 8, w: 8, h: 8, gid: 300 }); "
+                 "live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+    (void)prv_js(con, "live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[problems.problems().length, new Set(problems.problems()).size, "
+                             "problems.problemAt()].join()"),
+                      "3,3,1");
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[problems.problemAt(), st.mapObjSel].join()"), "2,1");
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[problems.problemAt(), map.current()].join()"), "0,default");
+
+    // While a button is held on the map, a stroke goes on: F8 leaves its map and layer alone
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[problems.problemAt(), map.current(), st.mapLayer].join()"),
+                      "1,attic,2");
+    prv_move(con,
+             SDL_atoi(prv_js(con, "mapShell().view.x + 20")),
+             SDL_atoi(prv_js(con, "mapShell().view.y + 20")));
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), st.mapLayer, st.msg].join()"),
+                      "attic,2,Let go of the map first");
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    (void)prv_js(con, "map.removeObject(2, 1); live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "2");
+
+    // A sprite past the engine's limit is not drawn either: its tiles are not on the sheet
+    (void)prv_js(
+        con,
+        "globalThis.keptLimit = sys.limit; "
+        "sys.limit = (name) => (name === 'max_sprites' ? 100 : globalThis.keptLimit(name)); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(problems.placeText).join()"),
+                      "default \xc2\xb7 2,1,attic \xc2\xb7 2,1");
+    // The size of a tile is where an object's cell is: with another size it is looked at again
+    (void)prv_js(con,
+                 "globalThis.keptConfig = sys.config; "
+                 "sys.config = (name) => (name === 'sprites.tile_w' ? 4 : "
+                 "globalThis.keptConfig(name)); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(problems.placeText).join()"),
+                      "default \xc2\xb7 2,1,attic \xc2\xb7 4,1");
+    (void)prv_js(con, "sys.config = globalThis.keptConfig; 0");
+    prv_frames(con, 25);
+    (void)prv_js(con, "sys.limit = globalThis.keptLimit; 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(problems.placeText).join()"),
+                      "default \xc2\xb7 40,30,attic \xc2\xb7 2,1");
+
+    // With no sheet at all no tile is on one: that is the files' one problem, not a row a layer
+    (void)prv_js(con, "st.activeTab = 0; globalThis.keptW = gfx.sheetW; gfx.sheetW = () => 0; 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "0");
+    (void)prv_js(con, "gfx.sheetW = globalThis.keptW; 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "2");
+
+    /* A row is of a map by its name: once another map has its slot, and until the maps are
+     * looked at again, the row leads nowhere */
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.newMap('cellar', 16, 16)"), "");
+    prv_frames(con, 25);
+    (void)prv_js(con, "mapFiles.showMap(0); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(problems.placeText).join()"),
+                      "default \xc2\xb7 40,30,attic \xc2\xb7 2,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.deleteMap(); st.activeTab = 0; map.list().join()"),
+                      "attic,cellar");
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, mapView.markedCell()].join()"), "0,");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(problems.placeText).join()"),
+                      "attic \xc2\xb7 2,1");
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, map.current(), st.mapObjSel].join()"),
+                      "3,attic,0");
+
+    /* A map with edits whose file changed on disk is asked about before another is shown: the
+     * row of the other map leads nowhere until that is answered */
+    (void)prv_js(con, "mapFiles.showMap(1); 0");
+    prv_frames(con, 2);
+    (void)prv_js(con,
+                 "map.set(1, 1, 2, 0); st.mapDirty = true; st.activeTab = 0; "
+                 "globalThis.changes = [files.maps[1]]; "
+                 "dev.fileChanges = (now) => (now ? changes.splice(0) : []); 0");
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.activeTab, map.current(), mapView.markedCell(), "
+                             "conflictOpen()].join()"),
+                      "0,cellar,,true");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 // PROBLEMS lists each file that cart.json names and that is not there, at its line
 static void test_missing_files_are_problems(void)
 {
@@ -19633,6 +19902,7 @@ int main(void)
     DTR_RUN_TEST(test_label_art_is_a_cart_file);
     DTR_RUN_TEST(test_files_edge_cases);
     DTR_RUN_TEST(test_missing_files_are_problems);
+    DTR_RUN_TEST(test_asset_problems);
     DTR_RUN_TEST(test_fonts_reload);
     DTR_RUN_TEST(test_font_new);
     DTR_RUN_TEST(test_font_from_a_copy);
