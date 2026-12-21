@@ -336,12 +336,18 @@ test("export --web writes a player page that lists the one cart file beside it",
     const result = runExport(dir, "--web");
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(fs.readdirSync(out).sort(), [
+        "NOTICES.txt",
         "dithr-web.js",
         "dithr.js",
         "dithr.wasm",
         "index.html",
         "web-script-game.dithr",
     ]);
+    // The notices of what the player holds go with it, as they are in the SDK
+    assert.deepEqual(
+        fs.readFileSync(path.join(out, "NOTICES.txt")),
+        fs.readFileSync(require("../lib/notices.js").noticesPath),
+    );
     const html = fs.readFileSync(path.join(out, "index.html"), "utf-8");
     const config = html.match(/window\.__dithrWebConfig=(.*?);<\/script>/);
     assert.ok(config, html);

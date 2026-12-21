@@ -183,6 +183,13 @@ stops it too, as it does `build` and `run`. With no target, export
 writes three: the cart file, the web export, and the desktop export for the
 system it runs on.
 
+**An export with a player in it has `NOTICES.txt`.** The web export and the
+desktop exports hold the program that runs your game, which is dithr with
+QuickJS-NG and SDL in it. Their licenses ask that their notices go with every
+copy, so export puts them in that file: keep it with the game when you publish
+it. It says nothing about your game, which is yours. The cart file alone holds
+no player and has no notices.
+
 **The cart file** (`--cart`) is named from the cart's title (`My Game!` gives
 `my-game.dithr`) and runs with `dithr game.dithr`. It holds the exported
 `cart.json`, the built code, minified, the files `cart.json` names (the palette,
@@ -211,7 +218,8 @@ pictures they are given again, which keeps the picture and removes the cart. The
 player and `unpack` say so when they open such a picture.
 
 **The desktop export** (`--desktop`) writes the `dithr` player for the system
-export runs on, and beside it the cart file, in `build/desktop/`. Started with
+export runs on, and beside it the cart file and `NOTICES.txt`, in
+`build/desktop/`. Started with
 no cart named, as by a double-click, the player runs the one `.dithr` file in
 its own folder. With several there it runs none, so export refuses a folder
 that already holds a cart file under another name.
@@ -219,8 +227,8 @@ that already holds a cart file under another name.
 **Desktop exports for other systems** (`--desktop --target <key>`) write one
 archive per target instead of a folder: `<name>-<target>.zip` for Windows and
 `<name>-<target>.tar.gz` for the rest, so the player keeps its executable
-permission. Each holds one folder, `<name>-<target>/`, with the player and the
-cart file. Keys: `win32-x64`, `linux-x64`, `linux-arm64` and `darwin` (one
+permission. Each holds one folder, `<name>-<target>/`, with the player, the
+cart file and `NOTICES.txt`. Keys: `win32-x64`, `linux-x64`, `linux-arm64` and `darwin` (one
 universal build for Apple silicon and Intel, also accepted as `darwin-arm64` and
 `darwin-x64`). Repeat `--target` or use a comma list.
 
@@ -268,7 +276,8 @@ the game, and [`dithrkit unpack`](#dithrkit-unpack) makes a folder of it again.
 out, is accepted and does nothing.
 
 **The web export** (`--web`) writes a player page, `index.html`, with
-`dithr.js`, `dithr.wasm`, `dithr-web.js` and the cart file beside it. The page
+`dithr.js`, `dithr.wasm`, `dithr-web.js`, the cart file and `NOTICES.txt`
+beside it. The page
 plays only that cart: it fetches it on load and starts it on the first click
 or key press, which lets the browser play sound. Serve the folder
 over HTTP: browsers don't fetch files from a page opened from disk.

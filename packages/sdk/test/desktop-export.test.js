@@ -8,6 +8,7 @@ const test = require("node:test");
 
 const { readCartFile } = require("../lib/cart-reader.js");
 const { otherCartFiles, writeDesktopExport } = require("../lib/desktop-export.js");
+const { noticesPath } = require("../lib/notices.js");
 
 function tempDir(t) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-desktop-"));
@@ -33,7 +34,9 @@ test("the desktop export puts the player beside one cart file", (t) => {
 
     const written = writeDesktopExport(cartDir, out, binary, { title: "Desk Top" });
     assert.deepEqual(written, { binaryName: "dithr", cartName: "desk-top.dithr" });
-    assert.deepEqual(fs.readdirSync(out).sort(), ["desk-top.dithr", "dithr"]);
+    assert.deepEqual(fs.readdirSync(out).sort(), ["NOTICES.txt", "desk-top.dithr", "dithr"]);
+    // The notices of what the player holds go with it
+    assert.deepEqual(fs.readFileSync(path.join(out, "NOTICES.txt")), fs.readFileSync(noticesPath));
     if (process.platform !== "win32") {
         assert.equal(fs.statSync(path.join(out, "dithr")).mode & 0o777, 0o755);
     }
@@ -47,7 +50,7 @@ test("the desktop export puts the player beside one cart file", (t) => {
 
     // Again, over itself: the same files
     writeDesktopExport(cartDir, out, binary, { title: "Desk Top" });
-    assert.deepEqual(fs.readdirSync(out).sort(), ["desk-top.dithr", "dithr"]);
+    assert.deepEqual(fs.readdirSync(out).sort(), ["NOTICES.txt", "desk-top.dithr", "dithr"]);
 });
 
 test("the desktop export won't leave two cart files beside the player", (t) => {

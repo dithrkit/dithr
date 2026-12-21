@@ -24,6 +24,12 @@ a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
 
 ### Added
 
+- **Exports carry the notices of what is in the player.** The web export, the desktop
+  export and each desktop archive now have a `NOTICES.txt` with the licenses of dithr,
+  QuickJS-NG, SDL and, for the web player, Emscripten and musl: those licenses ask that
+  their notices go with every copy of the program, and an export had none. Keep the file
+  with the game when you publish it. It covers the player, not your game. A cart file
+  alone, or a PNG cartridge, holds no player and has no notices.
 - **A CART page in the editor's settings.** SETTINGS has two pages now: EDITOR, with
   what it had, and CART, a form for what `cart.json` says about the game. It has the
   title, author, version, app id and description; the size of the game and of its

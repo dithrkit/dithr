@@ -8,7 +8,7 @@
  * Usage:  node tools/generate-pages-index.js <siteDir>
  *
  * <siteDir> holds the cart-free player (dithr.js, dithr.wasm) and carts/*.dithr.
- * Writes index.html, dithr-web.js, and the logo and the icons beside them.
+ * Writes index.html, dithr-web.js, NOTICES.txt, and the logo and the icons beside them.
  */
 
 "use strict";
@@ -100,6 +100,8 @@ function generateSelector(siteDir, { title = "dithr", heading = title } = {}) {
     fs.writeFileSync(path.join(siteDir, "icon.svg"), iconSvg());
     fs.writeFileSync(path.join(siteDir, "icon-180.png"), iconPng(180, 8));
     fs.copyFileSync(path.join(TEMPLATES, "dithr-web.js"), path.join(siteDir, "dithr-web.js"));
+    // The site holds the player: the notices of what is in it go with it
+    fs.copyFileSync(path.join(TEMPLATES, "NOTICES.txt"), path.join(siteDir, "NOTICES.txt"));
     return carts.length;
 }
 

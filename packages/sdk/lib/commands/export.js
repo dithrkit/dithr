@@ -9,6 +9,7 @@ const { checkScreen, missingFiles, readCartJson } = require("../cart-files.js");
 const { cartFileList, cartFileName, writeCartFile } = require("../cart-writer.js");
 const { drawCartridge, readLabel } = require("../cartridge.js");
 const { writeDesktopArchive, writeDesktopExport } = require("../desktop-export.js");
+const { NOTICES_NAME, noticesPath } = require("../notices.js");
 const { getRuntimeBinary, resolveTargets, targetTable } = require("../runtime-source.js");
 const { copyFileSafe, prepareOutDir, writeFileSafe } = require("../safe-path.js");
 const {
@@ -308,6 +309,7 @@ function exportWeb(cart, out, shellOverride) {
         copyFileSafe(wasmPkg.jsPath, path.join(out, "dithr.js"));
         copyFileSafe(wasmPkg.wasmPath, path.join(out, "dithr.wasm"));
         copyFileSafe(webHelperPath, path.join(out, "dithr-web.js"));
+        copyFileSafe(noticesPath, path.join(out, NOTICES_NAME));
         writeFileSafe(path.join(out, cartName), data);
         writeFileSafe(path.join(out, "index.html"), html);
         // What earlier exports wrote, which this player never reads. Removing a
@@ -327,6 +329,7 @@ function exportWeb(cart, out, shellOverride) {
     console.log("  dithr.wasm");
     console.log("  dithr-web.js");
     console.log(`  ${cartName}`);
+    console.log(`  ${NOTICES_NAME}`);
 }
 
 function exportDesktop(cart, out) {
@@ -343,6 +346,7 @@ function exportDesktop(cart, out) {
     console.log("Files:");
     console.log(`  ${written.binaryName}`);
     console.log(`  ${written.cartName}`);
+    console.log(`  ${NOTICES_NAME}`);
 }
 
 async function fetchRuntimes() {
