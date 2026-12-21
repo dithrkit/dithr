@@ -7,7 +7,7 @@
 #   lamplighter        - The flagship: a small game made of editor files
 #   hello_world        - Minimal starter cart
 #   cinderdeep         - A Brogue-style roguelike of eight made floors
-#   platformer         - Simple side-scrolling platformer
+#   gravebell          - Top-down adventure: a village map of rooms, one a screen
 #   spritemark         - Bunnymark-style sprite benchmark
 #   synth_demo         - Procedural sound synthesis with the synth API
 #   touch_demo         - Multi-touch input: finger trails and taps
@@ -17,7 +17,7 @@ install(DIRECTORY
     lamplighter
     hello_world
     cinderdeep
-    platformer
+    gravebell
     spritemark
     synth_demo
     touch_demo

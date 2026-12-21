@@ -37,6 +37,44 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   value is a function; other variables, and what is declared inside a function or a
   class, are not. The arrow at its title folds it down to leave the column to FILES,
   which the editor's settings keep.
+- **Gravebell, an example top-down adventure**, in place of the `platformer` example. Its
+  village is one map of 48 rooms, each a screen of 40 by 20 tiles of 8 pixels: the view holds
+  on a room and slides to the next when you walk off an edge, and the game reads the room
+  size from the map, where MAP SETTINGS keeps it. The map uses all six layers a map may have:
+  the ground, what stands on it, one layer for each of the village's two hours, what is drawn
+  over the player, and the objects. Striking the hour bell changes the hour: another layer is
+  drawn and walked on, and the screen's colors change with `gfx.pal`. A second map holds the
+  rooms indoors; a door is an object that names an object of the other map, and `map.load`
+  takes the game there. Signs, gravestones, villagers and the lost names to dig up are
+  objects too, read a room at a time with `map.objectsIn`. The game is kept with `cart.save`
+  each time a room is entered, and the title offers CONTINUE. Its sprites are 8×8, and the
+  large things (a house, a tree, an open grave) are blocks of them side by side on the sheet.
+  What is solid, what the spade cuts, where it digs and what bridges water are sprite flags.
+  Six kinds of enemy are objects as well, 261 of them in the village's 330: each names the
+  hour it is about in and how deep the night must be before it rises, so one room holds
+  different things at different times, and a room's enemies rise again each time it comes
+  into view. The first dungeon, the Barrow, is a third map of twelve rooms. Its keys, locks,
+  lever, gate, cracked walls and chest are objects, each with a `flag`: a lock lies over
+  solid tiles of the map, and when its flag is set the game takes those tiles off with
+  `map.set`. The save keeps the flags, so what is opened stays open. The chest holds the
+  bell hammer, on X, whose peal brings down cracked stone and rings the hour bell; the den
+  holds the Werewolf, three sprites by two, and what he leaves is buried in its grave in the
+  village. The second, Mourne Manor, is a fourth map, with cellars that are dark: an object
+  over a room says so, and the game lays the dark over it in 4×4 cells with `gfx.fillp`, as
+  Lamplighter does, around the grave lantern and each sconce lit. The lantern keeps off the
+  Gloom, lights sconces and burns cobwebs and briar; the Vampire is bats and dark until all
+  four sconces of his hall burn. The last, the bell tower, is a fifth map with hour layers
+  of its own: a stair is a tile of one hour's layer with the `bridge` flag over a stairwell
+  of solid ground, so it can be climbed in that hour only, and each floor has a bell to
+  change the hour by. In its belfry the Banshee's wail is drowned by ringing a bell, which
+  turns the hour: in the waking hour the spade reaches her and in the dead hour the
+  hammer's peal. With the third grave filled the Gravebell tolls, the dawn comes, and the
+  time is kept as the best if it is. Its 50 sounds and five tunes are in `sfx.json` and
+  `music.json`, played by name, with two waves of the cart's own for its bells; they take 91
+  of the 128 sounds, a tune's lines among them. Each tune keeps to two channels and leaves
+  two for sounds. The village's tune is there twice, step for step, and `mus.current` lets
+  it go on from the same step in the other arrangement when the hour turns. M turns the
+  music off or on.
 - **A tiled view and onion skin on the Sprites tab.** Two new switches on the rail. The
   tiled view (T) shows the sprite with copies of itself at every side, to see how a tile
   meets itself; you draw on the one in the middle. Onion skin (Shift+O) shows the frame
@@ -195,6 +233,9 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   key pressed, always `false` and `""`, and 80, the year, gave the milliseconds since the
   program started (the year is `new Date().getFullYear()`). Each number that worked has
   a function with a name, listed under Migrating above.
+
+- **The `platformer` example** is gone: `gravebell` takes its place. The `platformer`
+  template of `dithrkit create` stays.
 
 ## 0.14.0
 

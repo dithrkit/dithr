@@ -24,11 +24,11 @@
       "preLaunchTask": "Build (Debug)"
     },
     {
-      "name": "Platformer",
+      "name": "Gravebell",
       "type": "cppvsdbg",
       "request": "launch",
       "program": "${workspaceFolder}/build/debug/Debug/dithr.exe",
-      "args": ["${workspaceFolder}/examples/platformer/cart.json"],
+      "args": ["${workspaceFolder}/examples/gravebell/cart.json"],
       "cwd": "${workspaceFolder}",
       "environment": [],
       "console": "integratedTerminal",
@@ -65,7 +65,7 @@
       "options": [
         "${workspaceFolder}/examples/hello_world/cart.json",
         "${workspaceFolder}/examples/cinderdeep/cart.json",
-        "${workspaceFolder}/examples/platformer/cart.json"
+        "${workspaceFolder}/examples/gravebell/cart.json"
       ],
       "default": "${workspaceFolder}/examples/hello_world/cart.json"
     }

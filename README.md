@@ -257,7 +257,7 @@ The `examples/` directory contains playable demo carts:
 | `lamplighter` | Flagship game, its art, map and sound in editor files |
 | `hello_world` | Minimal starter — prints text on screen               |
 | `cinderdeep`  | Brogue-style roguelike: monsters, items, sight        |
-| `platformer`  | Side-scrolling platformer with tile collision         |
+| `gravebell`   | Top-down adventure on a map of rooms, each a screen   |
 | `spritemark`  | Bunnymark-style sprite benchmark (SOA data layout)    |
 | `synth_demo`  | Procedural sound synthesis with the synth API         |
 | `touch_demo`  | Multi-touch input — finger trails and taps            |
@@ -265,7 +265,7 @@ The `examples/` directory contains playable demo carts:
 Run any example after building:
 
 ```bash
-./build/debug/dithr examples/platformer/cart.json
+./build/debug/dithr examples/gravebell/cart.json
 ```
 
 ## Testing
