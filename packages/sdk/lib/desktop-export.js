@@ -39,10 +39,13 @@ function writeDesktopExport(cartDir, out, binary, { title, code } = {}) {
     checkOutDir(cartDir, out);
     const others = otherCartFiles(out, cartName);
     if (others.length > 0) {
-        throw new Error(
+        const error = new Error(
             `${out} already holds ${others.join(", ")}: the player runs its folder's only ` +
                 "cart file. Delete it, or choose another --out folder.",
         );
+        // For who says it another way: the editor has no --out to choose
+        error.otherCarts = others;
+        throw error;
     }
     // Check and write the whole cart before anything in out changes
     const data = writeCartFile(cartDir, { code });

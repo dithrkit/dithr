@@ -22,7 +22,8 @@
 // it to change, web/shell.html, and after that the file cart.json names
 // (cart_web.ts).
 //
-// EXPORT makes what `dithrkit export` makes, a row for each thing, and says
+// EXPORT makes what `dithrkit export` makes, a row for each thing (the cart
+// file, the cartridge picture, the web page, the desktop program), and says
 // on the row how it went. The work is `dithrkit dev`'s, which the editor asks
 // (cart_export.ts): in an editor it did not start, the pane says so.
 //
@@ -72,7 +73,14 @@ import {
     tooLong,
     withValues,
 } from './cart_form.js';
-import { EXPORT_ROWS, canExport, exportState, exporting, startExport } from './cart_export.js';
+import {
+    EXPORT_ROWS,
+    canExport,
+    checkExports,
+    exportState,
+    exporting,
+    startExport,
+} from './cart_export.js';
 import {
     SHELL_FILE,
     TOOLBAR_LABELS,
@@ -295,6 +303,7 @@ export function openCartPage(): void {
     capturing = null;
     deleting = null;
     look();
+    checkExports();
 }
 
 /** Whether the page waits for a binding, or asks: Esc is then its own. */
@@ -1000,12 +1009,13 @@ function drawExport(rect: DithrRect, off: boolean): number {
         const pressed = kit.button(`cart:export:${row.target}`, { ...line, w: wide }, 'EXPORT', {
             name: `Export: ${row.label}`,
             tip: row.tip,
-            disabled: off || !able || exporting(),
+            disabled: off || !able || exporting() || state.phase === 'needs',
         }).pressed;
 
         note.w = line.x + line.w - note.x;
         if (state.phase === 'done') kit.label(note, state.text, { col: kit.theme.good });
         else if (state.phase === 'failed') kit.label(note, state.text, { kind: 'error' });
+        else if (state.phase === 'needs') kit.label(note, state.text, { kind: 'warning' });
         else kit.label(note, state.text, { kind: state.phase === 'idle' ? 'dim' : 'plain' });
         said.push(`${row.target}:${state.phase}:${state.text}`);
         if (pressed) {
