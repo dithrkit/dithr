@@ -27,8 +27,6 @@ function scaffoldProject({ dir, name, safeName, template }) {
     // Create directory structure
     fs.mkdirSync(dir, { recursive: true });
     fs.mkdirSync(path.join(dir, "src"), { recursive: true });
-    fs.mkdirSync(path.join(dir, "assets", "sprites"), { recursive: true });
-    fs.mkdirSync(path.join(dir, "assets", "maps"), { recursive: true });
 
     // cart.json
     const cart = {
