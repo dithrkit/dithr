@@ -44,8 +44,11 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   each time a room is entered, and the title offers CONTINUE. Its sprites are 8×8, and the
   large things (a house, a tree, an open grave) are blocks of them side by side on the sheet.
   What is solid, what the spade cuts, where it digs and what bridges water are sprite flags.
-  It is begun, not finished: the village can be walked at both hours, and its enemies, its
-  three dungeons and its ending are still to come.
+  Six kinds of enemy are objects as well, 261 of them in the village's 330: each names the
+  hour it is about in and how deep the night must be before it rises, so one room holds
+  different things at different times, and a room's enemies rise again each time it comes
+  into view. It is begun, not finished: its three dungeons, their bosses and its ending are
+  still to come.
 
 - **Exports carry the notices of what is in the player.** The web export, the desktop
   export and each desktop archive now have a `NOTICES.txt` with the licenses of dithr,

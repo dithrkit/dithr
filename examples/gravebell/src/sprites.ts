@@ -19,6 +19,25 @@ export const S_PLAYER_UP = 34;
 export const S_PLAYER_SIDE = 36;
 export const S_NAME_PLATE = 157;
 
+// What the night raises
+export const S_RISEN_MOUND = 100;
+export const S_RISEN_RISE = 101;
+export const S_RISEN = 103;
+export const S_BAT = 105;
+export const S_SHADE = 107;
+export const S_POOF = 109;
+export const S_SPIT = 111;
+export const S_PALL_FRONT = 116;
+export const S_PALL_BACK = 118;
+export const S_PALL_SIDE = 120;
+export const S_GROTESQUE = 122;
+export const S_GROTESQUE_OPEN = 123;
+export const S_HOLE = 124;
+export const S_HAND_V = 125;
+export const S_ARM_V = 126;
+export const S_HAND_H = 127;
+export const S_ARM_H = 132;
+
 // Sprite flags, as cart.json names them
 export const FLAG_SOLID = 0;
 export const FLAG_DIG = 1;
@@ -40,4 +59,6 @@ export const COL_BLOOD = 22;
 export const COL_RED = 23;
 export const COL_AMBER = 25;
 export const COL_PALE_FLAME = 26;
+export const COL_MIST = 20;
+export const COL_SKIN = 30;
 export const COL_SPECTRAL = 31;

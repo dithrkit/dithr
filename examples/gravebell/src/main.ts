@@ -6,23 +6,34 @@
 //
 // The village is one map of 48 rooms, each a screen, and the rooms indoors are another:
 // see room.ts for the camera that holds on a room and slides to the next, world.ts for
-// the layers of a map, and things.ts for the doors between maps and what can be read.
+// the layers of a map, things.ts for the doors between maps and what can be read, and
+// enemies.ts for what the night raises in each room.
 //
 // Everything the game shows is in the editor's files beside cart.json, so the whole cart
 // can be opened and changed in `dithr-dev --editor`:
 //   - sprites.hex, flags.hex: the sprite sheet, and the flags named in cart.json
 //   - village.json, indoors.json: the maps, their room size set in MAP SETTINGS
 
+import {
+    clearEnemies,
+    drawEnemiesOver,
+    drawEnemiesUnder,
+    raiseEnemies,
+    settleEnemies,
+    strikeEnemies,
+    updateEnemies,
+} from './enemies';
 import { clearHint, closeSay, drawHud, HUD_H, say, saying, showHint, updateHud } from './hud';
 import {
     drawPlayer,
     placePlayer,
     player,
+    reaches,
     resetPlayer,
     standsAt,
     Struck,
     swingSpade,
-    updateSwing,
+    updatePlayer,
     walkPlayer,
 } from './player';
 import { drawLayer, leaveRoom, showRoomAt, SLIDE_STEP, sliding, updateView, view } from './room';
@@ -37,22 +48,27 @@ import {
     COL_RED,
     COL_SPECTRAL,
     COL_WHITE,
+    S_FLAME,
     S_SPADE_STUCK,
     TILE,
 } from './sprites';
 import {
-    countNames,
+    countFlags,
     doorTaken,
     epitaphFaced,
     facing,
     findName,
-    foundBits,
+    flamesHere,
+    flamesTaken,
     namesFound,
     namesToFind,
     nameUnder,
     readRoom,
-    restoreNames,
+    restoreFlags,
+    roomThings,
+    takeFlame,
     textOf,
+    worldFlags,
 } from './things';
 import { enterMap, firstMap, hourLayer, readMaps, resetWorld, world } from './world';
 
@@ -63,8 +79,14 @@ const SCREEN_H = 180;
 const DOOR_DARK = 0.2;
 /** Seconds the screen is pale after the hour bell. */
 const TOLL_TIME = 0.5;
-/** The tools in hand as the save keeps them: a bit for each. */
+/** Seconds the room darkens for when the last flame goes out. */
+const FALL_TIME = 1.3;
+/** Flames of health at the start: each flame taken to keep is one more. */
+const HEALTH_AT_START = 3;
+/** What is held as the save keeps it: a bit for the spade, then one for each grave good. */
 const TOOL_SPADE = 1;
+const GOODS_SHIFT = 1;
+const GOODS_MASK = 7;
 
 /**
  * The colours of the dead hour, each a pair: the colour drawn, and the one the screen
@@ -101,6 +123,8 @@ let runTime = 0;
 let clockRuns = false;
 /** How many of the three graves are filled. */
 const buried = 0;
+/** The grave goods won, a bit for each. Each creature that falls deepens the night. */
+let goods = 0;
 /** Where the spade stands on the first map, and whether it is still there. */
 let spadeHome = { x: 0, y: 0 };
 let spadeWaits = true;
@@ -109,6 +133,8 @@ let slideWay = { dx: 0, dy: 0 };
 /** Seconds of dark left after a door, and of pale after the bell. */
 let dark = 0;
 let toll = 0;
+/** Seconds left of falling, once the last flame is out. */
+let fallen = 0;
 /** Whether a door that does not open is being walked against, so that it speaks once. */
 let pushing = false;
 let bits: Bit[] = [];
@@ -119,7 +145,7 @@ let bits: Bit[] = [];
 
 export function _init(): void {
     readMaps();
-    countNames();
+    countFlags();
     const spade = map.object('spade');
     if (spade) spadeHome = { x: spade.x, y: spade.y };
 }
@@ -127,12 +153,13 @@ export function _init(): void {
 function newGame(): void {
     clearSave();
     resetWorld();
-    restoreNames(0);
+    restoreFlags(0);
     enterMap(firstMap);
 
     const start = map.object('start');
     resetPlayer(start ? start.x : 0, start ? start.y : 0);
     spadeWaits = true;
+    goods = 0;
     runTime = 0;
     clockRuns = false;
     beginPlay();
@@ -147,12 +174,15 @@ function continueGame(): void {
         return;
     }
     resetWorld();
-    restoreNames(saved.names);
+    restoreFlags(saved.flags);
     enterMap(saved.map);
 
     resetPlayer(saved.x, saved.y);
     player.hasSpade = (saved.tools & TOOL_SPADE) !== 0;
     spadeWaits = !player.hasSpade;
+    goods = (saved.tools >> GOODS_SHIFT) & GOODS_MASK;
+    player.healthMax = HEALTH_AT_START + flamesTaken();
+    player.health = math.clamp(saved.health, 1, player.healthMax);
     world.hour = saved.dead ? 'dead' : 'waking';
     runTime = saved.clock;
     clockRuns = true;
@@ -160,17 +190,28 @@ function continueGame(): void {
 }
 
 function beginPlay(): void {
+    world.stage = 0;
+    for (let bit = goods; bit !== 0; bit >>= 1) world.stage += bit & 1;
+
     const stands = standsAt();
     showRoomAt(stands.x, stands.y);
-    readRoom();
+    clearEnemies();
+    enterRoom();
     showHour();
     closeSay();
     clearHint();
     bits = [];
     dark = 0;
     toll = 0;
+    fallen = 0;
     pushing = false;
     setMode('play');
+}
+
+/** Read the things of the room in view, and raise its enemies. */
+function enterRoom(sliding = false): void {
+    readRoom();
+    raiseEnemies(roomThings(), sliding);
 }
 
 function setMode(next: Mode): void {
@@ -183,8 +224,9 @@ function keepGame(): void {
         map: world.name,
         x: player.x,
         y: player.y,
-        tools: player.hasSpade ? TOOL_SPADE : 0,
-        names: foundBits(),
+        health: player.health,
+        tools: (player.hasSpade ? TOOL_SPADE : 0) | (goods << GOODS_SHIFT),
+        flags: worldFlags(),
         dead: world.hour === 'dead',
         clock: runTime,
     });
@@ -231,13 +273,18 @@ function updatePlay(dt: number): void {
         dark -= dt;
         return;
     }
+    if (fallen > 0) {
+        fallen -= dt;
+        if (fallen <= 0) wake();
+        return;
+    }
     // It waits while the view slides too, and the apprentice is carried into the room
     if (sliding()) {
         const part = updateView(dt);
         player.x += slideWay.dx * SLIDE_STEP * part;
         player.y += slideWay.dy * SLIDE_STEP * part;
         if (!sliding()) {
-            readRoom();
+            settleEnemies();
             keepGame();
         }
         return;
@@ -245,11 +292,17 @@ function updatePlay(dt: number): void {
     if (clockRuns) runTime += dt;
 
     if (input.btnp('swing')) pressZ();
-    updateSwing(dt);
+    updatePlayer(dt);
     if (saying()) return;
 
     walkPlayer(dt);
     pickUp();
+    updateEnemies(dt);
+    if (player.health <= 0) {
+        fallen = FALL_TIME;
+        clearHint();
+        return;
+    }
 
     const door = doorTaken();
     if (!door) pushing = false;
@@ -260,6 +313,7 @@ function updatePlay(dt: number): void {
     if (way) {
         slideWay = way;
         clearHint();
+        enterRoom(true);
     }
 }
 
@@ -272,8 +326,14 @@ function pressZ(): void {
             say(epitaph);
             return;
         }
+        const at = reaches();
         const hit = swingSpade();
-        if (hit) spadeLanded(hit.struck, hit.cx, hit.cy);
+        if (!hit) return;
+        spadeLanded(hit.struck, hit.cx, hit.cy);
+        if (strikeEnemies(at.x, at.y) === 'turned') {
+            throwBits(at.x, at.y, 5, [COL_WHITE, COL_PALE, COL_LIGHT_SLATE]);
+            showHint('The lid turns the blow. Get round it', 2);
+        }
         return;
     }
     switch (thing.type) {
@@ -304,6 +364,8 @@ function ringBell(): void {
     }
     world.hour = world.hour === 'waking' ? 'dead' : 'waking';
     showHour();
+    // What is about in the other hour is here now
+    enterRoom();
     toll = TOLL_TIME;
     showHint(world.hour === 'dead' ? 'The dead hour' : 'The waking hour', 4);
     keepGame();
@@ -331,7 +393,7 @@ function goThrough(door: DithrMapObject): boolean {
     }
     const stands = standsAt();
     showRoomAt(stands.x, stands.y);
-    readRoom();
+    enterRoom();
     clearHint();
     dark = DOOR_DARK;
     if (leavesFirst) clockRuns = true;
@@ -339,7 +401,34 @@ function goThrough(door: DithrMapObject): boolean {
     return true;
 }
 
+/**
+ * The last flame went out. The apprentice wakes in the keeper's bed with every flame lit:
+ * what a fall costs is the walk back, on a clock that did not stop.
+ */
+function wake(): void {
+    enterMap(firstMap);
+    const start = map.object('start');
+    placePlayer(start ? start.x : 0, start ? start.y : 0, 'down');
+    player.health = player.healthMax;
+    player.spared = 0;
+    player.chill = 0;
+
+    const stands = standsAt();
+    showRoomAt(stands.x, stands.y);
+    enterRoom();
+    say("You wake in the keeper's bed, cold to the bone. You do not remember the walk back.");
+    keepGame();
+}
+
 function pickUp(): void {
+    const flame = takeFlame();
+    if (flame) {
+        player.healthMax = HEALTH_AT_START + flamesTaken();
+        player.health = player.healthMax;
+        say(textOf(flame, 'text') || 'A flame to keep.');
+        keepGame();
+    }
+
     if (!spadeWaits || world.name !== firstMap) return;
     const stands = standsAt();
     if (math.dist(stands.x, stands.y, spadeHome.x + 4, spadeHome.y + 5) > 7) return;
@@ -426,13 +515,25 @@ function drawWorld(): void {
     drawLayer(world.ground);
     drawLayer(world.props);
     drawLayer(hourLayer());
+    drawEnemiesUnder();
     if (spadeWaits && world.name === firstMap) gfx.spr(S_SPADE_STUCK, spadeHome.x, spadeHome.y);
-    drawPlayer();
+    // A flame to keep burns a little higher and lower
+    for (const flame of flamesHere()) {
+        gfx.spr(S_FLAME, flame.x, flame.y - (math.flr(modeTime * 3) % 2));
+    }
+    if (fallen <= 0) drawPlayer();
     for (const bit of bits) gfx.pset(math.flr(bit.x), math.flr(bit.y), bit.colour);
     drawLayer(world.over);
-    if (!sliding() && !saying() && (facing() || epitaphFaced() !== '')) drawZ();
+    drawEnemiesOver();
+    if (fallen <= 0 && !sliding() && !saying() && (facing() || epitaphFaced() !== '')) drawZ();
 
     gfx.camera(0, 0);
+
+    // The last flame is out: the dark closes over the room in bars that thicken
+    if (fallen > 0) {
+        const gap = 1 + math.flr((fallen / FALL_TIME) * 6);
+        for (let y = HUD_H; y < SCREEN_H; y += gap) gfx.line(0, y, SCREEN_W - 1, y, COL_NIGHT);
+    }
 
     // The bell's toll washes the room pale, in bars that thin out
     if (toll > 0) {

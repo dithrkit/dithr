@@ -1,4 +1,4 @@
-// The gravekeeper's apprentice: walking, and the spade.
+// The gravekeeper's apprentice: walking, the spade, and being hurt.
 
 import {
     FLAG_CUT,
@@ -12,9 +12,11 @@ import {
     S_SPADE_H,
     S_SPADE_V,
     S_WEEDS_CUT,
+    COL_MIST,
+    COL_SKIN,
     TILE,
 } from './sprites';
-import { solidAt, spriteAt, world } from './world';
+import { feetBlocked as blocked, spriteAt, world } from './world';
 
 const SPEED = 48; // pixels per second
 const SWING_TIME = 0.26;
@@ -22,6 +24,14 @@ const SWING_TIME = 0.26;
 const REACH = 7;
 /** How many pixels of a corner the apprentice steps round without being steered. */
 const CORNER = 3;
+/** Seconds nothing can hurt the apprentice after a hurt. */
+const SPARED_TIME = 1.2;
+/** How fast and for how long a hurt throws the apprentice back. */
+const THROWN_SPEED = 110;
+const THROWN_TIME = 0.12;
+/** Seconds a chill lasts, and how much of their speed it leaves. */
+const CHILL_TIME = 2.5;
+const CHILL_SPEED = 0.5;
 
 export type Dir = 'down' | 'up' | 'left' | 'right';
 
@@ -40,6 +50,14 @@ interface Player {
     hasSpade: boolean;
     health: number;
     healthMax: number;
+    /** Seconds left in which nothing can hurt. */
+    spared: number;
+    /** Seconds left of being thrown back, and which way. */
+    thrown: number;
+    thrownX: number;
+    thrownY: number;
+    /** Seconds left of walking slowly, after a shade's touch. */
+    chill: number;
 }
 
 export const player: Player = {
@@ -52,6 +70,11 @@ export const player: Player = {
     hasSpade: false,
     health: 3,
     healthMax: 3,
+    spared: 0,
+    thrown: 0,
+    thrownX: 0,
+    thrownY: 0,
+    chill: 0,
 };
 
 export function resetPlayer(x: number, y: number): void {
@@ -64,6 +87,9 @@ export function resetPlayer(x: number, y: number): void {
     player.hasSpade = false;
     player.health = 3;
     player.healthMax = 3;
+    player.spared = 0;
+    player.thrown = 0;
+    player.chill = 0;
 }
 
 /** The middle of the apprentice's feet: where they stand. */
@@ -71,19 +97,10 @@ export function standsAt(): { x: number; y: number } {
     return { x: player.x + 4, y: player.y + 6 };
 }
 
-// The feet: a box 6 wide and 4 tall at the bottom of the sprite
-function blocked(x: number, y: number): boolean {
-    const left = x + 1;
-    const right = x + 6;
-    const top = y + 4;
-    const bottom = y + 7;
-    return (
-        solidAt(left, top) || solidAt(right, top) || solidAt(left, bottom) || solidAt(right, bottom)
-    );
-}
-
 /** Walk as the keys say. Returns whether the apprentice moved. */
 export function walkPlayer(dt: number): boolean {
+    if (player.thrown > 0) return beThrown(dt);
+
     let dx = 0;
     let dy = 0;
     if (player.swing <= 0) {
@@ -105,7 +122,7 @@ export function walkPlayer(dt: number): boolean {
     if (!player.moving) return false;
     player.walk += dt;
 
-    const step = SPEED * dt;
+    const step = SPEED * (player.chill > 0 ? CHILL_SPEED : 1) * dt;
     const fromX = player.x;
     const fromY = player.y;
     if (!blocked(player.x + dx * step, player.y)) player.x += dx * step;
@@ -121,6 +138,38 @@ export function walkPlayer(dt: number): boolean {
         }
     }
     return player.x !== fromX || player.y !== fromY;
+}
+
+// Carried back from what hurt, as far as the walls let
+function beThrown(dt: number): boolean {
+    const dx = player.thrownX * THROWN_SPEED * dt;
+    const dy = player.thrownY * THROWN_SPEED * dt;
+    const fromX = player.x;
+    const fromY = player.y;
+    if (!blocked(player.x + dx, player.y)) player.x += dx;
+    if (!blocked(player.x, player.y + dy)) player.y += dy;
+    player.moving = false;
+    return player.x !== fromX || player.y !== fromY;
+}
+
+/**
+ * Hurt the apprentice by one flame, from a pixel of the map: they are thrown back from it
+ * and spared for a moment. A chill slows them too. Returns whether it hurt.
+ */
+export function hurtPlayer(fromX: number, fromY: number, chill = false): boolean {
+    if (player.spared > 0 || player.health <= 0) return false;
+    player.health -= 1;
+    player.spared = SPARED_TIME;
+    player.swing = 0;
+    if (chill) player.chill = CHILL_TIME;
+
+    const dx = player.x + 4 - fromX;
+    const dy = player.y + 4 - fromY;
+    const far = Math.sqrt(dx * dx + dy * dy);
+    player.thrown = THROWN_TIME;
+    player.thrownX = far > 0 ? dx / far : 0;
+    player.thrownY = far > 0 ? dy / far : 1;
+    return true;
 }
 
 /**
@@ -182,8 +231,12 @@ export function swingSpade(): { struck: Struck; cx: number; cy: number } | null 
     return { struck, cx, cy };
 }
 
-export function updateSwing(dt: number): void {
-    if (player.swing > 0) player.swing = Math.max(0, player.swing - dt);
+/** Run down the swing and what a hurt leaves. */
+export function updatePlayer(dt: number): void {
+    player.swing = Math.max(0, player.swing - dt);
+    player.spared = Math.max(0, player.spared - dt);
+    player.thrown = Math.max(0, player.thrown - dt);
+    player.chill = Math.max(0, player.chill - dt);
 }
 
 // The spade through its swing: raised to one side, then brought down in front
@@ -206,6 +259,11 @@ function drawSpade(x: number, y: number): void {
 }
 
 export function drawPlayer(): void {
+    // Spared: the apprentice flickers
+    if (player.spared > 0 && math.flr(player.spared * 16) % 2 === 0) return;
+    // Chilled: their skin is the colour of mist
+    if (player.chill > 0) gfx.pal(COL_SKIN, COL_MIST);
+
     const frame = player.moving ? math.flr(player.walk * 8) % 2 : 0;
     const x = math.flr(player.x);
     const y = math.flr(player.y);
@@ -216,4 +274,5 @@ export function drawPlayer(): void {
     else if (player.dir === 'down') gfx.spr(S_PLAYER_DOWN + frame, x, y);
     else gfx.spr(S_PLAYER_SIDE + frame, x, y, 1, 1, player.dir === 'left');
     if (player.swing > 0 && player.dir !== 'up') drawSpade(x, y);
+    gfx.pal(COL_SKIN, COL_SKIN);
 }

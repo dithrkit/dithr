@@ -228,6 +228,19 @@
                     }
                 },
                 {
+                    "name": "flame",
+                    "type": "pickup",
+                    "x": 520,
+                    "y": 88,
+                    "w": 8,
+                    "h": 8,
+                    "gid": 0,
+                    "props": {
+                        "flag": 12,
+                        "text": "A candle left burning for someone who did not come home. Its flame is yours to keep."
+                    }
+                },
+                {
                     "name": "chapel-mat",
                     "type": "door",
                     "x": 792,
@@ -290,6 +303,31 @@
                     "gid": 0,
                     "props": {
                         "text": "The lid is nailed from the outside. Good."
+                    }
+                },
+                {
+                    "name": "grotesque",
+                    "type": "enemy",
+                    "x": 1144,
+                    "y": 48,
+                    "w": 8,
+                    "h": 8,
+                    "gid": 0,
+                    "props": {
+                        "kind": "grotesque",
+                        "dir": "down"
+                    }
+                },
+                {
+                    "name": "grasper",
+                    "type": "enemy",
+                    "x": 1120,
+                    "y": 96,
+                    "w": 8,
+                    "h": 8,
+                    "gid": 0,
+                    "props": {
+                        "kind": "grasper"
                     }
                 }
             ]

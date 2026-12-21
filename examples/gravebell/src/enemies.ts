@@ -1,0 +1,584 @@
+// What the night raises: the enemies of a room, what they spit and what they leave.
+//
+// An enemy is an object of the map with the type `enemy`. `kind` says which it is, `stage`
+// how deep the night must be before it rises (0 when absent), `hour` the one hour it is
+// about in (either when absent), and `dir` which way a grotesque faces. A room's enemies
+// rise when the room comes into view, and again each time it does.
+//
+//   risen       waits under a mound, claws out when the apprentice is near, shambles after
+//   pallbearer  a skeleton behind a coffin lid: a blow from the front is turned
+//   bat         swoops across the room from off the screen, again and again
+//   shade       drifts through walls; its touch chills, and the chilled walk slowly
+//   grotesque   a stone face on a wall that spits along a line. The spade cannot hurt it
+//   grasper     a hand in a hole that lunges straight out, and can be struck while it is out
+
+import { Dir, hurtPlayer, player } from './player';
+import { roomRect } from './room';
+import {
+    COL_WHITE,
+    S_ARM_H,
+    S_ARM_V,
+    S_BAT,
+    S_FLAME,
+    S_GROTESQUE,
+    S_GROTESQUE_OPEN,
+    S_HAND_H,
+    S_HAND_V,
+    S_HOLE,
+    S_PALL_BACK,
+    S_PALL_FRONT,
+    S_PALL_SIDE,
+    S_POOF,
+    S_RISEN,
+    S_RISEN_MOUND,
+    S_RISEN_RISE,
+    S_SHADE,
+    S_SPIT,
+    TILE,
+} from './sprites';
+import { textOf } from './things';
+import { feetBlocked, solidAt, world } from './world';
+
+type Kind = 'risen' | 'pallbearer' | 'bat' | 'shade' | 'grotesque' | 'grasper';
+type State = 'wait' | 'rise' | 'hunt' | 'warn' | 'lunge' | 'hold' | 'back' | 'gone';
+
+/** What a swing of the spade did to the enemies in front of it. */
+export type Blow = 'nothing' | 'hit' | 'turned';
+
+interface Enemy {
+    kind: Kind;
+    /** The top-left corner of its sprite, in pixels of the map. */
+    x: number;
+    y: number;
+    /** The height a bat flies about. */
+    level: number;
+    dir: Dir;
+    state: State;
+    /** Seconds in this state. */
+    time: number;
+    /** Seconds until it next does what its kind does at times: turn, or swoop. */
+    wait: number;
+    health: number;
+    /** Seconds of white left after a blow. */
+    flash: number;
+    /** Seconds left of being shoved by a blow, and how fast in each direction. */
+    shove: number;
+    shoveX: number;
+    shoveY: number;
+    /** How far a grasper's hand is out of its hole, in pixels. */
+    out: number;
+    dead: boolean;
+}
+
+/** What a grotesque spits. */
+interface Spit {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+}
+
+/** A flame an enemy leaves, and a puff where one fell. */
+interface Left {
+    x: number;
+    y: number;
+    time: number;
+}
+
+const KINDS: Record<Kind, { health: number; speed: number; flies: boolean }> = {
+    risen: { health: 2, speed: 16, flies: false },
+    pallbearer: { health: 2, speed: 11, flies: false },
+    bat: { health: 1, speed: 62, flies: true },
+    shade: { health: 2, speed: 9, flies: true },
+    grotesque: { health: 1, speed: 0, flies: false },
+    grasper: { health: 2, speed: 0, flies: false },
+};
+
+const STEP: Record<Dir, { x: number; y: number }> = {
+    left: { x: -1, y: 0 },
+    right: { x: 1, y: 0 },
+    up: { x: 0, y: -1 },
+    down: { x: 0, y: 1 },
+};
+const BEHIND: Record<Dir, Dir> = { left: 'right', right: 'left', up: 'down', down: 'up' };
+
+/** How near the apprentice comes before a risen claws out, and how long that takes. */
+const RISE_NEAR = 40;
+const RISE_TIME = 0.8;
+/** Seconds between a pallbearer's turns to face the apprentice: the time to get round it. */
+const TURN_EVERY = 0.9;
+/** Seconds between a grotesque's spits, how long its mouth is open first, and the spit's speed. */
+const SPIT_EVERY = 2.2;
+const SPIT_WARN = 0.45;
+const SPIT_SPEED = 56;
+/** A grasper: how near it feels a step, how far it reaches, and how long each part takes. */
+const GRASP_NEAR = 30;
+const GRASP_REACH = 20;
+const GRASP_REST = 0.9;
+const GRASP_WARN = 0.35;
+const GRASP_LUNGE = 0.12;
+const GRASP_HOLD = 0.55;
+const GRASP_BACK = 0.2;
+/** How far from where the spade lands the middle of an enemy can be and still be struck. */
+const STRIKE = 9;
+/** How fast and for how long a blow shoves an enemy back. */
+const SHOVE_SPEED = 90;
+const SHOVE_TIME = 0.12;
+const FLASH_TIME = 0.15;
+/** How often a fallen enemy leaves a flame, how long it lies, and how near picks it up. */
+const FLAME_CHANCE = 0.3;
+const FLAME_LIES = 8;
+const FLAME_NEAR = 7;
+const PUFF_TIME = 0.3;
+
+let enemies: Enemy[] = [];
+/** The enemies of the room the view is sliding away from: drawn, and no more. */
+let leaving: Enemy[] = [];
+let spits: Spit[] = [];
+let flames: Left[] = [];
+let puffs: Left[] = [];
+
+// =====================================================================
+// Rising
+// =====================================================================
+
+function isKind(kind: string): kind is Kind {
+    return kind in KINDS;
+}
+
+function isDir(dir: string): dir is Dir {
+    return dir in STEP;
+}
+
+/**
+ * Raise the enemies among a room's things, for the stage of the night and the hour it is.
+ * With `sliding`, those of the room before stay in sight until `settleEnemies`.
+ */
+export function raiseEnemies(things: DithrMapObject[], sliding = false): void {
+    leaving = sliding ? enemies : [];
+    enemies = [];
+    spits = [];
+    flames = [];
+
+    for (const thing of things) {
+        const kind = textOf(thing, 'kind');
+        if (thing.type !== 'enemy' || !isKind(kind)) continue;
+        const stage = typeof thing.props.stage === 'number' ? thing.props.stage : 0;
+        const hour = textOf(thing, 'hour');
+        if (stage > world.stage || (hour !== '' && hour !== world.hour)) continue;
+
+        const dir = textOf(thing, 'dir');
+        enemies.push({
+            kind,
+            x: thing.x,
+            y: thing.y,
+            level: thing.y,
+            dir: isDir(dir) ? dir : 'down',
+            state: kind === 'risen' || kind === 'bat' || kind === 'grotesque' ? 'wait' : 'hunt',
+            time: math.rnd(1),
+            wait: kind === 'bat' ? 0.5 + math.rnd(2) : 0,
+            health: KINDS[kind].health,
+            flash: 0,
+            shove: 0,
+            shoveX: 0,
+            shoveY: 0,
+            out: 0,
+            dead: false,
+        });
+    }
+}
+
+/** The slide is over: the room before is out of sight. */
+export function settleEnemies(): void {
+    leaving = [];
+}
+
+export function clearEnemies(): void {
+    enemies = [];
+    leaving = [];
+    spits = [];
+    flames = [];
+    puffs = [];
+}
+
+// =====================================================================
+// Update
+// =====================================================================
+
+function setState(enemy: Enemy, state: State): void {
+    enemy.state = state;
+    enemy.time = 0;
+}
+
+/** Whether something with its sprite's corner at a pixel touches the apprentice. */
+function touches(x: number, y: number): boolean {
+    return Math.abs(x - player.x) < 6 && Math.abs(y - player.y) < 6;
+}
+
+/** The way to the apprentice from an enemy, one pixel long. */
+function toward(enemy: Enemy): { x: number; y: number } {
+    const dx = player.x - enemy.x;
+    const dy = player.y - enemy.y;
+    const far = Math.sqrt(dx * dx + dy * dy);
+    return far > 0 ? { x: dx / far, y: dy / far } : { x: 0, y: 0 };
+}
+
+/** Which of the four ways the apprentice is from an enemy. */
+function facing(enemy: Enemy): Dir {
+    const dx = player.x - enemy.x;
+    const dy = player.y - enemy.y;
+    if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
+    return dy < 0 ? 'up' : 'down';
+}
+
+/** Move an enemy, kept inside the room. One that walks is stopped by what is solid. */
+function move(enemy: Enemy, dx: number, dy: number): void {
+    const room = roomRect();
+    const walks = !KINDS[enemy.kind].flies;
+    const x = math.clamp(enemy.x + dx, room.x + 2, room.x + room.w - TILE - 2);
+    const y = math.clamp(enemy.y + dy, room.y + 2, room.y + room.h - TILE - 2);
+    if (!walks || !feetBlocked(x, enemy.y)) enemy.x = x;
+    if (!walks || !feetBlocked(enemy.x, y)) enemy.y = y;
+}
+
+/** Where a grasper's hand is. */
+function handOf(enemy: Enemy): { x: number; y: number } {
+    return {
+        x: enemy.x + STEP[enemy.dir].x * enemy.out,
+        y: enemy.y + STEP[enemy.dir].y * enemy.out,
+    };
+}
+
+function hurtBy(enemy: Enemy, x: number, y: number): void {
+    if (touches(x, y)) hurtPlayer(x + 4, y + 4, enemy.kind === 'shade');
+}
+
+export function updateEnemies(dt: number): void {
+    for (const enemy of enemies) {
+        enemy.time += dt;
+        enemy.flash = Math.max(0, enemy.flash - dt);
+        if (enemy.shove > 0) {
+            enemy.shove -= dt;
+            move(enemy, enemy.shoveX * dt, enemy.shoveY * dt);
+            continue;
+        }
+        switch (enemy.kind) {
+            case 'risen':
+                updateRisen(enemy, dt);
+                break;
+            case 'pallbearer':
+                updatePallbearer(enemy, dt);
+                break;
+            case 'bat':
+                updateBat(enemy, dt);
+                break;
+            case 'shade':
+                updateShade(enemy, dt);
+                break;
+            case 'grotesque':
+                updateGrotesque(enemy);
+                break;
+            case 'grasper':
+                updateGrasper(enemy);
+                break;
+        }
+    }
+    enemies = enemies.filter((enemy) => !enemy.dead);
+    updateSpits(dt);
+    updateLeft(dt);
+}
+
+function updateRisen(enemy: Enemy, dt: number): void {
+    if (enemy.state === 'wait') {
+        if (math.dist(enemy.x, enemy.y, player.x, player.y) < RISE_NEAR) setState(enemy, 'rise');
+    } else if (enemy.state === 'rise') {
+        if (enemy.time > RISE_TIME) setState(enemy, 'hunt');
+    } else {
+        const way = toward(enemy);
+        const far = KINDS.risen.speed * dt;
+        move(enemy, way.x * far, way.y * far);
+        hurtBy(enemy, enemy.x, enemy.y);
+    }
+}
+
+function updatePallbearer(enemy: Enemy, dt: number): void {
+    enemy.wait -= dt;
+    if (enemy.wait <= 0) {
+        enemy.dir = facing(enemy);
+        enemy.wait = TURN_EVERY;
+    }
+    const way = toward(enemy);
+    const far = KINDS.pallbearer.speed * dt;
+    move(enemy, way.x * far, way.y * far);
+    hurtBy(enemy, enemy.x, enemy.y);
+}
+
+function updateBat(enemy: Enemy, dt: number): void {
+    const room = roomRect();
+    if (enemy.state === 'wait') {
+        enemy.wait -= dt;
+        if (enemy.wait > 0) return;
+        // In from one side, at about the apprentice's height
+        const fromLeft = math.rnd(1) < 0.5;
+        enemy.dir = fromLeft ? 'right' : 'left';
+        enemy.x = fromLeft ? room.x - TILE : room.x + room.w;
+        enemy.level = math.clamp(
+            player.y + math.rnd(40) - 20,
+            room.y + 4,
+            room.y + room.h - TILE - 4,
+        );
+        setState(enemy, 'hunt');
+        return;
+    }
+    enemy.x += STEP[enemy.dir].x * KINDS.bat.speed * dt;
+    enemy.level += Math.sign(player.y - enemy.level) * 12 * dt;
+    enemy.y = enemy.level + Math.sin(enemy.time * 9) * 8;
+    hurtBy(enemy, enemy.x, enemy.y);
+
+    if (enemy.x < room.x - TILE || enemy.x > room.x + room.w) {
+        setState(enemy, 'wait');
+        enemy.wait = 1.5 + math.rnd(2.5);
+    }
+}
+
+function updateShade(enemy: Enemy, dt: number): void {
+    const way = toward(enemy);
+    const far = KINDS.shade.speed * dt;
+    move(enemy, way.x * far, way.y * far);
+    hurtBy(enemy, enemy.x, enemy.y);
+}
+
+function updateGrotesque(enemy: Enemy): void {
+    if (enemy.state === 'wait') {
+        if (enemy.time > SPIT_EVERY) setState(enemy, 'warn');
+    } else if (enemy.time > SPIT_WARN) {
+        const way = STEP[enemy.dir];
+        spits.push({
+            x: enemy.x + way.x * TILE,
+            y: enemy.y + way.y * TILE,
+            vx: way.x * SPIT_SPEED,
+            vy: way.y * SPIT_SPEED,
+        });
+        setState(enemy, 'wait');
+    }
+}
+
+function updateGrasper(enemy: Enemy): void {
+    switch (enemy.state) {
+        case 'hunt': {
+            // It lunges only along a line: at one that stands level with it, or above or below
+            const dx = Math.abs(player.x - enemy.x);
+            const dy = Math.abs(player.y - enemy.y);
+            const near = dx <= GRASP_NEAR && dy <= GRASP_NEAR;
+            if (enemy.time > GRASP_REST && near && (dx < 7 || dy < 7)) {
+                enemy.dir = facing(enemy);
+                enemy.out = 3;
+                setState(enemy, 'warn');
+            }
+            break;
+        }
+        case 'warn':
+            if (enemy.time > GRASP_WARN) setState(enemy, 'lunge');
+            break;
+        case 'lunge':
+            enemy.out = Math.min(GRASP_REACH, (enemy.time / GRASP_LUNGE) * GRASP_REACH);
+            if (enemy.time >= GRASP_LUNGE) setState(enemy, 'hold');
+            break;
+        case 'hold':
+            if (enemy.time > GRASP_HOLD) setState(enemy, 'back');
+            break;
+        case 'back':
+            enemy.out = GRASP_REACH * Math.max(0, 1 - enemy.time / GRASP_BACK);
+            if (enemy.time >= GRASP_BACK) {
+                enemy.out = 0;
+                setState(enemy, 'hunt');
+            }
+            break;
+        default:
+            break;
+    }
+    if (enemy.state === 'lunge' || enemy.state === 'hold') {
+        const hand = handOf(enemy);
+        hurtBy(enemy, hand.x, hand.y);
+    }
+}
+
+function updateSpits(dt: number): void {
+    const room = roomRect();
+    spits = spits.filter((spit) => {
+        spit.x += spit.vx * dt;
+        spit.y += spit.vy * dt;
+        const x = spit.x + 4;
+        const y = spit.y + 4;
+        const inRoom = x >= room.x && x < room.x + room.w && y >= room.y && y < room.y + room.h;
+        if (!inRoom || solidAt(x, y)) return false;
+        if (!touches(spit.x, spit.y)) return true;
+        hurtPlayer(x, y);
+        return false;
+    });
+}
+
+function updateLeft(dt: number): void {
+    for (const puff of puffs) puff.time += dt;
+    puffs = puffs.filter((puff) => puff.time < PUFF_TIME);
+
+    flames = flames.filter((flame) => {
+        flame.time += dt;
+        if (math.dist(flame.x, flame.y, player.x, player.y) > FLAME_NEAR) {
+            return flame.time < FLAME_LIES;
+        }
+        player.health = Math.min(player.healthMax, player.health + 1);
+        return false;
+    });
+}
+
+// =====================================================================
+// The spade
+// =====================================================================
+
+/** Where an enemy can be struck just now, or null when it cannot be. */
+function struckAt(enemy: Enemy): { x: number; y: number } | null {
+    switch (enemy.kind) {
+        case 'grotesque':
+            return null;
+        case 'grasper': {
+            const out = enemy.state === 'lunge' || enemy.state === 'hold' || enemy.state === 'back';
+            return out ? handOf(enemy) : null;
+        }
+        default:
+            return enemy.state === 'wait' ? null : enemy;
+    }
+}
+
+/**
+ * The spade lands at a pixel of the map: strike what is there. A pallbearer turns a blow
+ * that comes at its lid, and a spit is struck out of the air.
+ */
+export function strikeEnemies(x: number, y: number): Blow {
+    let blow: Blow = 'nothing';
+    const reach = (at: { x: number; y: number }): boolean =>
+        Math.abs(at.x + 4 - x) <= STRIKE && Math.abs(at.y + 4 - y) <= STRIKE;
+
+    for (const enemy of enemies) {
+        const at = struckAt(enemy);
+        if (!at || !reach(at)) continue;
+        if (enemy.kind === 'pallbearer' && player.dir === BEHIND[enemy.dir]) {
+            if (blow === 'nothing') blow = 'turned';
+            continue;
+        }
+        blow = 'hit';
+        enemy.health -= 1;
+        enemy.flash = FLASH_TIME;
+        enemy.shove = SHOVE_TIME;
+        enemy.shoveX = STEP[player.dir].x * SHOVE_SPEED;
+        enemy.shoveY = STEP[player.dir].y * SHOVE_SPEED;
+        if (enemy.health <= 0) fall(enemy, at);
+    }
+
+    const before = spits.length;
+    spits = spits.filter((spit) => {
+        if (!reach(spit)) return true;
+        puffs.push({ x: spit.x, y: spit.y, time: 0 });
+        return false;
+    });
+    if (spits.length < before) blow = 'hit';
+    return blow;
+}
+
+function fall(enemy: Enemy, at: { x: number; y: number }): void {
+    puffs.push({ x: at.x, y: at.y, time: 0 });
+    if (math.rnd(1) < FLAME_CHANCE) flames.push({ x: at.x, y: at.y, time: 0 });
+
+    // A grasper's hole stays where it was, with nothing in it
+    if (enemy.kind === 'grasper') {
+        enemy.out = 0;
+        enemy.shove = 0;
+        setState(enemy, 'gone');
+    } else {
+        enemy.dead = true;
+    }
+}
+
+// =====================================================================
+// Draw
+// =====================================================================
+
+/** Draw every colour as white, or as itself again: an enemy flashes when it is struck. */
+function whiten(on: boolean): void {
+    for (let colour = 1; colour < 32; colour++) gfx.pal(colour, on ? COL_WHITE : colour);
+}
+
+function drawEnemy(enemy: Enemy): void {
+    const x = math.flr(enemy.x);
+    const y = math.flr(enemy.y);
+    const frame = math.flr(enemy.time * 4) % 2;
+    if (enemy.flash > 0) whiten(true);
+
+    switch (enemy.kind) {
+        case 'risen':
+            if (enemy.state === 'wait') gfx.spr(S_RISEN_MOUND, x, y);
+            else if (enemy.state === 'rise') {
+                gfx.spr(S_RISEN_RISE + (enemy.time > RISE_TIME / 2 ? 1 : 0), x, y);
+            } else gfx.spr(S_RISEN + frame, x, y, 1, 1, player.x < enemy.x);
+            break;
+        case 'pallbearer':
+            if (enemy.dir === 'down') gfx.spr(S_PALL_FRONT + frame, x, y);
+            else if (enemy.dir === 'up') gfx.spr(S_PALL_BACK + frame, x, y);
+            else gfx.spr(S_PALL_SIDE + frame, x, y, 1, 1, enemy.dir === 'left');
+            break;
+        case 'bat':
+            if (enemy.state !== 'wait') gfx.spr(S_BAT + (math.flr(enemy.time * 10) % 2), x, y);
+            break;
+        case 'shade':
+            gfx.spr(S_SHADE + frame, x, y + math.flr(Math.sin(enemy.time * 3) * 1.5));
+            break;
+        case 'grotesque':
+            gfx.spr(enemy.state === 'warn' ? S_GROTESQUE_OPEN : S_GROTESQUE, x, y);
+            break;
+        case 'grasper':
+            drawGrasper(enemy, x, y);
+            break;
+    }
+    if (enemy.flash > 0) whiten(false);
+}
+
+// The hole, and the hand on as much arm as is out of it
+function drawGrasper(enemy: Enemy, x: number, y: number): void {
+    gfx.spr(S_HOLE, x, y);
+    if (enemy.out <= 0) return;
+
+    const way = STEP[enemy.dir];
+    const upright = way.x === 0;
+    const flipX = enemy.dir === 'right';
+    const flipY = enemy.dir === 'down';
+    for (let along = enemy.out - TILE; along > 0; along -= TILE) {
+        const ax = x + math.flr(way.x * along);
+        const ay = y + math.flr(way.y * along);
+        gfx.spr(upright ? S_ARM_V : S_ARM_H, ax, ay, 1, 1, flipX, flipY);
+    }
+    const hx = x + math.flr(way.x * enemy.out);
+    const hy = y + math.flr(way.y * enemy.out);
+    gfx.spr(upright ? S_HAND_V : S_HAND_H, hx, hy, 1, 1, flipX, flipY);
+}
+
+/** Draw what is on the ground: before the apprentice, who walks in front of it. */
+export function drawEnemiesUnder(): void {
+    for (const enemy of leaving) if (!KINDS[enemy.kind].flies) drawEnemy(enemy);
+    for (const enemy of enemies) if (!KINDS[enemy.kind].flies) drawEnemy(enemy);
+    for (const flame of flames) {
+        // About to go out: it flickers
+        if (flame.time > FLAME_LIES - 2 && math.flr(flame.time * 10) % 2 === 0) continue;
+        gfx.spr(S_FLAME, math.flr(flame.x), math.flr(flame.y));
+    }
+    for (const spit of spits) gfx.spr(S_SPIT, math.flr(spit.x), math.flr(spit.y));
+}
+
+/** Draw what flies: over the apprentice and the tree crowns. */
+export function drawEnemiesOver(): void {
+    for (const enemy of leaving) if (KINDS[enemy.kind].flies) drawEnemy(enemy);
+    for (const enemy of enemies) if (KINDS[enemy.kind].flies) drawEnemy(enemy);
+    for (const puff of puffs) {
+        const frame = puff.time > PUFF_TIME / 2 ? 1 : 0;
+        gfx.spr(S_POOF + frame, math.flr(puff.x), math.flr(puff.y));
+    }
+}

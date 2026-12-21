@@ -30,6 +30,8 @@ interface World {
     dead: number;
     over: number;
     hour: Hour;
+    /** How deep the night is: the number of the three creatures that have fallen. */
+    stage: number;
 }
 
 export const world: World = {
@@ -44,6 +46,7 @@ export const world: World = {
     dead: -1,
     over: -1,
     hour: 'waking',
+    stage: 0,
 };
 
 /** The map the game starts on: the one cart.json names in startMap. */
@@ -92,6 +95,7 @@ export function readMaps(): void {
 /** Put back what the game has cut and dug, on every map. */
 export function resetWorld(): void {
     world.hour = 'waking';
+    world.stage = 0;
     onEachMap(() => {
         const start = propsAtStart[world.name] ?? [];
         for (let at = 0; at < start.length; at++) {
@@ -134,4 +138,18 @@ export function solidCell(cx: number, cy: number): boolean {
 /** Whether a pixel of the world cannot be walked on. */
 export function solidAt(px: number, py: number): boolean {
     return solidCell(math.flr(px / TILE), math.flr(py / TILE));
+}
+
+/**
+ * Whether something that walks cannot stand with its sprite's top-left corner at a pixel:
+ * its feet are a box 6 wide and 4 tall at the bottom of the sprite.
+ */
+export function feetBlocked(x: number, y: number): boolean {
+    const left = x + 1;
+    const right = x + 6;
+    const top = y + 4;
+    const bottom = y + 7;
+    return (
+        solidAt(left, top) || solidAt(right, top) || solidAt(left, bottom) || solidAt(right, bottom)
+    );
 }

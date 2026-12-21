@@ -8,6 +8,11 @@
 //   talk   someone behind a shutter: `text` in the waking hour, `dead` in the dead hour
 //   bell   the hour bell on the green
 //   name   a lost name under soft earth: `flag` is its number and `text` the name
+//   pickup a thing to walk onto: the spade, or a flame that is kept for good, whose `flag`
+//          is its number and `text` what to say of it
+//   enemy  see enemies.ts
+//
+// A `flag` is a bit of the world's flags, which the save keeps: what is found stays found.
 //
 // The game looks only at the things of the room in view, read when the room comes into view.
 
@@ -40,10 +45,15 @@ const EPITAPHS = [
     'OLD NAN. SHE SAID IT WOULD COME TO THIS.',
 ];
 
+/** How near a flame to keep must be to be taken, in pixels. */
+const TAKE_NEAR = 7;
+
 let inRoom: DithrMapObject[] = [];
-/** The lost names found, a bit for each. */
-let found = 0;
-let namesInAll = 0;
+/** The world's flags: a bit for each lost name found and each flame taken. */
+let flags = 0;
+/** Which of the flags are lost names, and which are flames to keep. */
+let nameFlags = 0;
+let flameFlags = 0;
 
 /** A text set on a thing, or '' when it has none of that name. */
 export function textOf(thing: DithrMapObject, prop: string): string {
@@ -70,6 +80,11 @@ function atThisHour(thing: DithrMapObject): boolean {
 export function readRoom(): void {
     const room = roomRect();
     inRoom = map.objectsIn(room.x, room.y, room.w, room.h);
+}
+
+/** The things of the room in view, as `readRoom` found them. */
+export function roomThings(): DithrMapObject[] {
+    return inRoom;
 }
 
 /** What the apprentice faces and can use with Z: something to read, someone, a bell, a door. */
@@ -121,46 +136,79 @@ export function nameUnder(cx: number, cy: number): DithrMapObject | null {
     return null;
 }
 
-function flagOf(name: DithrMapObject): number {
-    const flag = name.props.flag;
+function flagOf(thing: DithrMapObject): number {
+    const flag = thing.props.flag;
     return typeof flag === 'number' ? flag : 0;
 }
 
-/** Count the lost names of every map: call when the cart starts. */
-export function countNames(): void {
-    namesInAll = 0;
+function isFlame(thing: DithrMapObject): boolean {
+    return thing.type === 'pickup' && thing.name === 'flame';
+}
+
+function bitsSet(bits: number): number {
+    let count = 0;
+    for (let left = bits; left !== 0; left >>>= 1) count += left & 1;
+    return count;
+}
+
+/** Find which flags are lost names and which are flames, on every map: call when the cart starts. */
+export function countFlags(): void {
+    nameFlags = 0;
+    flameFlags = 0;
     onEachMap(() => {
-        namesInAll += map.objects().filter((thing) => thing.type === 'name').length;
+        for (const thing of map.objects()) {
+            if (thing.type === 'name') nameFlags |= 1 << flagOf(thing);
+            if (isFlame(thing)) flameFlags |= 1 << flagOf(thing);
+        }
     });
 }
 
 export function namesFound(): number {
-    let count = 0;
-    for (let bit = found; bit !== 0; bit >>= 1) count += bit & 1;
-    return count;
+    return bitsSet(flags & nameFlags);
 }
 
 export function namesToFind(): number {
-    return namesInAll;
+    return bitsSet(nameFlags);
 }
 
-/** The names found as a number, a bit for each, to keep in the save. */
-export function foundBits(): number {
-    return found;
+/** How many of the flames to keep have been taken: each is one more of health. */
+export function flamesTaken(): number {
+    return bitsSet(flags & flameFlags);
+}
+
+/** The world's flags as a number, to keep in the save. */
+export function worldFlags(): number {
+    return flags;
 }
 
 /** Mark a name found. Its plate shows where the earth was dug. */
 export function findName(name: DithrMapObject): void {
-    found |= 1 << flagOf(name);
+    flags |= 1 << flagOf(name);
     map.set(math.flr(name.x / TILE), math.flr(name.y / TILE), S_NAME_PLATE + 1, world.props);
 }
 
-/** Set which names are found, and show the plate of each on its map. */
-export function restoreNames(bits: number): void {
-    found = bits;
+/** Set the world's flags, and show the plate of each name found on its map. */
+export function restoreFlags(bits: number): void {
+    flags = bits;
     onEachMap(() => {
         for (const thing of map.objects()) {
-            if (thing.type === 'name' && (found & (1 << flagOf(thing))) !== 0) findName(thing);
+            if (thing.type === 'name' && (flags & (1 << flagOf(thing))) !== 0) findName(thing);
         }
     });
+}
+
+/** The flames to keep that lie in the room in view, not yet taken. */
+export function flamesHere(): DithrMapObject[] {
+    return inRoom.filter((thing) => isFlame(thing) && (flags & (1 << flagOf(thing))) === 0);
+}
+
+/** Take the flame the apprentice stands on, if there is one. Returns it. */
+export function takeFlame(): DithrMapObject | null {
+    const stands = standsAt();
+    for (const flame of flamesHere()) {
+        if (math.dist(stands.x, stands.y, flame.x + 4, flame.y + 5) > TAKE_NEAR) continue;
+        flags |= 1 << flagOf(flame);
+        return flame;
+    }
+    return null;
 }
