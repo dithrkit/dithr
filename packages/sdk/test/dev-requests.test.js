@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -12,6 +13,8 @@ const { buildSync } = require("../lib/build-helper.js");
 const { exportNeeds } = require("../lib/export-project.js");
 const {
     answerRequest,
+    folderOpener,
+    SHOWN_FOLDERS,
     helloLine,
     onRequests,
     replyLine,
@@ -41,7 +44,7 @@ test("the prefix of a request is the engine's", () => {
     // A reply starts with what the engine looks for, whatever it holds
     const prefix = /#define DTR_DEV_REPLY_PREFIX (".*")/.exec(header);
     assert.ok(replyLine({ id: 1 }).startsWith(JSON.parse(prefix[1])));
-    assert.equal(helloLine(), '{"reply":{"hello":["export","can-export"]}}\n');
+    assert.equal(helloLine(), '{"reply":{"hello":["export","can-export","show"]}}\n');
 });
 
 test("requests are taken out of what the runtime prints, and the rest is passed on", () => {
@@ -241,4 +244,197 @@ test("a desktop folder that holds another cart file says so in the editor's word
     assert.equal(reply.dir, "build/desktop");
     assert.equal(reply.files.length, 3);
     assert.ok(reply.files.includes("space-game.dithr"));
+});
+
+/** A stand-in for spawn: keeps what it was asked to start, and starts it or fails. */
+function fakeStart(fails = false) {
+    const started = [];
+    const start = (command, args, options) => {
+        const child = new EventEmitter();
+        child.unref = () => {
+            child.unrefed = true;
+        };
+        started.push({ command, args, options, child });
+        setImmediate(() => child.emit(fails ? "error" : "spawn", new Error("spawn ENOENT")));
+        return child;
+    };
+    return { start, started };
+}
+
+test("the folder of an export is shown with the system's own program", async (t) => {
+    const dir = makeProject(t);
+    const web = path.join(dir, "build", "web");
+    fs.mkdirSync(web, { recursive: true });
+    const { start, started } = fakeStart();
+
+    const reply = await answerRequest(dir, { id: 5, do: "show", dir: "build/web" }, undefined, {
+        start,
+    });
+    assert.deepEqual(reply, { id: 5, ok: true });
+    assert.equal(started.length, 1);
+    const opener = folderOpener(web);
+    assert.equal(started[0].command, opener.command);
+    assert.deepEqual(started[0].args, opener.args);
+    assert.deepEqual(started[0].options, { cwd: opener.cwd, detached: true, stdio: "ignore" });
+    assert.equal(started[0].child.unrefed, true);
+
+    assert.deepEqual(folderOpener("/a/b", "darwin"), { command: "open", args: ["/a/b"] });
+    assert.deepEqual(folderOpener("/a/b", "linux"), { command: "xdg-open", args: ["/a/b"] });
+    // Explorer ends a path at a comma, so it is started in the folder
+    assert.deepEqual(folderOpener("C:\\a,b", "win32"), {
+        command: "explorer.exe",
+        args: ["."],
+        cwd: "C:\\a,b",
+    });
+});
+
+test("every export of the editor is written to a folder that can be shown", (t) => {
+    const dir = makeProject(t);
+    assert.equal(buildSync(dir), true);
+    // The two that need no player; the others are named by the list itself
+    for (const target of ["cart", "png"]) {
+        const reply = answerRequest(dir, { id: 1, do: "export", target });
+        assert.equal(reply.ok, true, reply.error);
+        assert.ok(SHOWN_FOLDERS.includes(reply.dir), reply.dir);
+    }
+    assert.deepEqual(SHOWN_FOLDERS, ["build", "build/web", "build/desktop"]);
+});
+
+test("nothing is shown but the project's own export folders", async (t) => {
+    const dir = makeProject(t);
+    const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dithr-outside-")));
+    t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(dir, "build"));
+    fs.mkdirSync(path.join(dir, "Game.app"));
+    fs.mkdirSync(path.join(outside, "web"));
+    const { start, started } = fakeStart();
+    const show = (name) =>
+        answerRequest(dir, { id: 1, do: "show", dir: name }, undefined, { start });
+
+    assert.deepEqual(await show("build/web"), {
+        id: 1,
+        ok: false,
+        error: "build/web is not there",
+    });
+    // A folder that the system would run, and everything else that is not an export's
+    for (const name of ["Game.app", "cart.json", "..", ".", outside, "build/../..", "build/"]) {
+        assert.deepEqual(await show(name), {
+            id: 1,
+            ok: false,
+            error: `${name} is not the folder of an export`,
+        });
+    }
+    assert.deepEqual(await show(7), { id: 1, ok: false, error: "No folder to show" });
+    assert.deepEqual(await show(""), { id: 1, ok: false, error: "No folder to show" });
+
+    fs.writeFileSync(path.join(dir, "build", "desktop"), "");
+    assert.deepEqual(await show("build/desktop"), {
+        id: 1,
+        ok: false,
+        error: "build/desktop is not a folder",
+    });
+
+    // A link is not followed: to a program in the project, or out of the project
+    const link = (to, from) => {
+        try {
+            fs.symlinkSync(to, from, "dir");
+            return true;
+        } catch {
+            return false; // Windows without the right to make links
+        }
+    };
+    const refused = { id: 1, ok: false };
+    if (link(path.join(dir, "Game.app"), path.join(dir, "build", "web"))) {
+        assert.deepEqual(await show("build/web"), {
+            ...refused,
+            error: "build/web is reached by a link, which is not followed",
+        });
+        fs.rmSync(path.join(dir, "build"), { recursive: true });
+        assert.ok(link(outside, path.join(dir, "build")));
+        assert.deepEqual(await show("build/web"), {
+            ...refused,
+            error: "build/web is reached by a link, which is not followed",
+        });
+        assert.deepEqual(await show("build"), {
+            ...refused,
+            error: "build is reached by a link, which is not followed",
+        });
+    }
+    assert.equal(started.length, 0);
+});
+
+test("a program that does not start is answered, and the runtime gets the answer", async (t) => {
+    const dir = makeProject(t);
+    fs.mkdirSync(path.join(dir, "build"));
+    const { start } = fakeStart(true);
+    const command = folderOpener("").command;
+    assert.deepEqual(
+        await answerRequest(dir, { id: 2, do: "show", dir: "build" }, undefined, { start }),
+        { id: 2, ok: false, error: `${command} did not start: spawn ENOENT` },
+    );
+
+    // Through the pipes, where the answer comes later than the request
+    const child = { stdout: new PassThrough(), stdin: new PassThrough() };
+    const errors = [];
+    let answers = "";
+    child.stdin.setEncoding("utf8");
+    child.stdin.on("data", (chunk) => (answers += chunk));
+    serveRequests(child, dir, {
+        log: () => {},
+        error: (line) => errors.push(line),
+        passOn: () => {},
+        start: fakeStart().start,
+    });
+    child.stdout.write('dithr-request: {"id":3,"do":"show","dir":"build"}\n');
+    child.stdout.write('dithr-request: {"id":4,"do":"show","dir":"none"}\n');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const replies = answers
+        .trimEnd()
+        .split("\n")
+        .map((line) => JSON.parse(line).reply);
+    assert.deepEqual(
+        replies.sort((a, b) => a.id - b.id),
+        [
+            { id: 3, ok: true },
+            { id: 4, ok: false, error: "none is not the folder of an export" },
+        ],
+    );
+    assert.deepEqual(errors, ["none is not the folder of an export"]);
+});
+
+test("work that throws is answered, and the next request still is", async (t) => {
+    const dir = makeProject(t);
+    fs.mkdirSync(path.join(dir, "build"));
+    const child = { stdout: new PassThrough(), stdin: new PassThrough() };
+    const errors = [];
+    let answers = "";
+    let asked = 0;
+    child.stdin.setEncoding("utf8");
+    child.stdin.on("data", (chunk) => (answers += chunk));
+    serveRequests(child, dir, {
+        log: () => {},
+        error: (line) => errors.push(line),
+        passOn: () => {},
+        // Read once for each folder to show: the first time it breaks
+        get start() {
+            asked += 1;
+            if (asked === 1) throw new Error("broken");
+            return fakeStart().start;
+        },
+    });
+    child.stdout.write('dithr-request: {"id":8,"do":"show","dir":"build"}\n');
+    child.stdout.write('dithr-request: {"id":9,"do":"show","dir":"build"}\n');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const replies = answers
+        .trimEnd()
+        .split("\n")
+        .map((line) => JSON.parse(line).reply);
+    assert.deepEqual(
+        replies.sort((a, b) => a.id - b.id),
+        [
+            { id: 8, ok: false, error: "dithrkit dev failed: broken" },
+            { id: 9, ok: true },
+        ],
+    );
+    assert.deepEqual(errors, ["dithrkit dev failed: broken"]);
 });

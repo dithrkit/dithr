@@ -261,28 +261,38 @@ Press F5: that is the whole game.
 
 ## 7. Share it
 
-Close the editor, or open a second terminal in the project's folder.
+Open SETTINGS (Ctrl+,) and go to its CART page. EXPORT, the last pane of the
+page, has a row for each thing the game can be made into. Press EXPORT on the
+Web page row.
+
+![The CART page of SETTINGS: the Web page row of EXPORT says what it wrote](first-game/export.png)
+
+The row then says what it wrote: `build/web/`, a folder with a page, the player
+and your game. SHOW, at the end of the row, opens that folder. Upload it as it
+is to any web host, such as itch.io or GitHub Pages, and anyone can play in a
+browser.
+
+To try the page before you upload it, open a second terminal in the project's
+folder:
 
 ```bash
-npx dithrkit export --web
 npx dithrkit serve
 ```
 
-The first command writes `build/web/`, a page with the player and your game.
-The second serves it at `http://localhost:8080`, to try it. Upload the folder as
-it is to any web host, such as itch.io or GitHub Pages, and anyone can play in a
-browser.
+It serves the folder at `http://localhost:8080`.
 
-There are other ways to share it:
+The other rows are other ways to share the game:
 
-```bash
-npx dithrkit export --cart      # one file, build/<title>.dithr, for anyone who has dithr
-npx dithrkit export --png       # the same, in a picture of a cartridge
-npx dithrkit export --desktop   # a program for Windows, macOS or Linux, with the game beside it
-```
+- **Cart file** is one file, `build/<title>.dithr`, for anyone who has dithr.
+- **Cartridge** is the same file in a picture of a cartridge.
+- **Desktop** is a program for the system you are on, with the game beside it.
 
-The game's title is on the CART page of SETTINGS (Ctrl+,), which writes it
-into `cart.json`.
+The game's title is on the same page, which writes it into `cart.json`.
+
+> Each row is a command too, for a terminal or a script:
+> `npx dithrkit export --web`, `--cart`, `--png` and `--desktop`. See
+> [the commands](cli.md), which can also make the desktop program for another
+> system.
 
 ## Where to go next
 

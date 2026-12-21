@@ -416,7 +416,9 @@ command writes it:
 | Desktop   | `build/desktop/`, the player for the system you are on and the game | People on that system, with nothing to install            |
 
 A press saves everything first, as RUN does, and the row then says what was
-written and how large it is, or why nothing was. Code that does not build is
+written and how large it is, or why nothing was. SHOW, at the end of a row
+that was written, opens its folder in Finder, Explorer or the file manager of
+the system. Code that does not build is
 not exported: PROBLEMS on the CODE tab lists what stops it. A game that is
 playing plays on, and its code is not touched. The web page and the desktop
 program are made with players that are packages of their own, which come with
