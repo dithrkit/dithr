@@ -9,7 +9,7 @@
 #include "../cart_zip.h"
 #include "../graphics.h"
 #include "../host.h"
-#include "../mouse.h"
+#include "../input.h"
 #include "api_common.h"
 
 // ------------------------------------------------------------------

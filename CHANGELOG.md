@@ -7,15 +7,20 @@
 A game that calls `sys.stat` no longer runs: use the function that has the value by
 name.
 
-| Was            | Is now                                                     |
-| -------------- | ---------------------------------------------------------- |
-| `sys.stat(1)`  | `sys.perf().cpu`                                           |
-| `sys.stat(7)`  | `sys.fps()`, or `1 / sys.delta()` for the last frame alone |
-| `sys.stat(32)` | `mouse.x()`                                                |
-| `sys.stat(33)` | `mouse.y()`                                                |
-| `sys.stat(34)` | `mouse.btn(0)`, `mouse.btn(1)` and `mouse.btn(2)`          |
-| `sys.stat(36)` | `mouse.wheel()`                                            |
-| `sys.stat(90)` | `sys.time() * 1000`                                        |
+| Was            | Is now                                            |
+| -------------- | ------------------------------------------------- |
+| `sys.stat(1)`  | `sys.perf().cpu`                                  |
+| `sys.stat(7)`  | `sys.fps()`                                       |
+| `sys.stat(32)` | `mouse.x()`                                       |
+| `sys.stat(33)` | `mouse.y()`                                       |
+| `sys.stat(34)` | `mouse.btn(0)`, `mouse.btn(1)` and `mouse.btn(2)` |
+| `sys.stat(36)` | `mouse.wheel()`                                   |
+| `sys.stat(90)` | `sys.time() * 1000`, or `performance.now()`       |
+
+Three of them are not quite what they were. `mouse.x()`, `mouse.y()` and `mouse.wheel()`
+give whole numbers, where `sys.stat` gave the fraction too. `sys.time()` counts from the
+start of the game, not of the program, and moves once a frame: to time something within
+a frame, use `performance.now()`, or `sys.perfBegin` and `sys.perfEnd`.
 
 ### Added
 
@@ -74,8 +79,8 @@ name.
 - **Breaking:** **`sys.stat` is gone.** It gave a value by a number, as Pico-8's `stat`
   does, and most numbers gave nothing: 0, the memory in use, was always 0, 30 and 31, the
   key pressed, always `false` and `""`, and 80, the year, gave the milliseconds since the
-  start. Each number that worked has a function with a name, listed under Migrating
-  above.
+  program started (the year is `new Date().getFullYear()`). Each number that worked has
+  a function with a name, listed under Migrating above.
 
 ## 0.14.0
 

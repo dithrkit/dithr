@@ -2621,6 +2621,8 @@ static void test_sys_stat_is_gone(void)
                       "[sys.fps, sys.time, sys.perf, mouse.x, mouse.y, mouse.btn, mouse.wheel]"
                       ".every((named) => typeof named === 'function')"));
     DTR_ASSERT(prv_eval_bool(tc, "typeof sys.perf().cpu === 'number'"));
+    // The clock that moves within a frame is the language's own
+    DTR_ASSERT(prv_eval_bool(tc, "typeof performance.now() === 'number'"));
     prv_teardown(tc);
     DTR_PASS();
 }
