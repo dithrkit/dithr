@@ -770,7 +770,7 @@ export function updateSfxEditor(): void {
     hintOver(loop, 'Drag: the loop, or one of its ends');
     hintOver(numbers, 'Drag: select  Alt+click: pick up');
     hintOver(rows, 'Drag: select  Alt+click: pick up');
-    hintOver(pitches, 'Shift+drag: a line  Alt+click: pick up');
+    hintOver(pitches, `${buttonsText()}  Shift+drag: a line  Alt+click: pick up`);
     hintOver(volumes, 'Drag: volumes  Shift+drag: a line');
 
     if (!busy) {
@@ -799,13 +799,13 @@ export function updateSfxEditor(): void {
 
 /** What the two buttons do with the tool chosen. */
 function buttonsText(): string {
-    if (st.sfxTool === TOOL_ERASE) return 'Left and right clear';
+    if (st.sfxTool === TOOL_ERASE) return 'Click: clear';
     return st.sfxTool === TOOL_LINE
-        ? 'Left draws a line · Right clears'
-        : 'Left draws · Right clears';
+        ? 'Click: draw a line  Right-click: clear'
+        : 'Click: draw  Right-click: clear';
 }
 
-/** The status bar: the sound, the cursor and its note, what the buttons do. */
+/** The status bar: the sound, the cursor and its note. */
 function drawFooter(footer: DithrRect, data: SfxData): void {
     const chosen = selectedNotes();
     const parts = [shortText(st.sfxSel, sfxNames[st.sfxSel])];
@@ -814,7 +814,7 @@ function drawFooter(footer: DithrRect, data: SfxData): void {
     if (!chosen) parts.push(noteText(note, waveText(note.waveform), effects));
     const text = parts.join(' · ');
 
-    drawFooterText(footer, text, buttonsText());
+    drawFooterText(footer, text);
 }
 
 /**

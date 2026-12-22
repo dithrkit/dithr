@@ -103,7 +103,7 @@ export function updateDividers(): boolean {
     sideLit = null;
     for (const side of SIDES) held = updateSide(side) || held;
     st.dividerHeld = held;
-    if (panelLit || sideLit) hint('Drag: resize  Double click: reset', true);
+    if (panelLit || sideLit) hint('Drag: resize  Double-click: reset', true);
     return held;
 }
 

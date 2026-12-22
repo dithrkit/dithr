@@ -9,13 +9,13 @@
 
 import { st } from './state.js';
 import { closeSheetView } from './sheet_strip.js';
-import { CW, FOOTBG, FOOTFG, TAB_H, TAB_NAMES, textMid } from './config.js';
+import { TAB_H, TAB_NAMES } from './config.js';
 import { tour } from './editui/tour.js';
 import { updateHelp } from './help.js';
 import { tourCards } from './help_cards.js';
 import { modKey } from './helpers.js';
-import { drawStatus } from './hint.js';
-import { fillRect, screenRect, statusEnd } from './layout.js';
+import { drawFooterText } from './hint.js';
+import { screenRect, statusEnd } from './layout.js';
 import * as kit from './uikit/index.js';
 
 /**
@@ -54,18 +54,11 @@ export function drawTour(): void {
     const end = statusEnd();
     const foot = { x: 0, y: end.y, w: end.x, h: end.h };
     const where = `HELP · ${at + 1} of ${cards.length}: ${cards[at].title}`;
-    const textY = textMid(foot.y, foot.h);
 
-    fillRect(foot, FOOTBG);
-    kit.print(where, foot.x + CW, textY, kit.theme.text);
-    kit.print(
-        'Left and Right step through the parts · Esc closes',
-        foot.x + kit.textW(where) + 3 * CW,
-        textY,
-        FOOTFG,
-    );
     // ... with room at its end for the number of the panel
-    drawStatus({ ...foot, w: foot.w - 2 * kit.size.inner });
+    drawFooterText({ ...foot, w: foot.w - 2 * kit.size.inner }, where, {
+        idle: 'Left and Right: step through the parts  Esc: close',
+    });
 
     const screen = screenRect();
     const over = { x: screen.x, y: screen.y + TAB_H, w: screen.w, h: end.y - screen.y - TAB_H };

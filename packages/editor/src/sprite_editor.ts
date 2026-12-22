@@ -1116,7 +1116,7 @@ export function updateSpriteEditor(dt: number) {
         st.sprHoverX = pixel.col;
         st.sprHoverY = pixel.row;
         if (!wasHovering) mouse.hide();
-        hint('Alt+click: pick color  Wheel: zoom  Middle-drag: pan');
+        hint(`${buttonsText()}  Alt+click: pick color  Wheel: zoom  Middle-drag: pan`);
     } else if (wasHovering) {
         mouse.show();
     }
@@ -1759,16 +1759,16 @@ function outlineSelected(shell: Shell, scroll: StripScroll): void {
     );
 }
 
-/** What the two buttons do with the tool chosen. */
+/** What the two buttons do on the canvas with the tool chosen, as a hint. */
 function buttonsText(): string {
     const name = (col: number) => `color ${col}`;
     if (st.sprTool === TOOL_SEL) return 'Drag: select, or move what is selected';
-    if (st.sprTool === TOOL_ERA) return 'Left and right erase to color 0';
-    const verb = st.sprTool === TOOL_FILL ? 'fills with' : 'draws';
-    return `Left ${verb} ${name(st.sprCol)} · Right ${verb} ${name(st.sprColR)}`;
+    if (st.sprTool === TOOL_ERA) return 'Click: erase to color 0';
+    const verb = st.sprTool === TOOL_FILL ? 'fill with' : 'draw';
+    return `Click: ${verb} ${name(st.sprCol)}  Right-click: ${verb} ${name(st.sprColR)}`;
 }
 
-/** The status bar: the tool, the sprite and the pixel under the pointer; what the buttons do. */
+/** The status bar: the tool, the sprite and the pixel under the pointer. */
 function drawFooter(footer: DithrRect, zoom: number): void {
     const parts = [SPR_TOOLS[st.sprTool].name, `sprite ${st.sprSel}`];
     if (st.sprHoverX >= 0) parts.push(`${st.sprHoverX},${st.sprHoverY}`);
@@ -1776,7 +1776,7 @@ function drawFooter(footer: DithrRect, zoom: number): void {
     if (st.sprDither > 0) parts.push(`pattern ${DITHER_NAMES[st.sprDither]}`);
     const text = parts.join(' · ');
 
-    drawFooterText(footer, text, buttonsText());
+    drawFooterText(footer, text);
 }
 
 /** Outline the tiles of the block that have a flag that others do not, and say which it is. */
