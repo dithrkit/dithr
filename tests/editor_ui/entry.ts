@@ -6,7 +6,7 @@
 // asked ui.press about, by id, so that the test can aim the pointer at the
 // palette or the map without knowing the layout. `consoleEntries` lists the
 // console's messages, `consoleFollows` tells whether its list stays at the
-// newest, `consoleRows` gives the rows it drew and `gameErrors` counts the game's errors,
+// newest, `consoleRows` gives the rows it drew, `dropEditorLines` takes the editor's lines away, and `gameErrors` counts the game's errors,
 // `panelFilter` is what the panel's pages list (panel_filter.ts), `perfPage` the PERFORMANCE page (perf_page.ts), `limitsPage` the LIMITS page (limits_page.ts), `limits` what it counts (limits.ts) and `limitRules` how it says it (limit_rules.ts), `usesPage` the USES page (uses_page.ts), `themes` the theme in use (themes.ts), `themeFiles` your own themes (theme_files.ts), `problems` is the list of what builds and checks found wrong
 // (problems.ts), `game` the GAME tab (game.ts), `filesPane` the code tab's tree of files (files_pane.ts), `outlinePane` the outline under it (outline_pane.ts), `gotoPop` the GO TO pop-up (goto_pop.ts), `wayBack` BACK and FORWARD (way_back.ts), `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
@@ -14,7 +14,7 @@
 // `setEditorNumber` its edit of cart.json (`jsonEdit` the module), `cartForm` what the settings' CART page holds (cart_form.ts), `cartPage` the page (cart_page.ts), `cartExport` what its EXPORT pane asks for (cart_export.ts), `cartButtons` the game's buttons on it (cart_buttons.ts), `cartWeb` its web page (cart_web.ts), `openFile` opens a code file and `closeFile` closes one.
 // `live` is what tells that an asset was edited (live.ts), for a test that changes one from outside,
 // `sheetStrip` is the sheet of the sprite and map tabs,
-// `hints` the status bar: the hint, and what it showed. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `fontData`, `fonts`, `fontLayout` and `fontView` are the FONT tab's, `shownNewFont` its pop-up for a new one, `fold` which side columns are folded away (fold.ts), `paneWidth` how wide they are (pane_width.ts), `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
+// `hints` the status bar: the hint, and what it showed; `status` and `statusError` say news and errors on it. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `fontData`, `fonts`, `fontLayout` and `fontView` are the FONT tab's, `shownNewFont` its pop-up for a new one, `fold` which side columns are folded away (fold.ts), `paneWidth` how wide they are (pane_width.ts), `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
 // `completion` is the list of names under the caret, `completionAt` where it was drawn (complete_list.ts),
@@ -36,6 +36,7 @@ import {
     consoleEntries,
     consoleFollows,
     consoleRows,
+    dropEditorLines,
     gameErrors,
 } from "../../packages/editor/src/console_panel.js";
 import {
@@ -112,6 +113,7 @@ import * as mapFiles from "../../packages/editor/src/map_files.js";
 import * as help from "../../packages/editor/src/help.js";
 import { tourShown } from "../../packages/editor/src/editui/tour.js";
 import * as hints from "../../packages/editor/src/hint.js";
+import { status, statusError } from "../../packages/editor/src/helpers.js";
 import * as settings from "../../packages/editor/src/settings.js";
 import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
 import { palGrid } from "../../packages/editor/src/sprite_layout.js";
@@ -156,6 +158,8 @@ Object.assign(globalThis, {
     help,
     tourShown,
     hints,
+    status,
+    statusError,
     problems,
     game,
     filesPane,
@@ -174,6 +178,7 @@ Object.assign(globalThis, {
     consoleEntries,
     consoleFollows,
     consoleRows,
+    dropEditorLines,
     gameErrors,
     panelFilter,
     perfPage,

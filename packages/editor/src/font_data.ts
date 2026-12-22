@@ -25,7 +25,7 @@ import {
     withBold,
 } from './fonts.js';
 import type { Font, Letter, Style } from './fonts.js';
-import { status } from './helpers.js';
+import { status, statusError } from './helpers.js';
 import { setFonts } from './json_edit.js';
 import { pushAsset } from './live.js';
 import { files } from './project.js';
@@ -303,7 +303,8 @@ export function listFonts(): void {
         const known = entryAt(path);
         if (known) return known;
         const entry = readEntry(path);
-        if (isUnloaded(path)) status(`Could not load ${path}: the editor will not save over it`, 8);
+        if (isUnloaded(path))
+            statusError(`Could not load ${path}: the editor will not save over it`);
         return entry;
     });
     if (!chosenEntry()) {

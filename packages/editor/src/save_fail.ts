@@ -5,6 +5,7 @@
 // more (save.ts): the edits are only in the editor until then. What could not
 // be saved counts as edited, whether it was or not.
 
+import { keepEditorLine } from './console_panel.js';
 import { normalPath, writeError } from './fileio.js';
 import { st } from './state.js';
 
@@ -20,9 +21,13 @@ export function saveEnded(path: string, ok: boolean): void {
         failed.delete(own);
         return;
     }
-    // What the bar said before gives way to it
-    if (!failed.has(own)) st.msg = '';
-    failed.set(own, writeError());
+    const why = writeError();
+    // What the bar said before gives way to it, and CONSOLE keeps it
+    if (!failed.has(own)) {
+        st.msg = '';
+        keepEditorLine(`Could not save ${own}${why ? `: ${why}` : ''}`, true);
+    }
+    failed.set(own, why);
 }
 
 /** The files that could not be saved, oldest first. */

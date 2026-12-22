@@ -14,7 +14,7 @@ import * as kit from './uikit/index.js';
 export type FilterPage = 'problems' | 'console';
 
 /** What a line of the menu leaves out: a level, or those who say things to the console. */
-export type FilterKey = DevLevel | 'game' | 'build';
+export type FilterKey = DevLevel | 'game' | 'build' | 'editor';
 
 /** The lines of each page's menu, in their order; null is the rule between two groups. */
 const LINES: Record<FilterPage, ({ key: FilterKey; label: string } | null)[]> = {
@@ -30,6 +30,7 @@ const LINES: Record<FilterPage, ({ key: FilterKey; label: string } | null)[]> = 
         // As the list tags them
         { key: 'game', label: 'Game and dev' },
         { key: 'build', label: 'Build and types' },
+        { key: 'editor', label: 'Editor' },
     ],
 };
 
@@ -70,7 +71,13 @@ export function lists(page: FilterPage, msg: { level: DevLevel; source: DevSourc
     if (left.size === 0) return true;
     if (left.has(msg.level)) return false;
     // Only CONSOLE has the lines of who said it
-    return !left.has(msg.source === 'game' || msg.source === 'dev' ? 'game' : 'build');
+    return !left.has(sourceKey(msg.source));
+}
+
+/** The line of CONSOLE's menu that lists what a source says. */
+function sourceKey(source: DevSource): FilterKey {
+    if (source === 'game' || source === 'dev') return 'game';
+    return source === 'editor' ? 'editor' : 'build';
 }
 
 /** Have a page list everything again. */
