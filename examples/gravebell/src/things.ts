@@ -21,6 +21,9 @@
 //           one without is cold again each time its room comes into view
 //   chest   opened with Z: `gives` names what is in it and `text` is what to say of it
 //   boss    the creature of a den: see boss.ts
+//   keeper  the gravekeeper, held in the manor's cellar: Z frees him, which sets his
+//           `flag`, and `text` is what he says. The one named `keeper-home` is where he sits
+//           in the hut after that, and what he says there
 //   rest    named `<map>-rest`: where a fall on that map wakes the apprentice, in place of
 //           its mouth, once the flag it names as `after` is set
 //   enemy   see enemies.ts
@@ -37,6 +40,7 @@ import { roomRect } from './room';
 import {
     S_CHEST_OPEN,
     S_GRAVE_FILLED,
+    S_KEEPER,
     S_NAME_PLATE,
     S_SCONCE_OFF,
     S_SCONCE_ON,
@@ -48,7 +52,7 @@ import {
 import { onEachMap, spriteAt, world } from './world';
 
 /** The types of thing that Z does something with when the apprentice faces one. */
-const USED_WITH_Z = ['read', 'talk', 'bell', 'door', 'switch', 'chest', 'sconce', 'web'];
+const USED_WITH_Z = ['read', 'talk', 'bell', 'door', 'switch', 'chest', 'sconce', 'web', 'keeper'];
 /** The types that bar the way until their flag is set. */
 const BARS = ['lock', 'biglock', 'gate', 'crack', 'web'];
 /** The things walked onto that are kept, by name. */
@@ -92,6 +96,7 @@ let nameFlags: number[] = [];
 let flameFlags: number[] = [];
 /** The flag of each of the three graves, by the creature it is the grave of. */
 let graveFlags: Record<string, number> = {};
+let keeperFlag = -1;
 /** The keys in hand on the map in use: those taken there, less those turned in its locks. */
 let keys = 0;
 let bigKey = false;
@@ -165,6 +170,8 @@ export function facing(): DithrMapObject | null {
         if ((thing.type === 'switch' || thing.type === 'chest') && done(thing)) continue;
         if (thing.type === 'web' && done(thing)) continue;
         if (thing.type === 'sconce' && isLit(thing)) continue;
+        // The keeper is in his cell until he is freed, and at home after
+        if (thing.type === 'keeper' && done(thing) !== isHome(thing)) continue;
         if (atThisHour(thing) && holds(thing, at.x, at.y, NEAR)) return thing;
     }
     return null;
@@ -332,6 +339,7 @@ export function countFlags(): void {
             if (thing.type === 'name') nameFlags.push(flagOf(thing));
             if (isKept(thing) && thing.name === 'flame') flameFlags.push(flagOf(thing));
             if (thing.type === 'grave') graveFlags[textOf(thing, 'of')] = flagOf(thing);
+            if (thing.type === 'keeper') keeperFlag = flagOf(thing);
         }
     });
 }
@@ -353,6 +361,16 @@ export function flamesTaken(): number {
     return howManySet(flameFlags);
 }
 
+/** Whether the keeper's is the thing in the hut, where he sits once freed. */
+export function isHome(thing: DithrMapObject): boolean {
+    return thing.name === 'keeper-home';
+}
+
+/** Whether the keeper has been freed. */
+export function keeperFreed(): boolean {
+    return flags.has(keeperFlag);
+}
+
 /** Whether a creature's grave is filled, its grave good buried in it. */
 export function graveFilled(of: string): boolean {
     return flags.has(graveFlags[of] ?? -1);
@@ -372,6 +390,11 @@ function showDone(thing: DithrMapObject): void {
 
     if (first >= 0) {
         map.set(cx, cy, first + 1, world.props);
+        return;
+    }
+    // The keeper leaves his cell, and sits at home
+    if (thing.type === 'keeper') {
+        map.set(cx, cy, isHome(thing) ? S_KEEPER + 1 : 0, world.props);
         return;
     }
     if (thing.type !== 'grave' && !BARS.includes(thing.type)) return;
@@ -397,6 +420,16 @@ export function restOf(name: string): DithrMapObject | null {
     const rest = map.object(`${name}-rest`);
     const after = rest ? rest.props.after : undefined;
     return rest && typeof after === 'number' && flags.has(after) ? rest : null;
+}
+
+/** Set a flag, and show it on everything of every map that has it. */
+export function setFlagEverywhere(flag: number): void {
+    if (flag < 0) return;
+    flags.add(flag);
+    onEachMap(() => {
+        for (const thing of map.objects()) if (flagOf(thing) === flag) showDone(thing);
+    });
+    countKeys();
 }
 
 /** Set a flag, and show it on everything of the map in use that has it. */
