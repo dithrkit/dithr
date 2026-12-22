@@ -7,7 +7,7 @@
 // palette or the map without knowing the layout. `consoleEntries` lists the
 // console's messages, `consoleFollows` tells whether its list stays at the
 // newest, `consoleRows` gives the rows it drew and `gameErrors` counts the game's errors,
-// `panelFilter` is what the panel's pages list (panel_filter.ts), `perfPage` the PERFORMANCE page (perf_page.ts), `usesPage` the USES page (uses_page.ts), `themes` the theme in use (themes.ts), `problems` is the list of what builds and checks found wrong
+// `panelFilter` is what the panel's pages list (panel_filter.ts), `perfPage` the PERFORMANCE page (perf_page.ts), `usesPage` the USES page (uses_page.ts), `themes` the theme in use (themes.ts), `themeFiles` your own themes (theme_files.ts), `problems` is the list of what builds and checks found wrong
 // (problems.ts), `game` the GAME tab (game.ts), `filesPane` the code tab's tree of files (files_pane.ts), `outlinePane` the outline under it (outline_pane.ts), `gotoPop` the GO TO pop-up (goto_pop.ts), `wayBack` BACK and FORWARD (way_back.ts), `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
@@ -68,6 +68,7 @@ import * as panelFilter from "../../packages/editor/src/panel_filter.js";
 import * as perfPage from "../../packages/editor/src/perf_page.js";
 import * as usesPage from "../../packages/editor/src/uses_page.js";
 import * as themes from "../../packages/editor/src/themes.js";
+import * as themeFiles from "../../packages/editor/src/theme_files.js";
 import { codeSaved, conflictOpen, somethingToSave } from "../../packages/editor/src/save.js";
 import { failedText } from "../../packages/editor/src/save_fail.js";
 import * as filesPane from "../../packages/editor/src/files_pane.js";
@@ -175,6 +176,7 @@ Object.assign(globalThis, {
     perfPage,
     usesPage,
     themes,
+    themeFiles,
     codeSaved,
     conflictOpen,
     failedText,

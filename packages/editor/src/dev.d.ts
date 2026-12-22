@@ -358,6 +358,21 @@ declare const dev: {
     settings(text: string): boolean;
     /** Where the personal settings file is, or undefined when there is nowhere to keep it. */
     settingsPath(): string | undefined;
+    /**
+     * The themes folder, beside the personal settings file, and the theme
+     * files in it (`<name>.json`, at most 32, in no order): when each was
+     * last changed, in milliseconds, and its size in bytes. Undefined when
+     * there is nowhere to keep settings; no files while there is no folder.
+     */
+    themeFiles():
+        { path: string; files: { file: string; modified: number; size: number }[] } | undefined;
+    /** A theme file's text, by its name; undefined when it cannot be read or is over 64 KiB. */
+    themeFile(file: string): string | undefined;
+    /**
+     * Open the themes folder in the system's file manager, making it when it
+     * is not there. Whether the system was asked to.
+     */
+    showThemes(): boolean;
     /** Why the last write of a file failed, in a few words. Ask right after it did. */
     saveError(): string;
     /** Console panel messages since the last call, oldest first. */

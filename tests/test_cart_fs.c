@@ -236,6 +236,62 @@ static void test_is_cart_file(void)
     DTR_PASS();
 }
 
+// A link the system opens: spaces and other scripts survive, Windows paths too
+static void test_file_url(void)
+{
+    char url[64];
+    char tight[17];
+
+    DTR_ASSERT(dtr_cart_fs_file_url(
+        "/Users/me/Library/Application Support/dithr/themes", url, sizeof(url)));
+    DTR_ASSERT_EQ_STR(url, "file:///Users/me/Library/Application%20Support/dithr/themes");
+    DTR_ASSERT(dtr_cart_fs_file_url("C:\\Users\\me\\AppData\\dithr", url, sizeof(url)));
+    DTR_ASSERT_EQ_STR(url, "file:///C:/Users/me/AppData/dithr");
+    DTR_ASSERT(dtr_cart_fs_file_url("/a/\xc3\xa9t\xc3\xa9#1%?", url, sizeof(url)));
+    DTR_ASSERT_EQ_STR(url, "file:///a/%C3%A9t%C3%A9%231%25%3F");
+    DTR_ASSERT(dtr_cart_fs_file_url("/a-b_c.d~e", url, sizeof(url)));
+    DTR_ASSERT_EQ_STR(url, "file:///a-b_c.d~e");
+    // A share's path names its server where a link has its host
+    DTR_ASSERT(dtr_cart_fs_file_url("\\\\server\\share\\dithr", url, sizeof(url)));
+    DTR_ASSERT_EQ_STR(url, "file://server/share/dithr");
+
+    // Too long for the room: nothing is cut
+    DTR_ASSERT(dtr_cart_fs_file_url("/12345678", tight, sizeof(tight)));
+    DTR_ASSERT_EQ_STR(tight, "file:///12345678");
+    DTR_ASSERT(!dtr_cart_fs_file_url("/123456789", tight, sizeof(tight)));
+    DTR_ASSERT_EQ_STR(tight, "");
+    DTR_ASSERT(!dtr_cart_fs_file_url("/1234567 ", tight, sizeof(tight)));
+    DTR_ASSERT_EQ_STR(tight, "");
+    DTR_ASSERT(!dtr_cart_fs_file_url(NULL, url, sizeof(url)));
+    DTR_PASS();
+}
+
+// What the file manager is given for a folder: its absolute path's link, or on Windows the path
+static void test_folder_link(void)
+{
+    char link[2048];
+    char full[1024];
+    char want[2048];
+
+    DTR_ASSERT(SDL_CreateDirectory("test_cart_fs_link dir"));
+    DTR_ASSERT(dtr_cart_fs_absolute("test_cart_fs_link dir", full, sizeof(full)));
+    DTR_ASSERT(dtr_cart_fs_folder_link("test_cart_fs_link dir", link, sizeof(link)));
+#if defined(_WIN32)
+    DTR_ASSERT_EQ_STR(link, full);
+    DTR_ASSERT(strchr(link, '/') == NULL);
+#else
+    // A relative path is made absolute first: the link does not point at the root
+    DTR_ASSERT(dtr_cart_fs_file_url(full, want, sizeof(want)));
+    DTR_ASSERT_EQ_STR(link, want);
+    DTR_ASSERT(strstr(link, "/test_cart_fs_link%20dir") != NULL);
+    DTR_ASSERT(SDL_strncmp(link, "file:///", 8) == 0);
+#endif
+    DTR_ASSERT(!dtr_cart_fs_folder_link("test_cart_fs_link dir", link, 8));
+    DTR_ASSERT_EQ_STR(link, "");
+    (void)SDL_RemovePath("test_cart_fs_link dir");
+    DTR_PASS();
+}
+
 static void test_find_cart_file(void)
 {
     char *found;
@@ -511,6 +567,8 @@ int main(void)
     DTR_RUN_TEST(test_save_atomic);
     DTR_RUN_TEST(test_no_links);
     DTR_RUN_TEST(test_reparse_tag_is_link);
+    DTR_RUN_TEST(test_file_url);
+    DTR_RUN_TEST(test_folder_link);
 
     (void)SDL_RemovePath(TEST_DIR "/sub/a.txt");
     (void)SDL_RemovePath(TEST_DIR "/sub");

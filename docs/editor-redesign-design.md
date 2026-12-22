@@ -128,7 +128,8 @@ cart sounds, so they are better done before a release than after it.
 - Every tab
     - Themes: the editor sets its own interface colours (about 32), then Light,
       High contrast and a theme file of your own. _Built:_ the 30 roles; Dark,
-      Light and High contrast, chosen with THEME in the settings.
+      Light and High contrast, chosen with THEME in the settings; your own theme
+      files, with the contrast warning.
     - HISTORY.
     - The panel: PROBLEMS for sprites, maps, sounds and music; USES;
       PERFORMANCE, with the frame's time on the GAME tab's bar; what each page

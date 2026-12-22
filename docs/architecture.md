@@ -961,7 +961,9 @@ kit.end();
   interface layer's fixed 16, and `themes.ts` gives the layer their colours
   with `dev.uiColors`: a theme changes what the roles look like without
   changing a number. A game would tie the roles to its own palette's numbers
-  with `setTheme`.
+  with `setTheme`. Your own themes are files that `theme_files.ts` reads
+  through `dev.themeFiles` and `dev.themeFile`, looking at the folder once a
+  second; `contrast.ts` finds text that is too faint to read.
 - **Tips and keys.** Every control takes a `tip`, a `key` and a `name`, and
   may have a second key (`key2`). Its tip shows when the pointer has rested on
   it for half a second: the name and the keys, then what it does, wrapped at

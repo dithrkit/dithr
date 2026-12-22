@@ -129,11 +129,6 @@ export const BUILT_IN: NamedTheme[] = [
     { id: 'high-contrast', name: 'High contrast', colours: HIGH_CONTRAST },
 ];
 
-/** A theme by its id; Dark when there is none of that name. */
-export function themeById(id: unknown): NamedTheme {
-    return BUILT_IN.find((one) => one.id === id) ?? BUILT_IN[0];
-}
-
 /** The first number free after the roles' colours. */
 export const FIRST_FREE = FIRST_OWN + ROLES.length;
 

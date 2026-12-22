@@ -17,7 +17,8 @@ import {
     pointerIn,
     unclipped,
 } from './core.js';
-import { charW, edge, fill, print, textMid, textW } from './text.js';
+import { MARK_W, WARNING_MARK } from './tabs.js';
+import { charW, drawRuns, edge, fill, print, textMid, textW } from './text.js';
 import { size, theme } from './theme.js';
 
 /** A line of a menu, or `'line'` for a rule between two groups of them. */
@@ -35,6 +36,8 @@ export type MenuItem =
           does?: string;
           /** It cannot be picked. */
           disabled?: boolean;
+          /** Something is wrong with what it stands for: a warning mark after its label. */
+          warning?: boolean;
       };
 
 /** What a menu gives back. */
@@ -98,7 +101,7 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
     for (const item of items) {
         tall += item === 'line' ? RULE_H : ROW_H;
         if (item === 'line') continue;
-        labelW = Math.max(labelW, textW(item.label));
+        labelW = Math.max(labelW, textW(item.label) + (item.warning ? size.gap + MARK_W : 0));
         keyW = Math.max(keyW, textW(item.key ?? ''));
     }
     const marks = (ticks ? TICK_W : 0) + (swatches ? SWATCH_W : 0);
@@ -149,7 +152,7 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
 
     const lit = keyAt;
     drawLater(() => {
-        fill({ x: box.x + 2, y: box.y + 2, w: box.w, h: box.h }, theme.back);
+        fill({ x: box.x + 2, y: box.y + 2, w: box.w, h: box.h }, theme.shadow);
         fill(box, theme.raised);
         edge(box, theme.edgeStrong);
         items.forEach((item, at) => {
@@ -179,6 +182,10 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
             }
             if (swatches) left += SWATCH_W;
             print(item.label, left, midY, col);
+            if (item.warning) {
+                const markX = left + textW(item.label) + size.gap;
+                drawRuns(WARNING_MARK, markX, row.y + ((row.h - MARK_W) >> 1), theme.warning);
+            }
             if (item.key) {
                 const keyX = row.x + row.w - size.pad - item.key.length * adv;
                 print(item.key, keyX, midY, item.disabled ? theme.textOff : theme.textDim);

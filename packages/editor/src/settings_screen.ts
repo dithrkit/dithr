@@ -37,7 +37,8 @@ import {
 } from './settings.js';
 import { st } from './state.js';
 import { tabAskOpen } from './tab_ask.js';
-import { BUILT_IN, themeById } from './themes.js';
+import { allThemes, ownThemes, themeFor, themeProblem, themesFolder } from './theme_files.js';
+import { BUILT_IN } from './themes.js';
 import * as kit from './uikit/index.js';
 
 /** The file the shared settings are kept in. */
@@ -126,6 +127,80 @@ function oneOf<T>(
     };
 }
 
+/** The arrow of a drop-down. */
+const DOWN_ICON: kit.Icon = [
+    [3, 5, 7],
+    [4, 6, 5],
+    [5, 7, 3],
+    [6, 8, 1],
+];
+
+/** Open the themes folder, for a theme of your own. */
+function showThemes(): void {
+    status(dev.showThemes() ? 'Opened the themes folder' : 'Could not open the themes folder');
+}
+
+/**
+ * THEME: a drop-down of the built-in themes, yours and a line that opens
+ * their folder, and after it what is wrong with the theme in use.
+ */
+function themeRow(): Row {
+    const chosen = (): string => themeFor(themeSetting()).id;
+    return {
+        label: 'Theme',
+        owner: 'all',
+        draw: (id, rect, disabled) => {
+            const mine = ownThemes();
+            const lines: [kit.MenuItem, (() => void) | null][] = [
+                ...[...BUILT_IN, ...mine].map((theme): [kit.MenuItem, () => void] => [
+                    {
+                        label: theme.name,
+                        tick: theme.id === chosen(),
+                        warning: themeProblem(theme.id) !== '',
+                    },
+                    () => setThemeSetting(theme.id),
+                ]),
+                ['line', null],
+                [
+                    { label: 'Open the themes folder', disabled: themesFolder() === undefined },
+                    showThemes,
+                ],
+            ];
+            // Yours below a line of their own
+            if (mine.length > 0) lines.splice(BUILT_IN.length, 0, ['line', null]);
+            const opts = { icon: DOWN_ICON, iconAfter: true, disabled };
+            // Room for the longest name: the button does not move what is after it
+            const wide = Math.max(
+                ...allThemes().map((theme) => kit.buttonW(theme.name.toUpperCase(), opts)),
+            );
+            const res = kit.menuButton(
+                id,
+                { ...rect, w: wide },
+                themeFor(themeSetting()).name.toUpperCase(),
+                lines.map(([item]) => item),
+                { ...opts, tip: 'The colors of the editor. Your game keeps its own' },
+            );
+            if (res.picked !== null) lines[res.picked][1]?.();
+
+            // What is wrong with the theme in use, in full in its tip when it is cut
+            const problem = themeProblem(themeSetting());
+            if (problem === '') return;
+            const markX = rect.x + wide + 2 * kit.size.gap;
+            const markY = rect.y + ((rect.h - kit.MARK_W) >> 1);
+            kit.drawRuns(kit.WARNING_MARK, markX, markY, kit.theme.warning);
+            const left = markX + kit.MARK_W + kit.size.gap;
+            kit.label({ ...rect, x: left, w: rect.x + rect.w - left }, problem, {
+                kind: 'warning',
+            });
+        },
+        step: (dir) => {
+            const all = allThemes();
+            const next = all[all.findIndex((theme) => theme.id === chosen()) + dir];
+            if (next !== undefined) setThemeSetting(next.id);
+        },
+    };
+}
+
 /** Indent the project's code by a number of spaces, kept in cart.json for everyone. */
 export function setIndent(spaces: number): boolean {
     if (!rewriteFile(CART_FILE, (text) => setEditorNumber(text, 'indent', spaces))) return false;
@@ -187,15 +262,7 @@ const GROUPS: Group[] = [
     {
         title: 'WINDOW',
         rows: [
-            oneOf(
-                'Theme',
-                'all',
-                'The colors of the editor. Your game keeps its own',
-                () => BUILT_IN.map((one) => one.id),
-                (id) => themeById(id).name.toUpperCase(),
-                () => themeById(themeSetting()).id,
-                setThemeSetting,
-            ),
+            themeRow(),
             oneOf(
                 'UI scale',
                 'all',
@@ -374,9 +441,9 @@ export function drawSettingsScreen(): void {
         top += tall + GAP;
     }
 
-    // Where they are kept, at the foot of the window
+    // Where they are kept, at the foot of the window, and your themes
     const owners = Object.values(OWNERS);
-    const footH = kit.size.title + owners.length * kit.size.line + kit.size.inner;
+    const footH = kit.size.title + (owners.length + 1) * kit.size.line + kit.size.inner;
     const foot = kit.pane(
         'settings:pane:where',
         { x: GAP, y: sys.height() - GAP - footH, w: wide, h: footH },
@@ -391,4 +458,14 @@ export function drawSettingsScreen(): void {
         };
         kit.label(kit.formRow(line, owner.label, WHERE_X), owner.where());
     });
+    const themes = {
+        x: foot.x,
+        y: foot.y + owners.length * kit.size.line,
+        w: foot.w,
+        h: kit.size.line,
+    };
+    kit.label(
+        kit.formRow(themes, 'Your themes', WHERE_X),
+        themesFolder() ?? 'Not kept: there is no settings folder',
+    );
 }

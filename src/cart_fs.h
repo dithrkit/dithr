@@ -181,6 +181,28 @@ bool dtr_cart_fs_absolute(const char *path, char *out, size_t out_size);
 bool dtr_cart_fs_is_cart_file(const char *path);
 
 /**
+ * \brief           A file:// link to a path, for the system to open
+ *
+ * Backslashes become slashes, a path that does not start with one gets one
+ * (`C:/...`), and every byte but letters, digits, `-._~/:` is written as
+ * `%XX`, so spaces and other scripts survive. Pure.
+ *
+ * \return          false if \p path is NULL or the link doesn't fit in \p out
+ */
+bool dtr_cart_fs_file_url(const char *path, char *out, size_t out_size);
+
+/**
+ * \brief           What SDL_OpenURL is given to open a folder in the file manager
+ *
+ * The path is made absolute first. On Windows it is that path, with
+ * backslashes: ShellExecute opens it, and would read the `%XX` of a link in
+ * the code page. Elsewhere it is the path's file:// link (dtr_cart_fs_file_url).
+ *
+ * \return          false if the result doesn't fit in \p out, which is then empty
+ */
+bool dtr_cart_fs_folder_link(const char *path, char *out, size_t out_size);
+
+/**
  * \brief           The one cart file in a folder, as a desktop export ships it
  *
  * Looks for files named `*.dithr`, in any case, directly in \p dir. Several

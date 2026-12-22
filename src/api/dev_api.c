@@ -1873,12 +1873,12 @@ static JSValue js_dev_push(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 // ------------------------------------------------------------------
 
 /*
- * The file the editor keeps its personal settings in, the same for every
- * project: editor.json in the settings_dir option's folder, or else in dithr's
- * folder in the operating system's user settings folder, beside the folders of
- * the games' saves. False when there is none.
+ * A file or folder in the folder the editor keeps its personal settings in,
+ * the same for every project: the settings_dir option's folder, or else
+ * dithr's folder in the operating system's user settings folder, beside the
+ * folders of the games' saves. False when there is none.
  */
-static bool prv_settings_path(const dtr_host_t *host, char *out, size_t out_sz)
+static bool prv_settings_file(const dtr_host_t *host, const char *name, char *out, size_t out_sz)
 {
     const char *dir  = host->programs[DTR_HOST_MAIN].options.settings_dir;
     char       *pref = NULL;
@@ -1896,9 +1896,15 @@ static bool prv_settings_path(const dtr_host_t *host, char *out, size_t out_sz)
     }
     len     = SDL_strlen(dir);
     sep     = len > 0 && (dir[len - 1] == '/' || dir[len - 1] == '\\') ? "" : "/";
-    written = SDL_snprintf(out, out_sz, "%s%seditor.json", dir, sep);
+    written = SDL_snprintf(out, out_sz, "%s%s%s", dir, sep, name);
     SDL_free(pref);
     return written > 0 && (size_t)written < out_sz;
+}
+
+// The editor's settings file
+static bool prv_settings_path(const dtr_host_t *host, char *out, size_t out_sz)
+{
+    return prv_settings_file(host, "editor.json", out, out_sz);
 }
 
 /*
@@ -1957,6 +1963,197 @@ js_dev_settings_path(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
         return JS_UNDEFINED;
     }
     return JS_NewString(ctx, path);
+}
+
+// ------------------------------------------------------------------
+// dev.themeFiles(), dev.themeFile(name), dev.showThemes() — your own themes
+// ------------------------------------------------------------------
+
+// The folder of the theme files, in the settings folder
+#define THEMES_DIR "themes"
+// The most theme files listed, and the largest one read
+#define THEME_FILES_MAX 32
+#define THEME_FILE_MAX  65536 // 64 KiB
+
+/*
+ * Whether the first `len` characters of a name are one of Windows' devices
+ * (CON, NUL, COM1, ...), which a file of that name opens on older Windows.
+ */
+static bool prv_device_name(const char *name, size_t len)
+{
+    static const char *const devices[] = {"CON", "PRN", "AUX", "NUL"};
+
+    for (size_t idx = 0; idx < sizeof(devices) / sizeof(devices[0]); ++idx) {
+        if (len == 3 && SDL_strncasecmp(name, devices[idx], 3) == 0) {
+            return true;
+        }
+    }
+    return len == 4 &&
+           (SDL_strncasecmp(name, "COM", 3) == 0 || SDL_strncasecmp(name, "LPT", 3) == 0) &&
+           name[3] >= '1' && name[3] <= '9';
+}
+
+/*
+ * Whether a name is one of a theme file: `<name>.json`, in the themes folder
+ * itself, not hidden. Case is ignored in the extension.
+ */
+static bool prv_theme_name_ok(const char *name)
+{
+    size_t len = SDL_strlen(name);
+
+    if (len <= 5 || len > 64 || name[0] == '.' || SDL_strcasecmp(name + len - 5, ".json") != 0) {
+        return false;
+    }
+    for (const char *at = name; *at != '\0'; ++at) {
+        if (*at == '/' || *at == '\\' || *at == ':' || (unsigned char)*at < 32) {
+            return false;
+        }
+    }
+    return !prv_device_name(name, len - 5);
+}
+
+typedef struct {
+    JSContext *ctx;
+    JSValue    files;
+    uint32_t   count;
+    bool       failed;
+} prv_themes_t;
+
+static SDL_EnumerationResult prv_themes_cb(void *userdata, const char *dirname, const char *fname)
+{
+    prv_themes_t *out = (prv_themes_t *)userdata;
+    char          full[1024];
+    SDL_PathInfo  info;
+    JSValue       file;
+
+    if (out->count >= THEME_FILES_MAX) {
+        return SDL_ENUM_SUCCESS;
+    }
+    // Never through a link
+    if (!prv_theme_name_ok(fname) ||
+        SDL_snprintf(full, sizeof(full), "%s%s", dirname, fname) >= (int)sizeof(full) ||
+        dtr_cart_fs_is_link(full) || !SDL_GetPathInfo(full, &info) ||
+        info.type != SDL_PATHTYPE_FILE) {
+        return SDL_ENUM_CONTINUE;
+    }
+    file = JS_NewObject(out->ctx);
+    if (JS_IsException(file)) {
+        out->failed = true;
+        return SDL_ENUM_FAILURE;
+    }
+    JS_SetPropertyStr(out->ctx, file, "file", JS_NewString(out->ctx, fname));
+    // In milliseconds, as Date has it
+    JS_SetPropertyStr(
+        out->ctx, file, "modified", JS_NewFloat64(out->ctx, (double)info.modify_time / 1e6));
+    JS_SetPropertyStr(out->ctx, file, "size", JS_NewFloat64(out->ctx, (double)info.size));
+    JS_SetPropertyUint32(out->ctx, out->files, out->count, file);
+    ++out->count;
+    return SDL_ENUM_CONTINUE;
+}
+
+/*
+ * { path, files }: the themes folder, and its theme files as
+ * { file, modified, size }, in no order and at most THEME_FILES_MAX of them;
+ * files is empty while there is no folder. Undefined without a settings folder.
+ */
+static JSValue
+js_dev_theme_files(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_host_t *host = prv_host(ctx);
+    char              path[1024];
+    char              dir[1024];
+    prv_themes_t      out;
+    JSValue           res;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    if (host == NULL || !prv_settings_file(host, THEMES_DIR, path, sizeof(path)) ||
+        SDL_snprintf(dir, sizeof(dir), "%s/", path) >= (int)sizeof(dir)) {
+        return JS_UNDEFINED;
+    }
+    out.ctx    = ctx;
+    out.files  = JS_NewArray(ctx);
+    out.count  = 0;
+    out.failed = false;
+    if (JS_IsException(out.files)) {
+        return JS_EXCEPTION;
+    }
+    if (!dtr_cart_fs_is_link(path)) {
+        // A folder not there yet lists nothing
+        (void)SDL_EnumerateDirectory(dir, prv_themes_cb, &out);
+    }
+    if (out.failed) {
+        JS_FreeValue(ctx, out.files);
+        return JS_EXCEPTION;
+    }
+    res = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, res, "path", JS_NewString(ctx, path));
+    JS_SetPropertyStr(ctx, res, "files", out.files);
+    return res;
+}
+
+// dev.themeFile(name) — a theme file's text, or undefined when it cannot be read
+static JSValue
+js_dev_theme_file(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_host_t *host = prv_host(ctx);
+    const char       *name;
+    char              folder[1024];
+    char              path[1024];
+    SDL_PathInfo      info;
+    bool              found;
+    size_t            len;
+    void             *data;
+    JSValue           out;
+
+    (void)this_val;
+    if (argc < 1 || !JS_IsString(argv[0])) {
+        return JS_ThrowTypeError(ctx, "dev.themeFile: expected a file name");
+    }
+    name = JS_ToCString(ctx, argv[0]);
+    if (name == NULL) {
+        return JS_EXCEPTION;
+    }
+    found = host != NULL && prv_theme_name_ok(name) &&
+            prv_settings_file(host, THEMES_DIR, folder, sizeof(folder)) &&
+            SDL_snprintf(path, sizeof(path), "%s/%s", folder, name) < (int)sizeof(path);
+    JS_FreeCString(ctx, name);
+    // Never through a link: the folder's or the file's
+    if (!found || dtr_cart_fs_is_link(folder) || dtr_cart_fs_is_link(path) ||
+        !SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE ||
+        info.size > THEME_FILE_MAX) {
+        return JS_UNDEFINED;
+    }
+    data = SDL_LoadFile(path, &len);
+    if (data == NULL) {
+        return JS_UNDEFINED;
+    }
+    out = len <= THEME_FILE_MAX ? JS_NewStringLen(ctx, (const char *)data, len) : JS_UNDEFINED;
+    SDL_free(data);
+    return out;
+}
+
+/*
+ * dev.showThemes() — open the themes folder in the system's file manager,
+ * making it first when it is not there. Whether the system was asked.
+ */
+static JSValue
+js_dev_show_themes(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_host_t *host = prv_host(ctx);
+    char              path[1024];
+    char              url[3200];
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    if (host == NULL || host->open_url == NULL ||
+        !prv_settings_file(host, THEMES_DIR, path, sizeof(path)) || dtr_cart_fs_is_link(path) ||
+        !SDL_CreateDirectory(path) || !dtr_cart_fs_folder_link(path, url, sizeof(url))) {
+        return JS_FALSE;
+    }
+    return JS_NewBool(ctx, host->open_url(url));
 }
 
 // dev.saveError() — why the last write of a file failed; asked right after it did
@@ -2123,6 +2320,9 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("uiScale", 1, js_dev_ui_scale),
     JS_CFUNC_DEF("settings", 1, js_dev_settings),
     JS_CFUNC_DEF("settingsPath", 0, js_dev_settings_path),
+    JS_CFUNC_DEF("themeFiles", 0, js_dev_theme_files),
+    JS_CFUNC_DEF("themeFile", 1, js_dev_theme_file),
+    JS_CFUNC_DEF("showThemes", 0, js_dev_show_themes),
     JS_CFUNC_DEF("saveError", 0, js_dev_save_error),
     JS_CFUNC_DEF("messages", 0, js_dev_messages),
     JS_CFUNC_DEF("request", 1, js_dev_request),
