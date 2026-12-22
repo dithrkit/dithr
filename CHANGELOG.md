@@ -145,7 +145,7 @@ larger cart file and names its largest files: make them smaller, or leave some o
   hammer's peal. With the third grave filled the Gravebell tolls, the dawn comes, and the
   time is kept as the best if it is. Its 50 sounds and five tunes are in `sfx.json` and
   `music.json`, played by name, with two waves of the cart's own for its bells; they take 91
-  of the 128 sounds, a tune's lines among them. Each tune keeps to two channels and leaves
+  of the 256 sounds, a tune's lines among them. Each tune keeps to two channels and leaves
   two for sounds. The village's tune is there twice, step for step, and `mus.current` lets
   it go on from the same step in the other arrangement when the hour turns. M turns the
   music off or on. A new game opens with six pages that say what has happened, what is
@@ -218,6 +218,12 @@ larger cart file and names its largest files: make them smaller, or leave some o
 
 ### Changed
 
+- **A cart has 256 sounds and 256 music patterns**, where it had 128 of each. A pattern
+  plays any of the 256 on each channel. The files are as they were, as each sound and
+  pattern is kept with its number, and a cart made before plays as it did. The SFX and
+  MUSIC tabs list all 256. Earlier versions skip an `sfx.json` or a `music.json` that uses
+  number 128 or above, and their editor leaves such a file as it is: update everyone who
+  works on a project together.
 - **An object layer holds up to 2048 objects**, where it held 512. A map file with more
   in a layer is still refused, and `map.addObject` returns -1 for a full layer
   (`sys.limit("max_map_objects")`). A build folder made before keeps 512 in its CMake
