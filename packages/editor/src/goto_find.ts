@@ -56,3 +56,38 @@ export function numberIn(text: string): number | null {
 
     return digits ? Number(digits[1]) : null;
 }
+
+/** A thing that may stand for several of one name: `group` has them, and `key` names it. */
+export interface Grouped extends Named {
+    group?: readonly Named[];
+    key?: string;
+}
+
+/** A row of the list: a thing, or one of the things of an open group under it. */
+export interface Row<T> {
+    thing: T | Named;
+    /** The row of its group, for a thing under one; -1 for the others. */
+    parent: number;
+}
+
+/** The rows of what was found: each group open in `open` has its things under it. */
+export function rowsOf<T extends Grouped>(
+    found: readonly T[],
+    open: ReadonlySet<string>,
+): Row<T>[] {
+    const rows: Row<T>[] = [];
+
+    for (const thing of found) {
+        const at = rows.length;
+        rows.push({ thing, parent: -1 });
+        if (thing.group && thing.key !== undefined && open.has(thing.key)) {
+            for (const one of thing.group) rows.push({ thing: one, parent: at });
+        }
+    }
+    return rows;
+}
+
+/** How many things were found: a group counts each of its own. */
+export function countOf(found: readonly Grouped[]): number {
+    return found.reduce((sum, thing) => sum + (thing.group ? thing.group.length : 1), 0);
+}

@@ -87,7 +87,7 @@ function tileCount(): number {
  * layer if one is given. `name` is the map's: another map in the slot by now
  * is not the one meant.
  */
-function goToCell(
+export function goToCell(
     slot: number,
     name: string,
     layer: number,
@@ -95,6 +95,18 @@ function goToCell(
     y: number,
     obj = -1,
 ): boolean {
+    if (layer >= map.layers(slot).length || !goToMap(slot, name)) return false;
+    chooseLayer(layer);
+    if (obj >= 0 && obj < map.layerObjects(layer).length) st.mapObjSel = obj;
+    showCell(x, y);
+    return true;
+}
+
+/**
+ * Show the map in a slot on the Map tab. `name` is the map's: another map in
+ * the slot by now is not the one meant.
+ */
+export function goToMap(slot: number, name: string): boolean {
     // A stroke that goes on stays on the layer and the map it started on
     if (mapDrawing()) {
         status('Let go of the map first');
@@ -105,12 +117,9 @@ function goToCell(
     settleMap();
     if (shownSlot() !== slot) showMap(slot);
     // A map that could not be put away has said why
-    if (shownSlot() !== slot || layer >= map.layers().length) return false;
+    if (shownSlot() !== slot) return false;
     showTab(TAB_MAP);
     st.helpOverlay = false;
-    chooseLayer(layer);
-    if (obj >= 0 && obj < map.layerObjects(layer).length) st.mapObjSel = obj;
-    showCell(x, y);
     return true;
 }
 

@@ -123,6 +123,22 @@ export function arrowsGone(): boolean {
     return arrowsTaken;
 }
 
+/** Whether the caller has this frame's Left and Right. */
+let sidesTaken = false;
+
+/**
+ * Say that Left and Right are the caller's this frame: the field that has the
+ * keys leaves its caret where it is. Call it before the controls.
+ */
+export function takeSideArrows(): void {
+    sidesTaken = true;
+}
+
+/** Whether Left and Right are the caller's this frame. */
+export function sideArrowsGone(): boolean {
+    return sidesTaken;
+}
+
 /** Start a frame of controls. */
 export function begin(): void {
     hot = null;
@@ -482,4 +498,5 @@ export function end(): void {
     }
     lastDeclared = declared;
     arrowsTaken = false;
+    sidesTaken = false;
 }

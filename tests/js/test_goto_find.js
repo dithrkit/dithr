@@ -64,3 +64,38 @@
     eq(numberIn(""), null, "nothing");
     eq(numberIn("1234567"), null, "too long to be a line");
 })();
+
+// Groups: a row each, with its things under it while it is open; each thing counts
+(function () {
+    const { rowsOf, countOf } = GotoFind;
+    const found = [
+        {
+            tab: 3,
+            name: "bell",
+            key: "tower:bell",
+            group: [
+                { tab: 3, name: "bell 1" },
+                { tab: 3, name: "bell 2" },
+            ],
+        },
+        { tab: 4, name: "bell" },
+        { tab: 3, name: "bellhead", key: "barrow:bellhead", group: [{ tab: 3, name: "head" }] },
+    ];
+    const shown = (open) =>
+        rowsOf(found, new Set(open))
+            .map((row) => `${row.thing.name}@${row.parent}`)
+            .join();
+
+    if (shown([]) !== "bell@-1,bell@-1,bellhead@-1") throw new Error(`all shut: ${shown([])}`);
+    if (shown(["tower:bell"]) !== "bell@-1,bell 1@0,bell 2@0,bell@-1,bellhead@-1") {
+        throw new Error(`one open: ${shown(["tower:bell"])}`);
+    }
+    if (
+        shown(["tower:bell", "barrow:bellhead"]) !==
+        "bell@-1,bell 1@0,bell 2@0,bell@-1,bellhead@-1,head@4"
+    ) {
+        throw new Error(`both open: ${shown(["tower:bell", "barrow:bellhead"])}`);
+    }
+    if (countOf(found) !== 4) throw new Error(`count: ${countOf(found)}`);
+    if (countOf([]) !== 0) throw new Error("nothing found");
+})();

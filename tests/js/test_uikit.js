@@ -964,6 +964,38 @@ var R = ui.rect(10, 10, 60, 14);
     kit.setTheme({ raised: 3 });
 })();
 
+// Left and Right that the caller took leave a field's caret where it is, in that frame alone
+(function () {
+    var text = "bell";
+    var F = ui.rect(10, 10, 100, 14);
+    var scene = function () {
+        text = kit.textField("sides", F, text).text;
+    };
+    var taking = function () {
+        kit.takeSideArrows();
+        scene();
+    };
+
+    point(300, 300);
+    frame(scene);
+    // The caret goes after "be": its text starts 4 in, and a character is 6 wide
+    click(10 + 4 + 12, 15, scene);
+    keysHit[key.LEFT] = true;
+    frame(taking);
+    assert(kit.sideArrowsGone() === false, "taken for a frame only");
+    typing.push({ text: "Z" });
+    frame(scene);
+    assertEq(text, "beZll", "Left taken: the caret did not move");
+    keysHit[key.LEFT] = true;
+    frame(scene);
+    typing.push({ text: "Y" });
+    frame(scene);
+    assertEq(text, "beYZll", "Left not taken: it moved");
+    kit.setFocus(null);
+    keysHit = {};
+    frame(function () {});
+})();
+
 // ═══ The second set ══════════════════════════════════════════════════════════
 
 /** Run a frame with a key hit in it. */
