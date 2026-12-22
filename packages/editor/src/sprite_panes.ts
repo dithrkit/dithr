@@ -5,7 +5,7 @@
 // project or the sprite chosen is given back, for sprite_editor.ts to do with
 // its undo history.
 
-import { TAB_SPRITES } from './config.js';
+import { FIXED_BLACK, FIXED_WHITE, TAB_SPRITES } from './config.js';
 import { st } from './state.js';
 import { FLAGS, flagLabel } from './flags.js';
 import { tileH, tileW } from './helpers.js';
@@ -85,7 +85,7 @@ export function swatchAt(shell: Shell): number | null {
 /** Black or white, whichever shows on a colour of the project's. */
 function inkOn(rgb: number): number {
     const lum = ((rgb >> 16) & 255) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114;
-    return lum > 128000 ? kit.theme.back : kit.theme.text;
+    return lum > 128000 ? FIXED_BLACK : FIXED_WHITE;
 }
 
 /** What a colour's swatch says after its number: the buttons that draw in it. */

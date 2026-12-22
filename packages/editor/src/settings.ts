@@ -5,7 +5,7 @@
 //     the dividers, the game panel's scale);
 //   - personal, for every project: dithr/editor.json in the operating
 //     system's user settings folder, through dev.settings (the UI scale, the
-//     code font's size);
+//     code font's size, the theme);
 //   - shared with everyone working on the project: the editor section of
 //     cart.json (the indent), which dithrkit export leaves out.
 //
@@ -16,6 +16,7 @@
 import { readText } from './fileio.js';
 import { CODE_FONT, FONT_SIZES, useCodeFont, useIndent, TAB } from './config.js';
 import { ensureVisible, modKey, status } from './helpers.js';
+import { themeById, useTheme } from './themes.js';
 
 /** The code font's size until one is chosen. */
 export const DEFAULT_CODE_FONT: DithrFontSize = 'sm';
@@ -37,6 +38,12 @@ const SCALE_SLACK = 0.0001;
 
 /** The UI scale chosen: one of UI_SCALES, or 0 for automatic. */
 let uiScale = 0;
+
+/**
+ * The theme chosen, as the settings file names it. One this version does not
+ * know is kept, and Dark is used.
+ */
+let themeId = 'dark';
 
 /** The personal settings file as read: keys this version does not know are kept. */
 let userSettings: Record<string, unknown> = {};
@@ -60,6 +67,11 @@ function isIndent(value: unknown): value is number {
 /** The UI scale chosen: one of UI_SCALES, or 0 for automatic. */
 export function uiScaleSetting(): number {
     return uiScale;
+}
+
+/** The theme chosen, as the settings file names it. */
+export function themeSetting(): string {
+    return themeId;
 }
 
 /** Whether a scale is one of UI_SCALES, give or take the slack. */
@@ -105,6 +117,8 @@ export function loadUserSettings(): void {
     useCodeFont(isFontSize(userSettings.codeFont) ? userSettings.codeFont : DEFAULT_CODE_FONT);
     uiScale = isUiScale(userSettings.uiScale) ? userSettings.uiScale : 0;
     if (uiScale !== 0) dev.uiScale(uiScale);
+    themeId = typeof userSettings.theme === 'string' ? userSettings.theme : 'dark';
+    useTheme(themeById(themeId).colours);
 }
 
 function saveUserSettings(): void {
@@ -132,6 +146,17 @@ export function setUiScale(scale: number): void {
     dev.uiScale(scale);
     saveUserSettings();
     status(scale === 0 ? 'UI scale: automatic' : `UI scale: ${scaleText(scale)}`);
+}
+
+/** Choose the theme, and keep it for every project. */
+export function setThemeSetting(id: string): void {
+    const chosen = themeById(id);
+
+    themeId = chosen.id;
+    userSettings.theme = themeId;
+    useTheme(chosen.colours);
+    saveUserSettings();
+    status(`Theme: ${chosen.name}`);
 }
 
 /**

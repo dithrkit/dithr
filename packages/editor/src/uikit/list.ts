@@ -20,7 +20,17 @@ import {
     setFocus,
 } from './core.js';
 import { scrollBar, scrollPos, scrollTo } from './scroll.js';
-import { charW, cutText, drawRuns, edge, fill, print, textMid, textW } from './text.js';
+import {
+    charW,
+    cutText,
+    drawRuns,
+    drawingOnOn,
+    edge,
+    fill,
+    print,
+    textMid,
+    textW,
+} from './text.js';
 import { size, theme } from './theme.js';
 
 /** What a row is told when it is drawn. */
@@ -140,7 +150,10 @@ export function list(
         const state = { hover: row === over, chosen: row === chosen };
         if (state.chosen) fill(box, theme.on);
         else if (state.hover) fill(box, theme.raised);
+        // A chosen row's text is in onText, whatever the row asks for
+        const was = drawingOnOn(state.chosen);
         drawRow(row, box, state);
+        drawingOnOn(was);
     }
     clipPop();
 

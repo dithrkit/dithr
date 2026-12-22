@@ -913,7 +913,9 @@ function drawResults(box: DithrRect, disabled: boolean): void {
             const lit = own2 ? kit.theme.on : under ? kit.theme.raised : -1;
             // The list has lit the row chosen and the one under the pointer itself
             if (lit >= 0 && index !== chosen && (own2 || !state.hover)) kit.fill(rowBox, lit);
+            const was = kit.drawingOnOn(own2);
             drawLine(row, rowBox, numW);
+            kit.drawingOnOn(was);
             // The line under the pointer has a button that replaces its matches
             if (replaceOpen && under && row.part === 0) {
                 const side = rowBox.h;
