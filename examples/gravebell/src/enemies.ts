@@ -7,8 +7,8 @@
 //
 //   risen       waits under a mound, claws out when the apprentice is near, shambles after
 //   pallbearer  a skeleton behind a coffin lid: a blow from the front is turned
-//   bat         swoops across the room from off the screen, now and then: not every room
-//               that has one has it every time
+//   bat         swoops across the room, or down or up it, from off the screen, now and
+//               then: not every room that has one has it every time
 //   shade       drifts through walls; its touch chills, and the chilled walk slowly
 //   grotesque   a stone face on a wall that spits along a line. The spade cannot hurt it
 //   grasper     a hand in a hole that lunges straight out, and can be struck while it is out
@@ -67,7 +67,7 @@ interface Enemy {
     /** The top-left corner of its sprite, in pixels of the map. */
     x: number;
     y: number;
-    /** The height a bat flies about. */
+    /** The line a bat flies about: a height when it crosses the room, and else a place across. */
     level: number;
     dir: Dir;
     state: State;
@@ -149,12 +149,14 @@ const FLASH_TIME = 0.15;
 /**
  * A room's bat is not there every time. How often it comes at all when the room is entered,
  * the seconds before its first pass and between one pass and the next, each from a least to
- * a most, and how far above or below the apprentice it comes in, in pixels.
+ * a most, and how far to either side of the apprentice it comes in, in pixels.
  */
 const BAT_CHANCE = 0.4;
 const BAT_FIRST = [1.5, 6];
 const BAT_AGAIN = [4, 10];
 const BAT_SPREAD = 40;
+/** How fast a bat leans toward the apprentice across its way, in pixels a second. */
+const BAT_LEANS = 12;
 /** How often a fallen enemy leaves a flame, how long it lies, and how near picks it up. */
 const FLAME_CHANCE = 0.45;
 const FLAME_LIES = 8;
@@ -368,24 +370,42 @@ function updateBat(enemy: Enemy, dt: number): void {
     if (enemy.state === 'wait') {
         enemy.wait -= dt;
         if (enemy.wait > 0) return;
-        // In from one side, at about the apprentice's height
-        const fromLeft = math.rnd(1) < 0.5;
-        enemy.dir = fromLeft ? 'right' : 'left';
-        enemy.x = fromLeft ? room.x - TILE : room.x + room.w;
-        enemy.level = math.clamp(
-            player.y + math.rnd(BAT_SPREAD * 2) - BAT_SPREAD,
-            room.y + 4,
-            room.y + room.h - TILE - 4,
-        );
+        // In from a side of the room, or from its top or its foot, about where the
+        // apprentice is along the other way
+        const first = math.rnd(1) < 0.5;
+        const spread = math.rnd(BAT_SPREAD * 2) - BAT_SPREAD;
+        if (math.rnd(1) < 0.5) {
+            enemy.dir = first ? 'right' : 'left';
+            enemy.x = first ? room.x - TILE : room.x + room.w;
+            enemy.level = math.clamp(player.y + spread, room.y + 4, room.y + room.h - TILE - 4);
+        } else {
+            enemy.dir = first ? 'down' : 'up';
+            enemy.y = first ? room.y - TILE : room.y + room.h;
+            enemy.level = math.clamp(player.x + spread, room.x + 4, room.x + room.w - TILE - 4);
+        }
         setState(enemy, 'hunt');
         return;
     }
-    enemy.x += STEP[enemy.dir].x * KINDS.bat.speed * dt;
-    enemy.level += Math.sign(player.y - enemy.level) * 12 * dt;
-    enemy.y = enemy.level + Math.sin(enemy.time * 9) * 8;
+    // It flies straight along its way, and weaves and leans toward the apprentice across it
+    const far = KINDS.bat.speed * dt;
+    const weave = Math.sin(enemy.time * 9) * 8;
+    if (enemy.dir === 'left' || enemy.dir === 'right') {
+        enemy.x += STEP[enemy.dir].x * far;
+        enemy.level += Math.sign(player.y - enemy.level) * BAT_LEANS * dt;
+        enemy.y = enemy.level + weave;
+    } else {
+        enemy.y += STEP[enemy.dir].y * far;
+        enemy.level += Math.sign(player.x - enemy.level) * BAT_LEANS * dt;
+        enemy.x = enemy.level + weave;
+    }
     hurtBy(enemy, enemy.x, enemy.y);
 
-    if (enemy.x < room.x - TILE || enemy.x > room.x + room.w) {
+    const out =
+        enemy.x < room.x - TILE ||
+        enemy.x > room.x + room.w ||
+        enemy.y < room.y - TILE ||
+        enemy.y > room.y + room.h;
+    if (out) {
         setState(enemy, 'wait');
         enemy.wait = between(BAT_AGAIN);
     }
