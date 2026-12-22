@@ -1089,7 +1089,9 @@ size limit, with no second copy to drift:
 A cart run from a cart file (`.dithr`, or a `.png` with the cart after it) has `cart->archive` set
 (`cart_zip.h`): `dtr_cart_fs_load` then reads the entry the path names
 (`dtr_cart_fs_entry_name`), and writes are refused (`dtr_cart_fs_is_archive`).
-`cart_zip.c` reads the whole file into memory and checks every entry, its local
+`dtr_cart_zip_open` refuses a file over `CONSOLE_MAX_CART_PACKED_BYTES` (4 MiB,
+picture and all) before reading it. `cart_zip.c` reads the whole file into memory
+and checks every entry, its local
 header and the caps before the cart runs, so a check made at open still holds
 when an entry is read later. An entry is unpacked when it is read, by the
 project's own decompressor (`inflate.c`), into exactly the size that was checked:

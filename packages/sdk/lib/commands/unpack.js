@@ -8,7 +8,7 @@ const { formatJson } = require("../json-format.js");
 const { quoteForCd } = require("../shell-quote.js");
 const { rewritePackageJson, TEMPLATE_SCRIPTS } = require("../package-rewrite.js");
 const { version: SDK_VERSION } = require("../../package.json");
-const { CartFileError, MAX_CART_FILE_BYTES, readCartFile } = require("../cart-reader.js");
+const { CartFileError, cartFileSizeProblem, readCartFile } = require("../cart-reader.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
 function usage(exitCode = 1) {
@@ -49,8 +49,10 @@ try {
     stop(`No cart file at ${cartFile}`);
 }
 if (stat.isDirectory()) stop(`${cartFile} is a folder already; open it with dithrkit dev.`);
-if (!stat.isFile() || stat.size > MAX_CART_FILE_BYTES) {
-    stop(`${cartFile} is not a cart file the player could run.`);
+if (!stat.isFile()) stop(`${cartFile} is not a cart file the player could run.`);
+// Before reading it, as the player does
+if (cartFileSizeProblem(stat.size)) {
+    stop(`Cannot unpack ${cartFile}: ${cartFileSizeProblem(stat.size)}`);
 }
 
 let entries;

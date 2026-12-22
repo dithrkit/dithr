@@ -196,6 +196,16 @@ test("unpack refuses carts without their source, newer formats and broken files,
     );
     let result = run(work, "unpack", "x.dithr");
     assert.match(result.stderr, /no cart\.json/);
+    // The player opens a cart file of at most 4 MiB, picture and all
+    fs.writeFileSync(path.join(work, "x.dithr"), Buffer.alloc(4 * 1024 * 1024 + 1));
+    result = run(work, "unpack", "x.dithr");
+    assert.match(
+        result.stderr,
+        /Cannot unpack .*x\.dithr: The cart file is 4\.1 MiB; the most a cart file may be is 4 MiB/,
+    );
+    fs.writeFileSync(path.join(work, "x.dithr"), Buffer.alloc(4 * 1024 * 1024));
+    result = run(work, "unpack", "x.dithr");
+    assert.match(result.stderr, /Cannot unpack .*Not a cart file/);
     fs.writeFileSync(path.join(work, "x.dithr"), "not a zip");
     result = run(work, "unpack", "x.dithr");
     assert.match(result.stderr, /Cannot unpack .*Not a cart file/);

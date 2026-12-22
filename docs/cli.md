@@ -211,7 +211,8 @@ no player and has no notices.
 `my-game.dithr`) and runs with `dithr game.dithr`. It holds the exported
 `cart.json`, the built code, minified, the files `cart.json` names (the palette,
 sprite sheet, map and sound files) and everything under `assets/`. Its files are
-compressed, and the whole may take at most 16 MiB. A file beside
+compressed, and the whole, with the picture of `--png`, may take at most 4 MiB:
+the player refuses a larger one. A file beside
 `cart.json` that it doesn't name is left out: reference it from `cart.json` or
 move it under `assets/` to ship it. Export prints the list of files it ships.
 It never holds dot files, `node_modules/`, `build/` or symbolic links (a file

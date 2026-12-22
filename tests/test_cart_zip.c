@@ -598,6 +598,24 @@ static void test_open_file(void)
     DTR_ASSERT_NULL(dtr_cart_zip_open(NULL, NULL, 0));
     dtr_cart_zip_close(NULL);
 
+    // A cart file is at most 4 MiB, picture and all: one of that size is read, and found not
+    // to be a cart, and one a byte larger is refused before it is read
+    data = (char *)SDL_calloc(1, (size_t)CONSOLE_MAX_CART_PACKED_BYTES + 1u);
+    DTR_ASSERT_NOT_NULL(data);
+    DTR_ASSERT(SDL_SaveFile("test_cart_zip.dithr", data, CONSOLE_MAX_CART_PACKED_BYTES));
+    DTR_ASSERT_NULL(dtr_cart_zip_open("test_cart_zip.dithr", why, sizeof(why)));
+    DTR_ASSERT_EQ_STR(why, "Not a cart file");
+    DTR_ASSERT(SDL_SaveFile("test_cart_zip.dithr", data, CONSOLE_MAX_CART_PACKED_BYTES + 1u));
+    SDL_free(data);
+    DTR_ASSERT_NULL(dtr_cart_zip_open("test_cart_zip.dithr", why, sizeof(why)));
+    DTR_ASSERT_EQ_STR(why, "The cart file is 4.1 MiB; the most a cart file may be is 4 MiB");
+
+#ifndef _WIN32
+    // A file that holds more than its size says, as a device does, is refused, not read on
+    DTR_ASSERT_NULL(dtr_cart_zip_open("/dev/zero", why, sizeof(why)));
+    DTR_ASSERT_EQ_STR(why, "The cart file changed while it was read");
+#endif
+
     (void)SDL_RemovePath("test_cart_zip.dithr");
     DTR_PASS();
 }

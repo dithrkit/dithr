@@ -134,22 +134,34 @@ test("writeZip refuses what the engine would refuse, naming the file", () => {
     assert.doesNotThrow(() => writeZip([entry("ok.bin", 32 * 1024 * 1024)]));
 });
 
-test("writeCartFile refuses a cart file over 16 MiB, naming the largest files", (t) => {
-    const noise = (mib) => crypto.randomBytes(mib * 1024 * 1024);
+test("writeCartFile refuses a cart file over 4 MiB, naming the largest files", (t) => {
+    const noise = (kib) => crypto.randomBytes(kib * 1024);
     const dir = makeProject(t, {
         "cart.json": JSON.stringify({ title: "T", code: "main.js" }),
         "main.js": "game",
-        "assets/big.png": noise(9),
-        "assets/small.png": noise(1),
-        "assets/long.wav": noise(7),
+        "assets/big.png": noise(2304),
+        "assets/small.png": noise(256),
+        "assets/long.wav": noise(1792),
     });
     assert.throws(
         () => writeCartFile(dir),
-        /would take 17\.0 MiB; the most is 16 MiB\. .*assets\/big\.png \(9\.0 MiB\), assets\/long\.wav/,
+        /would take 4\.3 MiB; the most is 4 MiB\. .*assets\/big\.png \(2\.3 MiB\), assets\/long\.wav/,
     );
     // What counts is the size compressed
     fs.writeFileSync(path.join(dir, "assets", "big.png"), Buffer.alloc(9 * 1024 * 1024));
-    assert.ok(writeCartFile(dir).length < 9 * 1024 * 1024);
+    assert.ok(writeCartFile(dir).length < 4 * 1024 * 1024);
+});
+
+test("writeCartFile counts the picture a cart is put in", (t) => {
+    const dir = makeProject(t, {
+        "cart.json": JSON.stringify({ title: "T", code: "main.js" }),
+        "main.js": "game",
+        "assets/big.png": crypto.randomBytes(3 * 1024 * 1024),
+    });
+    const alone = writeCartFile(dir);
+    const room = 4 * 1024 * 1024 - alone.length;
+    assert.equal(writeCartFile(dir, { picture: Buffer.alloc(room) }).length, 4 * 1024 * 1024);
+    assert.throws(() => writeCartFile(dir, { picture: Buffer.alloc(room + 1) }), /4\.1 MiB/);
 });
 
 test("cartFileList holds the runtime files, and with source the source and package files", (t) => {

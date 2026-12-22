@@ -21,6 +21,7 @@
 #define ZIP_CENTRAL_SIZE 46u
 #define ZIP_LOCAL_SIZE   30u
 #define ZIP_MAX_COMMENT  0xFFFFu
+#define DTR_MIB          ((uint64_t)1024u * 1024u)
 // Encrypted, strongly encrypted, or with an encrypted central directory
 #define ZIP_FLAGS_ENCRYPTED 0x2041u
 #define ZIP_HOST_UNIX       3u
@@ -528,13 +529,10 @@ dtr_cart_zip_t *dtr_cart_zip_open(const char *path, char *why, size_t why_size)
     dtr_cart_zip_t *zip;
     SDL_IOStream   *io;
     Sint64          length;
-    void           *file;
+    uint64_t        tenths;
+    uint8_t        *file;
     size_t          len;
-    // The entries, their names and headers; names are at most 255 bytes
-    const uint64_t max_len = (uint64_t)CONSOLE_MAX_CART_BYTES +
-                             (uint64_t)CONSOLE_MAX_CART_ENTRIES *
-                                 (ZIP_LOCAL_SIZE + ZIP_CENTRAL_SIZE + 2u * DTR_CART_ZIP_MAX_NAME) +
-                             ZIP_EOCD_SIZE + ZIP_MAX_COMMENT;
+    size_t          got;
 
     prv_why(why, why_size, "Cannot read the cart file", NULL);
     if (path == NULL) {
@@ -544,18 +542,48 @@ dtr_cart_zip_t *dtr_cart_zip_open(const char *path, char *why, size_t why_size)
     if (io == NULL) {
         return NULL;
     }
+    // A cart file is kept small enough to download, attach and share, picture and all
     length = SDL_GetIOSize(io);
-    if (length < 0 || (uint64_t)length > max_len) {
-        if (length >= 0) {
-            prv_why(why, why_size, "Cart file too large", NULL);
+    if (length < 0 || (uint64_t)length > (uint64_t)CONSOLE_MAX_CART_PACKED_BYTES) {
+        if (length >= 0 && why != NULL && why_size > 0) {
+            // In tenths of a MiB, rounded up, so a file just over the cap doesn't show as 4.0
+            tenths = ((uint64_t)length * 10u + (DTR_MIB - 1u)) / DTR_MIB;
+            (void)SDL_snprintf(why,
+                               why_size,
+                               "The cart file is %u.%u MiB; the most a cart file may be is %u MiB",
+                               (unsigned)(tenths / 10u),
+                               (unsigned)(tenths % 10u),
+                               (unsigned)((uint64_t)CONSOLE_MAX_CART_PACKED_BYTES / DTR_MIB));
         }
-        SDL_CloseIO(io);
+        (void)SDL_CloseIO(io);
         return NULL;
     }
-    file = SDL_LoadFile_IO(io, &len, true);
+    // Read no more than it said it holds, and one byte to see that it holds no more: a file
+    // that grew, or a device with no size, can't get past the cap
+    len  = (size_t)length;
+    file = (uint8_t *)SDL_malloc(len + 1u);
     if (file == NULL) {
+        (void)SDL_CloseIO(io);
         return NULL;
     }
+    got = 0;
+    while (got <= len) {
+        size_t step = SDL_ReadIO(io, file + got, len + 1u - got);
+
+        if (step == 0) {
+            break;
+        }
+        got += step;
+    }
+    if (SDL_GetIOStatus(io) == SDL_IO_STATUS_ERROR || got != len) {
+        if (got > len) {
+            prv_why(why, why_size, "The cart file changed while it was read", NULL);
+        }
+        (void)SDL_CloseIO(io);
+        SDL_free(file);
+        return NULL;
+    }
+    (void)SDL_CloseIO(io);
     zip = dtr_cart_zip_open_mem(file, len, NULL, why, why_size);
     if (zip == NULL) {
         SDL_free(file);
