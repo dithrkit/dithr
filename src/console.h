@@ -102,9 +102,8 @@ typedef struct dtr_console {
     uint64_t rng_state;
 
     bool running;
-    bool is_editor; /**< Runs the editor on a project (--editor): no hot reload or save data */
-    bool draw_ui;   /**< Editor: shapes and text go to the interface layer (dev.layer) */
-    bool paused;
+    bool is_editor;   /**< Runs the editor on a project (--editor): no hot reload or save data */
+    bool draw_ui;     /**< Editor: shapes and text go to the interface layer (dev.layer) */
     bool held;        /**< The host runs no frames of it (dtr_console_set_held) */
     bool frame_ready; /**< A frame was rendered into graphics for the host to present */
     bool restart;
@@ -277,12 +276,11 @@ void dtr_console_iterate(dtr_console_t *con);
 /**
  * \brief           Begin or end a hold: the console runs no frames, and time stops for the cart
  *
- * Unlike the pause screen (con->paused), none of the cart's code runs, the
- * last frame stays as it is, and its sound stops where it is. The host holds
- * the console by not calling dtr_console_iterate, which it does again after
- * the hold. Keys and buttons pressed during it are then down, not newly
- * pressed, and the time it took is not handed to the cart. Text typed during
- * it is dropped, and the pause key does not bring up the pause screen.
+ * None of the cart's code runs, the last frame stays as it is, and its sound
+ * stops where it is. The host holds the console by not calling
+ * dtr_console_iterate, which it does again after the hold. Keys and buttons
+ * pressed during it are then down, not newly pressed, and the time it took is
+ * not handed to the cart. Text typed during it is dropped.
  */
 void dtr_console_set_held(dtr_console_t *con, bool held);
 
@@ -438,7 +436,7 @@ void dtr_console_wrote(dtr_console_t *con, const char *full);
  * \brief           The times of one of the last frames a console ran
  *
  * A console keeps those of its last DTR_CONSOLE_FRAME_LOG frames. A frame in
- * which it ran no code, paused or stopped on an error, is not a frame here: it
+ * which it ran no code, held or stopped on an error, is not a frame here: it
  * has no number.
  *
  * \param[in]       con: The console

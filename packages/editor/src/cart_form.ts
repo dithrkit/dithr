@@ -178,14 +178,6 @@ export const SPECS = {
         note: 'when it starts',
         tip: 'Whether the game starts on the whole screen. A web page does not',
     },
-    pauseKey: {
-        kind: 'flag',
-        label: 'Esc pauses',
-        steps: ['display', 'pauseKey'],
-        unset: true,
-        note: '',
-        tip: 'Whether Esc pauses the game and goes on with it. Turn it off to use Esc yourself',
-    },
     vsync: {
         kind: 'flag',
         label: 'Vsync',
@@ -221,16 +213,7 @@ export type Field = keyof typeof SPECS;
 /** The order of the members in cart.json: a new one goes after those before it. */
 const ORDER: Record<string, string[]> = {
     '': ['title', 'author', 'version', 'description', 'id'],
-    display: [
-        'width',
-        'height',
-        'windowWidth',
-        'windowHeight',
-        'fullscreen',
-        'vsync',
-        'scaleMode',
-        'pauseKey',
-    ],
+    display: ['width', 'height', 'windowWidth', 'windowHeight', 'fullscreen', 'vsync', 'scaleMode'],
     timing: ['fps', 'ups'],
 };
 

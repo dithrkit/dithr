@@ -96,10 +96,12 @@ static void test_cart_parse_display(void)
                        "    \"width\": 128,"
                        "    \"height\": 128,"
                        "    \"windowWidth\": 512,"
-                       "    \"windowHeight\": 384"
+                       "    \"windowHeight\": 384,"
+                       "    \"pauseKey\": false"
                        "  }"
                        "}";
 
+    // pauseKey was dropped: a cart.json that still has it loads as before
     cart = dtr_cart_create();
     prv_setup();
     ok = dtr_cart_parse(cart, s_ctx, json, strlen(json));

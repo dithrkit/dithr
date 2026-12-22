@@ -238,24 +238,6 @@ static JSValue js_sys_error(JSContext *ctx, JSValueConst this_val, int argc, JSV
 // Lifecycle
 // ------------------------------------------------------------------
 
-static JSValue js_sys_pause(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    (void)this_val;
-    (void)argc;
-    (void)argv;
-    dtr_api_get_console(ctx)->paused = true;
-    return JS_UNDEFINED;
-}
-
-static JSValue js_sys_resume(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    (void)this_val;
-    (void)argc;
-    (void)argv;
-    dtr_api_get_console(ctx)->paused = false;
-    return JS_UNDEFINED;
-}
-
 static JSValue js_sys_quit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
@@ -276,14 +258,6 @@ static JSValue js_sys_restart(JSContext *ctx, JSValueConst this_val, int argc, J
     con->restart = true;
     con->running = false;
     return JS_UNDEFINED;
-}
-
-static JSValue js_sys_paused(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    (void)this_val;
-    (void)argc;
-    (void)argv;
-    return JS_NewBool(ctx, dtr_api_get_console(ctx)->paused);
 }
 
 #ifndef __EMSCRIPTEN__
@@ -1252,11 +1226,8 @@ static const JSCFunctionListEntry js_sys_funcs[] = {
     JS_CFUNC_DEF("log", 1, js_sys_log),
     JS_CFUNC_DEF("warn", 1, js_sys_warn),
     JS_CFUNC_DEF("error", 1, js_sys_error),
-    JS_CFUNC_DEF("pause", 0, js_sys_pause),
-    JS_CFUNC_DEF("resume", 0, js_sys_resume),
     JS_CFUNC_DEF("quit", 0, js_sys_quit),
     JS_CFUNC_DEF("restart", 0, js_sys_restart),
-    JS_CFUNC_DEF("paused", 0, js_sys_paused),
     JS_CFUNC_DEF("fullscreen", 1, js_sys_fullscreen),
     JS_CFUNC_DEF("setFullscreen", 1, js_sys_set_fullscreen),
     JS_CFUNC_DEF("vsync", 1, js_sys_vsync),

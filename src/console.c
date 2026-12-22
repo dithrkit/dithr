@@ -35,7 +35,6 @@ static bool             prv_load_cart_assets(dtr_console_t *con);
 static bool             prv_load_sheet(dtr_console_t *con);
 static dtr_map_level_t *prv_parse_map_file(dtr_console_t *con, const char *path, int32_t idx);
 static dtr_graphics_t  *prv_engine_layer(dtr_console_t *con);
-static void             prv_render_pause_overlay(dtr_console_t *con);
 static void             prv_render_error_overlay(dtr_console_t *con);
 static void             prv_reload_note(dtr_console_t *con, bool failed, const char *fmt, ...)
     SDL_PRINTF_VARARG_FUNC(3);
@@ -542,7 +541,6 @@ static bool prv_apply_editor(dtr_console_t *con, const char *editor_dir)
     cart->display.window_height = bundle->display.window_height;
     cart->display.scale_mode    = bundle->display.scale_mode;
     cart->display.fullscreen    = bundle->display.fullscreen;
-    cart->display.pause_key     = bundle->display.pause_key;
     cart->display.is_editor     = true;
     SDL_snprintf(cart->display.window_title,
                  sizeof(cart->display.window_title),
@@ -877,7 +875,6 @@ void dtr_console_boot(dtr_console_t *con)
 
     // --- Ready ---
     con->running     = true;
-    con->paused      = false;
     con->frame_count = 0;
     con->time        = 0.0;
     con->delta       = 0.0f;
@@ -989,20 +986,6 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event)
                 break;
             }
 
-            // Hardcoded pause toggle: Escape
-            if (event->key.scancode == SDL_SCANCODE_ESCAPE && con->cart->display.pause_key) {
-                if (con->held) {
-                    break;
-                }
-                con->paused = !con->paused;
-                if (con->paused) {
-                    dtr_event_emit(con->events, "sys:pause", JS_UNDEFINED);
-                } else {
-                    con->time_prev = SDL_GetPerformanceCounter();
-                    dtr_event_emit(con->events, "sys:resume", JS_UNDEFINED);
-                }
-                break;
-            }
 #if DEV_BUILD
             // Manual hot-reload: F5 (the editor's keys are its own). A cart
             // file is a finished cart: none of these keys apply to it
@@ -1229,8 +1212,8 @@ static void prv_set_fixed_input(dtr_console_t *con, bool fixed)
 }
 
 /**
- * \brief           A frame the cart does not run (paused, or the error screen): still deliver
- *                  events and age the input, so nothing pressed meanwhile reads as new on resume
+ * \brief           A frame the cart does not run (the error screen): still deliver events and
+ *                  age the input, so nothing pressed meanwhile reads as new when it runs again
  */
 static void prv_idle_frame_input(dtr_console_t *con)
 {
@@ -1408,7 +1391,7 @@ void dtr_console_iterate(dtr_console_t *con)
     con->time += (double)con->delta;
     dtr_console_count_frame(con);
 
-    // Music timing follows the voices, which play on while paused or on an error
+    // Music timing follows the voices, which play on during an error
     dtr_synth_music_update(con->synth, con->audio, (double)con->delta);
 
     // The engine's screens are drawn afresh each frame
@@ -1417,12 +1400,6 @@ void dtr_console_iterate(dtr_console_t *con)
     // Mark start of a new frame
     con->new_frame         = true;
     con->perf_marker_count = 0;
-
-    if (con->paused) {
-        prv_render_pause_overlay(con);
-        prv_idle_frame_input(con);
-        return;
-    }
 
     if (con->runtime->error_active) {
         prv_render_error_overlay(con);
@@ -2597,24 +2574,6 @@ static dtr_graphics_t *prv_engine_layer(dtr_console_t *con)
         layer->color = DTR_OVERLAY_WHITE;
     }
     return layer;
-}
-
-// ------------------------------------------------------------------
-// Internal: pause overlay
-// ------------------------------------------------------------------
-
-static void prv_render_pause_overlay(dtr_console_t *con)
-{
-    dtr_graphics_t *layer;
-
-    layer = prv_engine_layer(con);
-    if (layer != NULL) {
-        dtr_gfx_cls(layer, DTR_OVERLAY_BLACK);
-        dtr_gfx_print(
-            layer, "PAUSED", con->fb_width / 2 - 16, con->fb_height / 2 - 3, DTR_OVERLAY_WHITE);
-    }
-
-    con->frame_ready = true;
 }
 
 // ------------------------------------------------------------------
