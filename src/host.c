@@ -1790,8 +1790,7 @@ uint32_t *dtr_host_game_picture(dtr_host_t *host, int32_t *width, int32_t *heigh
     own_h   = con->cart->display.height;
     *width  = con->fb_width;
     *height = con->fb_height;
-    // Under its own pause screen it draws nothing
-    if (!prv_expands(con) || (own_w == con->fb_width && own_h == con->fb_height) || con->paused) {
+    if (!prv_expands(con) || (own_w == con->fb_width && own_h == con->fb_height)) {
         return prv_flip_copy(con);
     }
 

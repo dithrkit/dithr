@@ -2838,16 +2838,15 @@ static void test_api_undefined_is_left_out(void)
     DTR_PASS();
 }
 
-static void test_sys_pause_resume(void)
+// A cart pauses itself: the engine has no pause of its own
+static void test_sys_has_no_pause(void)
 {
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_sys_api_register);
-    DTR_ASSERT(!prv_eval_bool(tc, "sys.paused()"));
-    prv_eval_void(tc, "sys.pause()");
-    DTR_ASSERT(prv_eval_bool(tc, "sys.paused()"));
-    prv_eval_void(tc, "sys.resume()");
-    DTR_ASSERT(!prv_eval_bool(tc, "sys.paused()"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "sys.pause === undefined && sys.resume === undefined && "
+                             "sys.paused === undefined"));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -3856,7 +3855,7 @@ int main(void)
     DTR_RUN_TEST(test_sys_version);
     DTR_RUN_TEST(test_sys_platform);
     DTR_RUN_TEST(test_sys_stat_is_gone);
-    DTR_RUN_TEST(test_sys_pause_resume);
+    DTR_RUN_TEST(test_sys_has_no_pause);
     DTR_RUN_TEST(test_sys_clipboard_needs_paste_shortcut);
     DTR_RUN_TEST(test_sys_clipboard_is_per_cart);
     DTR_RUN_TEST(test_api_throwing_argument_leaves_no_exception);

@@ -2724,22 +2724,6 @@ export const API_TEXT: Record<string, ApiPart> = {
                 title: 'Lifecycle',
                 entries: [
                     {
-                        name: 'pause',
-                        ways: [
-                            {
-                                args: [],
-                                gives: 'void',
-                                text: 'Pause the game: `_update`, `_fixedUpdate` and `_draw` are not called, and the pause screen shows. Functions given to `evt.on` still are. Music goes on.',
-                            },
-                        ],
-                        text: '',
-                    },
-                    {
-                        name: 'resume',
-                        ways: [{ args: [], gives: 'void', text: 'Go on after a pause.' }],
-                        text: '',
-                    },
-                    {
                         name: 'quit',
                         ways: [{ args: [], gives: 'void', text: 'End the game.' }],
                         text: '',
@@ -2749,11 +2733,6 @@ export const API_TEXT: Record<string, ApiPart> = {
                         ways: [
                             { args: [], gives: 'void', text: 'Start the game from the beginning.' },
                         ],
-                        text: '',
-                    },
-                    {
-                        name: 'paused',
-                        ways: [{ args: [], gives: 'boolean', text: 'Whether the game is paused.' }],
                         text: '',
                     },
                     {

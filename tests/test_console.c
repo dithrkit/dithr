@@ -89,9 +89,6 @@ static void test_console_create_no_cart(void)
     // A console alone has no window: a host shows it
     DTR_ASSERT_NULL(con->host);
 
-    // State flags
-    DTR_ASSERT(!con->paused);
-
 #if DEV_BUILD
     DTR_ASSERT_EQ_INT(con->watch_asset_mtime, 0);
     DTR_ASSERT_EQ_INT(con->reload_pending_kind, DTR_RELOAD_PENDING_NONE);
@@ -513,11 +510,31 @@ static void test_console_event_key_up(void)
     DTR_PASS();
 }
 
+/** Evaluate \p code in \p con and return it as an integer (-999 on an exception) */
+static int32_t prv_con_eval_i32(dtr_console_t *con, const char *code)
+{
+    JSContext *ctx;
+    JSValue    val;
+    int32_t    out;
+
+    ctx = con->runtime->ctx;
+    val = JS_Eval(ctx, code, SDL_strlen(code), "<test>", JS_EVAL_TYPE_GLOBAL);
+    out = -999;
+    if (!JS_IsException(val)) {
+        JS_ToInt32(ctx, &out, val);
+    } else {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+    }
+    JS_FreeValue(ctx, val);
+    dtr_runtime_drain_jobs(con->runtime);
+    return out;
+}
+
 // ------------------------------------------------------------------
-// event: escape toggles pause
+// event: escape is the cart's key, with no pause screen of the engine's
 // ------------------------------------------------------------------
 
-static void test_console_event_escape_pause(void)
+static void test_console_event_escape_is_cart_key(void)
 {
     dtr_console_t *con;
     SDL_Event      ev;
@@ -525,19 +542,23 @@ static void test_console_event_escape_pause(void)
     con = dtr_console_create("__nonexistent_cart__.json");
     DTR_ASSERT(con != NULL);
 
-    DTR_ASSERT(!con->paused);
-
     SDL_memset(&ev, 0, sizeof(ev));
     ev.type         = SDL_EVENT_KEY_DOWN;
     ev.key.scancode = SDL_SCANCODE_ESCAPE;
     ev.key.repeat   = false;
     dtr_console_event(con, &ev);
+    DTR_ASSERT(dtr_key_btn(con->keys, DTR_KEY_ESCAPE));
 
-    DTR_ASSERT(con->paused);
-
-    // Pressing escape again unpauses
-    dtr_console_event(con, &ev);
-    DTR_ASSERT(!con->paused);
+    // The cart runs on: its _update sees the key
+    DTR_ASSERT_EQ_INT(
+        prv_con_eval_i32(con,
+                         "globalThis.esc = 0;"
+                         "globalThis._update = () => { esc += key.btn(key.ESCAPE) ? 1 : 0; };"
+                         "0"),
+        0);
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "esc"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "typeof sys.pause === 'undefined' ? 1 : 0"), 1);
 
     dtr_console_destroy(con);
     DTR_PASS();
@@ -711,26 +732,6 @@ static void test_console_display_overrides(void)
 // Two consoles in one process keep their own sounds and tweens
 // ------------------------------------------------------------------
 
-/** Evaluate \p code in \p con and return it as an integer (-999 on an exception) */
-static int32_t prv_con_eval_i32(dtr_console_t *con, const char *code)
-{
-    JSContext *ctx;
-    JSValue    val;
-    int32_t    out;
-
-    ctx = con->runtime->ctx;
-    val = JS_Eval(ctx, code, SDL_strlen(code), "<test>", JS_EVAL_TYPE_GLOBAL);
-    out = -999;
-    if (!JS_IsException(val)) {
-        JS_ToInt32(ctx, &out, val);
-    } else {
-        JS_FreeValue(ctx, JS_GetException(ctx));
-    }
-    JS_FreeValue(ctx, val);
-    dtr_runtime_drain_jobs(con->runtime);
-    return out;
-}
-
 /** Change the working folder; false if it could not */
 static bool prv_chdir(const char *path)
 {
@@ -858,8 +859,8 @@ static void test_console_runs_editor_on_project(void)
 #if DEV_BUILD
     const dtr_console_options_t options = {.editor_dir = "test_console_editor/bundle"};
     const dtr_console_options_t missing = {.editor_dir = "test_console_editor/none"};
-    const char *const           bundle  = "{\"display\":{\"width\":960,\"height\":500,"
-                                          "\"pauseKey\":false},\"timing\":{\"fps\":50},"
+    const char *const           bundle  = "{\"display\":{\"width\":960,\"height\":500},"
+                                          "\"timing\":{\"fps\":50},"
                                           "\"code\":\"main.js\"}";
     const char *const           project = "{\"title\":\"Moon\",\"display\":{\"width\":64,"
                                           "\"height\":64,\"palette\":\"palette.hex\"},"
@@ -1130,7 +1131,7 @@ static void test_console_runs_editor_on_project(void)
                       1);
     // The engine's screens ignore the camera the editor left on its layer
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "gfx.camera(-150, -80), 0"), 0);
-    con->paused = true;
+    con->runtime->error_active = true;
     dtr_console_iterate(con);
     dtr_gfx_flip(con->graphics);
     white = 0;
@@ -1138,7 +1139,7 @@ static void test_console_runs_editor_on_project(void)
         white += con->graphics->pixels[idx] == 0xFFF1E8FFu;
     }
     DTR_ASSERT(white > 0);
-    con->paused = false;
+    con->runtime->error_active = false;
     dtr_console_destroy(con);
 
     // A game has no dev namespace, even in the dev runtime
@@ -1357,7 +1358,7 @@ static void test_console_delta_clamped(void)
     DTR_PASS();
 }
 
-static void test_console_paused_flushes_events_and_input(void)
+static void test_console_error_flushes_events_and_input(void)
 {
     dtr_console_t *con;
     JSContext     *ctx;
@@ -1372,7 +1373,7 @@ static void test_console_paused_flushes_events_and_input(void)
     JS_FreeValue(ctx, res);
     dtr_console_iterate(con);
 
-    con->paused = true;
+    con->runtime->error_active = true;
     dtr_event_emit(con->events, "t", JS_UNDEFINED);
     dtr_key_set(con->keys, DTR_KEY_W, true);
     dtr_console_iterate(con);
@@ -1383,8 +1384,8 @@ static void test_console_paused_flushes_events_and_input(void)
     JS_FreeValue(ctx, res);
     DTR_ASSERT_EQ_INT(hit, 1);
 
-    // Held through the pause: not a fresh press on the first frame after it
-    con->paused = false;
+    // Held through the error screen: not a fresh press on the first frame after it
+    con->runtime->error_active = false;
     DTR_ASSERT(!dtr_key_btnp(con->keys, DTR_KEY_W));
 
     dtr_console_destroy(con);
@@ -1396,7 +1397,6 @@ static void test_console_idle_press_not_new_on_resume(void)
 {
     dtr_console_t *con;
     dtr_binding_t  bind;
-    int            pass;
 
     con = dtr_console_create("__nonexistent_cart__.json");
     DTR_ASSERT_NOT_NULL(con);
@@ -1406,40 +1406,33 @@ static void test_console_idle_press_not_new_on_resume(void)
     dtr_input_map(con->input, "jump", &bind, 1);
     dtr_console_iterate(con);
 
-    for (pass = 0; pass < 2; ++pass) {
-        if (pass == 0) {
-            con->paused = true;
-        } else {
-            con->runtime->error_active = true;
-        }
-        dtr_key_set(con->keys, DTR_KEY_Z, false);
-        dtr_console_iterate(con);
-        dtr_key_set(con->keys, DTR_KEY_Z, true);
-        con->mouse->btn_pressed[DTR_MOUSE_LEFT]     = true;
-        con->mouse->pending_pressed[DTR_MOUSE_LEFT] = true; // held from before the pause
-        dtr_console_iterate(con);
-        dtr_console_iterate(con);
-        con->paused                = false;
-        con->runtime->error_active = false;
+    con->runtime->error_active = true;
+    dtr_key_set(con->keys, DTR_KEY_Z, false);
+    dtr_console_iterate(con);
+    dtr_key_set(con->keys, DTR_KEY_Z, true);
+    con->mouse->btn_pressed[DTR_MOUSE_LEFT]     = true;
+    con->mouse->pending_pressed[DTR_MOUSE_LEFT] = true; // held from before the error
+    dtr_console_iterate(con);
+    dtr_console_iterate(con);
+    con->runtime->error_active = false;
 
-        // What the fixed loop of the next frame would read
-        con->keys->in_fixed_update  = true;
-        con->input->in_fixed_update = true;
-        con->mouse->in_fixed_update = true;
-        DTR_ASSERT(!dtr_key_btnp(con->keys, DTR_KEY_Z));
-        DTR_ASSERT(!dtr_input_btnp(con->input, "jump"));
-        DTR_ASSERT(!dtr_mouse_btnp(con->mouse, DTR_MOUSE_LEFT));
-        con->keys->in_fixed_update  = false;
-        con->input->in_fixed_update = false;
-        con->mouse->in_fixed_update = false;
-    }
+    // What the fixed loop of the next frame would read
+    con->keys->in_fixed_update  = true;
+    con->input->in_fixed_update = true;
+    con->mouse->in_fixed_update = true;
+    DTR_ASSERT(!dtr_key_btnp(con->keys, DTR_KEY_Z));
+    DTR_ASSERT(!dtr_input_btnp(con->input, "jump"));
+    DTR_ASSERT(!dtr_mouse_btnp(con->mouse, DTR_MOUSE_LEFT));
+    con->keys->in_fixed_update  = false;
+    con->input->in_fixed_update = false;
+    con->mouse->in_fixed_update = false;
 
     dtr_console_destroy(con);
     DTR_PASS();
 }
 
 #ifdef __APPLE__
-// A Cmd+W flag left standing on the pause or error screen would make the host drop every QUIT
+// A Cmd+W flag left standing on the error screen would make the host drop every QUIT
 static void test_console_idle_clears_cmd_close_flag(void)
 {
     dtr_console_t *con;
@@ -1448,12 +1441,6 @@ static void test_console_idle_clears_cmd_close_flag(void)
     DTR_ASSERT_NOT_NULL(con);
     dtr_console_iterate(con);
 
-    con->paused               = true;
-    con->mac_cmd_close_frames = 2;
-    dtr_console_iterate(con);
-    DTR_ASSERT_EQ_INT(con->mac_cmd_close_frames, 0);
-
-    con->paused                = false;
     con->runtime->error_active = true;
     con->mac_cmd_close_frames  = 2;
     dtr_console_iterate(con);
@@ -3050,8 +3037,6 @@ static void test_console_screens_ignore_cart_palette(void)
     const int32_t  fps_x     = 320 - 54; // the FPS widget's black left edge
     dtr_console_t *con;
     JSValue        val;
-    int32_t        white;
-    int32_t        other;
 
     // A palette with neither black, white nor the overlay's red
     DTR_ASSERT(SDL_SaveFile(pal_path, "123456\n29adff\n", 14));
@@ -3083,22 +3068,6 @@ static void test_console_screens_ignore_cart_palette(void)
     JS_FreeValue(con->runtime->ctx, val);
     dtr_console_iterate(con);
     DTR_ASSERT_EQ_INT(prv_screen_px(con, fps_x, 24), 0x29ADFFFF);
-
-    // The pause screen: white text on black, nothing else
-    con->paused = true;
-    dtr_console_iterate(con);
-    dtr_gfx_flip(con->graphics);
-    white = 0;
-    other = 0;
-    for (int32_t idx = 0; idx < con->fb_width * con->fb_height; ++idx) {
-        uint32_t px = con->graphics->pixels[idx];
-
-        white += px == 0xFFF1E8FFu;
-        other += px != 0xFFF1E8FFu && px != 0x000000FFu;
-    }
-    DTR_ASSERT(white > 0);
-    DTR_ASSERT_EQ_INT(other, 0);
-    con->paused = false;
 
     // The error screen: a red bar, white text, black background
     val = JS_Eval(con->runtime->ctx, "globalThis.boom = true", 22, "<test>", JS_EVAL_TYPE_GLOBAL);
@@ -3350,7 +3319,7 @@ int main(void)
     DTR_RUN_TEST(test_console_reload_rebinds_js_values);
     DTR_RUN_TEST(test_console_event_key_down);
     DTR_RUN_TEST(test_console_event_key_up);
-    DTR_RUN_TEST(test_console_event_escape_pause);
+    DTR_RUN_TEST(test_console_event_escape_is_cart_key);
     DTR_RUN_TEST(test_console_event_mouse_button);
     DTR_RUN_TEST(test_console_event_text_input);
     DTR_RUN_TEST(test_console_iterate_multi_frame);
@@ -3361,7 +3330,7 @@ int main(void)
     DTR_RUN_TEST(test_console_reload_top_level_evt_on);
     DTR_RUN_TEST(test_console_failed_reload_is_one_attempt);
     DTR_RUN_TEST(test_console_delta_clamped);
-    DTR_RUN_TEST(test_console_paused_flushes_events_and_input);
+    DTR_RUN_TEST(test_console_error_flushes_events_and_input);
     DTR_RUN_TEST(test_console_idle_press_not_new_on_resume);
 #ifdef __APPLE__
     DTR_RUN_TEST(test_console_idle_clears_cmd_close_flag);

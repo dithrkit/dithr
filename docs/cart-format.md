@@ -42,7 +42,6 @@ my-game/
         "fullscreen": false, // start fullscreen on native platforms
         "vsync": true, // show frames on the display's refresh (default true)
         "scaleMode": "integer", // "integer", "letterbox", "stretch", "overscan" or "expand"
-        "pauseKey": true, // Esc pauses and resumes the game (default true)
         "palette": "palette.hex", // the cart's colours (see Palette below)
     },
 
@@ -128,7 +127,6 @@ my-game/
 | `display.scaleMode`      | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, `"overscan"` or `"expand"`      |
 | `display.fullscreen`     | bool   | `false`      | Start in fullscreen on native platforms; web ignores it                  |
 | `display.vsync`          | bool   | `true`       | Show frames on the display's refresh (`sys.setVsync`); web always does   |
-| `display.pauseKey`       | bool   | `true`       | Whether Esc pauses and resumes the game                                  |
 | `display.palette`        | string | —            | Palette file (see [Palette](#palette))                                   |
 | `timing.fps`             | int    | 60           | Target frames per second                                                 |
 | `timing.ups`             | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)                      |
@@ -438,8 +436,7 @@ downloaded in: one colour per line as six hex digits, `rrggbb`.
 A cart without `display.palette` gets black (colour 0) and white (colour 1);
 every other slot is black.
 
-The engine's own screens, such as the runtime error screen, the pause screen
-and `sys.drawFps`, are drawn in the editor's colours, not the cart's palette.
+The engine's own screens, such as the runtime error screen and `sys.drawFps`, are drawn in the editor's colours, not the cart's palette.
 
 ### Sound and music
 

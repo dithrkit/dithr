@@ -157,7 +157,7 @@ const PANES: { title: string; rows: Row[] }[] = [
     { title: 'ABOUT', rows: ['title', 'author', 'version', 'id', 'description'] },
     {
         title: 'SCREEN',
-        rows: ['gameSize', 'window', 'scaleMode', 'scaleNote', 'fullscreen', 'pauseKey', 'vsync'],
+        rows: ['gameSize', 'window', 'scaleMode', 'scaleNote', 'fullscreen', 'vsync'],
     },
     { title: 'TIMING', rows: ['fps', 'ups'] },
 ];

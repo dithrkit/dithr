@@ -46,8 +46,7 @@ static const char *const EDITOR_JSON = "{\n"
                                        "    \"width\": 960,\n"
                                        "    \"height\": 500,\n"
                                        "    \"windowWidth\": 960,\n"
-                                       "    \"windowHeight\": 500,\n"
-                                       "    \"pauseKey\": false\n"
+                                       "    \"windowHeight\": 500\n"
                                        "  },\n"
                                        "  \"timing\": { \"fps\": 60 },\n"
                                        "  \"code\": \"main.js\"\n"
@@ -2845,18 +2844,17 @@ static void test_cart_page_screen(void)
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"windowWidth\": 192, \"windowHeight\": 1920 }") !=
                NULL);
 
-    // How it fills the window, and the three switches
+    // How it fills the window, and the two switches
     prv_click_button(con, "cart:scaleMode:4");
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"scaleMode\": \"expand\"") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Fills the window: EXPAND, in cart.json");
     prv_click_button(con, "cart:scaleMode:0");
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"scaleMode\": \"integer\"") != NULL);
     prv_click_button(con, "cart:fullscreen:0");
-    prv_click_button(con, "cart:pauseKey:1");
     prv_click_button(con, "cart:vsync:1");
     DTR_ASSERT(strstr(prv_file("cart.json"),
                       "\"windowHeight\": 1920, \"fullscreen\": true, \"vsync\": false, "
-                      "\"scaleMode\": \"integer\", \"pauseKey\": false }") != NULL);
+                      "\"scaleMode\": \"integer\" }") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Vsync: OFF, in cart.json");
     // The one that is on already writes nothing
     (void)prv_js(con, "st.msg = ''; 0");
@@ -20071,8 +20069,8 @@ static void test_pause_and_step(void)
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_LSHIFT, 0);
     DTR_ASSERT_NULL(dtr_host_game(host));
 
-    // In its own window it plays on whatever the tab, and Ctrl+1 is the game's. So is Esc, which
-    // brings up the cart's own pause screen as it does in the player
+    // In its own window it plays on whatever the tab, and Ctrl+1 is the game's. So is Esc, a key
+    // like any other
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.popOut(true)"), "true");
     prv_host_ctrl(host, SDL_SCANCODE_3, false);
     prv_host_tap(host, SDL_SCANCODE_F5);
@@ -20081,10 +20079,10 @@ static void test_pause_and_step(void)
     prv_host_frames(host, 3);
     DTR_ASSERT(prv_game_frames(host) > ran);
     dtr_host_set_focus(host, host->game);
-    prv_host_tap(host, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT(dtr_host_game(host)->paused);
-    prv_host_tap(host, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT(!dtr_host_game(host)->paused);
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE, 0);
+    DTR_ASSERT(dtr_key_btn(dtr_host_game(host)->keys, DTR_KEY_ESCAPE));
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_ESCAPE, 0);
+    DTR_ASSERT(!dtr_key_btn(dtr_host_game(host)->keys, DTR_KEY_ESCAPE));
     prv_host_ctrl(host, SDL_SCANCODE_1, false);
     DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "ones"), "1");
     DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,2,false,true");

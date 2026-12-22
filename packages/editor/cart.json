@@ -8,8 +8,7 @@
     "height": 500,
     "windowWidth": 1920,
     "windowHeight": 1000,
-    "scaleMode": "letterbox",
-    "pauseKey": false
+    "scaleMode": "letterbox"
   },
   "timing": {
     "fps": 60

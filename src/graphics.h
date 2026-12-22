@@ -183,7 +183,7 @@ typedef struct dtr_tile_cache {
 /**
  * \brief           The editor palette: colours of the overlay layer
  *
- * The engine's own screens (error, pause, reload toast, FPS widget) and the
+ * The engine's own screens (error, reload toast, FPS widget) and the
  * editor's interface are drawn in these 16 colours rather than the cart's
  * palette, so they look the same in every cart. Overlay pixels left at
  * DTR_OVERLAY_NONE show the frame beneath.

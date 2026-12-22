@@ -282,8 +282,8 @@ declare const dev: {
      * Make the game stand still from its next frame on (true), or go on
      * (false). Paused, it runs no code and makes no sound, and its picture
      * stays; edits still reach it, and saved code is loaded. The game does not
-     * know: its own sys.pause is another thing. A game played anew is not
-     * paused. Returns whether a game is playing and is paused.
+     * know. A game played anew is not paused. Returns whether a game is playing
+     * and is paused.
      */
     pause(on?: boolean): boolean;
     /**

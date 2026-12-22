@@ -1175,19 +1175,10 @@ interface DithrSys {
     error(msg: string): void;
 
     // Lifecycle
-    /**
-     * Pause the game: `_update`, `_fixedUpdate` and `_draw` are not called, and the pause screen
-     * shows. Functions given to `evt.on` still are. Music goes on.
-     */
-    pause(): void;
-    /** Go on after a pause. */
-    resume(): void;
     /** End the game. */
     quit(): void;
     /** Start the game from the beginning. */
     restart(): void;
-    /** Whether the game is paused. */
-    paused(): boolean;
     /**
      * Whether the game has the whole screen. With `enabled` it is set first, but not on the web.
      */

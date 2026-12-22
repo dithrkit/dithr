@@ -9,8 +9,7 @@
     "height": 360,
     "windowWidth": 1280,
     "windowHeight": 720,
-    "scaleMode": "expand",
-    "pauseKey": false
+    "scaleMode": "expand"
   },
   "timing": {
     "fps": 60

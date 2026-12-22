@@ -256,9 +256,9 @@ void dtr_host_request_game(dtr_host_t *host, bool play);
  *
  * A paused game runs none of its code and makes no sound; its last frame
  * stays on screen, at the size it has. It still takes the main program's
- * assets, and code saved meanwhile is loaded. This is not the cart's own pause
- * (sys.pause), which the cart sees. Nothing happens when no game is playing,
- * and a game played anew is not paused; one that restarts itself stays so.
+ * assets, and code saved meanwhile is loaded. The cart does not know of it.
+ * Nothing happens when no game is playing, and a game played anew is not
+ * paused; one that restarts itself stays so.
  */
 void dtr_host_pause_game(dtr_host_t *host, bool paused);
 
