@@ -43,7 +43,8 @@ This is not a schedule. One item is agreed at a time, before it is begun.
   Section 1 of [the editor's design](editor-redesign-design.md) has the list.
 - **A cart format that has settled, and then 1.0.** `1.0` comes once the cart
   file format has settled through real use. From then on a cart made for one
-  version must open in the next.
+  version must open in the next. [Settling the cart format](cart-format-design.md)
+  has the plan.
 
 ## What stays
 
