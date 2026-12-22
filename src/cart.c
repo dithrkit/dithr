@@ -76,7 +76,7 @@ void dtr_cart_defaults(dtr_cart_t *cart)
     cart->runtime.stack_limit = CONSOLE_JS_STACK_KB * 1024;
 
     // Audio defaults
-    cart->audio.channels = CONSOLE_AUDIO_CHANNELS;
+    cart->audio.enabled = true;
 
     // Meta defaults
     SDL_strlcpy(cart->meta.title, "Untitled", sizeof(cart->meta.title));
@@ -178,6 +178,44 @@ static bool prv_json_bool(JSContext *ctx, JSValue obj, const char *key, bool dfl
     bval = JS_ToBool(ctx, val);
     JS_FreeValue(ctx, val);
     return (bval > 0);
+}
+
+/**
+ * \brief           Whether the cart has sound: audio.enabled, or as it was named
+ *                  before, audio.channels, where 0 was off. A value of neither
+ *                  kind leaves it on
+ */
+static bool prv_audio_enabled(JSContext *ctx, JSValue audio)
+{
+    JSValue val;
+    bool    enabled;
+
+    val     = JS_GetPropertyStr(ctx, audio, "enabled");
+    enabled = true;
+    if (JS_IsBool(val)) {
+        enabled = JS_ToBool(ctx, val) > 0;
+    } else if (JS_IsUndefined(val)) {
+        enabled = prv_json_int(ctx, audio, "channels", 1) != 0;
+    } else {
+        SDL_Log("Cart: audio.enabled must be true or false; sound stays on");
+    }
+    JS_FreeValue(ctx, val);
+    return enabled;
+}
+
+/**
+ * \brief           The cart's buttons: input.mappings, or as it was named
+ *                  before, input.default_mappings. The new name wins
+ */
+static JSValue prv_input_mappings(JSContext *ctx, JSValue input)
+{
+    JSValue val;
+
+    val = JS_GetPropertyStr(ctx, input, "mappings");
+    if (!JS_IsUndefined(val)) {
+        return val;
+    }
+    return JS_GetPropertyStr(ctx, input, "default_mappings");
 }
 
 // ------------------------------------------------------------------
@@ -405,7 +443,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
     // --- audio ---
     sub = JS_GetPropertyStr(ctx, root, "audio");
     if (JS_IsObject(sub)) {
-        cart->audio.channels = prv_json_int(ctx, sub, "channels", CONSOLE_AUDIO_CHANNELS);
+        cart->audio.enabled = prv_audio_enabled(ctx, sub);
         prv_json_str(ctx, sub, "sfx", cart->synth_sfx_path, sizeof(cart->synth_sfx_path), "");
         prv_json_str(ctx, sub, "music", cart->synth_music_path, sizeof(cart->synth_music_path), "");
     }
@@ -464,14 +502,14 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
 
     prv_parse_fonts(cart, ctx, root);
 
-    // --- input.default_mappings ---
+    // --- input.mappings ---
     sub = JS_GetPropertyStr(ctx, root, "input");
     if (JS_IsObject(sub)) {
         JSValue         dm;
         JSPropertyEnum *props;
         uint32_t        prop_count;
 
-        dm = JS_GetPropertyStr(ctx, sub, "default_mappings");
+        dm = prv_input_mappings(ctx, sub);
         if (JS_IsObject(dm)) {
             if (JS_GetOwnPropertyNames(
                     ctx, &props, &prop_count, dm, JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) == 0) {
@@ -643,13 +681,6 @@ bool dtr_cart_validate(dtr_cart_t *cart)
     if (cart->timing.ups > 240) {
         cart->timing.ups = 240;
         valid            = false;
-    }
-
-    // Audio channels
-    if (cart->audio.channels < 0) {
-        SDL_Log("Cart: audio.channels %d out of range, clamped", cart->audio.channels);
-        cart->audio.channels = CONSOLE_AUDIO_CHANNELS;
-        valid                = false;
     }
 
     // Clamp memory limits

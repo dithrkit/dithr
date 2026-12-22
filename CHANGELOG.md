@@ -57,6 +57,14 @@ export function _fixedUpdate(_dt: number): void {
 Esc makes a poor pause key on the web, where it also leaves fullscreen, and on the
 editor's GAME tab, where it gives the keyboard back to the editor.
 
+Two members of `cart.json` have new names: `input.default_mappings` is `input.mappings`,
+and `audio.channels` is `audio.enabled`, `true` or `false`. The old names still load,
+and the editor writes the new ones the next time it writes `cart.json`; 0.14 and earlier
+don't know the new names, so a project they open after that has no buttons. `sys.config`
+takes the paths as `cart.json` names them: `sprites.tileW`, `sprites.tileH` and
+`audio.enabled` (`true` or `false`), where it took `sprites.tile_w`, `sprites.tile_h` and
+`audio.channels`, which now give `undefined`; `sys.config()` has the same names.
+
 Once this version's editor has saved a file of a project, its `cart.json` says
 `"cartFormat": 2`, and this version's exports say so too. Later versions refuse a project
 or cart file that says a newer format than they know, rather than skip the files they
@@ -254,6 +262,14 @@ folder: update everyone who works on a project together.
 
 ### Changed
 
+- **`input.mappings` and `audio.enabled` in `cart.json`**, which were
+  `input.default_mappings`, the one name in snake case, and `audio.channels`, a number
+  of which only 0 meant anything (off): the synth always has 4 channels. The old names
+  still load, with the new one read when a section has both, and the editor gives a
+  member its new name, where it is, the next time it writes `cart.json`. New projects
+  and the examples have the new names. **Breaking:** `sys.config` takes `cart.json`'s
+  own paths, `sprites.tileW`, `sprites.tileH` and `audio.enabled`, in place of
+  `sprites.tile_w`, `sprites.tile_h` and `audio.channels`.
 - **Every project says the format of its files**, as `cartFormat` in `cart.json`, which
   only exports did. An older dithr skipped a file it couldn't read, and its editor could
   then save the file without what it skipped: with 16 flags, sounds over 63 and waves of

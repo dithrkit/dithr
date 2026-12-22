@@ -709,6 +709,65 @@ static void test_says_the_cart_format(void)
 }
 
 /*
+ * Two members of cart.json were renamed: input.default_mappings is
+ * input.mappings, and audio.channels, where 0 was off, is audio.enabled. A
+ * project with the old names opens as it is, and once the editor writes
+ * cart.json they have the new ones, where they were
+ */
+static void test_cart_json_new_names(void)
+{
+    static const char OLD[] = "{\n"
+                              "  \"title\": \"Old\",\n"
+                              "  \"code\": \"dist/main.js\",\n"
+                              "  \"audio\": { \"channels\": 0 },\n"
+                              "  \"input\": {\n"
+                              "    \"default_mappings\": {\n"
+                              "      \"jump\": [\"KEY_Z\"]\n"
+                              "    }\n"
+                              "  }\n"
+                              "}\n";
+    static const char NOW[] = "{\n"
+                              "  \"title\": \"New\",\n"
+                              "  \"code\": \"dist/main.js\",\n"
+                              "  \"audio\": { \"enabled\": false },\n"
+                              "  \"input\": {\n"
+                              "    \"mappings\": {\n"
+                              "      \"jump\": [\"KEY_Z\"]\n"
+                              "    }\n"
+                              "  },\n"
+                              "  \"cartFormat\": 2\n"
+                              "}\n";
+    dtr_console_t    *con   = prv_open_project(OLD);
+
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    prv_click_button(con, "settings:page:1");
+    prv_frames(con, 2);
+    // The page has the button under its old name, and the file is as it was
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "cartButtons.namesOf(JSON.parse(fileio.readText('cart.json'))).join()"),
+        "jump");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), OLD);
+
+    // A title typed: the file has the new names and the format, and nothing else changes
+    prv_click_button(con, "cart:title");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "New");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), NOW);
+    prv_close(con);
+
+    // The player reads it as it read the old names
+    con = dtr_console_create(EDITOR_UI_CART_DIR "/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT(!con->cart->audio.enabled);
+    DTR_ASSERT_EQ_INT(con->cart->input.mapping_count, 1);
+    DTR_ASSERT_EQ_STR(con->cart->input.mappings[0].action, "jump");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
  * cart.json of a new project names no asset but the palette, and the player
  * loads only what it names: the editor adds the files it saves
  */
@@ -721,7 +780,7 @@ static void test_names_files_in_cart_json(void)
                                     "        \"tileW\": 8,\n"
                                     "        \"tileH\": 8\n"
                                     "    },\n"
-                                    "    \"audio\": { \"channels\": 4 },\n"
+                                    "    \"audio\": { \"enabled\": true },\n"
                                     "    \"code\": \"dist/main.js\",\n"
                                     "    \"maps\": []\n"
                                     "}\n";
@@ -732,7 +791,7 @@ static void test_names_files_in_cart_json(void)
                                     "        \"tileH\": 8,\n"
                                     "        \"sheet\": \"sprites.hex\"\n"
                                     "    },\n"
-                                    "    \"audio\": { \"channels\": 4 },\n"
+                                    "    \"audio\": { \"enabled\": true },\n"
                                     "    \"code\": \"dist/main.js\",\n"
                                     "    \"maps\": [],\n"
                                     "    \"cartFormat\": 2\n"
@@ -745,7 +804,7 @@ static void test_names_files_in_cart_json(void)
                                     "        \"sheet\": \"sprites.hex\",\n"
                                     "        \"flags\": \"flags.hex\"\n"
                                     "    },\n"
-                                    "    \"audio\": { \"channels\": 4, \"sfx\": \"sfx.json\", "
+                                    "    \"audio\": { \"enabled\": true, \"sfx\": \"sfx.json\", "
                                     "\"music\": \"music.json\" },\n"
                                     "    \"code\": \"dist/main.js\",\n"
                                     "    \"maps\": [\"map.json\"],\n"
@@ -767,7 +826,7 @@ static void test_names_files_in_cart_json(void)
     con = prv_open_written();
     (void)prv_js(con, "game.play(); 0");
     prv_frames(con, 1);
-    DTR_ASSERT(strstr(prv_file("cart.json"), "\"channels\": 4, \"sfx\": \"sfx.json\" }") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"enabled\": true, \"sfx\": \"sfx.json\" }") != NULL);
     DTR_ASSERT(strstr(prv_file("cart.json"), "sprites.hex") == NULL);
     prv_close(con);
     prv_remove_project_dir("sfx.json");
@@ -2960,7 +3019,7 @@ static void test_cart_page_screen(void)
 static void test_cart_buttons_text(void)
 {
     static const char BASE[] =
-        "'{\\n  \"title\": \"A\",\\n  \"input\": {\\n    \"default_mappings\": "
+        "'{\\n  \"title\": \"A\",\\n  \"input\": {\\n    \"mappings\": "
         "{\\n      \"left\": [\"KEY_LEFT\", \"PAD_LEFT\"],\\n      \"a \\\\\"b\\\\\"\": "
         "[\"KEY_Z\"]\\n    }\\n  }\\n}\\n'";
     dtr_console_t *con = prv_open();
@@ -2969,11 +3028,19 @@ static void test_cart_buttons_text(void)
     // The buttons as the engine reads them: a member that is no list is none, and a binding
     // that is no text is the text made of it
     DTR_ASSERT_EQ_STR(prv_js(con,
-                             "JSON.stringify([{}, {input: 4}, {input: {default_mappings: [1]}},"
-                             " {input: {default_mappings: {a: ['KEY_Z', 5], b: 'KEY_X', c: []}}}]"
+                             "JSON.stringify([{}, {input: 4}, {input: {mappings: [1]}},"
+                             " {input: {mappings: {a: ['KEY_Z', 5], b: 'KEY_X', c: []}}}]"
                              ".map((cart) => cartButtons.buttonsOf(cart)))"),
                       "[[],[],[],[{\"name\":\"a\",\"bindings\":[\"KEY_Z\",\"5\"]},{\"name\":\"c\","
                       "\"bindings\":[]}]]");
+    // ... under the name they had before too, and the new name wins, as for the engine
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "JSON.stringify([{input: {default_mappings: {a: []}}},"
+               " {input: {default_mappings: {a: []}, mappings: {b: []}}}]"
+               ".map((cart) => [cartButtons.buttonsOf(cart), cartButtons.namesOf(cart)]"
+               ".map((all) => all.map((one) => one.name ?? one).join())))"),
+        "[[\"a\",\"a\"],[\"b\",\"b\"]]");
     // The bindings the engine knows, and how the page shows one
     DTR_ASSERT_EQ_STR(
         prv_js(
@@ -3012,11 +3079,10 @@ static void test_cart_buttons_text(void)
     snprintf(code, sizeof(code), "JSON.stringify(cartButtons.withButton(%s, 'jump'))", BASE);
     DTR_ASSERT(strstr(prv_js(con, code), "[\\\"KEY_Z\\\"],\\n      \\\"jump\\\": []\\n    }") !=
                NULL);
-    DTR_ASSERT_EQ_STR(
-        prv_js(con, "cartButtons.withButton('{ \"title\": \"A\" }', 'jump')"),
-        "{ \"title\": \"A\", \"input\": { \"default_mappings\": { \"jump\": [] } } }");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cartButtons.withButton('{ \"title\": \"A\" }', 'jump')"),
+                      "{ \"title\": \"A\", \"input\": { \"mappings\": { \"jump\": [] } } }");
     DTR_ASSERT_EQ_STR(prv_js(con, "cartButtons.withButton('{ \"input\": {} }', 'jump')"),
-                      "{ \"input\": { \"default_mappings\": { \"jump\": [] } } }");
+                      "{ \"input\": { \"mappings\": { \"jump\": [] } } }");
     DTR_ASSERT_EQ_STR(prv_js(con, "String(cartButtons.withButton('{ \"input\": 4 }', 'jump'))"),
                       "null");
     // A binding more, and one fewer: the list is written on one line, the rest is as it was
@@ -3051,7 +3117,7 @@ static void test_cart_buttons_text(void)
                       "\\\"PAD_LEFT\\\"],\\n      \\\"fire\\\": [\\\"KEY_Z\\\"]\\n    }") != NULL);
     snprintf(code, sizeof(code), "JSON.stringify(cartButtons.withoutButton(%s, 'left'))", BASE);
     DTR_ASSERT(strstr(prv_js(con, code),
-                      "\\\"default_mappings\\\": {\\n      \\\"a \\\\\\\"b\\\\\\\"\\\": "
+                      "\\\"mappings\\\": {\\n      \\\"a \\\\\\\"b\\\\\\\"\\\": "
                       "[\\\"KEY_Z\\\"]\\n    }") != NULL);
     snprintf(code,
              sizeof(code),
@@ -3064,20 +3130,20 @@ static void test_cart_buttons_text(void)
     // Every name of the list counts, of a member that is no list too: none is given twice,
     // and a new button does not take the place of what has its name
     (void)prv_js(con,
-                 "globalThis.ODD = '{\"input\":{\"default_mappings\":{\"a\":[\"KEY_Z\"],"
+                 "globalThis.ODD = '{\"input\":{\"mappings\":{\"a\":[\"KEY_Z\"],"
                  "\"b\":4,\"__proto__\":[\"KEY_C\"]}}}';"
-                 "globalThis.DUP = '{\"input\":{\"default_mappings\":{\"a\":[\"KEY_Z\"],"
+                 "globalThis.DUP = '{\"input\":{\"mappings\":{\"a\":[\"KEY_Z\"],"
                  "\"b\":[],\"a\":[\"KEY_X\"]}}}';"
-                 "globalThis.ONE = '{\"input\":{\"default_mappings\":{\"a\":[\"KEY_Z\"]}}}'; 0");
+                 "globalThis.ONE = '{\"input\":{\"mappings\":{\"a\":[\"KEY_Z\"]}}}'; 0");
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "[cartButtons.namesOf(JSON.parse(ODD)).join(),"
-                             " cartButtons.namesOf({input: {default_mappings: [1]}}).join(),"
+                             " cartButtons.namesOf({input: {mappings: [1]}}).join(),"
                              " cartButtons.withButton(ODD, 'a'), cartButtons.withButton(ODD, 'b'),"
                              " cartButtons.withButtonNamed(ODD, 'a', 'b'),"
                              " cartButtons.withButtonNamed(ONE, 'a', 'a') === ONE].join('|')"),
                       "a,b,__proto__|||||true");
     DTR_ASSERT_EQ_STR(prv_js(con, "cartButtons.withButton(ODD, 'c')"),
-                      "{\"input\":{\"default_mappings\":{\"a\":[\"KEY_Z\"],\"b\":4,"
+                      "{\"input\":{\"mappings\":{\"a\":[\"KEY_Z\"],\"b\":4,"
                       "\"__proto__\":[\"KEY_C\"],\"c\": []}}}");
     // A name like `__proto__` is one like another
     DTR_ASSERT_EQ_STR(
@@ -3097,9 +3163,9 @@ static void test_cart_buttons_text(void)
                              "[cartButtons.withoutButton(ONE, 'a'),"
                              " cartButtons.withoutButton(DUP, 'a'),"
                              " cartButtons.withButtonNamed(DUP, 'a', 'c')].join('|')"),
-                      "{\"input\":{\"default_mappings\":{}}}|"
-                      "{\"input\":{\"default_mappings\":{\"b\":[]}}}|"
-                      "{\"input\":{\"default_mappings\":{\"b\":[],\"c\":[\"KEY_X\"]}}}");
+                      "{\"input\":{\"mappings\":{}}}|"
+                      "{\"input\":{\"mappings\":{\"b\":[]}}}|"
+                      "{\"input\":{\"mappings\":{\"b\":[],\"c\":[\"KEY_X\"]}}}");
     snprintf(code, sizeof(code), "JSON.stringify(cartButtons.withoutButton(%s, 'a \"b\"'))", BASE);
     DTR_ASSERT(strstr(prv_js(con, code),
                       "{\\n      \\\"left\\\": [\\\"KEY_LEFT\\\", \\\"PAD_LEFT\\\"]\\n    }") !=
@@ -3115,7 +3181,7 @@ static void test_cart_page_buttons(void)
                                "  \"title\": \"Score keeper\",\n"
                                "  \"code\": \"dist/main.js\",\n"
                                "  \"input\": {\n"
-                               "    \"default_mappings\": {\n"
+                               "    \"mappings\": {\n"
                                "      \"left\": [\"KEY_LEFT\", \"PAD_LEFT\"]\n"
                                "    }\n"
                                "  },\n"
@@ -3303,7 +3369,7 @@ static void test_cart_page_buttons(void)
     // A button holds eight bindings and a game 32 buttons: + does nothing past that
     snprintf(code,
              sizeof(code),
-             "'{\"input\": {\"default_mappings\": {' + Array.from({length: 32}, (_, at) => "
+             "'{\"input\": {\"mappings\": {' + Array.from({length: 32}, (_, at) => "
              "'\"b' + at + '\": [' + Array.from({length: at === 0 ? 8 : 0}, () => '\"KEY_Z\"')"
              ".join() + ']').join() + '}}}'");
     {
@@ -13246,7 +13312,7 @@ static void test_asset_problems(void)
     // The size of a tile is where an object's cell is: with another size it is looked at again
     (void)prv_js(con,
                  "globalThis.keptConfig = sys.config; "
-                 "sys.config = (name) => (name === 'sprites.tile_w' ? 4 : "
+                 "sys.config = (name) => (name === 'sprites.tileW' ? 4 : "
                  "globalThis.keptConfig(name)); 0");
     prv_frames(con, 25);
     DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(problems.placeText).join()"),
@@ -21906,6 +21972,7 @@ int main(void)
     DTR_RUN_TEST(test_unreadable_file_fixed_in_the_code_tab);
     DTR_RUN_TEST(test_names_files_in_cart_json);
     DTR_RUN_TEST(test_says_the_cart_format);
+    DTR_RUN_TEST(test_cart_json_new_names);
     DTR_RUN_TEST(test_names_no_file_that_does_not_load);
     DTR_RUN_TEST(test_png_sheet_saves_as_png);
     DTR_RUN_TEST(test_opens_the_flagship_example);

@@ -18,10 +18,10 @@
     "tileH": 8
   },
   "audio": {
-    "channels": 4
+    "enabled": true
   },
   "input": {
-    "default_mappings": {}
+    "mappings": {}
   },
   "code": "dist/main.js",
   "maps": [],
