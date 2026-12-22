@@ -3,7 +3,7 @@
 // The button, and the controls made of buttons: the toggle that stays down,
 // the choice of one among several, the tick box.
 
-import { ControlOpts, control, focus } from './core.js';
+import { type ControlOpts, control, focus } from './core.js';
 import { drawingOnOn, edge, fill, ink, print, textMid, textW } from './text.js';
 import { size, theme } from './theme.js';
 
@@ -13,15 +13,15 @@ export type Icon = number[][];
 /** What a button takes. */
 export interface ButtonOpts extends ControlOpts {
     /** `accent` is the one bright button of a screen; `danger` stops or deletes. */
-    kind?: 'plain' | 'accent' | 'danger';
+    kind?: 'plain' | 'accent' | 'danger' | undefined;
     /** It shows a state that is on: the tool chosen, a switch set. */
-    on?: boolean;
+    on?: boolean | undefined;
     /** A picture before the label, or alone when the label is empty. */
-    icon?: Icon;
+    icon?: Icon | undefined;
     /** The picture after the label instead: a drop-down's arrow. */
-    iconAfter?: boolean;
+    iconAfter?: boolean | undefined;
     /** Show the key after the label: `PLAY · F5`. */
-    showKey?: boolean;
+    showKey?: boolean | undefined;
 }
 
 /** What the mouse did to a button this frame. */
@@ -96,7 +96,7 @@ export function drawButton(
     let left = rect.x + Math.floor((rect.w - wide) / 2);
     const drawIcon = (icon: Icon): void => {
         const top = rect.y + Math.floor((rect.h - size.icon) / 2);
-        for (const [runX, runY, len] of icon) {
+        for (const [runX = 0, runY = 0, len = 0] of icon) {
             gfx.line(left + runX, top + runY, left + runX + len - 1, top + runY, ink(col));
         }
         left += iconW + size.gap;

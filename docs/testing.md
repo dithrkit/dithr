@@ -198,7 +198,8 @@ states in one picture.
 And `packages/sdk/test/uikit.test.js` holds it to what a game needs: nothing
 imported from outside its folder, the lint rules of a new project, and a new
 project that imports `@dithrkit/sdk/uikit`, type-checks under its strict
-settings and builds.
+settings and under the stricter ones `tsc --init` suggests, and builds, from an
+installed SDK and from a linked one.
 
 Two tests check the views that draw a scaled copy of the project's content
 against the code that drew them before it was optimised: the map view at zoom

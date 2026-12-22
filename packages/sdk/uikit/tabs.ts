@@ -5,8 +5,8 @@
 // saved", a small picture for a state, counts of errors and warnings, and a
 // cross that closes it.
 
-import { Changed, Icon } from './button.js';
-import { ControlOpts, control } from './core.js';
+import type { Changed, Icon } from './button.js';
+import { type ControlOpts, control } from './core.js';
 import { drawRuns, fill, print, textMid, textW } from './text.js';
 import { size, theme } from './theme.js';
 

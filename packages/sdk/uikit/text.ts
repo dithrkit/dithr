@@ -114,7 +114,7 @@ export function edge(rect: DithrRect, col: number): void {
 /** Draw a picture of one colour from its rows of lit pixels, [x, y, length], at a corner. */
 export function drawRuns(runs: number[][], x: number, y: number, colour: number): void {
     const col = ink(colour);
-    for (const [runX, runY, len] of runs) {
+    for (const [runX = 0, runY = 0, len = 0] of runs) {
         gfx.line(x + runX, y + runY, x + runX + len - 1, y + runY, col);
     }
 }

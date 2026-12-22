@@ -177,8 +177,10 @@ function inInstalledPackages(root, real) {
 }
 
 /**
- * Check that a build read only files of the project, or of a package in the
- * node_modules of the project or of a folder above it. Anything else, such as
+ * Check that a build read only files of the project, of a package in the
+ * node_modules of the project or of a folder above it, or of this SDK's control
+ * kit (`@dithrkit/sdk/uikit`), wherever the SDK is: a project that links to an
+ * SDK outside it, as `npm link` does, uses its kit too. Anything else, such as
  * `import "../../notes.json"`, would end up in the bundle and in every export.
  * When a build read such a file its output is deleted.
  *
@@ -196,6 +198,7 @@ function checkInputs(metafile, cartDir, outFile) {
         return [];
     }
     const root = fs.realpathSync(path.resolve(cartDir));
+    const kit = realPathOrParent(path.join(__dirname, "..", "uikit"));
     const outside = [];
     for (const input of inputs) {
         // A virtual module such as "data:...", not a file (but "C:\..." is one)
@@ -203,6 +206,7 @@ function checkInputs(metafile, cartDir, outFile) {
         const real = realPathOrParent(path.resolve(root, input));
         if (isInsideDir(root, real)) continue;
         if (inInstalledPackages(root, real)) continue;
+        if (isInsideDir(kit, real)) continue;
         outside.push(input);
     }
     if (outside.length > 0) fs.rmSync(outFile, { force: true });

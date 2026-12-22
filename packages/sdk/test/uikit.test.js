@@ -10,10 +10,10 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const esbuild = require("esbuild");
 const ts = require("typescript");
 const { ESLint } = require("eslint");
 const config = require("../configs/eslint.config.js");
+const { buildSync } = require("../lib/build-helper.js");
 const { scaffoldProject } = require("../lib/scaffold.js");
 
 const SDK = path.resolve(__dirname, "..");
@@ -24,17 +24,46 @@ function kitFiles() {
     return fs.readdirSync(KIT).filter((name) => name.endsWith(".ts"));
 }
 
-/** A new project, as `dithrkit create` makes it, with the SDK linked in its node_modules. */
-function project(t, main) {
+/**
+ * A new project, as `dithrkit create` makes it, with the SDK in its
+ * node_modules: copied there as npm installs it, or with `linked` a link to
+ * this SDK, as `npm link` makes.
+ */
+function project(t, main, { linked = false } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-uikit-"));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const dir = path.join(root, "game");
     fs.mkdirSync(path.join(dir, "src"), { recursive: true });
     scaffoldProject({ dir, name: "Kit Game", safeName: "kit-game", template: "blank" });
-    fs.mkdirSync(path.join(dir, "node_modules", "@dithrkit"), { recursive: true });
-    fs.symlinkSync(SDK, path.join(dir, "node_modules", "@dithrkit", "sdk"), "junction");
+    const installed = path.join(dir, "node_modules", "@dithrkit", "sdk");
+    fs.mkdirSync(path.dirname(installed), { recursive: true });
+    if (linked) {
+        fs.symlinkSync(SDK, installed, "junction");
+    } else {
+        for (const part of ["package.json", "configs", "types", "uikit"]) {
+            fs.cpSync(path.join(SDK, part), path.join(installed, part), { recursive: true });
+        }
+    }
     fs.writeFileSync(path.join(dir, "src", "main.ts"), main);
     return dir;
+}
+
+/** What TypeScript says of a project, with `options` over its tsconfig.json. */
+function typeErrors(dir, options = {}) {
+    const file = ts.findConfigFile(dir, ts.sys.fileExists, "tsconfig.json");
+    const parsed = ts.getParsedCommandLineOfConfigFile(file, options, {
+        ...ts.sys,
+        onUnRecoverableConfigFileDiagnostic: () => {},
+    });
+    assert.deepEqual(parsed.errors, []);
+    const program = ts.createProgram(parsed.fileNames, parsed.options);
+    // The kit is checked too: it is TypeScript, not declarations
+    const kit = program.getSourceFiles().filter((f) => /\/uikit\/[a-z_]+\.ts$/.test(f.fileName));
+    assert.equal(kit.length, kitFiles().length);
+    return ts.getPreEmitDiagnostics(program).map((d) => {
+        const where = d.file ? `${path.basename(d.file.fileName)}: ` : "";
+        return where + ts.flattenDiagnosticMessageText(d.messageText, "\n");
+    });
 }
 
 /** A game that draws a button and a slider with the kit. */
@@ -55,7 +84,7 @@ export { _draw };
 
 test("the kit has every module its index lists", () => {
     const index = fs.readFileSync(path.join(KIT, "index.ts"), "utf8");
-    const listed = [...index.matchAll(/from '\.\/([a-z]+)\.js'/g)].map((m) => `${m[1]}.ts`);
+    const listed = [...index.matchAll(/from '\.\/([a-z_]+)\.js'/g)].map((m) => `${m[1]}.ts`);
     assert.deepEqual(
         [...listed].sort(),
         kitFiles()
@@ -67,7 +96,13 @@ test("the kit has every module its index lists", () => {
 test("the kit imports nothing from outside its folder", () => {
     for (const name of kitFiles()) {
         const source = fs.readFileSync(path.join(KIT, name), "utf8");
-        for (const [, from] of source.matchAll(/^(?:import|export)[^;]*?from '([^']+)'/gms)) {
+        // Every module an import or an export names, `import './x.js'` and `import('x')` too
+        const named = [
+            ...source.matchAll(/^(?:import\b[^;]*?|export\b[^;]*?\bfrom\s*)['"]([^'"]+)['"]/gm),
+            ...source.matchAll(/\bimport\s*\(\s*['"`]([^'"`]+)/g),
+        ];
+        assert.ok(name === "theme.ts" || named.length > 0, name);
+        for (const [, from] of named) {
             assert.match(from, /^\.\/[a-z_]+\.js$/, `${name} imports ${from}`);
         }
     }
@@ -90,36 +125,30 @@ test("the kit passes the lint rules of a new project", async () => {
     }
 });
 
-test("a new project that imports the kit type-checks and builds", (t) => {
-    const dir = project(t, GAME);
-
-    const file = ts.findConfigFile(dir, ts.sys.fileExists, "tsconfig.json");
-    const parsed = ts.getParsedCommandLineOfConfigFile(
-        file,
-        {},
-        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
-    );
-    assert.deepEqual(parsed.errors, []);
-    const program = ts.createProgram(parsed.fileNames, parsed.options);
-    // The kit was checked too, under the project's strict settings
-    assert.ok(program.getSourceFiles().some((f) => f.fileName.endsWith("/uikit/core.ts")));
-    const problems = ts
-        .getPreEmitDiagnostics(program)
-        .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
-    assert.deepEqual(problems, []);
-
-    const out = path.join(dir, "dist", "main.js");
-    esbuild.buildSync({
-        entryPoints: [path.join(dir, "src", "main.ts")],
-        bundle: true,
-        format: "esm",
-        target: "es2020",
-        outfile: out,
-        logLevel: "silent",
-    });
-    const bundle = fs.readFileSync(out, "utf8");
-    assert.match(bundle, /function drawButton\(/);
-    assert.match(bundle, /function slider\(/);
-    // What the game doesn't use is left out
-    assert.doesNotMatch(bundle, /function textField\(/);
+test("a new project that imports the kit type-checks", (t) => {
+    assert.deepEqual(typeErrors(project(t, GAME)), []);
 });
+
+test("the kit type-checks under the settings tsc --init suggests", (t) => {
+    const dir = project(t, GAME);
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ ...pkg, type: "module" }));
+    const options = {
+        noUncheckedIndexedAccess: true,
+        exactOptionalPropertyTypes: true,
+        verbatimModuleSyntax: true,
+    };
+    assert.deepEqual(typeErrors(dir, options), []);
+});
+
+for (const linked of [false, true]) {
+    test(`dithrkit build bundles the kit from ${linked ? "a linked" : "an installed"} SDK`, (t) => {
+        const dir = project(t, GAME, { linked });
+        assert.equal(buildSync(dir, { quiet: true }), true);
+        const bundle = fs.readFileSync(path.join(dir, "dist", "main.js"), "utf8");
+        assert.match(bundle, /function drawButton\(/);
+        assert.match(bundle, /function slider\(/);
+        // What the game doesn't use is left out
+        assert.doesNotMatch(bundle, /function textField\(/);
+    });
+}
