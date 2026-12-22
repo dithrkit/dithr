@@ -58,13 +58,13 @@ my-game/
         "flagNames": ["solid", "lamp"], // what flags 0 and 1 are for (optional)
         "tileW": 8, // tile width in pixels  (default 8)
         "tileH": 8, // tile height in pixels (default 8)
-        "sheetW": 128, // size of a .hex sheet all on one line (default 128)
+        "sheetW": 128, // old: size of a .hex sheet all on one line (default 128)
         "sheetH": 128,
     },
 
     // --- Audio ---
     "audio": {
-        "channels": 4, // 0 turns sound off; any other value leaves it on
+        "enabled": true, // false turns sound off (default true)
         "sfx": "sfx.json", // synth sound effects saved by the editor
         "music": "music.json", // synth music patterns saved by the editor
     },
@@ -80,9 +80,9 @@ my-game/
         "indent": 2, // spaces the code editor indents by, 1 to 8
     },
 
-    // --- Input mappings ---
+    // --- The game's buttons ---
     "input": {
-        "default_mappings": {
+        "mappings": {
             "left": ["KEY_LEFT", "KEY_A", "PAD_LEFT"],
             "right": ["KEY_RIGHT", "KEY_D", "PAD_RIGHT"],
             "up": ["KEY_UP", "KEY_W", "PAD_UP"],
@@ -115,46 +115,62 @@ my-game/
 
 ### Field reference
 
-| Field                    | Type   | Default      | Description                                                              |
-| ------------------------ | ------ | ------------ | ------------------------------------------------------------------------ |
-| `title`                  | string | `"Untitled"` | Window title and `cart.title()` return value                             |
-| `author`                 | string | `""`         | `cart.author()` return value                                             |
-| `version`                | string | `""`         | `cart.version()` return value                                            |
-| `description`            | string | `""`         | Not used at runtime                                                      |
-| `id`                     | string | `""`         | SDL app identifier (reverse-DNS, e.g. `com.example.app`)                 |
-| `label`                  | string | —            | Art for the cartridge picture (see [Label art](#label-art))              |
-| `display.width`          | int    | 320          | Framebuffer width in pixels                                              |
-| `display.height`         | int    | 180          | Framebuffer height in pixels                                             |
-| `display.windowWidth`    | int    | width × 3    | Window width; caps the canvas on web (see below)                         |
-| `display.windowHeight`   | int    | height × 3   | Window height; caps the canvas on web (see below)                        |
-| `display.scaleMode`      | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, `"overscan"` or `"expand"`      |
-| `display.fullscreen`     | bool   | `false`      | Start in fullscreen on native platforms; web ignores it                  |
-| `display.vsync`          | bool   | `true`       | Show frames on the display's refresh (`sys.setVsync`); web always does   |
-| `display.palette`        | string | —            | Palette file (see [Palette](#palette))                                   |
-| `timing.fps`             | int    | 60           | Target frames per second                                                 |
-| `timing.ups`             | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)                      |
-| `sprites.sheet`          | string | —            | Sprite sheet, a PNG or a `.hex` file (see [Sprite sheet](#sprite-sheet)) |
-| `sprites.flags`          | string | —            | Sprite flags file, `flags.hex` (see [Sprite flags](#sprite-flags))       |
-| `sprites.flagNames`      | array  | —            | Names of the flags, for the editor (see [Sprite flags](#sprite-flags))   |
-| `sprites.tileW`          | int    | 8            | Sprite tile width                                                        |
-| `sprites.tileH`          | int    | 8            | Sprite tile height                                                       |
-| `sprites.sheetW`         | int    | 128          | Width in pixels of a `.hex` sheet that is all on one line                |
-| `sprites.sheetH`         | int    | 128          | Height in pixels of a `.hex` sheet that is all on one line               |
-| `audio.channels`         | int    | 4            | 0 turns sound off. The synth always has 4 channels                       |
-| `audio.sfx`              | string | —            | Synth sound effects file (see [Sound and music](#sound-and-music))       |
-| `audio.music`            | string | —            | Synth music patterns file (see [Sound and music](#sound-and-music))      |
-| `web.shell`              | string | —            | Custom web export shell (see the CLI guide)                              |
-| `web.toolbar`            | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                                 |
-| `editor.indent`          | int    | 2            | Spaces the editor indents code by, 1 to 8 (see below)                    |
-| `input.default_mappings` | object | `{}`         | Action name → array of binding strings                                   |
-| `runtime.memoryLimitMB`  | int    | 64           | JS heap limit; a larger value is cut to the build's ceiling (64)         |
-| `runtime.stackLimitKB`   | int    | 512          | JS stack limit; a larger value is cut to the build's ceiling (512)       |
-| `code`                   | string | —            | Path to the bundled JS file (relative to cart.json)                      |
-| `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                       |
-| `startMap`               | string | —            | The file in `maps` the game starts on; the first one by default          |
-| `fonts`                  | array  | `[]`         | Font file paths (see [Fonts](#fonts))                                    |
-| `cartFormat`             | int    | 0            | The format of the cart's files (see [Cart format](#cart-format))         |
-| `sealed`                 | bool   | —            | Written by an export without its source: it plays, and is never edited   |
+| Field                   | Type   | Default      | Description                                                                            |
+| ----------------------- | ------ | ------------ | -------------------------------------------------------------------------------------- |
+| `title`                 | string | `"Untitled"` | Window title and `cart.title()` return value                                           |
+| `author`                | string | `""`         | `cart.author()` return value                                                           |
+| `version`               | string | `""`         | `cart.version()` return value                                                          |
+| `description`           | string | `""`         | Not used at runtime                                                                    |
+| `id`                    | string | `""`         | SDL app identifier (reverse-DNS, e.g. `com.example.app`)                               |
+| `label`                 | string | —            | Art for the cartridge picture (see [Label art](#label-art))                            |
+| `display.width`         | int    | 320          | Framebuffer width in pixels                                                            |
+| `display.height`        | int    | 180          | Framebuffer height in pixels                                                           |
+| `display.windowWidth`   | int    | width × 3    | Window width; caps the canvas on web (see below)                                       |
+| `display.windowHeight`  | int    | height × 3   | Window height; caps the canvas on web (see below)                                      |
+| `display.scaleMode`     | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, `"overscan"` or `"expand"`                    |
+| `display.fullscreen`    | bool   | `false`      | Start in fullscreen on native platforms; web ignores it                                |
+| `display.vsync`         | bool   | `true`       | Show frames on the display's refresh (`sys.setVsync`); web always does                 |
+| `display.palette`       | string | —            | Palette file (see [Palette](#palette))                                                 |
+| `timing.fps`            | int    | 60           | Target frames per second                                                               |
+| `timing.ups`            | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)                                    |
+| `sprites.sheet`         | string | —            | Sprite sheet, a PNG or a `.hex` file (see [Sprite sheet](#sprite-sheet))               |
+| `sprites.flags`         | string | —            | Sprite flags file, `flags.hex` (see [Sprite flags](#sprite-flags))                     |
+| `sprites.flagNames`     | array  | —            | Names of the flags, for the editor (see [Sprite flags](#sprite-flags))                 |
+| `sprites.tileW`         | int    | 8            | Sprite tile width                                                                      |
+| `sprites.tileH`         | int    | 8            | Sprite tile height                                                                     |
+| `sprites.sheetW`        | int    | 128          | Old: width of a `.hex` sheet saved all on one line (see [Sprite sheet](#sprite-sheet)) |
+| `sprites.sheetH`        | int    | 128          | Old: height of a `.hex` sheet saved all on one line                                    |
+| `audio.enabled`         | bool   | `true`       | `false` turns sound off                                                                |
+| `audio.sfx`             | string | —            | Synth sound effects file (see [Sound and music](#sound-and-music))                     |
+| `audio.music`           | string | —            | Synth music patterns file (see [Sound and music](#sound-and-music))                    |
+| `web.shell`             | string | —            | Custom web export shell (see the CLI guide)                                            |
+| `web.toolbar`           | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                                               |
+| `editor.indent`         | int    | 2            | Spaces the editor indents code by, 1 to 8 (see below)                                  |
+| `input.mappings`        | object | `{}`         | Button name → array of binding strings                                                 |
+| `runtime.memoryLimitMB` | int    | 64           | JS heap limit; a larger value is cut to the build's ceiling (64)                       |
+| `runtime.stackLimitKB`  | int    | 512          | JS stack limit; a larger value is cut to the build's ceiling (512)                     |
+| `code`                  | string | —            | Path to the bundled JS file (relative to cart.json)                                    |
+| `maps`                  | array  | `[]`         | Map file paths (see [Maps](#maps))                                                     |
+| `startMap`              | string | —            | The file in `maps` the game starts on; the first one by default                        |
+| `fonts`                 | array  | `[]`         | Font file paths (see [Fonts](#fonts))                                                  |
+| `cartFormat`            | int    | 0            | The format of the cart's files (see [Cart format](#cart-format))                       |
+| `sealed`                | bool   | —            | Written by an export without its source: it plays, and is never edited                 |
+
+### Old names
+
+Two members had other names. A `cart.json` with an old name still loads as it
+did, and the editor gives the member its new name, where it is, the next time it
+changes `cart.json` itself (the CART page, a file it names, the format). A
+`cart.json` you save from the CODE tab is kept as you typed it. If a section has
+both, the new name is read.
+
+| Was                      | Is now           | Note                              |
+| ------------------------ | ---------------- | --------------------------------- |
+| `input.default_mappings` | `input.mappings` |                                   |
+| `audio.channels`         | `audio.enabled`  | 0 was off and any other number on |
+
+`sprites.sheetW` and `sprites.sheetH` are only for a `.hex` sheet that dithr 0.11
+or earlier saved all on one line, and do nothing for any other.
 
 ### Limits
 
@@ -168,7 +184,7 @@ noted, reset to the default), with a log message for some.
 | `timing.fps`                    | 15 to 60                                                                 |
 | `timing.ups`                    | 15 to 240                                                                |
 | `sprites.tileW`, `tileH`        | 4 to 64; otherwise 8                                                     |
-| `input.default_mappings`        | 32 actions, each with up to 8 bindings; the rest are ignored             |
+| `input.mappings`                | 32 buttons, each with up to 8 bindings; the rest are ignored             |
 | `maps`                          | 32 maps                                                                  |
 | `fonts`                         | 16 fonts; the rest are not loaded                                        |
 | `cart.save` keys and values     | 64 keys of up to 63 bytes, with values of up to 4095 bytes               |
@@ -471,7 +487,7 @@ skipped with a log message.
 
 ### Binding string format
 
-Each binding string in `default_mappings` has one of these forms:
+Each binding string in `input.mappings` has one of these forms:
 
 | Format            | Examples                         | Description    |
 | ----------------- | -------------------------------- | -------------- |
@@ -588,7 +604,7 @@ when its editor saves the file again.
 | ------ | --------------------------------- | --------------------------------------------------------------------- |
 | 0      | Nothing: there is no `cartFormat` | Any form up to the version that saved them                            |
 | 1      | Exports from 0.10 to 0.14         | As 0.10 saved them; from 0.13 on, also 16 flags, 128 sounds and waves |
-| 2      | Every project and export since    | 256 sounds and 256 music patterns                                     |
+| 2      | Every project and export since    | 256 sounds and 256 music patterns; `input.mappings`, `audio.enabled`  |
 
 dithr 0.14 and earlier refuse a newer cart file, but not a newer project folder:
 they open a format 2 project, and skip the files they can't read.

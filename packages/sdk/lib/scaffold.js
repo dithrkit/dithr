@@ -46,9 +46,9 @@ function scaffoldProject({ dir, name, safeName, template }) {
         },
         timing: { fps: 60 },
         sprites: { tileW: 8, tileH: 8 },
-        audio: { channels: 4 },
+        audio: { enabled: true },
         input: {
-            default_mappings: {
+            mappings: {
                 left: ["KEY_LEFT", "KEY_A", "PAD_LEFT"],
                 right: ["KEY_RIGHT", "KEY_D", "PAD_RIGHT"],
                 up: ["KEY_UP", "KEY_W", "PAD_UP"],

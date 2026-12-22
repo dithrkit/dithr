@@ -1,7 +1,7 @@
 // ─── The buttons of a game, as cart.json has them ────────────────────────────
 //
 // A game asks for a button by a name (`input.btn('jump')`), and
-// `input.default_mappings` in cart.json says what presses it: keys, the
+// `input.mappings` in cart.json says what presses it: keys, the
 // buttons and sticks of a pad, buttons of the mouse. The settings' CART page
 // shows and changes them (cart_page.ts). What the names of the bindings are,
 // and how many there may be, is the engine's (src/input.c, src/cart.h).
@@ -9,8 +9,19 @@
 import { bytesOf } from './cart_form.js';
 import { removeMember, renameMember, setMember } from './json_edit.js';
 
-/** Where the buttons are in cart.json. */
-const MAPPINGS = ['input', 'default_mappings'];
+/** Where the buttons are in cart.json; writing it, the editor gives the old name the new one. */
+const MAPPINGS = ['input', 'mappings'];
+
+/**
+ * The buttons of a cart.json's `input`: `mappings`, or as they were named
+ * before, `default_mappings`. The new name wins, as for the engine.
+ */
+function mappingsOf(input: unknown): unknown {
+    if (typeof input !== 'object' || input === null) return undefined;
+    const own = (name: string): unknown => Object.entries(input).find(([key]) => key === name)?.[1];
+
+    return Object.keys(input).includes('mappings') ? own('mappings') : own('default_mappings');
+}
 
 /** The most buttons the engine reads, and the most bindings of one: the rest are ignored. */
 export const MAX_BUTTONS = 32;
@@ -156,8 +167,7 @@ function bindingOf(value: unknown): string {
  * them. A member that is no list is none, as for the engine.
  */
 export function buttonsOf(cart: unknown): GameButton[] {
-    const input = (cart as { input?: unknown } | null)?.input;
-    const all = (input as { default_mappings?: unknown } | null | undefined)?.default_mappings;
+    const all = mappingsOf((cart as { input?: unknown } | null)?.input);
 
     if (typeof all !== 'object' || all === null) return [];
     return Object.entries(all)
@@ -166,12 +176,11 @@ export function buttonsOf(cart: unknown): GameButton[] {
 }
 
 /**
- * Every name `input.default_mappings` has, a list or not: a button is not
+ * Every name `input.mappings` has, a list or not: a button is not
  * given the name of one of them, as a file reads one member for a name.
  */
 export function namesOf(cart: unknown): string[] {
-    const input = (cart as { input?: unknown } | null)?.input;
-    const all = (input as { default_mappings?: unknown } | null | undefined)?.default_mappings;
+    const all = mappingsOf((cart as { input?: unknown } | null)?.input);
 
     return typeof all === 'object' && all !== null && !Array.isArray(all) ? Object.keys(all) : [];
 }
@@ -243,8 +252,7 @@ function parsed(text: string): unknown {
 
 /** The bindings of a button as the file has them, whatever they are; null when it has no such list. */
 function fileBindings(text: string, name: string): unknown[] | null {
-    const all = (parsed(text) as { input?: { default_mappings?: unknown } } | null)?.input
-        ?.default_mappings;
+    const all = mappingsOf((parsed(text) as { input?: unknown } | null)?.input);
     // By its own members: `__proto__` is a name like another in a file
     const list =
         typeof all === 'object' && all !== null

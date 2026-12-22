@@ -1,6 +1,6 @@
 # Settling the cart format: design and order of work
 
-Status: **in progress.** Agreed in December 2026. Section 2 is built. It is the roadmap's "a cart format
+Status: **in progress.** Agreed in December 2026. Sections 2 and 3 are built. It is the roadmap's "a cart format
 that has settled, and then 1.0".
 
 The aim is a promise that can be kept from 1.0 on:
@@ -115,7 +115,8 @@ Kept as they are:
 One PR each, each opened after the one before is merged:
 
 1. **The format number in every project** (section 2). Done.
-2. **The names** (section 3).
+2. **The names** (section 3). Done, with `sys.config`'s paths made `cart.json`'s own
+   too (`sprites.tileW`, `sprites.tileH`, `audio.enabled`).
 3. **Unknown keys and the schema** (section 4).
 4. **The fixed projects, their tests and the promise** (section 5). Format 1
    and 2 projects are made here; 1 is the oldest form the current loaders still

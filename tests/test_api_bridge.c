@@ -2633,10 +2633,22 @@ static void test_sys_config_audio(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_sys_api_register);
-    tc->con.cart->audio.channels = 4;
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('audio.channels')"), 4);
+    tc->con.cart->audio.enabled = true;
+    DTR_ASSERT(prv_eval_bool(tc, "sys.config('audio.enabled') === true"));
+    tc->con.cart->audio.enabled = false;
+    DTR_ASSERT(prv_eval_bool(tc, "sys.config('audio.enabled') === false"));
+    DTR_ASSERT(prv_eval_bool(tc, "sys.config().audio.enabled === false"));
     DTR_ASSERT(prv_eval_bool(tc, "sys.config('audio.frequency') === undefined"));
-    DTR_ASSERT(prv_eval_bool(tc, "Object.keys(sys.config().audio).join() === 'channels'"));
+    DTR_ASSERT(prv_eval_bool(tc, "Object.keys(sys.config().audio).join() === 'enabled'"));
+    // The paths are cart.json's own: the old ones are gone
+    tc->con.cart->sprites.tile_w = 16;
+    tc->con.cart->sprites.tile_h = 12;
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('sprites.tileW')"), 16);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('sprites.tileH')"), 12);
+    DTR_ASSERT(prv_eval_bool(tc, "Object.keys(sys.config().sprites).join() === 'tileW,tileH'"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "['sprites.tile_w', 'sprites.tile_h', 'audio.channels']"
+                             ".every((path) => sys.config(path) === undefined)"));
     prv_teardown(tc);
     DTR_PASS();
 }
