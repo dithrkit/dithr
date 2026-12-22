@@ -6,7 +6,12 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const test = require("node:test");
 
-const { CartFileError, MAX_CART_FILE_BYTES, readCartFile } = require("../lib/cart-reader.js");
+const {
+    CartFileError,
+    MAX_CART_FILE_BYTES,
+    cartFileSizeProblem,
+    readCartFile,
+} = require("../lib/cart-reader.js");
 const { writeZip } = require("../lib/cart-writer.js");
 const { deflated, rawZip } = require("./raw-zip.js");
 
@@ -69,7 +74,13 @@ test("readCartFile refuses what isn't a whole, plain cart file", () => {
     refuses(Buffer.alloc(0), /Not a cart file/);
     const good = writeZip([text("cart.json", "{}")]);
     refuses(good.subarray(0, good.length - 1), /Not a cart file/);
-    refuses(Buffer.alloc(MAX_CART_FILE_BYTES + 1), /too large/);
+    // At most 4 MiB, picture and all, said as the player says it
+    refuses(
+        Buffer.alloc(MAX_CART_FILE_BYTES + 1),
+        /The cart file is 4\.1 MiB; the most a cart file may be is 4 MiB\./,
+    );
+    refuses(Buffer.alloc(MAX_CART_FILE_BYTES), /Not a cart file/);
+    assert.equal(cartFileSizeProblem(MAX_CART_FILE_BYTES), "");
 
     // Zip64: a locator before the end record
     const locator = Buffer.alloc(20);
@@ -311,13 +322,9 @@ test("readCartFile reads a cart file with a picture in front of it", () => {
 
 test("readCartFile enforces the engine's limits", () => {
     const big = Buffer.alloc(32 * 1024 * 1024 + 1);
-    refuses(rawZip([{ name: "big", data: big }]), /too large/);
     const full = Buffer.alloc(32 * 1024 * 1024);
-    const two = [0, 1].map((idx) => ({ name: `f${idx}`, data: full }));
-    assert.equal(readCartFile(rawZip(two)).length, 2);
-    refuses(rawZip([...two, text("one", "x")]), /too large unpacked/);
     // What counts is the size unpacked, however small the file is
-    refuses(rawZip([deflated("big", big)]), /too large/);
+    refuses(rawZip([deflated("big", big)]), /Entry too large/);
     const packed = [0, 1].map((idx) => deflated(`f${idx}`, full));
     assert.equal(readCartFile(rawZip(packed)).length, 2);
     refuses(rawZip([...packed, text("one", "x")]), /too large unpacked/);

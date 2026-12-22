@@ -133,6 +133,12 @@ function addDeflated(add) {
 
 const text = (name, contents) => ({ name, data: Buffer.from(contents) });
 
+/** A cart file of exactly this many bytes, holding one file */
+function cartFileOf(bytes) {
+    const around = rawZip([{ name: "big", data: Buffer.alloc(0) }]).length;
+    return rawZip([{ name: "big", data: Buffer.alloc(bytes - around) }]);
+}
+
 function samples() {
     const good = writeZip([text("cart.json", "{}")]);
     const cases = new Map();
@@ -156,7 +162,8 @@ function samples() {
     commented.writeUInt16LE(2, good.length - 2);
     add("comment", commented);
     add("at the entry limit", rawZip(Array.from({ length: 4096 }, (_, i) => text(`f${i}`, ""))));
-    add("file at its limit", rawZip([{ name: "big", data: Buffer.alloc(32 * 1024 * 1024) }]));
+    add("file at its limit", rawZip([deflated("big", Buffer.alloc(32 * 1024 * 1024))]));
+    add("cart file at its limit", cartFileOf(4 * 1024 * 1024));
 
     const picture = Buffer.concat([Buffer.alloc(100, 1), good]);
     picture.writeUInt32LE(100 + good.readUInt32LE(good.length - 6), picture.length - 6);
@@ -168,6 +175,7 @@ function samples() {
     addDeflated(add);
 
     // Refused
+    add("cart file over its limit", cartFileOf(4 * 1024 * 1024 + 1));
     add("not a zip", Buffer.from("not a zip"));
     add("a picture without a cart", drawCartridge({ title: "Hello" }));
     add("empty file", Buffer.alloc(0));
@@ -278,7 +286,7 @@ function samples() {
     add("file and folder", rawZip([text("a", "1"), text("a/b", "2")]));
     add("folder then file", rawZip([{ name: "a/" }, text("a", "1")]));
     add("too many entries", rawZip(Array.from({ length: 4097 }, (_, i) => text(`f${i}`, ""))));
-    add("file over its limit", rawZip([{ name: "big", data: Buffer.alloc(32 * 1024 * 1024 + 1) }]));
+    add("file over its limit", rawZip([deflated("big", Buffer.alloc(32 * 1024 * 1024 + 1))]));
     return cases;
 }
 

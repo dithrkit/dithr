@@ -18,9 +18,9 @@ const MAX_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRIES = 4096;
 const MAX_NAME_BYTES = 255;
-// The most a finished cart file may take. The player does not check it: it keeps
-// games quick to download, and leaves room to raise it later.
-const MAX_PACKED_BYTES = 16 * 1024 * 1024;
+// The most a finished cart file may take, picture and all
+// (CONSOLE_MAX_CART_PACKED_BYTES): the player refuses a larger one
+const MAX_PACKED_BYTES = 4 * 1024 * 1024;
 
 // Project files a cart with source carries beside its runtime files, so it can
 // be unpacked into a project again. Not the lock file: it is large, and
@@ -261,15 +261,15 @@ function writeCartFile(cartDir, options = {}) {
                   : fs.readFileSync(path.join(root, ...name.split("/"))),
     }));
     const file = writeZip(entries, options.picture);
-    const size = file.length - (options.picture?.length ?? 0);
-    if (size > MAX_PACKED_BYTES) {
-        const mib = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+    if (file.length > MAX_PACKED_BYTES) {
+        // Rounded up, as the player shows it, so a file just over shows as 4.1
+        const mib = (bytes) => `${(Math.ceil((bytes * 10) / (1024 * 1024)) / 10).toFixed(1)} MiB`;
         const largest = [...entries]
             .sort((a, b) => b.data.length - a.data.length)
             .slice(0, 3)
             .map(({ name, data }) => `${name} (${mib(data.length)})`);
         throw new Error(
-            `The cart file would take ${mib(size)}; the most is 16 MiB. ` +
+            `The cart file would take ${mib(file.length)}; the most is 4 MiB. ` +
                 `Its largest files, unpacked: ${largest.join(", ")}.`,
         );
     }

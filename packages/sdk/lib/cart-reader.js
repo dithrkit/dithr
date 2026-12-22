@@ -9,9 +9,31 @@ const { isPng } = require("./png.js");
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRIES = 4096;
-// The largest cart file the engine opens: every entry with its two headers
-// and longest name, the end record and the longest comment
-const MAX_CART_FILE_BYTES = MAX_TOTAL_BYTES + MAX_ENTRIES * (30 + 46 + 2 * 255) + 22 + 0xffff;
+// The largest cart file the engine opens, picture and all (CONSOLE_MAX_CART_PACKED_BYTES)
+const MAX_CART_FILE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * A size in MiB to one decimal, rounded up as the engine shows it, so a file
+ * just over the cap doesn't show as 4.0.
+ *
+ * @param {number} bytes
+ * @returns {string}
+ */
+function mibUp(bytes) {
+    return (Math.ceil((bytes * 10) / (1024 * 1024)) / 10).toFixed(1);
+}
+
+/**
+ * Why a cart file of this size can't run, in the engine's words, or "" if it can.
+ *
+ * @param {number} bytes
+ * @returns {string}
+ */
+function cartFileSizeProblem(bytes) {
+    return bytes > MAX_CART_FILE_BYTES
+        ? `The cart file is ${mibUp(bytes)} MiB; the most a cart file may be is 4 MiB.`
+        : "";
+}
 
 const EOCD_SIG = 0x06054b50;
 const EOCD64_LOCATOR_SIG = 0x07064b50;
@@ -71,7 +93,8 @@ function inflate(packed, size) {
  * @returns {{ name: string, data: Buffer, isDir: boolean }[]}  In directory order
  */
 function readCartFile(buf) {
-    if (buf.length > MAX_CART_FILE_BYTES) fail("The cart file is too large.");
+    const tooBig = cartFileSizeProblem(buf.length);
+    if (tooBig) fail(tooBig);
     const end = findEnd(buf);
     if (end < 0 && isPng(buf)) {
         fail(
@@ -205,4 +228,9 @@ function readCartFile(buf) {
     return entries.map(({ name, data, isDir }) => ({ name, data, isDir }));
 }
 
-module.exports = { CartFileError, MAX_CART_FILE_BYTES, readCartFile };
+module.exports = {
+    CartFileError,
+    MAX_CART_FILE_BYTES,
+    cartFileSizeProblem,
+    readCartFile,
+};
