@@ -569,8 +569,9 @@ interface DithrMap {
     /** Every object of one layer. */
     layerObjects(idx: number, slot?: number): DithrMapObject[];
     /**
-     * Add an object to a layer of objects. Returns its index in the layer, or -1 if it could not.
-     * It does not check that the layer is one of objects.
+     * Add an object to a layer of objects. Returns its index in the layer, or -1 if it could not,
+     * as when the layer holds 2048 already (`sys.limit("max_map_objects")`). It does not check that
+     * the layer is one of objects.
      */
     addObject(layerIdx: number, obj: Partial<DithrMapObject>, slot?: number): number;
     /** Remove an object from a layer. Those after it move up one index. */

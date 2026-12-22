@@ -23,6 +23,7 @@ import {
     nameProblem,
     parseValue,
     renamed,
+    shapesOf,
     startValue,
     valueText,
     withValue,
@@ -81,11 +82,12 @@ function cartObjects(): readonly PropsOwner[] {
     const frame = sys.frame();
 
     if (!known || frame < known.at || frame - known.at >= KNOWN_FRAMES) {
-        const list: PropsOwner[] = [];
+        // As shapes with counts: a cart at its limits holds more objects than the heap
+        const shapes = new Map<string, PropsOwner>();
         map.list().forEach((name, slot) => {
-            if (name) list.push(...map.objects(undefined, slot));
+            if (name) shapesOf(map.objects(undefined, slot), shapes);
         });
-        known = { at: frame, list };
+        known = { at: frame, list: [...shapes.values()] };
     }
     return known.list;
 }

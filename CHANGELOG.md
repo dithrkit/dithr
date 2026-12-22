@@ -218,6 +218,10 @@ larger cart file and names its largest files: make them smaller, or leave some o
 
 ### Changed
 
+- **An object layer holds up to 2048 objects**, where it held 512. A map file with more
+  in a layer is still refused, and `map.addObject` returns -1 for a full layer
+  (`sys.limit("max_map_objects")`). A build folder made before keeps 512 in its CMake
+  cache until it is configured with `-DDTR_MAX_MAP_OBJECTS=2048`.
 - **Breaking:** **A cart file is at most 4 MiB, picture and all.** The player refuses a
   larger `.dithr` or `.dithr.png` before reading it, and says how large it is.
   `dithrkit export` refuses to write one, counting the picture, where it allowed 16 MiB
@@ -330,6 +334,11 @@ larger cart file and names its largest files: make them smaller, or leave some o
 
 ### Performance
 
+- **Copying or deleting a layer of objects, and undoing the delete of an object, take
+  time in step with the objects.** The editor read the whole layer again for each object
+  it kept, so a layer of 2048 objects took 1.7 s to copy in a release build; it now
+  takes 6 ms. The OBJECT pane learns the cart's types and property names from one entry
+  for each kind of object, with how many there are, not from a copy of every object.
 - **Lamplighter lays its dark about seven times faster.** Each lamp is asked only about
   the cells of a row it reaches, as Gravebell's dark rooms do, not every cell of the screen
   about every lamp. Drawing a frame took 0.95 ms and now takes 0.13 ms, and 1.60 ms with

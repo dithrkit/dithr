@@ -440,6 +440,44 @@ static void test_largest_map(void)
     DTR_PASS();
 }
 
+static void test_most_objects(void)
+{
+    const size_t     room = (size_t)(CONSOLE_MAX_MAP_OBJECTS + 1) * 16 + 128;
+    dtr_map_level_t *level;
+    char            *json;
+    size_t           pos;
+
+    // An object layer holds CONSOLE_MAX_MAP_OBJECTS objects, and one more is refused
+    json = SDL_malloc(room);
+    DTR_ASSERT_NOT_NULL(json);
+    prv_setup();
+    for (int32_t extra = 0; extra < 2; ++extra) {
+        const int32_t count = CONSOLE_MAX_MAP_OBJECTS + extra;
+
+        pos = (size_t)SDL_snprintf(
+            json,
+            room,
+            "{\"width\":1,\"height\":1,\"layers\":[{\"type\":\"objectgroup\",\"objects\":[");
+        for (int32_t oi = 0; oi < count; ++oi) {
+            pos +=
+                (size_t)SDL_snprintf(json + pos, room - pos, "%s{\"x\":%d}", oi > 0 ? "," : "", oi);
+        }
+        pos += (size_t)SDL_snprintf(json + pos, room - pos, "]}]}");
+        DTR_ASSERT(pos < room);
+        if (extra == 0) {
+            DTR_ASSERT(dtr_map_json_parse(s_ctx, json, pos, 8, 8, &level));
+            DTR_ASSERT_EQ_INT(level->layers[0].object_count, CONSOLE_MAX_MAP_OBJECTS);
+            DTR_ASSERT_NEAR(level->layers[0].objects[count - 1].x, (double)(count - 1), 0.0001);
+            dtr_map_level_destroy(level, s_ctx);
+        } else {
+            prv_expect_reject(json);
+        }
+    }
+    prv_teardown();
+    SDL_free(json);
+    DTR_PASS();
+}
+
 static void test_write(void)
 {
     const char      *json = "{\"width\":3,\"height\":1,\"layers\":[{\"type\":\"objectgroup\"},"
@@ -652,6 +690,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_map_data_output);
     DTR_RUN_TEST(test_tiles_from_the_text);
     DTR_RUN_TEST(test_largest_map);
+    DTR_RUN_TEST(test_most_objects);
     DTR_RUN_TEST(test_write);
     DTR_RUN_TEST(test_rooms);
     DTR_RUN_TEST(test_name);

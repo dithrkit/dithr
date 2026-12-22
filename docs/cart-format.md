@@ -357,7 +357,7 @@ map's. A tile layer's `data` holds exactly
 `width × height` tile indices, row by row; a layer without `data` starts empty.
 Every object field is optional (a `null` number counts as missing), and `props`
 must be an object. A map has at most 6 layers, of both kinds together, and an
-object layer at most 512 objects. A file that breaks any of these rules is
+object layer at most 2048 objects. A file that breaks any of these rules is
 skipped with a log message, and its slot stays empty.
 
 A map can also have `roomW` and `roomH`, the size in tiles of one room (1–1024
