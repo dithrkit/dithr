@@ -235,6 +235,15 @@ static const char *prv_js(dtr_console_t *con, const char *code)
     return out;
 }
 
+/** The number the editor draws a role of its theme in */
+static int prv_role(dtr_console_t *con, const char *role)
+{
+    char code[64];
+
+    snprintf(code, sizeof(code), "uikit.theme.%s", role);
+    return SDL_atoi(prv_js(con, code));
+}
+
 // The rect of an area the editor asked ui.press about on an earlier frame
 static void prv_area(dtr_console_t *con, const char *name, int rect[4])
 {
@@ -1080,7 +1089,7 @@ static void test_name_clash(void)
 static void test_song_repeats_a_name(void)
 {
     dtr_console_t *con  = prv_open();
-    int            warn = 13; // warning in the editor's uikit/theme.ts (UI_YELLOW)
+    int            warn = prv_role(con, "warning");
     int            before;
 
     (void)prv_js(con, "musNames[1] = 'cave'; musNames[2] = 'cove'; st.musSel = 5; 0");
@@ -1393,7 +1402,7 @@ static void test_find(void)
     int            match_colour;
     int            before;
 
-    match_colour = 12; // MATCHBG in the editor's config.ts (UI_ORANGE)
+    match_colour = prv_role(con, "focus"); // MATCHBG in the editor's config.ts
     before       = prv_count_colour(con, match_colour);
 
     // The pane shows, with the keys in its field and no replace field
@@ -2100,18 +2109,19 @@ static void test_sheet_marks_empty_sprites(void)
     // The pointer is elsewhere: the sprite under it is outlined
     prv_move(con, 4, 4);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, 3),
-                      cell[2] + cell[3] - 1); // UI_SHADE
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, prv_role(con, "raised")),
+                      cell[2] + cell[3] - 1);
 
     // One pixel drawn in it, and its lines are gone; cleared, and they are back
     snprintf(code, sizeof(code), "gfx.sset(%d * tileSize[0] + 2, 3, 7)", sprite);
     (void)prv_js(con, code);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, 3), 0);
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, prv_role(con, "raised")), 0);
     snprintf(code, sizeof(code), "gfx.sset(%d * tileSize[0] + 2, 3, 0)", sprite);
     (void)prv_js(con, code);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, 3), cell[2] + cell[3] - 1);
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, cell, prv_role(con, "raised")),
+                      cell[2] + cell[3] - 1);
 
     prv_close(con);
     DTR_PASS();
@@ -5140,6 +5150,52 @@ static void test_palette_editing(void)
     DTR_PASS();
 }
 
+// The interface layer has a colour for each role of the theme, after its fixed 16, and the
+// colour picker's own colours come after them
+static void test_theme_colours(void)
+{
+    dtr_console_t  *con = prv_open();
+    dtr_graphics_t *layer;
+    int             all[4] = {0, 0, 960, 500};
+
+    prv_frames(con, 1);
+    layer = con->graphics->overlay;
+    DTR_ASSERT(layer != NULL);
+    // Thirty roles, each its own number, from 17 on
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[uikit.ROLES.length, new Set(uikit.ROLES.map((r) => uikit.theme[r])).size,"
+               " Math.min(...Object.values(uikit.theme)), themes.FIRST_FREE].join()"),
+        "30,30,17,47");
+    DTR_ASSERT_EQ_INT(layer->palette_count, 47);
+    // Dark is the wireframes' colours, and the editor is drawn in them
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0x0B0D12FFu);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "text")], (int64_t)0xE8E8E8FFu);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "shadow")], (int64_t)0x000000FFu);
+    DTR_ASSERT(prv_count_in(layer, all, prv_role(con, "text")) > 0);
+    DTR_ASSERT(prv_count_in(layer, all, prv_role(con, "bar")) > 0);
+    // None of the fixed colours but black is drawn: a theme changes all the rest
+    for (int col = 2; col < 17; col++) {
+        DTR_ASSERT_EQ_INT(prv_count_in(layer, all, col), 0);
+    }
+
+    // The picker's colours follow the theme's, which stay
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 1);
+    prv_click_button(con, "sprColour:edit");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_INT(layer->palette_count, 47 + (13 * 13) + 26 + 2);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0x0B0D12FFu);
+    // Another theme changes the roles' colours and keeps the picker's
+    (void)prv_js(con, "themes.useTheme({ ...themes.DARK, back: 0x102030 }); 0");
+    DTR_ASSERT_EQ_INT(layer->palette_count, 47 + (13 * 13) + 26 + 2);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0x102030FFu);
+    DTR_ASSERT_EQ_STR(prv_js(con, "themes.themeInUse().back.toString(16)"), "102030");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The colour picker: its square, its bar of hues, its sliders and its digits are one colour
 static void test_colour_picker(void)
 {
@@ -5164,8 +5220,8 @@ static void test_colour_picker(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "shownColour().rgb.toString(16)"), "ff0000");
     // The square: its lower left corner is black, its upper right one the hue itself
     prv_area(con, "colour:square", area);
-    DTR_ASSERT_EQ_INT(area[2], 112);
-    prv_click(con, area[0], area[1] + 111);
+    DTR_ASSERT_EQ_INT(area[2], 104);
+    prv_click(con, area[0], area[1] + 103);
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "000000");
     prv_click(con, area[0], area[1]);
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "ffffff");
@@ -5174,14 +5230,14 @@ static void test_colour_picker(void)
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "ff0000");
     // The bar: a third of the way down is green
     prv_area(con, "colour:hue", area);
-    prv_click(con, area[0] + 4, area[1] + 37);
-    DTR_ASSERT_EQ_STR(prv_js(con, shown), "06ff00");
+    prv_click(con, area[0] + 4, area[1] + 34);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "0bff00");
     // A slider: its right end is the most. Left and Right then take one step
     prv_area(con, "colour:part2", area);
     prv_click(con, area[0] + area[2] - 1, area[1] + 5);
-    DTR_ASSERT_EQ_STR(prv_js(con, shown), "06ffff");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "0bffff");
     prv_tap(con, SDL_SCANCODE_LEFT);
-    DTR_ASSERT_EQ_STR(prv_js(con, shown), "06fffe");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "0bfffe");
     // Tab goes from the digits through the sliders, and back round
     prv_tap(con, SDL_SCANCODE_TAB);
     DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "colour:hex");
@@ -6463,7 +6519,7 @@ static void test_console_panel(void)
     list[1] = 500 - 18 - 112;
     list[2] = 960;
     list[3] = 112;
-    DTR_ASSERT_EQ_INT(prv_count_in(editor->graphics->overlay, list, 11), 0); // UI_RED
+    DTR_ASSERT_EQ_INT(prv_count_in(editor->graphics->overlay, list, prv_role(editor, "error")), 0);
     dtr_host_set_focus(host, DTR_HOST_MAIN);
     (void)prv_js(editor, "st.activeTab = 0; 0");
     prv_host_ctrl(host, SDL_SCANCODE_J, false);
@@ -6473,13 +6529,13 @@ static void test_console_panel(void)
     // It opens on PROBLEMS, which lists the type error; CLEAR is the CONSOLE page's
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelPage, String(areas.consoleClear)].join()"),
                       "0,undefined");
-    DTR_ASSERT(prv_count_in(editor->graphics->overlay, list, 11) > 0);
+    DTR_ASSERT(prv_count_in(editor->graphics->overlay, list, prv_role(editor, "error")) > 0);
     prv_host_click(host, "panelPage:1");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.panelPage"), "1");
     prv_area(editor, "consoleClear", clear);
     DTR_ASSERT(clear[1] >= list[1] && clear[1] + clear[3] <= list[1] + 18);
-    DTR_ASSERT(prv_count_in(editor->graphics->overlay, list, 11) > 0);
+    DTR_ASSERT(prv_count_in(editor->graphics->overlay, list, prv_role(editor, "error")) > 0);
 
     // A game that logs every frame does not push the type error out
     for (int idx = 0; idx < 600; ++idx) {
@@ -9289,7 +9345,7 @@ static void test_map_flags_shown(void)
 static void test_map_rooms_shown(void)
 {
     dtr_console_t *con   = prv_open_level("world", 60, 32);
-    const char    *green = "uikit.theme.good";
+    const char    *green = "uikit.theme.ok";
     const char    *undo  = "[mapHist.undoStack.length, st.mapDirty].join()";
     int            view[4];
     int            mini[4];
@@ -12978,7 +13034,7 @@ static void test_panel_filters(void)
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "[0, 1, 2].map((row) => gfx.pget(areas.problems.x + 500, "
                              "areas.problems.y + row * uikit.size.line + 3) === "
-                             "uikit.theme.hover).join()"),
+                             "uikit.theme.over).join()"),
                       "false,true,false");
     prv_click_button(con, "panelFilter:problems");
     prv_frames(con, 2);
@@ -13366,17 +13422,19 @@ static void test_performance_page(void)
                  " uikit.size.title, w: sys.width(), h: config.FOOT_H - config.STATUS_H -"
                  " uikit.size.title});"
                  "globalThis.bar = (back, up) => gfx.pget(bars.x + bars.w - 1 - 2 * back,"
-                 " bars.y + bars.h - 1 - up); 0");
+                 " bars.y + bars.h - 1 - up);"
+                 "globalThis.role = (col) => uikit.ROLES[col - uikit.FIRST_OWN]; 0");
     DTR_ASSERT_EQ_STR(prv_js(con, "[bars.x, bars.h, bars.x + bars.w < areas.panelShut.x].join()"),
                       "6,78,true");
-    DTR_ASSERT_EQ_STR(prv_js(con,
-                             "[bar(0, 0), bar(0, 12), bar(0, 13), bar(0, 15), bar(0, 16),"
-                             " bar(0, 30), bar(0, 31), bar(0.5, 30), bar(0.5, 31)].join()"),
-                      "12,12,16,16,15,15,2,15,2");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[bar(0, 0), bar(0, 12), bar(0, 13), bar(0, 15), bar(0, 16),"
+               " bar(0, 30), bar(0, 31), bar(0.5, 30), bar(0.5, 31)].map(role).join()"),
+        "mark2,mark2,mark4,mark4,mark1,mark1,panel,mark1,panel");
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "[bar(1, 7), bar(1, 8), bar(1, 9), bar(1, 10), bar(1, 20), bar(1, 21),"
-                             " bar(2, 0), bar(2, 77)].join()"),
-                      "12,16,16,15,15,2,2,2");
+                             " bar(2, 0), bar(2, 77)].map(role).join()"),
+                      "mark2,mark4,mark4,mark1,mark1,panel,panel,panel");
     // ... under a line at that time, with its name at the left
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "[bar(0, 51), bar(40, 51), bar(40, 50), bar(40, 52)]"
@@ -15134,9 +15192,10 @@ static void test_sprite_tiled_and_onion(void)
         }
     }
     // The one that is drawn on has a line round it, and the copies have none
-    DTR_ASSERT(prv_is_colour(con, place[1] - 1, place[2] + 4 * zoom, "10"));
-    DTR_ASSERT(prv_is_colour(con, place[1] + 8 * zoom, place[2] + 4 * zoom, "10"));
-    DTR_ASSERT(!prv_is_colour(con, place[1] - 8 * zoom - 1, place[2] + 4 * zoom, "10"));
+    DTR_ASSERT(prv_is_colour(con, place[1] - 1, place[2] + 4 * zoom, "uikit.theme.text"));
+    DTR_ASSERT(prv_is_colour(con, place[1] + 8 * zoom, place[2] + 4 * zoom, "uikit.theme.text"));
+    DTR_ASSERT(
+        !prv_is_colour(con, place[1] - 8 * zoom - 1, place[2] + 4 * zoom, "uikit.theme.text"));
     // A press on a copy paints nothing; one on the sprite paints it and all its copies
     (void)prv_js(con, "st.sprCol = 9; 0");
     prv_click(con, place[1] + 8 * zoom + 3 * zoom + 1, place[2] + 3 * zoom + 1);
@@ -15161,9 +15220,10 @@ static void test_sprite_tiled_and_onion(void)
     prv_canvas_place(con, 32, 3, place);
     DTR_ASSERT(place[0] >= 1 && place[0] < 4);
     DTR_ASSERT(prv_is_colour(con, place[1] + place[0], place[2] + 1, "0"));
-    DTR_ASSERT(prv_is_colour(con, place[1] - 1, place[2] - 1, "10"));
-    DTR_ASSERT(prv_is_colour(con, place[1] + 32 * place[0], place[2] + 32 * place[0], "10"));
-    DTR_ASSERT(!prv_is_colour(con, place[1] - 1, place[2] + 12 * place[0], "10"));
+    DTR_ASSERT(prv_is_colour(con, place[1] - 1, place[2] - 1, "uikit.theme.text"));
+    DTR_ASSERT(
+        prv_is_colour(con, place[1] + 32 * place[0], place[2] + 32 * place[0], "uikit.theme.text"));
+    DTR_ASSERT(!prv_is_colour(con, place[1] - 1, place[2] + 12 * place[0], "uikit.theme.text"));
     (void)prv_js(con, "st.sprSel = 2; st.sprSizeW = 1; st.sprSizeH = 1; 0");
     prv_frames(con, 2);
     // T is its key: the sprite fills the canvas again
@@ -17796,7 +17856,7 @@ static void test_sprite_flag_tiles(void)
     (void)prv_js(con, "st.sprSizeW = 2; st.sprSizeH = 2; 0");
     prv_frames(con, 2);
     prv_area(con, "sprCanvas", canvas);
-    pink = SDL_atoi(prv_js(con, "config.UI_PINK"));
+    pink = SDL_atoi(prv_js(con, "uikit.theme.mark4"));
     DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, canvas, pink), 0);
     (void)prv_js(con, "gfx.fset(1, 4); 0");
     prv_frames(con, 2);
@@ -17850,18 +17910,21 @@ static void test_uikit_controls(void)
     prv_move(con, 900, 480);
     prv_frames(con, 1);
     prv_area(con, "kit:follow", rect);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 6) >
-               rect[2] * rect[3] / 2); // UI_DARK_PURPLE
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "on")) >
+               rect[2] * rect[3] / 2);
     prv_area(con, "kit:play", rect);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 14) > rect[2] * rect[3] / 2); // UI_GREEN
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 1) > 0);                      // its text
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "ok")) >
+               rect[2] * rect[3] / 2);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "back")) > 0); // its text
     prv_area(con, "kit:save", rect);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 3) > rect[2] * rect[3] / 2); // UI_SHADE
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 10) > 0);                    // UI_WHITE
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "raised")) >
+               rect[2] * rect[3] / 2);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "text")) > 0);
     // ... and lighter under the pointer
     prv_move(con, rect[0] + 3, rect[1] + 3);
     prv_frames(con, 1);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 4) > rect[2] * rect[3] / 2); // UI_RAISED
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "over")) >
+               rect[2] * rect[3] / 2);
 
     // The toggle, the choice and the tick boxes
     prv_click_button(con, "kit:hear");
@@ -17905,7 +17968,8 @@ static void test_uikit_controls(void)
     prv_type(con, "1x2");
     prv_frames(con, 1);
     prv_area(con, "kit:sprite:value", rect);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 12) > 0); // UI_ORANGE: it has the keys
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "focus")) >
+               0); // it has the keys
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.sprite, uikit.focus()].join()"), "12,");
     // Esc puts the old number back, and a number too large stops at the limit
@@ -17916,9 +17980,10 @@ static void test_uikit_controls(void)
     // A press chooses the whole number: what is typed takes its place
     prv_click_button(con, "kit:sprite:value");
     prv_frames(con, 1);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 8) > 0); // UI_DKGREY: it is chosen
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "held")) >
+               0); // it is chosen
     prv_type(con, "9");
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 8) == 0);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "held")) == 0);
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.sprite"), "9");
     // A second press on it, or a key that moves the caret, leaves the number to be changed
@@ -17988,7 +18053,8 @@ static void test_uikit_controls(void)
     prv_click_button(con, "kit:power:4");
     DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.power"), "4");
     prv_area(con, "kit:power:0", rect);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 14) == rect[2] * rect[3]); // UI_GREEN
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "ok")) ==
+               rect[2] * rect[3]);
 
     // A tip shows when the pointer has rested on a control: its name and key, then what it does
     prv_area(con, "kit:pen", rect);
@@ -18007,8 +18073,9 @@ static void test_uikit_controls(void)
     DTR_ASSERT_EQ_INT(box[1], rect[1] + rect[3] + 3);
     DTR_ASSERT_EQ_INT(box[2], 27 * 6 + 8);
     DTR_ASSERT_EQ_INT(box[3], 2 * 12 + 3);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, box, 10) > box[2] * box[3] / 2); // UI_WHITE
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, box, 1) > 0);                    // UI_BLACK
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, box, prv_role(con, "tipBack")) >
+               box[2] * box[3] / 2);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, box, prv_role(con, "tipText")) > 0);
     // ... and goes when the pointer leaves
     prv_move(con, 900, 480);
     prv_frames(con, 2);
@@ -18054,7 +18121,8 @@ static void test_uikit_second_set(void)
     prv_type(con, "x");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.name"), "lampx_on");
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 12) > 0); // UI_ORANGE: it has the keys
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "focus")) >
+               0); // it has the keys
     // Esc puts back the text it had
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.name, uikit.focus()].join()"), "lamp_on,");
@@ -18063,7 +18131,7 @@ static void test_uikit_second_set(void)
     prv_frames(con, 1);
     prv_press_nth(con, 1);
     prv_press_nth(con, 2);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 8) > 7 * 6 * 8); // UI_DARK_GREY
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "held")) > 7 * 6 * 8);
     prv_type(con, "moth");
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.name, uikit.focus()].join()"), "moth,");
@@ -18076,12 +18144,12 @@ static void test_uikit_second_set(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.name"), "mo");
     // Text that is not allowed has a red edge, until it is put right
     prv_area(con, "kit:path", rect);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 11) > 0); // UI_RED
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "error")) > 0);
     prv_click(con, rect[0] + 4 + (8 * 6), rect[1] + 6);
     prv_type(con, "l");
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.path"), "web/shell.html");
-    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, rect, 11), 0);
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "error")), 0);
     // A disabled field takes no press
     prv_click_button(con, "kit:builtin");
     DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.focus())"), "null");
@@ -18093,7 +18161,8 @@ static void test_uikit_second_set(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.overlayOpen(), uikit.hasKeys()].join()"), "true,true");
     // It is drawn over the pane beside it, in the colour of what stands on a pane
     prv_area(con, "kit:pane:more:menu:4", rect);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 3) > rect[2] * rect[3] / 2); // UI_SHADE
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "raised")) >
+               rect[2] * rect[3] / 2);
     prv_click_button(con, "kit:pane:more:menu:4");
     DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.picked, uikit.overlayOpen()].join()"), "4,false");
     // A press elsewhere closes a menu, and presses nothing
@@ -18119,7 +18188,7 @@ static void test_uikit_second_set(void)
     // The list opens with its chosen row in view, lit
     prv_area(con, "kit:sounds", list);
     DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('kit:sounds')"), "114");
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, list, 6) > list[2] * 10); // UI_DARK_PURPLE
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, list, prv_role(con, "on")) > list[2] * 10);
     // A press chooses a row and gives the list the keys
     prv_click(con, list[0] + 20, list[1] + 33);
     DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.sound, uikit.focus(), uikit.typing()].join()"),
@@ -18161,7 +18230,8 @@ static void test_uikit_second_set(void)
     prv_move(con, 900, 480);
     prv_frames(con, 1);
     prv_area(con, "kit:top:2", rect);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, 1) > rect[2] * rect[3] / 2); // UI_BLACK
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "back")) >
+               rect[2] * rect[3] / 2);
 
     // A scroll area: the wheel moves what it holds
     prv_move(con, 400, 180);
@@ -19075,15 +19145,15 @@ static void test_call_hint(void)
     (void)prv_js(con, "st.cx = 9; 0");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
-    before = prv_count_colour(con, 12); // UI_ORANGE: the argument
+    before = prv_count_colour(con, prv_role(con, "focus")); // the argument
     prv_ctrl(con, SDL_SCANCODE_SPACE);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, hint), "gfx.pset(>x?, y?, col?)");
-    DTR_ASSERT(prv_count_colour(con, 12) > before);
+    DTR_ASSERT(prv_count_colour(con, prv_role(con, "focus")) > before);
     prv_tap(con, SDL_SCANCODE_ESCAPE);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
-    DTR_ASSERT_EQ_INT(prv_count_colour(con, 12), before);
+    DTR_ASSERT_EQ_INT(prv_count_colour(con, prv_role(con, "focus")), before);
 
     // A comma in quotes is text: the hint does not come up for it, and stays when it is up
     (void)prv_js(con,
@@ -19206,10 +19276,10 @@ static void test_api_help(void)
     prv_api_caret(con, 1, 9);
     DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.print:-1");
     // ... or the call that it is in, with the argument lit
-    lit = prv_count_colour(con, 6); // UI_PURPLE: what is on
+    lit = prv_count_colour(con, prv_role(con, "on")); // what is on
     prv_api_caret(con, 1, 10);
     DTR_ASSERT_EQ_STR(prv_api_shown(con), "gfx.print:0");
-    DTR_ASSERT(prv_count_colour(con, 6) > lit);
+    DTR_ASSERT(prv_count_colour(con, prv_role(con, "on")) > lit);
     prv_api_caret(con, 1, 24);
     DTR_ASSERT_EQ_STR(prv_api_shown(con), "math.flr:0");
     // A function of the cart's own is not explained, and the call around it is
@@ -21355,6 +21425,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_content_layer);
     DTR_RUN_TEST(test_sheet_marks_empty_sprites);
     DTR_RUN_TEST(test_palette_editing);
+    DTR_RUN_TEST(test_theme_colours);
     DTR_RUN_TEST(test_colour_picker);
     DTR_RUN_TEST(test_help_covers_the_content);
     DTR_RUN_TEST(test_help_lists_the_keys);

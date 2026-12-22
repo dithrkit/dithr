@@ -5,7 +5,7 @@
 // is drawn, so that a sound that plays is heard with it. OK keeps it, as one
 // step back on the tab; closing it any other way puts the old one back.
 
-import { BG, UI_RAISED, UI_WHITE } from './config.js';
+import { BG } from './config.js';
 import { modKey } from './helpers.js';
 import {
     SOUND_NAME_MAX,
@@ -139,7 +139,7 @@ function drawBoard(wave: Drawing, board: DithrRect): void {
     }
 
     kit.fill(board, BG);
-    gfx.line(board.x, middle, board.x + board.w - 1, middle, UI_RAISED);
+    gfx.line(board.x, middle, board.x + board.w - 1, middle, kit.theme.edge);
     const hot = res.hover || res.held ? Math.floor(res.x / STEP_W) : -1;
     wave.steps.forEach((step, at) => {
         const high = Math.round(step * unit);
@@ -150,7 +150,7 @@ function drawBoard(wave: Drawing, board: DithrRect): void {
             w: STEP_W - 1,
             h: Math.abs(high) + 1,
         };
-        kit.fill(bar, at === hot ? UI_WHITE : waveColor(wave.number));
+        kit.fill(bar, at === hot ? kit.theme.text : waveColor(wave.number));
     });
 }
 

@@ -5,19 +5,6 @@
 // go for the whole font. Here is where those are and how they are drawn. What
 // the mouse does to them is in font_editor.ts.
 
-import {
-    UI_BLACK,
-    UI_BLUE,
-    UI_DARK_GREY,
-    UI_GREEN,
-    UI_LIGHT_GREY,
-    UI_ORANGE,
-    UI_PANEL,
-    UI_PINK,
-    UI_RAISED,
-    UI_SHADE,
-    UI_WHITE,
-} from './config.js';
 import { ITALIC, lettersOf, slantOf } from './fonts.js';
 import type { Font, Letter, Style } from './fonts.js';
 import { st } from './state.js';
@@ -140,14 +127,14 @@ function linesOf(font: Font, style: Style): Line[] {
     if (style === ITALIC) {
         if (!italic) return [];
         return [
-            { name: 'right', text: 'leans right', row: italic.right, col: UI_PINK },
-            { name: 'left', text: 'leans left', row: italic.left, col: UI_PINK },
+            { name: 'right', text: 'leans right', row: italic.right, col: kit.theme.mark4 },
+            { name: 'left', text: 'leans left', row: italic.left, col: kit.theme.mark4 },
         ];
     }
     return [
-        { name: 'capitals', text: 'capitals', row: lines.capitals, col: UI_BLUE },
-        { name: 'small', text: 'small', row: lines.small, col: UI_BLUE },
-        { name: 'baseline', text: 'baseline', row: baseline, col: UI_ORANGE },
+        { name: 'capitals', text: 'capitals', row: lines.capitals, col: kit.theme.mark1 },
+        { name: 'small', text: 'small', row: lines.small, col: kit.theme.mark1 },
+        { name: 'baseline', text: 'baseline', row: baseline, col: kit.theme.mark2 },
     ];
 }
 
@@ -228,7 +215,7 @@ export function drawCanvas(board: FontBoard, shown: Shown): void {
     const wide = cols * zoom;
     const tall = font.height * zoom;
 
-    kit.fill(rect, UI_BLACK);
+    kit.fill(rect, kit.theme.back);
     // The letters beside it, as far apart as they are in a game
     const [last, next] = besides(shown.char).map((char) => {
         const other = letters.get(char);
@@ -236,23 +223,23 @@ export function drawCanvas(board: FontBoard, shown: Shown): void {
     });
     if (last) {
         const left = x - (last.cols + font.gap) * zoom;
-        drawLetter(last.letter, last.cols, left, y, zoom, UI_SHADE, rect, lean);
+        drawLetter(last.letter, last.cols, left, y, zoom, kit.theme.raised, rect, lean);
     }
     if (next) {
         const left = x + wide + font.gap * zoom;
-        drawLetter(next.letter, next.cols, left, y, zoom, UI_SHADE, rect, lean);
+        drawLetter(next.letter, next.cols, left, y, zoom, kit.theme.raised, rect, lean);
     }
 
-    kit.fill({ x, y, w: wide, h: tall }, UI_PANEL);
+    kit.fill({ x, y, w: wide, h: tall }, kit.theme.panel);
     if (zoom >= 4) {
         for (let col = 0; col <= cols; col++) {
-            gfx.line(x + col * zoom, y, x + col * zoom, y + tall, UI_RAISED);
+            gfx.line(x + col * zoom, y, x + col * zoom, y + tall, kit.theme.edge);
         }
         for (let row = 0; row <= font.height; row++) {
-            gfx.line(x, y + row * zoom, x + wide, y + row * zoom, UI_RAISED);
+            gfx.line(x, y + row * zoom, x + wide, y + row * zoom, kit.theme.edge);
         }
     }
-    if (ghost) drawLetter(ghost, cols, x, y, zoom, UI_RAISED, rect);
+    if (ghost) drawLetter(ghost, cols, x, y, zoom, kit.theme.over, rect);
     const inset = zoom >= 4 ? 1 : 0;
     if (inset) {
         // A pixel apart, so that they can be counted
@@ -260,19 +247,19 @@ export function drawCanvas(board: FontBoard, shown: Shown): void {
             for (let col = from; col < Math.min(from + len, cols); col++) {
                 const left = x + (col + lean(row)) * zoom + 1;
                 const top = y + row * zoom + 1;
-                gfx.rectfill(left, top, left + zoom - 2, top + zoom - 2, UI_WHITE);
+                gfx.rectfill(left, top, left + zoom - 2, top + zoom - 2, kit.theme.text);
             }
         });
-    } else drawLetter(letter, cols, x, y, zoom, UI_WHITE, rect, lean);
+    } else drawLetter(letter, cols, x, y, zoom, kit.theme.text, rect, lean);
     if (shown.aim) {
         const { aim } = shown;
         const cell = { x: x + aim.x * zoom, y: y + aim.y * zoom, w: zoom + inset, h: zoom + inset };
-        kit.edge(cell, UI_LIGHT_GREY);
+        kit.edge(cell, kit.theme.textDim);
     }
 
     for (const line of linesOf(font, style)) {
         const label = labelRect(board, line);
-        const col = lit === line.name ? UI_WHITE : line.col;
+        const col = lit === line.name ? kit.theme.text : line.col;
         dashes(rect, y + line.row * zoom, col);
         kit.label({ ...label, x: label.x + 3 }, line.text, { col, cut: false });
     }
@@ -290,19 +277,19 @@ function drawEdge(
     const { rect, x, zoom } = board;
     const at = x + cols * zoom;
     const end = at + gap * zoom;
-    const col = !isFree ? UI_DARK_GREY : isLit ? UI_WHITE : UI_GREEN;
+    const col = !isFree ? kit.theme.textOff : isLit ? kit.theme.text : kit.theme.ok;
     const top = rect.y + 2;
     const foot = rect.y + rect.h - 3;
 
     if (gap > 0 && end < rect.x + rect.w) {
-        for (let dot = top; dot <= foot; dot += 4) gfx.pset(end, dot, UI_DARK_GREY);
+        for (let dot = top; dot <= foot; dot += 4) gfx.pset(end, dot, kit.theme.textOff);
     }
     kit.fill({ x: at, y: top, w: isFree ? 3 : 1, h: foot - top + 1 }, col);
     if (!isFree) return;
     const handle = { x: at - 2, y: rect.y + (rect.h >> 1) - 8, w: 7, h: 16 };
     kit.fill(handle, col);
     for (const bar of [2, 4]) {
-        gfx.line(handle.x + bar, handle.y + 5, handle.x + bar, handle.y + 10, UI_BLACK);
+        gfx.line(handle.x + bar, handle.y + 5, handle.x + bar, handle.y + 10, kit.theme.back);
     }
     kit.label({ x: at + 6, y: rect.y + 2, w: 60, h: kit.size.line }, 'width', { col, cut: false });
 }

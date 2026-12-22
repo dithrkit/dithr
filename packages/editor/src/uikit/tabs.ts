@@ -157,7 +157,7 @@ export function tabs(
         const on = at === index;
         if (res.pressed) value = at;
 
-        if (on || lit || !opts.bar) fill(box, on ? theme.back : lit ? theme.hover : theme.raised);
+        if (on || lit || !opts.bar) fill(box, on ? theme.back : lit ? theme.over : theme.raised);
         if (on && opts.line) fill({ ...box, h: LINE_H }, theme.focus);
         print(
             tab.label,
@@ -176,7 +176,7 @@ export function tabs(
                     ? theme.error
                     : tab.markKind === 'warning'
                       ? theme.warning
-                      : theme.good;
+                      : theme.ok;
             drawRuns(tab.mark, pen + size.gap, rect.y + ((rect.h - size.icon) >> 1), col);
             pen += size.gap + size.icon;
         }

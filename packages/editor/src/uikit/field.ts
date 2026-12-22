@@ -233,7 +233,7 @@ export function textField(
 
     const typed = editId === id;
     fill(rect, opts.disabled ? theme.raised : theme.back);
-    const calm = typed ? theme.focus : theme.edge;
+    const calm = typed ? theme.focus : theme.edgeStrong;
     if (!opts.disabled) {
         edge(rect, opts.invalid ? theme.error : opts.warn ? theme.warning : calm);
     }
@@ -258,7 +258,7 @@ export function textField(
                     w: (selUpto - selFrom) * adv,
                     h: rect.h - 4,
                 },
-                theme.select,
+                theme.held,
             );
         }
         print(text.slice(first, first + cols), left, midY, theme.text);

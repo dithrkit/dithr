@@ -307,7 +307,7 @@ export function tour(id: string, screen: DithrRect, steps: TourStep[], index: nu
     const whatX = left + (KEY_CHARS + KEY_GAP) * kit.charW();
     for (const row of rows) {
         row.keys.forEach((text, at) => printBold(text, left, y + at * size.line, theme.tipText));
-        row.what.forEach((text, at) => kit.print(text, whatX, y + at * size.line, theme.tipDim));
+        row.what.forEach((text, at) => kit.print(text, whatX, y + at * size.line, theme.tipText));
         y += row.tall * size.line;
     }
     y += PART;

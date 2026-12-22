@@ -4,7 +4,7 @@
 // presses on them. SOUNDS is in sounds_list.ts. What a press asks for is given back, for sfx_editor.ts
 // to do once everything is drawn.
 
-import { TAB_SFX, UI_BLACK, UI_GREEN, UI_LIGHT_GREY, UI_PINK, UI_WHITE } from './config.js';
+import { FIXED_BLACK, FIXED_GREY, FIXED_WHITE, TAB_SFX } from './config.js';
 import { MOD_NAME } from './helpers.js';
 import { columnPane, foldW } from './fold_pane.js';
 import type { Column } from './fold_pane.js';
@@ -109,9 +109,12 @@ export function drawKeysPane(rect: DithrRect, disabled: boolean): KeysAsk {
     for (const black of [false, true]) {
         for (const { item, box, lit } of boxes) {
             if (item.black !== black) continue;
-            kit.fill(box, lit ? kit.theme.focus : black ? UI_BLACK : UI_LIGHT_GREY);
+            kit.fill(box, lit ? kit.theme.focus : black ? FIXED_BLACK : FIXED_GREY);
             const at = { x: box.x, y: box.y + box.h - 11, w: box.w + 1, h: 10 };
-            kit.label(at, item.key, { align: 'center', col: black && !lit ? UI_WHITE : UI_BLACK });
+            kit.label(at, item.key, {
+                align: 'center',
+                col: black && !lit ? FIXED_WHITE : FIXED_BLACK,
+            });
         }
     }
 
@@ -297,7 +300,7 @@ export function drawBrushPane(
             });
             const hover = res.hover || drawn?.hover === true;
             if (at === now) kit.fill(box, kit.theme.on);
-            else if (hover) kit.fill(box, kit.theme.hover);
+            else if (hover) kit.fill(box, kit.theme.over);
             if (!empty) picture(at, box.x + 3, box.y + 2);
             const withPen = drawn !== null && (hover || at === now);
             kit.label(
@@ -306,7 +309,11 @@ export function drawBrushPane(
                 at === now ? { col: kit.theme.onText } : empty ? { col: kit.theme.textOff } : {},
             );
             if (withPen) {
-                const col = drawn.hover ? UI_WHITE : at === now ? kit.theme.onText : UI_LIGHT_GREY;
+                const col = drawn.hover
+                    ? kit.theme.text
+                    : at === now
+                      ? kit.theme.onText
+                      : kit.theme.textDim;
                 kit.drawRuns(PEN_MARK, pen.x + 3, pen.y + 2, col);
             }
             if (drawn?.pressed || (res.pressed && (empty || (own && res.clicks === 2)))) {
@@ -341,7 +348,7 @@ export function drawBrushPane(
     top += kit.size.ctrl + kit.size.inner;
     heading('Effect');
     names('sfxEffect', 'effect', FX_ROWS, effects, value('effect', st.sfxFx), (at, x, y) => {
-        kit.drawRuns(FX_MARKS[at], x + 4, y + 2, UI_PINK);
+        kit.drawRuns(FX_MARKS[at], x + 4, y + 2, kit.theme.mark4);
     });
     return ask;
 }
@@ -492,8 +499,11 @@ export function drawSoundPane(
             tip: patterns.length > 1 ? 'A press more shows the next one' : undefined,
             disabled,
         });
-        kit.drawRuns(MUSIC_MARK, at.x, at.y + 3, UI_GREEN);
-        kit.label(link, text, { kind: 'link', col: res.hover ? UI_WHITE : kit.theme.textDim });
+        kit.drawRuns(MUSIC_MARK, at.x, at.y + 3, kit.theme.ok);
+        kit.label(link, text, {
+            kind: 'link',
+            col: res.hover ? kit.theme.text : kit.theme.textDim,
+        });
         if (res.pressed) {
             // The one after the pattern chosen there, when that is one of them
             const here = patterns.indexOf(st.musSel);

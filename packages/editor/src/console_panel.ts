@@ -8,20 +8,7 @@
 // there. The errors and warnings of builds and checks are also the PROBLEMS
 // page's list (problems.ts).
 
-import {
-    BG,
-    FG,
-    GUTFG,
-    SCROLLBAR_W,
-    SCROLLBG,
-    SCROLLFG,
-    UI_BLUE,
-    UI_GREEN,
-    UI_ORANGE,
-    UI_PINK,
-    UI_RED,
-    UI_YELLOW,
-} from './config.js';
+import { BG, FG, GUTFG, SCROLLBAR_W, SCROLLBG, SCROLLFG } from './config.js';
 import { buildEnded, settleBuild } from './build_wait.js';
 import { fillRect } from './layout.js';
 import { drawLeftOut, filterStamp, lists } from './panel_filter.js';
@@ -71,16 +58,16 @@ let scrollRow = 0;
 let follow = true;
 
 const TAGS: Record<DevSource, { label: string; col: number }> = {
-    game: { label: 'game', col: UI_GREEN },
-    dev: { label: 'dev', col: UI_BLUE },
-    build: { label: 'build', col: UI_ORANGE },
-    types: { label: 'types', col: UI_PINK },
+    game: { label: 'game', col: kit.theme.mark5 },
+    dev: { label: 'dev', col: kit.theme.mark1 },
+    build: { label: 'build', col: kit.theme.mark2 },
+    types: { label: 'types', col: kit.theme.mark4 },
 };
 
 const LEVEL_COL: Record<DevLevel, number> = {
     info: FG,
-    warning: UI_YELLOW,
-    error: UI_RED,
+    warning: kit.theme.warning,
+    error: kit.theme.error,
 };
 
 /**

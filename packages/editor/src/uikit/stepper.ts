@@ -146,7 +146,7 @@ function stepButton(
     const col = disabled ? theme.textOff : theme.text;
     let count = 0;
 
-    fill(rect, res.held ? theme.held : res.hover && !disabled ? theme.hover : theme.raised);
+    fill(rect, res.held ? theme.held : res.hover && !disabled ? theme.over : theme.raised);
     for (const [runX, runY, len] of icon) {
         gfx.line(left + runX, top + runY, left + runX + len - 1, top + runY, col);
     }
@@ -250,7 +250,7 @@ export function stepper(
         const left = field.x + Math.floor((field.w - textW(typed)) / 2);
         edge(field, theme.focus);
         if (whole && typed !== '') {
-            fill({ x: left, y: field.y + 2, w: textW(typed), h: field.h - 4 }, theme.select);
+            fill({ x: left, y: field.y + 2, w: textW(typed), h: field.h - 4 }, theme.held);
         }
         print(typed, left, midY, theme.text);
         gfx.line(

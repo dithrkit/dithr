@@ -397,7 +397,7 @@ export function drawUses(rect: DithrRect, disabled: boolean): void {
         name: 'Go to it',
         disabled,
     });
-    if ((back.hover || back.held) && !disabled) kit.fill(nameAt, kit.theme.hover);
+    if ((back.hover || back.held) && !disabled) kit.fill(nameAt, kit.theme.over);
     kit.label(nameAt, name, { kind: 'link', cut: false });
     kit.label(
         {

@@ -462,7 +462,7 @@ function drawTip(source: TipSource): TipShown {
     fill(box, theme.tipBack);
     lines.forEach((line, row) => {
         const first = row === 0 && source.title !== '';
-        print(line, box.x + 4, box.y + 3 + row * size.line, first ? theme.tipText : theme.tipDim);
+        print(line, box.x + 4, box.y + 3 + row * size.line, first ? theme.tipText : theme.tipText);
     });
     return { id: source.id, lines, box };
 }

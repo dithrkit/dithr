@@ -151,20 +151,20 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
     drawLater(() => {
         fill({ x: box.x + 2, y: box.y + 2, w: box.w, h: box.h }, theme.back);
         fill(box, theme.raised);
-        edge(box, theme.popEdge);
+        edge(box, theme.edgeStrong);
         items.forEach((item, at) => {
             const row = rows[at];
             const midY = textMid(row.y, row.h);
             let left = row.x + size.pad;
             if (item === 'line') {
-                gfx.line(row.x, row.y + 2, row.x + row.w - 1, row.y + 2, theme.popEdge);
+                gfx.line(row.x, row.y + 2, row.x + row.w - 1, row.y + 2, theme.edgeStrong);
                 return;
             }
             const col = item.disabled ? theme.textOff : theme.text;
-            if (at === lit) fill(row, theme.hover);
+            if (at === lit) fill(row, theme.over);
             if (item.tick) {
-                gfx.line(left + 1, row.y + 7, left + 2, row.y + 8, theme.good);
-                gfx.line(left + 2, row.y + 8, left + 6, row.y + 4, theme.good);
+                gfx.line(left + 1, row.y + 7, left + 2, row.y + 8, theme.ok);
+                gfx.line(left + 2, row.y + 8, left + 6, row.y + 4, theme.ok);
             }
             if (ticks) left += TICK_W;
             if (item.swatch) {
