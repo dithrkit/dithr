@@ -16,7 +16,6 @@
 // out. How names match is goto_find.ts.
 
 import { goToCell, goToMap } from './asset_checks.js';
-import { openFile } from './buffer.js';
 import {
     TAB_CODE,
     TAB_FONT,
@@ -27,24 +26,22 @@ import {
     TAB_SPRITES,
 } from './config.js';
 import { projectFiles } from './files_pane.js';
-import { chooseFont, fontList } from './font_data.js';
+import { fontList } from './font_data.js';
+import { goCode, goFont, goPattern, goSound, goSprite } from './go_places.js';
 import { Grouped, Named, Row, countOf, findNamed, matchAt, numberIn, rowsOf } from './goto_find.js';
 import { tileH, tileW } from './helpers.js';
 import { sheetTileCount } from './map_tiles.js';
 import { musNames } from './music_data.js';
-import { choosePattern } from './music_play.js';
 import { NUM_PATTERNS } from './music_song.js';
-import { CODE_FILE, goTo } from './outline_pane.js';
+import { CODE_FILE } from './outline_pane.js';
 import { OutlineEntry, outlineOf } from './outline_text.js';
 import { linesOf, textStamp } from './project_text.js';
 import { toggleSettings } from './settings_screen.js';
-import { chooseSfx, settleSfx, sfxNames, sfxNumber } from './sfx_data.js';
+import { sfxNames, sfxNumber } from './sfx_data.js';
 import { NUM_SFX } from './sfx_notes.js';
-import { stopSfx } from './sfx_play.js';
-import { showTab } from './shell.js';
-import { showSprite } from './sprite_editor.js';
 import { st } from './state.js';
 import { askWith } from './tab_ask.js';
+import { jumpMade } from './way_back.js';
 import * as kit from './uikit/index.js';
 
 /**
@@ -114,47 +111,6 @@ function fileName(path: string): string {
 }
 function folderOf(path: string): string {
     return path.slice(0, path.lastIndexOf('/') + 1);
-}
-
-// ─── Going there ─────────────────────────────────────────────────────────────
-
-/** Show a file in the code, at a line, or as it was with -1. */
-function goCode(path: string, line: number): boolean {
-    showTab(TAB_CODE);
-    if (path !== st.fname) openFile(path);
-    // A file that could not be read is said so on the bar
-    if (st.fname !== path) return false;
-    if (line >= 0) goTo(line);
-    return true;
-}
-
-function goSound(slot: number): boolean {
-    showTab(TAB_SFX);
-    if (slot === st.sfxSel) return true;
-    settleSfx();
-    stopSfx();
-    chooseSfx(slot);
-    return true;
-}
-
-function goPattern(at: number): boolean {
-    showTab(TAB_MUSIC);
-    choosePattern(at);
-    return true;
-}
-
-function goSprite(index: number): boolean {
-    showTab(TAB_SPRITES);
-    // As big a block as the tab has chosen
-    showSprite(index, st.sprSizeW, st.sprSizeH);
-    return true;
-}
-
-function goFont(path: string): boolean {
-    // A font with changes that could not be saved stays shown, and says why
-    if (!chooseFont(path)) return false;
-    showTab(TAB_FONT);
-    return true;
 }
 
 /** An id, and how many before it had it: the second of a name is another place. */
@@ -408,6 +364,7 @@ function goToPlace(place: Named): void {
     open = false;
     if (st.settingsOpen) toggleSettings();
     st.helpOverlay = false;
+    jumpMade();
     if ((place as Place).go()) remember(place as Place);
 }
 

@@ -35,6 +35,7 @@ import { showSprite } from './sprite_editor.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 import { Consts, UseKind, blockSprites, codeUses, constsOf, usesText } from './uses_rules.js';
+import { jumpMade } from './way_back.js';
 
 /** The page's place among the panel's. */
 export const PAGE_USES = 3;
@@ -409,6 +410,7 @@ export function drawUses(rect: DithrRect, disabled: boolean): void {
         { kind: 'dim' },
     );
     if (back.pressed) {
+        jumpMade();
         goToSubject(of);
         return;
     }
@@ -465,5 +467,9 @@ export function drawUses(rect: DithrRect, disabled: boolean): void {
     );
     // The keys stay with the tab's own work
     if (kit.focus() === 'uses') kit.setFocus(null);
-    if (res.pressed !== null) flat[res.pressed]?.row?.go?.();
+    const go = res.pressed !== null ? flat[res.pressed]?.row?.go : null;
+    if (go) {
+        jumpMade();
+        go();
+    }
 }

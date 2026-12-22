@@ -39,6 +39,11 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   on a map are one row that opens to show each. A number is also a line of the file the
   code shows, and that sprite, sound and pattern. Before anything is typed, it lists the
   last eight places gone to with it.
+- **BACK and FORWARD, in the editor (Alt+Left, Alt+Right).** Two arrows at the left of the
+  top bar go back to where you were before a jump, and forward again, as in a web browser.
+  GO TO, Ctrl+G, the outline, a problem gone to, a USES row and a change of tab each leave
+  a mark, which keeps the caret and scroll of the code, the view of a map, and what was
+  chosen on the other tabs.
 - **PROBLEMS checks the maps and the music.** It lists a map's tiles that are not on the
   sprite sheet (one row a layer, with the first cell and how many more there are), an
   object drawn with such a tile, and a pattern that plays a sound with no notes. A row
