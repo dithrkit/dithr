@@ -19670,6 +19670,60 @@ static void test_goto_tabs(void)
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sprSel].join()"), "2,2");
 
+    // Before anything is typed: where it went, the last first, an object with its map
+    prv_ctrl(con, SDL_SCANCODE_P);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows),
+                      "SPRITES sprite 2 · |MAP default · map|FONT big · big.json|"
+                      "MUSIC bell tune · pattern 002|SFX bell · sound 005|"
+                      "MAP bell · default, tile 5, 2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "gotoPop.shownGoto().chosen"), "0");
+    // As they are now: a sound with no name is its number, an object taken away is gone
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    (void)prv_js(con, "sfxData.sfxNames[5] = ''; map.removeObject(1, 2); 0");
+    prv_ctrl(con, SDL_SCANCODE_P);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows),
+                      "SPRITES sprite 2 · |MAP default · map|FONT big · big.json|"
+                      "MUSIC bell tune · pattern 002|SFX sound 005 · ");
+    // Going to one again puts it first
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "3,false");
+    // Eight are kept
+    for (int at = 3; at <= 8; at++) {
+        char digit[2] = {(char)('0' + at), '\0'};
+
+        prv_ctrl(con, SDL_SCANCODE_P);
+        prv_type(con, digit);
+        prv_tap(con, SDL_SCANCODE_DOWN);
+        prv_tap(con, SDL_SCANCODE_RETURN);
+    }
+    prv_ctrl(con, SDL_SCANCODE_P);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows),
+                      "SPRITES sprite 8 · |SPRITES sprite 7 · |SPRITES sprite 6 · |"
+                      "SPRITES sprite 5 · |SPRITES sprite 4 · |SPRITES sprite 3 · |"
+                      "MAP default · map|SPRITES sprite 2 · ");
+    // Enter goes to the last
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sprSel, gotoPop.gotoOpen()].join()"),
+                      "2,7,false");
+    // A group is kept as its first object; of two things of one name, the one gone to
+    prv_ctrl(con, SDL_SCANCODE_P);
+    prv_type(con, "bell");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_save("src/twin.ts", "interface Ring {}\ninterface Ring {}\n");
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_ctrl(con, SDL_SCANCODE_P);
+    prv_type(con, "ring");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "CODE Ring · twin.ts:1|CODE Ring · twin.ts:2");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_ctrl(con, SDL_SCANCODE_P);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gotoPop.shownGoto().rows.slice(0, 2).join('|')"),
+                      "CODE Ring · twin.ts:2|MAP bell · default, tile 1, 0");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_remove_project_dir("src/twin.ts");
+
     prv_close_fonts(con);
     DTR_PASS();
 }

@@ -73,6 +73,11 @@ click on its +, shows a row for each, and Left hides them again. Up and Down cho
 row, and Enter or a click goes there: the map scrolls to an object and chooses it. Esc
 closes GO TO.
 
+Before you type, GO TO lists the last eight places you went to with it, the last first,
+so Ctrl+P, Down, Enter goes back to the one before. A place that is gone is left out,
+and so is one that was renamed, or an object that was moved. The list lasts until the
+editor closes.
+
 ![GO TO with bell typed: the six objects called bell on the tower map in one open row, then the bellheads of two maps, a function, three more objects and a sound, each with where it is](editor/goto.png)
 
 These work on every tab that has a use for them:
