@@ -20470,6 +20470,123 @@ static void test_way_back(void)
     DTR_PASS();
 }
 
+/*
+ * The lists of BACK and FORWARD: a right press on an arrow shows its way, where you are
+ * first, and a line of it goes as far. SEARCH's results, GO TO SPRITE and GO TO A LETTER
+ * leave marks too
+ */
+static void test_way_lists(void)
+{
+    dtr_console_t *con     = prv_open();
+    const char    *list    = "JSON.stringify(wayBack.shownList())";
+    const char    *back    = "wayBack.shownWay().back.join('|')";
+    const char    *ahead   = "wayBack.shownWay().forward.join('|')";
+    const char    *lines[] = {"3", "5", "7"};
+    int            area[4];
+    int            row[4];
+
+    // With nowhere to go, a right press shows nothing
+    prv_area(con, "top:back", area);
+    prv_click_with(con, SDL_BUTTON_RIGHT, area[0] + 4, area[1] + 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, list), "null");
+
+    for (int at = 0; at < 3; at++) {
+        prv_ctrl(con, SDL_SCANCODE_G);
+        prv_type(con, lines[at]);
+        prv_tap(con, SDL_SCANCODE_RETURN);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, back),
+                      "CODE src/main.ts:5|CODE src/main.ts:3|CODE src/main.ts:1");
+    prv_click_with(con, SDL_BUTTON_RIGHT, area[0] + 4, area[1] + 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, list),
+                      "{\"way\":\"back\",\"lines\":[\"CODE src/main.ts:7\",\"CODE src/main.ts:5\","
+                      "\"CODE src/main.ts:3\",\"CODE src/main.ts:1\"]}");
+    // The second line under the rule goes two back: the one stepped over is ahead
+    prv_area(con, "top:wayList:3", row);
+    prv_click(con, row[0] + (row[2] / 2), row[1] + (row[3] / 2));
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.cy, wayBack.shownList()].join()"), "0,2,");
+    DTR_ASSERT_EQ_STR(prv_js(con, back), "CODE src/main.ts:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, ahead), "CODE src/main.ts:5|CODE src/main.ts:7");
+
+    // FORWARD's list, the next first
+    prv_area(con, "top:forward", area);
+    prv_click_with(con, SDL_BUTTON_RIGHT, area[0] + 4, area[1] + 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, "wayBack.shownList().lines.join('|')"),
+                      "CODE src/main.ts:3|CODE src/main.ts:5|CODE src/main.ts:7");
+    prv_area(con, "top:wayList:3", row);
+    prv_click(con, row[0] + (row[2] / 2), row[1] + (row[3] / 2));
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy"), "6");
+    DTR_ASSERT_EQ_STR(prv_js(con, back),
+                      "CODE src/main.ts:5|CODE src/main.ts:3|CODE src/main.ts:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, ahead), "");
+    // Esc shuts a list and goes nowhere, and so does the line of where you are
+    prv_area(con, "top:back", area);
+    prv_click_with(con, SDL_BUTTON_RIGHT, area[0] + 4, area[1] + 4);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, wayBack.shownList()].join()"), "6,");
+    prv_click_with(con, SDL_BUTTON_RIGHT, area[0] + 4, area[1] + 4);
+    prv_area(con, "top:wayList:0", row);
+    prv_click(con, row[0] + (row[2] / 2), row[1] + (row[3] / 2));
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, wayBack.shownList()].join()"), "6,");
+    // With the files folded away the list lies over the code: a click on it is the list's
+    (void)prv_js(con, "fold.setShut(0, 'left', true); 0");
+    prv_frames(con, 2);
+    prv_click_with(con, SDL_BUTTON_RIGHT, area[0] + 4, area[1] + 4);
+    prv_area(con, "top:wayList:2", row);
+    prv_click(con, row[0] + (row[2] / 2), row[1] + (row[3] / 2));
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, wayBack.shownList()].join()"), "4,");
+    (void)prv_js(con, "fold.setShut(0, 'left', false); 0");
+    prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy"), "6");
+    // A list under the settings is shut when they close
+    prv_click_with(con, SDL_BUTTON_RIGHT, area[0] + 4, area[1] + 4);
+    (void)prv_js(con, "st.settingsOpen = true; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "st.settingsOpen = false; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, list), "null");
+    // Over the help, Esc shuts the list and leaves the help
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_click_with(con, SDL_BUTTON_RIGHT, area[0] + 4, area[1] + 4);
+    DTR_ASSERT_EQ_STR(prv_js(con, "wayBack.shownList().way"), "back");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.helpOverlay, wayBack.shownList()].join()"), "true,");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+
+    // A line of SEARCH's results is a jump
+    prv_ctrl(con, SDL_SCANCODE_F);
+    prv_type(con, "points");
+    prv_frames(con, 20);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    prv_click_row(con, "search:list", 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy"), "4");
+    DTR_ASSERT_EQ_STR(prv_js(con, "wayBack.shownWay().back[0]"), "CODE src/main.ts:7");
+
+    // So is GO TO SPRITE, from the sprite chosen
+    prv_ctrl(con, SDL_SCANCODE_3);
+    (void)prv_js(con, "st.sprSel = 3; 0");
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_N);
+    prv_type(con, "9");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprSel, wayBack.shownWay().back[0]].join()"),
+                      "9,SPRITES sprite 3");
+    prv_close(con);
+
+    // ... and GO TO A LETTER, from the letter shown
+    con = prv_open_fonts();
+    (void)prv_js(con, "st.fontChar = 'b'; 0");
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_N);
+    prv_type(con, "g");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fontChar, wayBack.backMark().char].join()"), "g,b");
+
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
 // The middle of a pixel of the letter shown, on the canvas
 static void prv_font_pos(dtr_console_t *con, int col, int row, int pos[2])
 {
@@ -21777,6 +21894,7 @@ int main(void)
     DTR_RUN_TEST(test_goto);
     DTR_RUN_TEST(test_goto_tabs);
     DTR_RUN_TEST(test_way_back);
+    DTR_RUN_TEST(test_way_lists);
     DTR_RUN_TEST(test_files_new_rename_delete);
     DTR_RUN_TEST(test_files_folders);
     DTR_RUN_TEST(test_files_drag);

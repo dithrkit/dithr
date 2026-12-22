@@ -31,7 +31,7 @@ import { tabBar } from './layout.js';
 import { somethingToSave } from './save.js';
 import { questionOpen, toggleSettings } from './settings_screen.js';
 import * as kit from './uikit/index.js';
-import { backMark, forwardMark, goBack, goForward, markName } from './way_back.js';
+import { backMark, forwardMark, goBack, goForward, markName, wayLists } from './way_back.js';
 
 /** Between the buttons of a group on the bar, and how wide a button with a picture alone is. */
 const BAR_GAP = 2;
@@ -117,7 +117,9 @@ function wayButtons(left: number, top: number, asking: boolean): number {
         name: 'BACK',
         key: 'Alt+Left',
         does: 'Back to where you were',
-        tip: back ? `Back to ${markName(back)}` : 'Back to where you were, after a jump',
+        tip: back
+            ? `Back to ${markName(back)}. Right-click: the way back`
+            : 'Back to where you were, after a jump',
         disabled: asking || !back,
     });
     const comes = kit.button('top:forward', forwardRect, '', {
@@ -125,11 +127,14 @@ function wayButtons(left: number, top: number, asking: boolean): number {
         name: 'FORWARD',
         key: 'Alt+Right',
         does: 'Forward again',
-        tip: forward ? `Forward to ${markName(forward)}` : 'Forward again, after going back',
+        tip: forward
+            ? `Forward to ${markName(forward)}. Right-click: the way forward`
+            : 'Forward again, after going back',
         disabled: asking || !forward,
     });
     if (goes.pressed) goBack();
     if (comes.pressed) goForward();
+    wayLists(backRect, forwardRect, asking);
     return forwardRect.x + ICON_W + kit.size.gap;
 }
 

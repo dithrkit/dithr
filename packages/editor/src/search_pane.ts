@@ -58,6 +58,7 @@ import { linesOf, textStamp } from './project_text.js';
 import { hasConflict } from './save.js';
 import { SEARCH_FIELD, SIDE_SEARCH, showSide, sideHead } from './side.js';
 import { tourOpen } from './help_tour.js';
+import { jumpMade } from './way_back.js';
 import * as kit from './uikit/index.js';
 
 /** A file with matches: its lines that have one, each with its text when it was searched. */
@@ -331,7 +332,11 @@ function makeRows(chars: number): void {
 
 /** Show a match in the code: its file, its line, and the match chosen. */
 function goTo(path: string, line: number, hit: Hit): void {
-    if (path !== st.fname) openFile(path);
+    // Another file is a jump; the next match in the same one is not
+    if (path !== st.fname) {
+        jumpMade();
+        openFile(path);
+    }
     if (st.fname !== path) return;
     st.cy = clamp(line, 0, st.buf.length - 1);
     const text = st.buf[st.cy];
@@ -943,6 +948,7 @@ function drawResults(box: DithrRect, disabled: boolean): void {
         const row = rows[res.pressed];
         if (row && row.entry >= 0) {
             const line = results[row.file].found[row.entry];
+            jumpMade();
             goTo(results[row.file].path, line.line, line.hits[0]);
         }
     }

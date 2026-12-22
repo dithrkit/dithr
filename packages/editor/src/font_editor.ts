@@ -86,6 +86,7 @@ import { st } from './state.js';
 import { askChar, askSure } from './tab_ask.js';
 import * as kit from './uikit/index.js';
 import { isUnloaded } from './unloaded.js';
+import { jumpMade } from './way_back.js';
 
 // ─── The tools ───────────────────────────────────────────────────────────────
 
@@ -270,6 +271,7 @@ function chooseStyle(style: number): void {
 function askGo(): void {
     askChar('GO TO A LETTER', 'GO', (char) => {
         if (!CHARS.includes(char)) return 'A font has no such letter';
+        jumpMade();
         chooseChar(char);
         return '';
     });

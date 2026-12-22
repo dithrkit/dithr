@@ -69,6 +69,7 @@ import { askRemoval } from './color_remove.js';
 import { askFlagNames } from './flag_names.js';
 import { flagLabel } from './flags.js';
 import { askNumber } from './tab_ask.js';
+import { jumpMade } from './way_back.js';
 import * as kit from './uikit/index.js';
 
 // ─── Sprite op type ──────────────────────────────────────────────────────────
@@ -425,6 +426,7 @@ function askSprite(): void {
     letGo();
     askNumber('GO TO SPRITE', 'Sprite', `0 to ${last}`, (index) => {
         if (index > last) return `The last sprite is ${last}`;
+        jumpMade();
         chooseSprite(index);
         return '';
     });
