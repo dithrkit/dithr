@@ -5,6 +5,7 @@ const path = require("node:path");
 const { findBinary, platformPackage } = require("./binary.js");
 const { buildSync, detectBuild, makeBuildDir } = require("./build-helper.js");
 const { checkScreen, missingFiles, readCartJson } = require("./cart-files.js");
+const { warnStrangeKeys } = require("./cart-keys.js");
 const { MIB, mibText } = require("./cart-size.js");
 const { MAX_PACKED_BYTES, cartFileList, cartFileName, writeCartFile } = require("./cart-writer.js");
 const { drawCartridge, readLabel } = require("./cartridge.js");
@@ -151,6 +152,7 @@ function exportProject(cartDir, options) {
     } catch (error) {
         throw asExportError(error);
     }
+    warnStrangeKeys(cart, warn);
 
     // A folder for the build of an export that leaves dist/ alone, made when it is needed
     let build = null;

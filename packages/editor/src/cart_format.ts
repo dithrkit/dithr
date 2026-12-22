@@ -6,6 +6,7 @@
 // cart.json says the format it is in, and an older dithr refuses the project
 // instead (docs/cart-format-design.md).
 
+import { CART_KEYS, GONE_KEYS, OLD_KEYS } from './cart_keys.js';
 import { renameMember, setValue } from './json_edit.js';
 
 /** The format the editor saves in, the engine's CONSOLE_CART_FORMAT. */
@@ -93,4 +94,134 @@ export function withNewNames(text: string): string {
         text = next ?? text;
     }
     return text;
+}
+
+// ─── Keys that dithr does not know ───────────────────────────────────────────
+//
+// A misspelt key of cart.json does nothing and says nothing, so the PROBLEMS
+// page warns of it, as dithrkit does (packages/sdk/lib/cart-keys.js, which
+// this follows: the two say the same). It is never refused: a cart made for a
+// later version may have a key this one doesn't know.
+
+/** A key of cart.json that dithr doesn't know or no longer reads, with the path to it. */
+export interface StrangeKey {
+    path: string[];
+    text: string;
+}
+
+/** How many letters must be changed, added, taken out or swapped to make one text the other. */
+export function distance(a: string, b: string): number {
+    const rows = [Array.from({ length: b.length + 1 }, (_, at) => at)];
+
+    for (let i = 1; i <= a.length; i++) {
+        const row = [i];
+        for (let j = 1; j <= b.length; j++) {
+            const changed = a[i - 1] === b[j - 1] ? 0 : 1;
+            row[j] = Math.min(rows[i - 1][j] + 1, row[j - 1] + 1, rows[i - 1][j - 1] + changed);
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+                row[j] = Math.min(row[j], rows[i - 2][j - 2] + 1);
+            }
+        }
+        rows.push(row);
+    }
+    return rows[a.length][b.length];
+}
+
+/** A key as it is compared for a likeness: without case, `_` or `-`. */
+function folded(key: string): string {
+    return key.toLowerCase().replace(/[_-]/g, '');
+}
+
+const pathOf = (part: string, name: string): string => (part ? `${part}.${name}` : name);
+
+/** Keys never offered as the one meant: `sealed` is for exports to write, and stops the editor. */
+const NOT_OFFERED = ['sealed'];
+
+/** The keys of a part that dithr reads by their current names, and that may be offered. */
+function offered(part: string): string[] {
+    return CART_KEYS[part].filter((name) => {
+        const path = pathOf(part, name);
+        return !OLD_KEYS.includes(path) && !GONE_KEYS.includes(path) && !NOT_OFFERED.includes(path);
+    });
+}
+
+/**
+ * The key an unknown one was likely meant to be, as a path, or '': one of its
+ * part that differs only in case, `_` or `-`; then one of another part that
+ * does, unless the key is a section's name; then one of its part a letter or
+ * two away.
+ */
+function likely(key: string, at: string): string {
+    const own = offered(at);
+    const same = own.find((name) => folded(name) === folded(key));
+    if (same) return pathOf(at, same);
+    if (!Object.keys(CART_KEYS).some((part) => folded(part) === folded(key))) {
+        for (const part of Object.keys(CART_KEYS)) {
+            const there =
+                part === at
+                    ? undefined
+                    : offered(part).find((name) => folded(name) === folded(key));
+            if (there) return pathOf(part, there);
+        }
+    }
+    const most = key.length > 4 ? 2 : 1;
+    let best = '';
+    let bestDistance = most + 1;
+    for (const name of own) {
+        const away = distance(folded(name), folded(key));
+        if (away < bestDistance) {
+            best = name;
+            bestDistance = away;
+        }
+    }
+    return best ? pathOf(at, best) : '';
+}
+
+/**
+ * Each key of a cart.json's text that dithr doesn't know, or no longer reads;
+ * none when the text is not a JSON object. Keys inside `input.mappings`, the
+ * game's own button names, and sections that are not objects are not looked at.
+ */
+export function strangeKeys(text: string): StrangeKey[] {
+    let cart: unknown;
+
+    try {
+        cart = JSON.parse(text);
+    } catch {
+        return [];
+    }
+    if (cart === null || typeof cart !== 'object' || Array.isArray(cart)) return [];
+    const found: StrangeKey[] = [];
+    const look = (object: object, at: string): void => {
+        for (const key of Object.keys(object)) {
+            const path = at ? [at, key] : [key];
+            const name = path.join('.');
+            if (CART_KEYS[at].includes(key)) {
+                if (GONE_KEYS.includes(name)) {
+                    found.push({
+                        path,
+                        text: `${name} does nothing now: dithr no longer reads it`,
+                    });
+                }
+                const inside =
+                    at === '' && Object.keys(CART_KEYS).includes(key)
+                        ? (object as Record<string, unknown>)[key]
+                        : null;
+                if (inside !== null && typeof inside === 'object' && !Array.isArray(inside)) {
+                    look(inside, key);
+                }
+                continue;
+            }
+            const meant = likely(key, at);
+            found.push({
+                path,
+                text: meant
+                    ? `${name} is not a setting dithr knows: is it ${meant}?`
+                    : `${name} is not a setting dithr knows, and does nothing`,
+            });
+        }
+    };
+
+    look(cart, '');
+    return found;
 }
