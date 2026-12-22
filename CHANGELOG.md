@@ -36,6 +36,12 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   object drawn with such a tile, and a pattern that plays a sound with no notes. A row
   with a place names what it is in (CODE, CART, MAP or MUSIC) and where. A click, or F8, shows the cell
   on the Map tab with a mark around it, or the pattern on the Music tab.
+- **PROBLEMS lists the names that nothing has.** `sfx.play('lampp')` with no sound of that
+  name plays nothing, and said so only in the log, when its line ran. The saved code is now
+  read for the names it gives `sfx.play`, `mus.play`, `map.load` and `gfx.font` in quotes:
+  one that no sound, pattern, map or font has is a warning at its place in the code, with
+  the name that is close to it if there is one ("did you mean lamp?"). Names of maps are not
+  checked in a game that makes maps with `map.create`.
 - **The properties of a map's object, in the editor.** OBJECT on the Map tab has a row for
   each property of the object chosen: its name, its value and a cross that takes it away.
   `+ NEW` under them adds one and offers the names the cart's other objects use, those of

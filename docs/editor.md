@@ -371,7 +371,10 @@ files that `cart.json` names but the project does not have. It also lists a
 [screen size](cart-format.md#scaling-and-window-size) that a game can't have,
 and what is in a map or the music but is not seen or heard: tiles that are not
 on the sprite sheet, an object drawn with such a tile, a pattern that plays a
-sound with no notes. A row that has a place says what it is in (CODE, CART, MAP
+sound with no notes. And it lists a name your saved code asks for that
+nothing has: `sfx.play('lampp')` when no sound is named that, and the same for
+`mus.play`, `map.load` and a font of your own in `gfx.font`. If a name is close,
+the row offers it. A row that has a place says what it is in (CODE, CART, MAP
 or MUSIC) and where. Click one, or press F8, to go to it: the line of the file, the cell of
 the map with a mark around it, or the pattern. Type errors do not stop the game
 from playing.

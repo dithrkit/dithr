@@ -9,6 +9,15 @@ import { keptFor } from './buffer.js';
 import { readText, writeStamp } from './fileio.js';
 import { filesStamp, projectFiles } from './files_pane.js';
 
+/** A file of code, and one that sets up a tool, as `eslint.config.js` does: not the game's. */
+const CODE_FILE = /\.[cm]?[jt]sx?$/i;
+const TOOL_FILE = /\.config\.[cm]?[jt]s$/i;
+
+/** Whether a file of the project is code of the game. */
+export function isGameCode(path: string): boolean {
+    return CODE_FILE.test(path) && !TOOL_FILE.test(path);
+}
+
 /** The text of the files on disk, by path, as lines: null for one that is not text. */
 const onDisk = new Map<string, string[] | null>();
 
