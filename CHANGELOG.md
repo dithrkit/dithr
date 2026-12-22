@@ -215,6 +215,11 @@ larger cart file and names its largest files: make them smaller, or leave some o
   window and the columns as they are resized, and is kept with the project's other
   choices. A map too large to show whole at zoom 1 has no fit. The first-game guide
   uses it for its room, and its picture of the Map tab is retaken.
+- **The MAP tab zooms out below 1.** Below zoom 1 are a half, a quarter and an eighth,
+  as far as a tile is still a pixel or more, and FIT goes down to tiles a pixel
+  across: Gravebell's village, 320 by 120 tiles, shows whole. Each layer is shrunk in one call to the engine, which picks the
+  pixels `gfx.sspr` would. Where a tile is smaller than 4 pixels, the grid and the flag
+  marks are left out.
 
 ### Changed
 

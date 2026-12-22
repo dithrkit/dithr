@@ -197,6 +197,23 @@ declare const dev: {
         slot?: number,
         most?: number,
     ): { cells: number; found: number[] } | null;
+    /**
+     * Draw a part of a tile layer of the map in use as map.draw does, with each
+     * tile shrunk to `cellW` by `cellH` pixels, 1 to the cart's tile size: the
+     * view of the map below zoom 1, a layer in one call. Nothing for another
+     * layer or size.
+     */
+    drawMapSmall(
+        layer: number,
+        sx: number,
+        sy: number,
+        dx: number,
+        dy: number,
+        cols: number,
+        rows: number,
+        cellW: number,
+        cellH: number,
+    ): void;
     /** The tiles of a tile layer of the map in use, in rows of w; null for another layer. */
     layerTiles(layer: number): { w: number; tiles: Int32Array } | null;
     /**

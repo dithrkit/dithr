@@ -579,10 +579,12 @@ static JSValue js_dev_map_name(JSContext *ctx, JSValueConst this_val, int argc, 
 // The tiles of a tile layer of the map in use, or NULL
 static dtr_map_layer_t *prv_tile_layer(JSContext *ctx, int argc, JSValueConst *argv)
 {
-    const dtr_cart_t      *cart  = dtr_api_get_console(ctx)->cart;
-    const dtr_map_level_t *level = prv_level_at(cart, cart->current_map);
-    int32_t                idx   = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    const dtr_cart_t *cart = dtr_api_get_console(ctx)->cart;
+    // The number first: reading it may run JS that changes the maps
+    int32_t                idx = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    const dtr_map_level_t *level;
 
+    level = prv_level_at(cart, cart->current_map);
     if (level == NULL || idx < 0 || idx >= level->layer_count || level->layers[idx].tiles == NULL) {
         return NULL;
     }
@@ -620,6 +622,46 @@ js_dev_layer_tiles(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     JS_SetPropertyStr(ctx, res, "w", JS_NewInt32(ctx, layer->width));
     JS_SetPropertyStr(ctx, res, "tiles", tiles);
     return res;
+}
+
+/*
+ * dev.drawMapSmall(layer, sx, sy, dx, dy, cols, rows, cellW, cellH) — draw a part of a tile
+ * layer of the map in use as map.draw does, with each tile shrunk to cellW by cellH pixels,
+ * no larger than the cart's tile: the MAP tab's view below zoom 1, a layer in one call
+ */
+static JSValue
+js_dev_draw_map_small(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t         *con    = dtr_api_get_console(ctx);
+    int32_t                sx     = dtr_api_opt_int(ctx, argc, argv, 1, 0);
+    int32_t                sy     = dtr_api_opt_int(ctx, argc, argv, 2, 0);
+    int32_t                dx     = dtr_api_opt_int(ctx, argc, argv, 3, 0);
+    int32_t                dy     = dtr_api_opt_int(ctx, argc, argv, 4, 0);
+    int32_t                cols   = dtr_api_opt_int(ctx, argc, argv, 5, 0);
+    int32_t                rows   = dtr_api_opt_int(ctx, argc, argv, 6, 0);
+    int32_t                cell_w = dtr_api_opt_int(ctx, argc, argv, 7, 0);
+    int32_t                cell_h = dtr_api_opt_int(ctx, argc, argv, 8, 0);
+    const dtr_map_layer_t *layer;
+
+    (void)this_val;
+    // The layer is looked up last: reading a number may run JS that changes the maps
+    layer = prv_tile_layer(ctx, argc, argv);
+    if (layer == NULL) {
+        return JS_UNDEFINED;
+    }
+    dtr_gfx_map_draw_small(con->graphics,
+                           layer->tiles,
+                           layer->width,
+                           layer->height,
+                           sx,
+                           sy,
+                           cols,
+                           rows,
+                           dx,
+                           dy,
+                           cell_w,
+                           cell_h);
+    return JS_UNDEFINED;
 }
 
 /*
@@ -2287,6 +2329,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("mapName", 1, js_dev_map_name),
     JS_CFUNC_DEF("layerTiles", 1, js_dev_layer_tiles),
     JS_CFUNC_DEF("setLayerTiles", 3, js_dev_set_layer_tiles),
+    JS_CFUNC_DEF("drawMapSmall", 9, js_dev_draw_map_small),
     JS_CFUNC_DEF("tilesOver", 3, js_dev_tiles_over),
     JS_CFUNC_DEF("tilesWith", 4, js_dev_tiles_with),
     JS_CFUNC_DEF("moveLayer", 2, js_dev_move_layer),

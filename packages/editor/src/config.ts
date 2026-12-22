@@ -165,8 +165,11 @@ export const TAB_SFX = 4;
 export const TAB_MUSIC = 5;
 export const TAB_GAME = 6;
 
-/** The largest zoom of the map view; the smallest is 1. */
+/** The largest zoom of the map view. */
 export const MAP_ZOOM_MAX = 4;
+
+/** The smallest zoom of the map view, where a tile is still a pixel or more: an eighth. */
+export const MAP_ZOOM_LEAST = 1 / 8;
 
 /** A tile's size on screen, in editor pixels, that the map view opens at or just below. */
 export const MAP_OPEN_TILE = 24;
