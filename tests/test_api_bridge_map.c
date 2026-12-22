@@ -324,6 +324,38 @@ static void test_map_create(void)
 }
 
 // ==================================================================
+// Objects in a layer
+// ==================================================================
+
+static void test_map_most_objects(void)
+{
+    test_ctx_t *tc;
+    char        code[256];
+
+    tc = prv_setup();
+    prv_register(tc, dtr_map_api_register);
+
+    // An object layer takes CONSOLE_MAX_MAP_OBJECTS objects, and refuses one more
+    DTR_ASSERT(prv_eval_bool(tc, "map.create(8, 8, 'many')"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.addObjectLayer('things')"), 1);
+    (void)SDL_snprintf(
+        code,
+        sizeof(code),
+        "let last = -1; for (let i = 0; i < %d; ++i) last = map.addObject(1, {x: i}); "
+        "last",
+        CONSOLE_MAX_MAP_OBJECTS);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, code), CONSOLE_MAX_MAP_OBJECTS - 1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.addObject(1, {x: -1})"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.layerObjects(1).length"), CONSOLE_MAX_MAP_OBJECTS);
+    // Room again once one is removed
+    DTR_ASSERT(prv_eval_bool(tc, "map.removeObject(1, 0)"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.addObject(1, {x: -1})"), CONSOLE_MAX_MAP_OBJECTS - 1);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+// ==================================================================
 // Tile data budget
 // ==================================================================
 
@@ -1134,6 +1166,7 @@ int main(void)
 
     // map.create — 1 test
     DTR_RUN_TEST(test_map_create);
+    DTR_RUN_TEST(test_map_most_objects);
     DTR_RUN_TEST(test_map_tile_budget);
 
     // map.resize — 1 test

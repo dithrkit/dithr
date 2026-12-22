@@ -21,7 +21,7 @@ Two aims:
 | One file of a cart, unpacked   | 16 MiB      | **32 MiB**          |
 | A finished cart file           | No cap      | **16 MiB**, packed¹ |
 | Maps in a cart                 | 32          | The same            |
-| Objects in a layer             | 512         | The same            |
+| Objects in a layer             | 512         | The same²           |
 | Tiles of all maps in memory    | 64 MiB      | The same            |
 | JS heap and stack              | 64 MB, 512K | The same            |
 | A whole cart, unpacked         | 64 MiB      | The same            |
@@ -37,6 +37,7 @@ Two aims:
   player: it is about what people have to download.
 - ¹ Since lowered to **4 MiB, picture and all**, and checked by the player too
   (`CONSOLE_MAX_CART_PACKED_BYTES`).
+- ² Since raised to **2048**: the largest example's village already held 330.
 - The engine holds the limits, and the editor asks it for them
   (`sys.limit("max_map_size")`, `sys.limit("max_map_layers")`), so the two can't
   disagree.

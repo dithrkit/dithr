@@ -281,7 +281,7 @@ All console defaults can be overridden at configure time:
 | `DTR_MAX_MAPS`                | 32                                            | Max map slots                                                    |
 | `DTR_MAX_MAP_SIZE`            | 1024                                          | Max width and height of a map, in tiles                          |
 | `DTR_MAX_MAP_LAYERS`          | 6                                             | Max layers per map                                               |
-| `DTR_MAX_MAP_OBJECTS`         | 512                                           | Max objects per map                                              |
+| `DTR_MAX_MAP_OBJECTS`         | 2048                                          | Max objects per object layer                                     |
 | `DTR_TARGET_FPS`              | 60                                            | Target framerate                                                 |
 | `DTR_JS_HEAP_MB`              | 64                                            | QuickJS heap limit (MB)                                          |
 | `DTR_JS_STACK_KB`             | 512                                           | QuickJS stack limit (KB)                                         |
