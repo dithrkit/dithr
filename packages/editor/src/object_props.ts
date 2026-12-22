@@ -20,6 +20,8 @@ export type Props = Record<string, unknown>;
 export interface PropsOwner {
     type?: string;
     props?: Props | null;
+    /** How many objects this one stands for (shapesOf); one when left out. */
+    count?: number;
 }
 
 /** The longest name of a property, and the longest text of a value. */
@@ -108,6 +110,32 @@ export function freeName(props: Props): string {
     return name;
 }
 
+/**
+ * The objects, one for each type and set of property names and kinds, with how many
+ * there are of it: what knownTypes, knownNames and startValue need, in far less than the
+ * objects themselves, as a cart may hold hundreds of thousands. Values are kept only
+ * as their kind (0, false or no text). Pass `into` to add to the shapes of more objects.
+ */
+export function shapesOf(
+    objects: readonly PropsOwner[],
+    into: Map<string, PropsOwner> = new Map(),
+): Map<string, PropsOwner> {
+    for (const obj of objects) {
+        const props: Props = {};
+        let key = obj.type ?? '';
+        for (const [name, value] of Object.entries(obj.props ?? {})) {
+            const kind = isPlain(value) ? typeof value : 'other';
+            key += `\u0000${name}\u0000${kind}`;
+            props[name] =
+                kind === 'number' ? 0 : kind === 'boolean' ? false : kind === 'string' ? '' : null;
+        }
+        const known = into.get(key);
+        if (known) known.count = (known.count ?? 1) + (obj.count ?? 1);
+        else into.set(key, { type: obj.type ?? '', props, count: obj.count ?? 1 });
+    }
+    return into;
+}
+
 /** Names by how many of the objects have each, the most used first, and by letter among equals. */
 function byUse(counts: Map<string, number>): string[] {
     return [...counts.keys()].sort(
@@ -119,7 +147,7 @@ function byUse(counts: Map<string, number>): string[] {
 export function knownTypes(objects: readonly PropsOwner[]): string[] {
     const counts = new Map<string, number>();
     for (const obj of objects) {
-        if (obj.type) counts.set(obj.type, (counts.get(obj.type) ?? 0) + 1);
+        if (obj.type) counts.set(obj.type, (counts.get(obj.type) ?? 0) + (obj.count ?? 1));
     }
     return byUse(counts);
 }
@@ -136,7 +164,7 @@ export function knownNames(objects: readonly PropsOwner[], type: string, has: Pr
         const into = type !== '' && obj.type === type ? same : other;
         for (const name of Object.keys(obj.props ?? {})) {
             if (!Object.prototype.hasOwnProperty.call(has, name)) {
-                into.set(name, (into.get(name) ?? 0) + 1);
+                into.set(name, (into.get(name) ?? 0) + (obj.count ?? 1));
             }
         }
     }
@@ -152,7 +180,9 @@ export function startValue(objects: readonly PropsOwner[], name: string): PropVa
     const kinds = new Map<string, number>();
     for (const obj of objects) {
         const value = obj.props?.[name];
-        if (isPlain(value)) kinds.set(typeof value, (kinds.get(typeof value) ?? 0) + 1);
+        if (isPlain(value)) {
+            kinds.set(typeof value, (kinds.get(typeof value) ?? 0) + (obj.count ?? 1));
+        }
     }
     const kind = byUse(kinds)[0];
     return kind === 'number' ? 0 : kind === 'boolean' ? false : '';

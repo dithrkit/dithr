@@ -4,6 +4,7 @@
 (function () {
     const { parseValue, valueText, isPlain, withValue, without, renamed } = ObjectProps;
     const { nameProblem, freeName, knownTypes, knownNames, startValue, sameProps } = ObjectProps;
+    const { shapesOf } = ObjectProps;
 
     function eq(got, want, msg) {
         const a = JSON.stringify(got);
@@ -201,6 +202,39 @@
         ["speed", "locked", "to", "note", "hp", "unknown"].map((name) => startValue(objects, name)),
         [0, false, "", "", 0, ""],
         "the value a new property starts with",
+    );
+
+    // The objects as shapes with counts say what the objects themselves say
+    const many = [];
+    for (let i = 0; i < 1000; i++) {
+        many.push(...objects.slice(0, 4), { type: "moth", props: { speed: i, hp: i % 7 } });
+    }
+    many.push(...objects.slice(4), { type: "door", props: { to: [1], locked: true } });
+    const shapes = [...shapesOf(many).values()];
+    eq(shapes.length, 9, "one for each type and set of property names and kinds");
+    eq(shapes[0], { type: "door", props: { to: "", locked: false }, count: 1000 }, "a shape");
+    for (const [what, got, want] of [
+        ["types", knownTypes(shapes), knownTypes(many)],
+        ["door names", knownNames(shapes, "door", {}), knownNames(many, "door", {})],
+        ["moth names", knownNames(shapes, "moth", { hp: 1 }), knownNames(many, "moth", { hp: 1 })],
+        [
+            "start values",
+            ["speed", "to", "note"].map((n) => startValue(shapes, n)),
+            ["speed", "to", "note"].map((n) => startValue(many, n)),
+        ],
+    ]) {
+        eq(got, want, `shapes give the same ${what}`);
+    }
+    const twice = [...shapesOf(objects, shapesOf(objects)).values()];
+    eq(
+        twice.map((shape) => shape.count),
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        "shapes add up",
+    );
+    eq(
+        shapesOf(shapes).get("moth\u0000speed\u0000number\u0000hp\u0000number").count,
+        2000,
+        "and keep their counts",
     );
 
     // The same properties

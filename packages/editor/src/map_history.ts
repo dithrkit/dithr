@@ -80,7 +80,7 @@ export function layerSpec(idx: number): LayerSpec | null {
         name,
         tiles: kept?.tiles ?? null,
         w: kept?.w ?? map.width(),
-        objects: kept ? [] : map.layerObjects(idx).map((_, at) => objectSpec(idx, at)),
+        objects: kept ? [] : map.layerObjects(idx).map(specOf),
     };
 }
 
@@ -105,7 +105,11 @@ export function insertLayer(at: number, spec: LayerSpec): number {
 /** A copy of an object with every field and its props, as the history keeps it. */
 export function objectSpec(layer: number, idx: number): any {
     const o = map.layerObjects(layer)[idx];
-    if (!o) return null;
+    return o ? specOf(o) : null;
+}
+
+/** objectSpec of an object already read: a layer's are read once, not once for each. */
+function specOf(o: DithrMapObject): any {
     const copy = JSON.parse(JSON.stringify(o));
     delete copy.idx;
     return copy;
@@ -116,10 +120,10 @@ export function objectSpec(layer: number, idx: number): any {
  * the end, so the ones after it are taken off and added again behind it.
  */
 function insertObject(layer: number, at: number, obj: any): number {
-    const count = map.layerObjects(layer).length;
+    const all = map.layerObjects(layer);
+    const count = all.length;
     const start = Math.min(at, count);
-    const after: any[] = [];
-    for (let i = start; i < count; i++) after.push(objectSpec(layer, i));
+    const after = all.slice(start).map(specOf);
     for (let i = count - 1; i >= start; i--) map.removeObject(layer, i);
     const idx = map.addObject(layer, obj);
     for (const o of after) map.addObject(layer, o);
