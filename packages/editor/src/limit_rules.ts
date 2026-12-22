@@ -1,0 +1,140 @@
+// ─── How full a limit is, and what is said of it ─────────────────────────────
+//
+// The arithmetic and the wording of the LIMITS page (limits_page.ts) and of the
+// warnings PROBLEMS lists for a limit that is nearly full: when a bar turns
+// amber, when a limit is a problem, and the words of each. limits.ts counts
+// what the project holds.
+
+/** From this part of a limit on, its bar is amber: full included. */
+export const NEAR = 0.8;
+
+/** From this part of a limit on, PROBLEMS lists it (but see limitWarns). */
+export const PROBLEM_AT = 0.9;
+
+/** How a limit is: with room left, nearly or wholly full, or past it. */
+export type LimitTone = 'room' | 'near' | 'past';
+
+/** What a limit is counted as. */
+export type LimitKind =
+    | 'sprites'
+    | 'maps'
+    | 'mapSize'
+    | 'layers'
+    | 'objects'
+    | 'sounds'
+    | 'patterns'
+    | 'fonts'
+    | 'buttons';
+
+/** One limit and how much of it the project uses. */
+export interface LimitCount {
+    kind: LimitKind;
+    used: number;
+    most: number;
+    /** The map, and the layer, the count is of, for a limit of one map or layer. */
+    map?: string;
+    layer?: string;
+}
+
+/** The name of each limit, as its row says it. */
+export const LIMIT_NAMES: Record<LimitKind, string> = {
+    sprites: 'Sprites',
+    maps: 'Maps',
+    mapSize: 'Largest map',
+    layers: 'Layers',
+    objects: 'Objects',
+    sounds: 'Sounds',
+    patterns: 'Patterns',
+    fonts: 'Fonts',
+    buttons: 'Buttons',
+};
+
+/** How a limit is. */
+export function limitTone(used: number, most: number): LimitTone {
+    if (used > most) return 'past';
+    if (used > 0 && used >= most * NEAR) return 'near';
+    return 'room';
+}
+
+/**
+ * The limits of one map: a map may have all of them, as a map of 6 layers has, and the
+ * editor gives it no more, so PROBLEMS lists one only past it.
+ */
+const OF_A_MAP: readonly LimitKind[] = ['mapSize', 'layers', 'objects'];
+
+/** Whether PROBLEMS lists a limit: from 90% on, or only past it for a limit of one map. */
+export function limitWarns(count: LimitCount): boolean {
+    const { kind, used, most } = count;
+
+    if (OF_A_MAP.includes(kind)) return used > most;
+    return most > 0 && used >= most * PROBLEM_AT;
+}
+
+/** The pixels of a bar `w` wide that a limit fills: at least one for any use, at most all. */
+export function limitBarW(used: number, most: number, w: number): number {
+    if (used <= 0 || w <= 0) return 0;
+    if (most <= 0 || used >= most) return w;
+    return Math.max(1, Math.round((w * used) / most));
+}
+
+/** What a row says of its count: `330 of 2048`, `320 of 1024 tiles`. */
+export function limitText(count: LimitCount): string {
+    const unit = count.kind === 'mapSize' ? ' tiles' : '';
+    return `${count.used} of ${count.most}${unit}`;
+}
+
+/** What a row's tip says the count is. */
+export function limitTip(count: LimitCount): string {
+    switch (count.kind) {
+        case 'sprites':
+            return 'Sprites the sprite sheet holds, of the most there can be';
+        case 'maps':
+            return 'Maps in cart.json';
+        case 'mapSize':
+            return count.map
+                ? `The longest side of a map, on ${count.map}`
+                : 'The longest side of a map';
+        case 'layers':
+            return count.map
+                ? `The most layers of a map, on ${count.map}`
+                : 'The most layers of a map';
+        case 'objects':
+            return count.map && count.layer
+                ? `The most objects of a layer, on ${count.layer} of ${count.map}`
+                : 'The most objects of a layer';
+        case 'sounds':
+            return 'Sounds with notes';
+        case 'patterns':
+            return 'Music patterns with a sound in them';
+        case 'fonts':
+            return 'Fonts in cart.json';
+        case 'buttons':
+            return "The game's buttons, in cart.json";
+    }
+}
+
+/** What PROBLEMS says of a limit that warns. */
+export function limitProblemText(count: LimitCount): string {
+    const { used, most } = count;
+
+    switch (count.kind) {
+        case 'sprites':
+            return `The sprite sheet holds ${used} of the ${most} sprites there can be`;
+        case 'maps':
+            return `The cart has ${used} of the ${most} maps it can have`;
+        case 'mapSize':
+            return `Map ${count.map} is ${used} tiles long, of the ${most} a map can be`;
+        case 'layers':
+            return `Map ${count.map} has ${used} of the ${most} layers a map can have`;
+        case 'objects':
+            return `Layer ${count.layer} of map ${count.map} holds ${used} of the ${most} objects a layer can`;
+        case 'sounds':
+            return `${used} of the ${most} sounds have notes`;
+        case 'patterns':
+            return `${used} of the ${most} music patterns play a sound`;
+        case 'fonts':
+            return `The cart has ${used} of the ${most} fonts it can have`;
+        case 'buttons':
+            return `The game has ${used} of the ${most} buttons it can have`;
+    }
+}

@@ -29,7 +29,8 @@ Press **F1**, or HELP, for a tour of the tab you are on.
 - **The status bar** says where you are and what a click does there. At its
   right end are the counts of errors and warnings, and PANEL.
 - **The panel** (PANEL, or Ctrl+J) opens over the foot of any tab, with the
-  problems and the console.
+  problems, the console, the game's performance, the project's limits and the uses
+  of a thing.
 
 Rest the pointer on a button for its name, its key and what it does.
 
@@ -423,8 +424,9 @@ on the sprite sheet, an object drawn with such a tile, a pattern that plays a
 sound with no notes. And it lists a name your saved code asks for that
 nothing has: `sfx.play('lampp')` when no sound is named that, and the same for
 `mus.play`, `map.load` and a font of your own in `gfx.font`. If a name is close,
-the row offers it. A row that has a place says what it is in (CODE, CART, MAP
-or MUSIC) and where. Click one, or press F8, to go to it: the line of the file, the cell of
+the row offers it. And it lists a [limit](#limits) that the project has used 90% of
+or more, or that a map has gone past. A row that has a place says what it is in (CODE, CART, MAP, MUSIC or
+LIMIT) and where. Click one, or press F8, to go to it: the line of the file, the cell of
 the map with a mark around it, or the pattern. Type errors do not stop the game
 from playing.
 
@@ -465,6 +467,36 @@ Stopped, the page keeps its numbers, to read them while the game runs on. The
 button beside the round one counts the averages and the worst from now. A game
 that is paused or has stopped leaves its last numbers, dimmed. The numbers are those of
 the editor's own player: an exported game on another machine has its own.
+
+### Limits
+
+![LIMITS: how much of each of the engine's limits the project uses](editor/limits.png)
+
+**LIMITS** shows how close the project is to each of the engine's
+[limits](cart-format.md#limits): a line for each, with a bar and how much of it is
+used.
+
+| Line        | What is counted                                                      |
+| ----------- | -------------------------------------------------------------------- |
+| Sprites     | The tiles the sprite sheet holds, of the sprites the engine can draw |
+| Maps        | The maps                                                             |
+| Largest map | The longer side of the largest map, in tiles                         |
+| Layers      | The layers of the map that has the most                              |
+| Objects     | The objects of the fullest object layer                              |
+| Sounds      | The sounds that have a note                                          |
+| Patterns    | The patterns that play a sound                                       |
+| Fonts       | The fonts of your own                                                |
+| Buttons     | The buttons the game has on the CART page                            |
+
+A bar is gray while there is room, yellow from 80% (a limit used to the full is
+allowed), and red past the limit: the engine leaves out what is past it, such as
+the sprites of a sheet past the last it draws. From 90% on, PROBLEMS lists the limit
+too, and a press on its row shows the map it is of, or this page. The limits of one
+map (Largest map, Layers and Objects) it lists only past the limit: a map may use all
+of them, and the editor gives it no more.
+
+The page counts what the project holds, not what the game does while it runs,
+such as how much it draws in a frame.
 
 ### Uses
 
