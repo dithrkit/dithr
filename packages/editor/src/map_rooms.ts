@@ -5,7 +5,6 @@
 // in MAP SETTINGS. The guides show where each room ends, on the map and on the
 // minimap. They restrict nothing. Rooms are counted from 0, across and down.
 
-import { UI_DARK_GREEN } from './config.js';
 import { clamp } from './helpers.js';
 import { shownTile } from './map_layout.js';
 import { st } from './state.js';
@@ -57,11 +56,11 @@ export function drawGuides(view: DithrRect): void {
 
     for (let col = Math.max(1, firstCol); left + col * stepX < endX; col++) {
         const x = left + col * stepX;
-        if (x >= view.x) gfx.line(x, view.y, x, endY, kit.theme.good);
+        if (x >= view.x) gfx.line(x, view.y, x, endY, kit.theme.ok);
     }
     for (let row = Math.max(1, firstRow); top + row * stepY < endY; row++) {
         const y = top + row * stepY;
-        if (y >= view.y) gfx.line(view.x, y, endX, y, kit.theme.good);
+        if (y >= view.y) gfx.line(view.x, y, endX, y, kit.theme.ok);
     }
 
     // The numbers, in the corners that show, where a room has room for the longest of them
@@ -80,7 +79,7 @@ export function drawGuides(view: DithrRect): void {
             };
             if (box.x < view.x || box.y < view.y) continue;
             kit.fill(box, kit.theme.back);
-            kit.label({ ...box, x: box.x + 2 }, text, { col: kit.theme.good, cut: false });
+            kit.label({ ...box, x: box.x + 2 }, text, { col: kit.theme.ok, cut: false });
         }
     }
 }
@@ -96,12 +95,12 @@ export function drawMiniRooms(minimap: DithrRect, x: number, y: number): void {
 
     if ((room.w / mw) * minimap.w >= MINI_GAP) {
         for (let tile = room.w; tile < mw; tile += room.w) {
-            kit.fill({ x: atX(tile), y: minimap.y, w: 1, h: minimap.h }, UI_DARK_GREEN);
+            kit.fill({ x: atX(tile), y: minimap.y, w: 1, h: minimap.h }, kit.theme.held);
         }
     }
     if ((room.h / mh) * minimap.h >= MINI_GAP) {
         for (let tile = room.h; tile < mh; tile += room.h) {
-            kit.fill({ x: minimap.x, y: atY(tile), w: minimap.w, h: 1 }, UI_DARK_GREEN);
+            kit.fill({ x: minimap.x, y: atY(tile), w: minimap.w, h: 1 }, kit.theme.held);
         }
     }
     const col = Math.floor(clamp(x, 0, mw - 1) / room.w);
@@ -111,5 +110,5 @@ export function drawMiniRooms(minimap: DithrRect, x: number, y: number): void {
     // The line at its right and the one under it are its own too
     const right = Math.min(atX((col + 1) * room.w) + 1, minimap.x + minimap.w);
     const bottom = Math.min(atY((row + 1) * room.h) + 1, minimap.y + minimap.h);
-    kit.edge({ x: left, y: top, w: right - left, h: bottom - top }, kit.theme.good);
+    kit.edge({ x: left, y: top, w: right - left, h: bottom - top }, kit.theme.ok);
 }

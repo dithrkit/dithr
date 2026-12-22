@@ -5,21 +5,7 @@
 // sound with a loop plays what is before it once and goes round to the
 // pattern's end, its repeats darker; one without falls silent when its notes are over.
 
-import {
-    BG,
-    GUTFG,
-    UI_BLACK,
-    UI_BLUE,
-    UI_DARK_BLUE,
-    UI_DARK_GREY,
-    UI_DARK_PURPLE,
-    UI_GREEN,
-    UI_ORANGE,
-    UI_PINK,
-    UI_RAISED,
-    UI_SHADE,
-    UI_YELLOW,
-} from './config.js';
+import { BG, GUTFG } from './config.js';
 import { fillRect } from './layout.js';
 import type { MusBoard } from './music_layout.js';
 import { patterns } from './music_data.js';
@@ -33,8 +19,8 @@ import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
 /** The colour of each channel, and of its notes when they are heard again. */
-export const CHANNEL_COLORS = [UI_BLUE, UI_PINK, UI_ORANGE, UI_YELLOW];
-const AGAIN_COLORS = [UI_DARK_BLUE, UI_DARK_PURPLE, UI_DARK_GREY, UI_DARK_GREY];
+export const CHANNEL_COLORS = [kit.theme.mark1, kit.theme.mark4, kit.theme.mark2, kit.theme.mark6];
+const AGAIN_COLORS = [kit.theme.held, kit.theme.held, kit.theme.held, kit.theme.held];
 
 /** The least between two marks of the ruler. */
 const MARK_GAP = 60;
@@ -116,7 +102,7 @@ function drawSilence(lane: DithrRect, x: number, seconds: number): void {
     if (rect.w <= 0) return;
     kit.clipPush(rect);
     for (let at = rect.x - rect.h; at < rect.x + rect.w; at += 8) {
-        gfx.line(at, rect.y + rect.h, at + rect.h, rect.y, UI_SHADE);
+        gfx.line(at, rect.y + rect.h, at + rect.h, rect.y, kit.theme.raised);
     }
     kit.clipPop();
     const h = kit.size.line;
@@ -141,7 +127,7 @@ function drawNotes(
         const high = NOTE_MIN_H + Math.round(((pitch - range.low) / range.span) * room);
         // A pixel between two notes, where they are wide enough
         const bar = { x: lane.x + x, y: floor - high, w: w > 2 ? w - 1 : w, h: high };
-        const col = muted ? UI_RAISED : (again ? AGAIN_COLORS : CHANNEL_COLORS)[channel];
+        const col = muted ? kit.theme.raised : (again ? AGAIN_COLORS : CHANNEL_COLORS)[channel];
         // One with no volume is its cap alone, as on the SFX tab
         fillRect(volume > 0 ? bar : { ...bar, h: 1 }, col);
     }
@@ -157,7 +143,7 @@ function drawLane(
     range: { low: number; span: number },
 ): void {
     fillRect(lane, BG);
-    for (const x of marks) gfx.line(x, lane.y, x, lane.y + lane.h - 1, UI_SHADE);
+    for (const x of marks) gfx.line(x, lane.y, x, lane.y + lane.h - 1, kit.theme.raised);
     if (sound >= 0) {
         const data = getSfx(sound);
         const end = firstEnd(data);
@@ -167,7 +153,7 @@ function drawLane(
         if (hasLoop(data) && endX < lane.x + lane.w) {
             // Where it goes round the first time
             for (let y = lane.y; y < lane.y + lane.h; y += 4) {
-                gfx.line(endX, y, endX, y + 1, UI_DARK_GREY);
+                gfx.line(endX, y, endX, y + 1, kit.theme.textOff);
             }
             if (endX + 46 < lane.x + lane.w && lane.h > 30) {
                 kit.fill({ x: endX + 2, y: lane.y, w: 44, h: 11 }, BG);
@@ -176,7 +162,7 @@ function drawLane(
             }
         }
     }
-    if (channel === st.musCol) kit.edge(lane, UI_DARK_GREY);
+    if (channel === st.musCol) kit.edge(lane, kit.theme.edgeStrong);
 }
 
 /** Draw the ruler: a mark every so many seconds, and the end. Gives the x of each mark. */
@@ -191,7 +177,7 @@ function drawRuler(ruler: DithrRect, seconds: number): number[] {
         const x = ruler.x + Math.round(((at * step) / seconds) * ruler.w);
         const text = `${+(at * step).toFixed(2)} s`;
         marks.push(x);
-        gfx.line(x, ruler.y, x, ruler.y + ruler.h - 1, UI_RAISED);
+        gfx.line(x, ruler.y, x, ruler.y + ruler.h - 1, kit.theme.edge);
         // The end is said whatever else there is room for
         if (x + 4 + kit.textW(text) + 4 > endX) continue;
         kit.label({ x: x + 4, y: ruler.y, w: kit.textW(text), h: ruler.h }, text, { kind: 'dim' });
@@ -209,9 +195,9 @@ function drawPlayhead(board: MusBoard, seconds: number): void {
     const wide = kit.textW(text) + 6;
     const left = Math.min(x, ruler.x + ruler.w - wide);
 
-    gfx.line(x, ruler.y, x, last.y + last.h - 1, UI_GREEN);
-    fillRect({ x: left, y: ruler.y, w: wide, h: ruler.h }, UI_GREEN);
-    kit.label({ x: left + 3, y: ruler.y, w: wide, h: ruler.h }, text, { col: UI_BLACK });
+    gfx.line(x, ruler.y, x, last.y + last.h - 1, kit.theme.ok);
+    fillRect({ x: left, y: ruler.y, w: wide, h: ruler.h }, kit.theme.ok);
+    kit.label({ x: left + 3, y: ruler.y, w: wide, h: ruler.h }, text, { col: kit.theme.back });
 }
 
 /** Say once, over all the lanes, how a song is begun: no pattern has a sound yet. */

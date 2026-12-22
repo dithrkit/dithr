@@ -17,12 +17,11 @@
 // stands still, or is gone, leaves its last numbers, dimmed, with a line that
 // says so. RESET counts the averages and the worst from now.
 
-import { UI_BLUE, UI_ORANGE, UI_PINK } from './config.js';
 import { PARTS, Perf, fpsText, memoryText, msText } from './perf_data.js';
 import * as kit from './uikit/index.js';
 
 /** The colour of each part of a frame, in the order of PARTS. */
-const PART_COLS = [UI_ORANGE, UI_PINK, UI_BLUE];
+const PART_COLS = [kit.theme.mark2, kit.theme.mark4, kit.theme.mark1];
 
 /** What the table says of each part when the pointer rests on it. */
 const PART_TIPS = [

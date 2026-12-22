@@ -695,8 +695,8 @@ and its keys as `main.ts` draws it, last of all:
   pop-up that draws itself. One is open at a time, and another tab drops it.
 - **The colour picker** (`color_picker.ts`) is one of those. It needs colours
   the interface does not have, so each frame it gives them to the interface
-  layer with `dev.uiColors`: 196 for the square, mixed in a pattern, 28 hues,
-  and the colour as it was and as it is. `color_math.ts` has the arithmetic,
+  layer after the theme's (`useColoursAfter` in `themes.ts`): 169 for the
+  square, mixed in a pattern, 26 hues, and the colour as it was and as it is. `color_math.ts` has the arithmetic,
   tested by `tests/js/test_color_math.js`. `color_remove.ts` asks which colour
   takes a removed one's place.
 
@@ -956,8 +956,12 @@ kit.end();
   ending in `W` (`buttonW`, `choiceW`, `stepperW`, …) give the width a control
   needs.
 - **Colours are asked for by role** (`theme.raised`, `theme.on`,
-  `theme.focus`, …), never by number. One table in `theme.ts` ties each role
-  to one of the interface layer's 16 colours; `setTheme` changes it.
+  `theme.focus`, …), never by number. `ROLES` in `theme.ts` lists the 30
+  roles. In the editor each has a number of its own from 17, after the
+  interface layer's fixed 16, and `themes.ts` gives the layer their colours
+  with `dev.uiColors`: a theme changes what the roles look like without
+  changing a number. A game would tie the roles to its own palette's numbers
+  with `setTheme`.
 - **Tips and keys.** Every control takes a `tip`, a `key` and a `name`, and
   may have a second key (`key2`). Its tip shows when the pointer has rested on
   it for half a second: the name and the keys, then what it does, wrapped at

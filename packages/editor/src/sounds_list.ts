@@ -4,7 +4,6 @@
 // its name, the mark of one the music uses, and its shape. The sound chosen is
 // the same on both tabs.
 
-import { UI_GREEN } from './config.js';
 import { columnPane, foldW } from './fold_pane.js';
 import type { Column } from './fold_pane.js';
 import { hasNotes, sfxNames, sfxNumber, sfxPitches } from './sfx_data.js';
@@ -112,7 +111,7 @@ export function drawSounds(id: string, rect: DithrRect, opts: SoundsOpts): Sound
                     name: playing ? 'Stop it' : 'Hear it',
                     disabled,
                 });
-                const col = playing ? UI_GREEN : res.hover ? kit.theme.onText : quiet;
+                const col = playing ? kit.theme.ok : res.hover ? kit.theme.onText : quiet;
                 const mark = playing ? STOP_MARK : PLAY_MARK;
                 kit.drawRuns(mark, at.x + 3, at.y + ((at.h - 7) >> 1), col);
                 if (res.pressed) ask.hear = row;
@@ -128,7 +127,7 @@ export function drawSounds(id: string, rect: DithrRect, opts: SoundsOpts): Sound
                 // One that a cart does not get by its name, as another has it too
                 { col: state.chosen ? kit.theme.onText : hidden ? kit.theme.warning : undefined },
             );
-            if (inMusic.has(row)) kit.drawRuns(MUSIC_MARK, shapeX - 8, at.y + 2, UI_GREEN);
+            if (inMusic.has(row)) kit.drawRuns(MUSIC_MARK, shapeX - 8, at.y + 2, kit.theme.ok);
             if (!full) return;
             drawShape(sfxPitches(row), shapeX, at.y + ((at.h - SHAPE_H) >> 1), quiet);
         },

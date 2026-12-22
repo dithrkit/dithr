@@ -5,7 +5,7 @@
 // for music_editor.ts to do once everything is drawn. The presses on SONG's
 // cells are music_editor.ts's own, as both mouse buttons have them.
 
-import { TAB_MUSIC, UI_GREEN, UI_PINK } from './config.js';
+import { TAB_MUSIC } from './config.js';
 import { MOD_NAME } from './helpers.js';
 import { musNames, patterns } from './music_data.js';
 import { CELL_W, songGrid } from './music_layout.js';
@@ -57,8 +57,8 @@ function runText(run: SongRun): string {
 
 /** Draw the heading over a run. */
 function drawRunRow(run: SongRun, at: DithrRect): void {
-    if (run.back >= 0) kit.drawRuns(LOOP_MARK, at.x + 2, at.y + 2, UI_GREEN);
-    else kit.fill({ x: at.x + 3, y: at.y + 3, w: 5, h: 5 }, UI_PINK);
+    if (run.back >= 0) kit.drawRuns(LOOP_MARK, at.x + 2, at.y + 2, kit.theme.ok);
+    else kit.fill({ x: at.x + 3, y: at.y + 3, w: 5, h: 5 }, kit.theme.mark4);
     kit.label({ x: at.x + 13, y: at.y, w: at.w - 13, h: at.h }, runText(run), { kind: 'dim' });
 }
 
@@ -69,7 +69,7 @@ function drawPatternRow(row: number, at: DithrRect, chosen: boolean, grid: SongG
     const full = hasSound(pattern) || musNames[row] !== '';
     const { onText, textDim, textOff } = kit.theme;
     const nameX = at.x + 2 + kit.textW('000 ');
-    const numberCol = playing ? UI_GREEN : chosen ? onText : full ? textDim : textOff;
+    const numberCol = playing ? kit.theme.ok : chosen ? onText : full ? textDim : textOff;
 
     kit.label({ x: at.x + 2, y: at.y, w: nameX - at.x - 2, h: at.h }, sfxNumber(row), {
         col: numberCol,
@@ -88,7 +88,7 @@ function drawPatternRow(row: number, at: DithrRect, chosen: boolean, grid: SongG
         kit.label(cell, text, { col: here ? onText : col, align: 'center' });
     });
     if (pattern.flags === END_STOP && hasSound(pattern)) {
-        kit.fill({ x: grid.bracketX + 3, y: at.y + 3, w: 5, h: 5 }, UI_PINK);
+        kit.fill({ x: grid.bracketX + 3, y: at.y + 3, w: 5, h: 5 }, kit.theme.mark4);
     }
 }
 
@@ -105,9 +105,9 @@ function drawBrackets(grid: SongGrid, rows: SongRow[]): void {
         const top = rowY(back) + 2;
         const foot = rowY(to) + line - 3;
         const x = grid.bracketX + 6;
-        gfx.line(x, top, x, foot, UI_GREEN);
-        gfx.line(x - 4, top, x, top, UI_GREEN);
-        gfx.line(x - 4, foot, x, foot, UI_GREEN);
+        gfx.line(x, top, x, foot, kit.theme.ok);
+        gfx.line(x - 4, top, x, top, kit.theme.ok);
+        gfx.line(x - 4, foot, x, foot, kit.theme.ok);
     }
     kit.clipPop();
 }
@@ -252,9 +252,11 @@ function drawSoundLines(head: DithrRect, top: number, data: SfxData): void {
     if (top + line > head.y + head.h) return;
     kit.label({ ...head, y: top, h: line }, speedText(data), { kind: 'dim' });
     if (!hasLoop(data) || top + 2 * line > head.y + head.h) return;
-    kit.drawRuns(LOOP_MARK, head.x, top + line + 2, UI_GREEN);
+    kit.drawRuns(LOOP_MARK, head.x, top + line + 2, kit.theme.ok);
     const text = `loops ${noteNumber(data.loopStart)} to ${noteNumber(data.loopEnd)}`;
-    kit.label({ x: head.x + 10, y: top + line, w: head.w - 10, h: line }, text, { col: UI_GREEN });
+    kit.label({ x: head.x + 10, y: top + line, w: head.w - 10, h: line }, text, {
+        col: kit.theme.ok,
+    });
 }
 
 /** Draw the head of each lane: the channel, its sound, MUTE and SOLO, and a menu. */
@@ -441,9 +443,9 @@ export function drawPatternPane(rect: DithrRect, disabled: boolean): PatternAsk 
             disabled,
         });
         const on = end === flags;
-        if (res.hover || on) kit.fill(at, on ? kit.theme.raised : kit.theme.hover);
-        kit.drawRuns(RING, at.x + 3, at.y + 2, on ? UI_GREEN : kit.theme.textDim);
-        if (on) kit.drawRuns(DOT, at.x + 3, at.y + 2, UI_GREEN);
+        if (res.hover || on) kit.fill(at, on ? kit.theme.raised : kit.theme.over);
+        kit.drawRuns(RING, at.x + 3, at.y + 2, on ? kit.theme.ok : kit.theme.textDim);
+        if (on) kit.drawRuns(DOT, at.x + 3, at.y + 2, kit.theme.ok);
         kit.label({ ...at, x: at.x + 14, w: at.w - 14 }, text, on ? {} : { kind: 'dim' });
         if (res.pressed && !on) ask.end = end;
         top += line;

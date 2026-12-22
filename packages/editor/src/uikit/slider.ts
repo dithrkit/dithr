@@ -45,7 +45,7 @@ function pips(id: string, rect: DithrRect, value: number, opts: SliderOpts): Cha
         const pip = { x: rect.x + at * (size.pip + PIP_GAP), y: top, w: size.pip, h: size.pip };
         const res = control(`${id}:${at}`, pip, opts);
         if (res.pressed) next = lit === at + 1 ? at : at + 1;
-        if (at < lit) fill(pip, opts.disabled ? theme.textOff : theme.good);
+        if (at < lit) fill(pip, opts.disabled ? theme.textOff : theme.ok);
         else edge(pip, res.hover && !opts.disabled ? theme.textDim : theme.held);
     }
     return { changed: next !== lit, value: opts.min + next * step };
@@ -92,7 +92,7 @@ export function slider(
     fill({ x: rect.x, y: midY, w: rect.w, h: 2 }, theme.held);
     fill(
         { x: rect.x, y: midY, w: thumb.x - rect.x, h: 2 },
-        opts.disabled ? theme.textOff : theme.value,
+        opts.disabled ? theme.textOff : theme.focus,
     );
     fill(thumb, opts.disabled ? theme.textOff : theme.text);
     if (focus() === id) edge(thumb, theme.focus);

@@ -411,7 +411,7 @@ function drawRow(row: Row<Place>, rect: DithrRect, lit: boolean): void {
         const before = name.slice(0, hit.at);
         const match = name.slice(hit.at, hit.at + hit.len);
         kit.print(before, nameX, midY, col);
-        kit.print(match, nameX + kit.textW(before), midY, kit.theme.value);
+        kit.print(match, nameX + kit.textW(before), midY, kit.theme.focus);
         kit.print(name.slice(hit.at + hit.len), nameX + kit.textW(before + match), midY, col);
     } else {
         kit.print(name, nameX, midY, col);

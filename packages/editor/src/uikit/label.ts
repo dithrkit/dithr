@@ -26,7 +26,7 @@ export interface LabelOpts {
 /** The colour of each kind of label. */
 function labelColor(kind: LabelOpts['kind']): number {
     if (kind === 'dim') return theme.textDim;
-    if (kind === 'heading') return theme.heading;
+    if (kind === 'heading') return theme.textDim;
     if (kind === 'error') return theme.error;
     if (kind === 'warning') return theme.warning;
     return theme.text;

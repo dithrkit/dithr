@@ -658,7 +658,7 @@ function drawLine(row: Row, box: DithrRect, numW: number): void {
             box.y,
             left + (mark.x + mark.len) * wide - 1,
             box.y + box.h - 2,
-            mark.kind === 'new' ? kit.theme.good : MATCHBG,
+            mark.kind === 'new' ? kit.theme.ok : MATCHBG,
         );
     }
     kit.print(row.text, left, midY, kit.theme.text);

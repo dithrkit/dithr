@@ -4,7 +4,7 @@
 // nothing, or a copy of one of dithr's own fonts in one of its sizes, shown as
 // it is.
 
-import { UI_BLACK, UI_FONT, UI_WHITE } from './config.js';
+import { UI_FONT } from './config.js';
 import { makeFont } from './font_data.js';
 import type { BuiltIn } from './font_data.js';
 import { FONT_NAME_MAX } from './fonts.js';
@@ -59,7 +59,7 @@ export function askNewFont(): void {
 
 /** Show what the font starts from: the text of TRY IT, or that there is nothing yet. */
 function drawShown(rect: DithrRect, from: BuiltIn | null): void {
-    kit.fill(rect, UI_BLACK);
+    kit.fill(rect, kit.theme.back);
     if (!from) {
         const text = 'No letters yet, in 10 rows. You can change the height';
         kit.label(rect, text, { kind: 'dim', align: 'center' });
@@ -69,8 +69,8 @@ function drawShown(rect: DithrRect, from: BuiltIn | null): void {
     gfx.font(from.size, from.family);
     const high = gfx.textHeight('A');
     const top = rect.y + Math.max(3, Math.floor((rect.h - 2 * high) / 2));
-    gfx.print(st.fontTry, rect.x + 5, top, UI_WHITE);
-    gfx.print('ABC abc 0123456789 !?&', rect.x + 5, top + high, UI_WHITE);
+    gfx.print(st.fontTry, rect.x + 5, top, kit.theme.text);
+    gfx.print('ABC abc 0123456789 !?&', rect.x + 5, top + high, kit.theme.text);
     gfx.font(UI_FONT);
     kit.clipPop();
 }

@@ -259,7 +259,7 @@ export function drawProblemList(rect: DithrRect, disabled: boolean): void {
             let left = box.x + ROW_PAD;
 
             // The one last gone to is marked with a fill its colour reads on
-            if (state.chosen) kit.fill(box, kit.theme.hover);
+            if (state.chosen) kit.fill(box, kit.theme.over);
             kit.drawRuns(bad ? kit.ERROR_MARK : kit.WARNING_MARK, left, markY, col);
             left += kit.MARK_W + ROW_PAD;
             kit.label({ x: left, y: box.y, w: kindW, h: box.h }, kindOf(msg), { kind: 'dim' });

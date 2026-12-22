@@ -4,15 +4,7 @@
 // the presses on them. What a press asks for is given back, for font_editor.ts
 // to do once everything is drawn.
 
-import {
-    TAB_FONT,
-    UI_BLACK,
-    UI_BLUE,
-    UI_FONT,
-    UI_LIGHT_GREY,
-    UI_WHITE,
-    UI_YELLOW,
-} from './config.js';
+import { TAB_FONT, UI_FONT } from './config.js';
 import { chosenEntry, chosenFont, fontList, fontsMax, nameWrong } from './font_data.js';
 import type { FontEntry } from './font_data.js';
 import { GRID_COLS, letterGrid } from './font_layout.js';
@@ -282,14 +274,14 @@ export function drawLettersPane(
         const letter = letters.get(char);
         const isChosen = char === st.fontChar;
         if (isChosen) kit.fill(cell, kit.theme.on);
-        else if (char === over) kit.fill(cell, kit.theme.hover);
+        else if (char === over) kit.fill(cell, kit.theme.over);
         if (char === ' ' || !letter) {
             const text = char === ' ' ? 'sp' : char;
             const drawn = letter ? kit.theme.textDim : kit.theme.textOff;
             kit.label(cell, text, {
                 align: 'center',
                 cut: false,
-                col: isChosen ? UI_LIGHT_GREY : drawn,
+                col: isChosen ? kit.theme.textDim : drawn,
             });
             return;
         }
@@ -471,7 +463,7 @@ export function drawTryPane(rect: DithrRect, font: Font, style: Style, disabled:
     st.fontTryScale = scale.value + 1;
 
     const room = { x: rect.x + 1, y: body.y, w: rect.w - 2, h: rect.y + rect.h - body.y - 1 };
-    kit.fill(room, UI_BLACK);
+    kit.fill(room, kit.theme.back);
     if (!chosenEntry()?.live) {
         kit.emptyState('fontTryNone', room, 'The game does not get this font', {
             detail: `${nameWrong(font.name)}. Give it another name: your code uses a font by it.`,
@@ -486,9 +478,9 @@ export function drawTryPane(rect: DithrRect, font: Font, style: Style, disabled:
     };
     kit.clipPush(room);
     gfx.font(font.name, STYLES[styleFor(font, style)]);
-    line(st.fontTry, UI_WHITE, st.fontTryScale);
-    if (st.fontTryScale > 1) line(st.fontTry, UI_YELLOW, 1);
-    line(FIGURES, UI_BLUE, 1);
+    line(st.fontTry, kit.theme.text, st.fontTryScale);
+    if (st.fontTryScale > 1) line(st.fontTry, kit.theme.mark6, 1);
+    line(FIGURES, kit.theme.mark1, 1);
     gfx.font(UI_FONT);
     kit.clipPop();
 }
@@ -512,7 +504,7 @@ export function drawGamePane(
     const lines = gameCode(font, style);
     const room = { ...body, h: lines.length * kit.size.line + 6 };
 
-    kit.fill(room, UI_BLACK);
+    kit.fill(room, kit.theme.back);
     lines.forEach((text, at) => {
         const y = room.y + 3 + at * kit.size.line;
         kit.label({ x: room.x + 4, y, w: room.w - 8, h: kit.size.line }, text);

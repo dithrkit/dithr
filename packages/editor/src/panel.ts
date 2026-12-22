@@ -310,7 +310,7 @@ function drawCounts(rect: DithrRect, disabled: boolean): void {
     const midY = kit.textMid(rect.y, rect.h);
     let pen = rect.x + COUNT_PAD;
 
-    if ((res.hover || res.held) && !disabled) kit.fill(rect, kit.theme.hover);
+    if ((res.hover || res.held) && !disabled) kit.fill(rect, kit.theme.over);
     for (const [count, runs, col] of [
         [errors, kit.ERROR_MARK, kit.theme.error],
         [warnings, kit.WARNING_MARK, kit.theme.warning],
@@ -347,7 +347,7 @@ export function drawPanelButton(): void {
             tip: 'Click to read the console',
             disabled,
         });
-        if ((res.hover || res.held) && !disabled) kit.fill(dot, kit.theme.hover);
+        if ((res.hover || res.held) && !disabled) kit.fill(dot, kit.theme.over);
         kit.drawRuns(
             kit.ERROR_MARK,
             dot.x + ((dot.w - kit.MARK_W) >> 1),

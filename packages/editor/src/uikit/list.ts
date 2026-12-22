@@ -269,7 +269,7 @@ export function foldRow(
     const pillW = count ? textW(count) + 6 : 0;
     let left = rect.x + 3;
 
-    fill(rect, lit ? theme.hover : theme.raised);
+    fill(rect, lit ? theme.over : theme.raised);
     drawRuns(open ? OPEN : SHUT, left, rect.y + Math.floor((rect.h - 5) / 2), theme.textDim);
     left += 8;
     if (opts.kind) {

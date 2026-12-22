@@ -91,7 +91,7 @@ function drawRow(
     );
     if (flag) {
         const top = rect.y + ((rect.h - FLAG.length) >> 1);
-        kit.drawRuns(FLAG, right - noteW, top, chosen ? kit.theme.onText : kit.theme.good);
+        kit.drawRuns(FLAG, right - noteW, top, chosen ? kit.theme.onText : kit.theme.ok);
     }
     kit.label({ x: right - noteW + flagW, y: rect.y, w: noteW - flagW, h: rect.h }, note, {
         kind: 'dim',

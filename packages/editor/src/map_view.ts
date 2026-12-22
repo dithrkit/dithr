@@ -5,7 +5,7 @@
 // past the map's right and lower edges by half a view, so that the last tiles
 // are not under the minimap. Past the edge, which is marked, is no map.
 
-import { FG, GRIDC, MAP_ZOOM_MAX, UI_BLUE, UI_GREEN, CW } from './config.js';
+import { CW, FG, GRIDC, MAP_ZOOM_MAX } from './config.js';
 import { clamp, tileH, tileW } from './helpers.js';
 import { beginContent, endContent, inRect } from './layout.js';
 import type { Shell } from './layout.js';
@@ -536,7 +536,7 @@ export function drawMapView(shell: Shell): void {
                     Math.floor(oy),
                     Math.floor(ox + ow2 - 1),
                     Math.floor(oy + oh2 - 1),
-                    UI_GREEN,
+                    kit.theme.mark5,
                 );
             }
         }
@@ -567,7 +567,7 @@ export function drawMapView(shell: Shell): void {
         const py0 = view.y + (r.y0 - st.mapCamY) * tsh;
         const px1 = view.x + (r.x1 - st.mapCamX + 1) * tsw - 1;
         const py1 = view.y + (r.y1 - st.mapCamY + 1) * tsh - 1;
-        gfx.rect(px0, py0, px1, py1, UI_BLUE);
+        gfx.rect(px0, py0, px1, py1, kit.theme.mark1);
     }
 
     // Floating selection outline
@@ -575,7 +575,7 @@ export function drawMapView(shell: Shell): void {
         const f = st.mapSelFloat;
         const fx0 = view.x + (f.x - st.mapCamX) * tsw;
         const fy0 = view.y + (f.y - st.mapCamY) * tsh;
-        gfx.rect(fx0, fy0, fx0 + f.w * tsw - 1, fy0 + f.h * tsh - 1, UI_BLUE);
+        gfx.rect(fx0, fy0, fx0 + f.w * tsw - 1, fy0 + f.h * tsh - 1, kit.theme.mark1);
     }
 
     // Grid overlay, as far as the map goes
@@ -624,7 +624,7 @@ export function drawMapView(shell: Shell): void {
             const oy = view.y + (o.y - camPy) * scaleY;
             const ow = Math.max(o.w * scaleX, 4);
             const oh = Math.max(o.h * scaleY, 4);
-            const col = i === st.mapObjSel ? UI_BLUE : UI_GREEN;
+            const col = i === st.mapObjSel ? kit.theme.mark1 : kit.theme.mark5;
             gfx.rect(
                 Math.floor(ox),
                 Math.floor(oy),
@@ -647,7 +647,7 @@ export function drawMapView(shell: Shell): void {
             const soh = Math.max(so.h * scaleY, 4);
             const hx = Math.floor(sox + sow - 3);
             const hy = Math.floor(soy + soh - 3);
-            gfx.rectfill(hx, hy, hx + 4, hy + 4, UI_BLUE);
+            gfx.rectfill(hx, hy, hx + 4, hy + 4, kit.theme.mark1);
         }
     }
 

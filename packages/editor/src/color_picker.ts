@@ -5,29 +5,29 @@
 // and as it is now, its six hex digits, and a slider for each of its parts.
 // OK or Enter changes the colour, and CANCEL, the cross or Esc leaves it.
 //
-// The interface has 16 colours, and these are all others: they are given to
-// the interface layer with dev.uiColors, as the numbers after its own. There
-// are too few numbers for every pixel of the square, so a cell of it mixes its
+// The interface has its fixed 16 colours and the theme's, and these are all
+// others: they are given to the interface layer after the theme's. There are
+// too few numbers for every pixel of the square, so a cell of it mixes its
 // colour with its neighbours' in a pattern.
 
 import { Hsv, hsvToRgb, ofParts, partsOf, rgbToHsv } from './color_math.js';
-import { UI_OWN } from './config.js';
 import { status } from './helpers.js';
 import { colorHex, parseColor, setColor } from './palette.js';
 import { askWith } from './tab_ask.js';
+import { FIRST_FREE, useColoursAfter } from './themes.js';
 import * as kit from './uikit/index.js';
 
 /** The square: cells across and down, and how large one is. */
-const CELLS = 14;
+const CELLS = 13;
 const CELL = 8;
 const SQUARE = CELLS * CELL;
 /** The bar of hues: how many, and how tall one is. */
-const HUES = 28;
+const HUES = 26;
 const HUE_H = SQUARE / HUES;
 const HUE_W = 12;
 
 /** Where each kind of colour starts among those given to the interface layer. */
-const HUE_AT = UI_OWN + CELLS * CELLS;
+const HUE_AT = FIRST_FREE + CELLS * CELLS;
 const WAS = HUE_AT + HUES;
 const NOW = WAS + 1;
 
@@ -128,7 +128,7 @@ function mixColours(pick: Picked): void {
         colours.push(hsvToRgb({ h: (at / HUES) * 360, s: 1, v: 1 }));
     }
     colours.push(pick.was, pick.rgb);
-    dev.uiColors(colours);
+    useColoursAfter(colours);
 }
 
 /** The square of strengths, to the right, and brightnesses, up. */
@@ -136,7 +136,7 @@ function drawSquare(pick: Picked, left: number, top: number): void {
     const rect = { x: left, y: top, w: SQUARE, h: SQUARE };
     const half = CELL / 2;
     const numberAt = (col: number, row: number): number =>
-        UI_OWN + Math.min(row, CELLS - 1) * CELLS + Math.min(col, CELLS - 1);
+        FIRST_FREE + Math.min(row, CELLS - 1) * CELLS + Math.min(col, CELLS - 1);
 
     for (let row = 0; row < CELLS; row++) {
         for (let col = 0; col < CELLS; col++) {

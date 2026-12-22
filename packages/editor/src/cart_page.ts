@@ -1054,7 +1054,7 @@ function drawExport(rect: DithrRect, off: boolean): number {
             if (tried.pressed) tryExport(row);
         }
         note.w = end - note.x;
-        if (state.phase === 'done') kit.label(note, state.text, { col: kit.theme.good });
+        if (state.phase === 'done') kit.label(note, state.text, { col: kit.theme.ok });
         else if (state.phase === 'failed') kit.label(note, state.text, { kind: 'error' });
         else if (state.phase === 'needs') kit.label(note, state.text, { kind: 'warning' });
         else kit.label(note, state.text, { kind: state.phase === 'idle' ? 'dim' : 'plain' });

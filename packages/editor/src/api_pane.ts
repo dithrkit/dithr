@@ -232,7 +232,7 @@ function drawBlock(
             const face = { x: x + box.x, y: y + box.y, w: box.w, h: box.h };
             const res = kit.control(`api:${index}:${link}`, face, { disabled });
             // A row lies on the pane, and a chip stands on it
-            const back = on ? theme.on : res.hover ? theme.hover : row ? -1 : theme.raised;
+            const back = on ? theme.on : res.hover ? theme.over : row ? -1 : theme.raised;
             // A row is lit to the edges of the column
             const lit = row ? { ...face, x: face.x - size.inner, w: face.w + size.inner } : face;
             if (back >= 0) kit.fill(lit, back);

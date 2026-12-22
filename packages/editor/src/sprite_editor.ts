@@ -10,7 +10,7 @@ import { drawFooterText, hint, hintOver } from './hint.js';
 import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
-import { FG, GRIDC, TAB_SPRITES, UI_BLACK, UI_PINK, UI_RED, UI_ORANGE } from './config.js';
+import { FG, GRIDC, TAB_SPRITES } from './config.js';
 import { clamp, hexLines, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
 import { assetSaved } from './save.js';
 import { refuseSave } from './unloaded.js';
@@ -1647,11 +1647,11 @@ function drawToolCursor(mx: number, my: number) {
     // Pass 1: black outline (expand each rect by 1px in all directions)
     for (let i = 0; i < rects.length; i++) {
         const r = rects[i];
-        gfx.rectfill(r.x0 - 1, r.y0 - 1, r.x1 + 1, r.y1 + 1, UI_BLACK);
+        gfx.rectfill(r.x0 - 1, r.y0 - 1, r.x1 + 1, r.y1 + 1, kit.theme.back);
     }
     for (let i = 0; i < cross.length; i++) {
         const r = cross[i];
-        gfx.rectfill(r.x0 - 1, r.y0 - 1, r.x1 + 1, r.y1 + 1, UI_BLACK);
+        gfx.rectfill(r.x0 - 1, r.y0 - 1, r.x1 + 1, r.y1 + 1, kit.theme.back);
     }
 
     // Pass 2: white foreground
@@ -1793,10 +1793,10 @@ function drawFlagTiles(canvas: DithrRect, part: PartFlag, ox: number, oy: number
     for (const index of part.on) {
         const col = (index % cols) - (st.sprSel % cols);
         const row = Math.floor(index / cols) - Math.floor(st.sprSel / cols);
-        kit.edge({ x: ox + col * wide, y: oy + row * tall, w: wide, h: tall }, UI_PINK);
+        kit.edge({ x: ox + col * wide, y: oy + row * tall, w: wide, h: tall }, kit.theme.mark4);
     }
     kit.fill(box, kit.theme.panel);
-    kit.fill({ x: box.x + 4, y: box.y + 4, w: 6, h: 6 }, UI_PINK);
+    kit.fill({ x: box.x + 4, y: box.y + 4, w: 6, h: 6 }, kit.theme.mark4);
     kit.label({ x: box.x + 14, y: box.y, w: box.w - 14, h: box.h }, text);
 }
 
@@ -1867,7 +1867,7 @@ export function drawSpriteEditor(disabled: boolean) {
         const left = canvasPane.x + kit.size.inner + kit.textW('CANVAS') + ONION_GAP;
         const said = kit.cutText(onion.text, aboutX - ONION_GAP - left);
         kit.label({ x: left, y: canvasPane.y, w: kit.textW(said), h: kit.size.title }, said, {
-            col: onion.sprite >= 0 ? UI_ORANGE : kit.theme.textDim,
+            col: onion.sprite >= 0 ? kit.theme.mark2 : kit.theme.textDim,
         });
     }
 
@@ -2086,11 +2086,11 @@ export function drawSpriteEditor(disabled: boolean) {
     // Symmetry axis lines
     if (st.sprMirrorX) {
         const mx2 = canvasOx + Math.floor(cw / 2) * zoom;
-        gfx.line(mx2, canvasOy, mx2, canvasOy + canvasPixH - 1, UI_RED);
+        gfx.line(mx2, canvasOy, mx2, canvasOy + canvasPixH - 1, kit.theme.error);
     }
     if (st.sprMirrorY) {
         const my2 = canvasOy + Math.floor(ch / 2) * zoom;
-        gfx.line(canvasOx, my2, canvasOx + canvasPixW - 1, my2, UI_RED);
+        gfx.line(canvasOx, my2, canvasOx + canvasPixW - 1, my2, kit.theme.error);
     }
 
     // Reset clip after canvas drawing

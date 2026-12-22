@@ -25,7 +25,7 @@
 // are failures.
 
 import { st } from './state.js';
-import { FOOTBG, FOOTFG, TAB_GAME, UI_BLACK, textMid } from './config.js';
+import { FIXED_BLACK, FOOTBG, FOOTFG, TAB_GAME, textMid } from './config.js';
 import { buildDue } from './build_wait.js';
 import { cartPageAsks, cartPageWaits, gameStartsNow, settleCartPage } from './cart_page.js';
 import { saveAllCode } from './buffer.js';
@@ -589,7 +589,7 @@ export function drawGameTab(covered: boolean): void {
     }
 
     // ── The game: the host draws it over its room, or in its own window ──
-    fillRect(game, UI_BLACK);
+    fillRect(game, FIXED_BLACK);
     if (state === 'threw' && stats) {
         // Its code threw: the error is read here, in the editor's own text. The
         // game is not shown; it loads saved code again as a game playing does

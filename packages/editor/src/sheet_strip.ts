@@ -28,10 +28,8 @@ import {
     PANELBG,
     SCROLLFG,
     TAB_H,
-    UI_BLACK,
     TAB_MAP,
     TAB_SPRITES,
-    UI_LIGHT_GREY,
     WIDE_W,
 } from './config.js';
 import { flagList } from './flags.js';
@@ -365,7 +363,7 @@ export function outlineInStrip(
     stripClip(shell);
     gfx.rect(block.x, block.y, right, bottom, color);
     if (block.w > 4 && block.h > 4) {
-        gfx.rect(block.x + 1, block.y + 1, right - 1, bottom - 1, UI_BLACK);
+        gfx.rect(block.x + 1, block.y + 1, right - 1, bottom - 1, kit.theme.back);
     }
     gfx.clip();
 }
@@ -504,7 +502,7 @@ export function drawStripHover(shell: Shell, scroll: StripScroll): void {
     if (!cell || cell.col >= cols) return;
 
     const lit = clipRect(cell, tiles);
-    gfx.rect(lit.x, lit.y, lit.x + lit.w - 1, lit.y + lit.h - 1, UI_LIGHT_GREY);
+    gfx.rect(lit.x, lit.y, lit.x + lit.w - 1, lit.y + lit.h - 1, kit.theme.textDim);
 
     // The picture at a whole zoom, then the sprite's number and its flags
     const tw = tileW();

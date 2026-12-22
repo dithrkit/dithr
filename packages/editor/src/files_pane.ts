@@ -329,7 +329,7 @@ function drawDrag(name: string, dir: string | null): void {
 
     kit.drawLater(() => {
         kit.fill(box, kit.theme.raised);
-        kit.edge(box, kit.theme.popEdge);
+        kit.edge(box, kit.theme.edgeStrong);
         kit.print(
             text,
             box.x + PAD,

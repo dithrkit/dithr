@@ -56,13 +56,13 @@ function buttonColors(opts: ButtonOpts, lit: boolean, held: boolean): [number, n
     if (opts.disabled) return [opts.on ? theme.raised : -1, theme.textOff];
     if (opts.on) return [theme.on, theme.onText];
     if (opts.kind === 'accent') {
-        return lit ? [theme.accentHover, theme.text] : [theme.accent, theme.accentText];
+        return lit ? [theme.over, theme.ok] : [theme.ok, theme.back];
     }
     if (opts.kind === 'danger') {
-        return lit ? [theme.danger, theme.text] : [theme.raised, theme.danger];
+        return lit ? [theme.error, theme.back] : [theme.raised, theme.error];
     }
     if (held) return [theme.held, theme.text];
-    return [lit ? theme.hover : theme.raised, theme.text];
+    return [lit ? theme.over : theme.raised, theme.text];
 }
 
 /** Draw a button's face: its fill, its edge when it has the keys, its picture and its text. */

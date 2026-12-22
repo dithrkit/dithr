@@ -5,6 +5,8 @@
 // The keys are declared by the controls they belong to, and F1 lists them
 // (help.ts).
 
+import { theme } from './uikit/theme.js';
+
 // ─── Layout ──────────────────────────────────────────────────────────────────
 //
 // Sizes only. Panel positions come from ui.layout; see layout.ts.
@@ -110,58 +112,47 @@ export function useIndent(spaces: number): void {
 }
 export const SCROLL_MARGIN = 4; // lines of context kept above/below cursor
 
-// ─── Editor palette ──────────────────────────────────────────────────────────
+// ─── Interface colours ───────────────────────────────────────────────────────
 //
-// The interface layer's fixed 16 colours (the engine's overlay palette).
-// Colour 0 is see-through: the project content on the layer below shows.
+// The editor draws by role (uikit's theme), never by a fixed colour: a theme
+// changes every role at once. Colour 0 of the interface layer is see-through:
+// the project content on the layer below shows.
 
 export const UI_NONE = 0;
-export const UI_BLACK = 1;
-export const UI_PANEL = 2; // #111111
-export const UI_SHADE = 3; // #222222
-export const UI_RAISED = 4; // #333333
-export const UI_DARK_BLUE = 5;
-export const UI_DARK_PURPLE = 6;
-export const UI_DARK_GREEN = 7;
-export const UI_DARK_GREY = 8;
-export const UI_LIGHT_GREY = 9;
-export const UI_WHITE = 10;
-export const UI_RED = 11;
-export const UI_ORANGE = 12;
-export const UI_YELLOW = 13;
-export const UI_GREEN = 14;
-export const UI_BLUE = 15;
-export const UI_PINK = 16;
-/** The first of the colours that dev.uiColors gives the interface layer. */
-export const UI_OWN = 17;
 
-// ─── Interface colours ───────────────────────────────────────────────────────
+/**
+ * The few things that look the same in every theme, in the interface layer's
+ * fixed colours: the keys of a keyboard, and the black a game is shown on.
+ */
+export const FIXED_BLACK = 1;
+export const FIXED_GREY = 9;
+export const FIXED_WHITE = 10;
 
-export const BG = UI_BLACK;
-export const FG = UI_WHITE;
-export const GUTBG = UI_DARK_BLUE;
-export const GUTFG = UI_LIGHT_GREY;
-export const FOOTBG = UI_DARK_BLUE;
-export const FOOTFG = UI_LIGHT_GREY;
-export const CURFG = UI_WHITE; // cursor colour
-export const LINEBG = UI_SHADE; // subtle current-line highlight
-export const SELBG = UI_DARK_PURPLE; // selection
-export const KWCOL = UI_BLUE; // keywords
-export const STRCOL = UI_GREEN; // strings
-export const COMCOL = UI_DARK_GREY; // comments
-export const NUMCOL = UI_ORANGE; // numbers
-export const TRAILBG = UI_DARK_GREY; // trailing whitespace
-export const MATCHBG = UI_ORANGE; // find match highlight
-export const BRACKETBG = UI_RAISED; // matching bracket highlight
-export const GUIDECOL = UI_SHADE; // indent guide
-export const SCROLLBG = UI_SHADE; // scrollbar track
-export const SCROLLFG = UI_LIGHT_GREY; // scrollbar thumb
-export const ADDCOL = UI_GREEN; // added line indicator
-export const MODCOL = UI_BLUE; // modified line indicator
-export const FILETABBG = UI_DARK_BLUE; // the bar of the open files
-export const GRIDC = UI_SHADE; // sprite/map grid lines
-export const PANELBG = UI_PANEL; // panel background (distinct from header/footer)
-export const SEPC = UI_RAISED; // separator / panel grid lines
+export const BG = theme.back;
+export const FG = theme.text;
+export const GUTBG = theme.bar;
+export const GUTFG = theme.textDim;
+export const FOOTBG = theme.bar;
+export const FOOTFG = theme.textDim;
+export const CURFG = theme.text; // cursor colour
+export const LINEBG = theme.raised; // subtle current-line highlight
+export const SELBG = theme.on; // selection
+export const KWCOL = theme.codeKeyword; // keywords
+export const STRCOL = theme.codeString; // strings
+export const COMCOL = theme.codeComment; // comments
+export const NUMCOL = theme.codeNumber; // numbers
+export const TRAILBG = theme.held; // trailing whitespace
+export const MATCHBG = theme.focus; // find match highlight
+export const BRACKETBG = theme.over; // matching bracket highlight
+export const GUIDECOL = theme.raised; // indent guide
+export const SCROLLBG = theme.raised; // scrollbar track
+export const SCROLLFG = theme.textDim; // scrollbar thumb
+export const ADDCOL = theme.ok; // added line indicator
+export const MODCOL = theme.mark1; // modified line indicator
+export const FILETABBG = theme.bar; // the bar of the open files
+export const GRIDC = theme.raised; // sprite/map grid lines
+export const PANELBG = theme.panel; // panel background (distinct from header/footer)
+export const SEPC = theme.edge; // separator / panel grid lines
 
 // ─── Tab names ───────────────────────────────────────────────────────────────
 
@@ -197,7 +188,15 @@ export const BRACKET_PAIRS: Record<string, string> = {
     '{': '}',
     '}': '{',
 };
-export const BRACKET_COLORS = [UI_RED, UI_ORANGE, UI_BLUE, UI_GREEN, UI_YELLOW, UI_PINK]; // rainbow brackets
+// rainbow brackets
+export const BRACKET_COLORS = [
+    theme.error,
+    theme.mark2,
+    theme.mark1,
+    theme.mark5,
+    theme.mark6,
+    theme.mark4,
+];
 
 // ─── JS keywords for syntax highlighting ─────────────────────────────────────
 

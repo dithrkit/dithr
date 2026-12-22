@@ -116,7 +116,7 @@ export function pane(id: string, rect: DithrRect, title: string, opts: PaneOpts 
                 name,
                 left,
                 textMid(rect.y, size.title),
-                on ? theme.text : res.hover ? theme.heading : theme.textDim,
+                on ? theme.text : res.hover ? theme.textDim : theme.textDim,
             );
             if (on)
                 fill(
@@ -196,8 +196,7 @@ export function emptyState(
     const detail = opts.detail ? wrapText(opts.detail, chars) : [];
     const tick = opts.tone === 'good' ? 10 : 0;
     const shown = cutText(text, chars * charW() - tick);
-    const col =
-        opts.tone === 'error' ? theme.error : opts.tone === 'good' ? theme.good : theme.text;
+    const col = opts.tone === 'error' ? theme.error : opts.tone === 'good' ? theme.ok : theme.text;
     const tall =
         size.line +
         Math.min(2, detail.length) * size.line +

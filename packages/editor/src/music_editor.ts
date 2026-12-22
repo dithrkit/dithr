@@ -8,7 +8,7 @@
 
 import { stepButtons, twoButtons, dropButtons } from './buttons.js';
 import { command } from './commands.js';
-import { TAB_MUSIC, TAB_SFX, UI_PANEL } from './config.js';
+import { TAB_MUSIC, TAB_SFX } from './config.js';
 import { clamp, modKey, status } from './helpers.js';
 import { drawFooterText, hintOver } from './hint.js';
 import { fillRect, inRect } from './layout.js';
@@ -505,7 +505,7 @@ export function drawMusicEditor(covered: boolean): void {
     const shell = musShell();
     const board = musBoard(shell.board);
 
-    fillRect(shell.board, UI_PANEL);
+    fillRect(shell.board, kit.theme.panel);
     drawLanes(board);
 
     // The panes; what they ask for is done after the drawing

@@ -1,101 +1,73 @@
 // ─── uikit: colours and sizes ────────────────────────────────────────────────
 //
 // A control asks for a colour by what it is for, never by number. One table
-// ties each role to a colour. Its numbers here are the editor's interface
-// colours; a game would set its own with setTheme.
+// ties each role to a colour. In the editor a role's number never changes:
+// the interface layer gives the roles colours of their own, in the order of
+// ROLES, and a theme changes what those colours are (see themes.ts). A game
+// would tie the roles to numbers of its own palette with setTheme.
 
-/** The colour of each role. */
-export interface Theme {
-    /** What lies behind every pane. */
-    back: number;
-    /** A pane. */
-    panel: number;
-    /** The bar along the top of a screen and the one along its foot. */
-    bar: number;
-    /** A button, a tab, anything that stands on a pane. */
-    raised: number;
-    /** The thin edge of a field and of a tick box. */
-    edge: number;
-    /** A button under the pointer. */
-    hover: number;
-    /** A button held down. */
-    held: number;
-    /** Text. */
-    text: number;
-    /** A label beside a control, a unit, a hint. */
-    textDim: number;
-    /** A heading over a group of controls. */
-    heading: number;
-    /** The text of a control that is disabled. */
-    textOff: number;
-    /** A button that is on: the tool chosen, a switch set. */
-    on: number;
-    /** The text of a button that is on. */
-    onText: number;
-    /** The one bright button of a screen. */
-    accent: number;
-    /** That button under the pointer. */
-    accentHover: number;
-    /** Its text. */
-    accentText: number;
-    /** A button that stops or deletes: its text, and its fill under the pointer. */
-    danger: number;
-    /** The edge of the control that has the keys. */
-    focus: number;
-    /** The part of a slider up to its value. */
-    value: number;
-    /** A share that is good: the lit pips of a slider. */
-    good: number;
-    /** A message that something is wrong. */
-    error: number;
-    /** A message that something may be wrong. */
-    warning: number;
-    /** The text chosen in a field. */
-    select: number;
-    /** The edge of a pop-up and of a menu. */
-    popEdge: number;
-    /** A tip. */
-    tipBack: number;
-    /** The first line of a tip. */
-    tipText: number;
-    /** The other lines of a tip. */
-    tipDim: number;
-}
+/** The roles, in the order the editor's interface layer gives them colours. */
+export const ROLES = [
+    // Surfaces
+    'back', // behind everything; fields
+    'panel', // panes and pop-ups
+    'raised', // buttons, menus, a chosen row
+    'over', // what the pointer is over
+    'held', // held down; the text chosen in a field
+    'bar', // the tab strip and the status bar
+    // Lines
+    'edge', // between panes
+    'edgeStrong', // around a control, a pop-up and a menu
+    // Text
+    'text', // what you read
+    'textDim', // labels, headings, units, hints
+    'textOff', // what is disabled
+    'onText', // text on "on"
+    // States
+    'on', // a lit button, a selection
+    'focus', // what has the keys; the part of a slider up to its value
+    'ok', // play, saved, built; the one bright button of a screen
+    'error', // errors, the unsaved dot; a button that deletes
+    'warning', // warnings, pause
+    // Marks: six colours for things told apart by colour
+    'mark1',
+    'mark2',
+    'mark3',
+    'mark4',
+    'mark5',
+    'mark6',
+    // Tips
+    'tipBack',
+    'tipText',
+    // Code
+    'codeKeyword',
+    'codeString',
+    'codeNumber',
+    'codeComment',
+    // Shade
+    'shadow', // under pop-ups; the dimming
+] as const;
 
-/** The colours in use. Change them with setTheme. */
-export const theme: Theme = {
-    back: 1, // black
-    panel: 2, // #111111
-    bar: 5, // dark blue
-    raised: 3, // #222222
-    edge: 4, // #333333
-    hover: 4, // #333333
-    held: 8, // dark grey
-    text: 10, // white
-    textDim: 9, // light grey
-    heading: 9, // light grey
-    textOff: 8, // dark grey
-    on: 6, // dark purple
-    onText: 10, // white
-    accent: 14, // green
-    accentHover: 7, // dark green
-    accentText: 1, // black
-    danger: 11, // red
-    focus: 12, // orange
-    value: 12, // orange
-    good: 14, // green
-    error: 11, // red
-    warning: 13, // yellow
-    select: 8, // dark grey
-    popEdge: 8, // dark grey
-    tipBack: 10, // white
-    tipText: 1, // black
-    tipDim: 4, // #333333
-};
+/** What a colour is for. */
+export type Role = (typeof ROLES)[number];
+
+/** The colour of each role: a number to draw with. */
+export type Theme = Record<Role, number>;
+
+/** The first number of the editor's interface layer that is not one of its fixed 16. */
+export const FIRST_OWN = 17;
+
+/** The colours in use. In the editor a role's number is FIRST_OWN and its place in ROLES. */
+export const theme = Object.fromEntries(ROLES.map((role, at) => [role, FIRST_OWN + at])) as Theme;
 
 /** Change the colour of some roles. */
 export function setTheme(colors: Partial<Theme>): void {
     Object.assign(theme, colors);
+}
+
+/** The colour of a role. */
+export function col(role: Role): number {
+    return theme[role];
 }
 
 /** The sizes the controls are drawn to, in pixels. */
