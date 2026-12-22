@@ -1,10 +1,14 @@
-// ─── The checks of a cart's maps and music ───────────────────────────────────
+// ─── The checks of a cart's maps, music and names ────────────────────────────
 //
 // What PROBLEMS lists besides the code's errors and the files that are
 // missing: a tile of a map that is not on the sprite sheet, an object drawn
 // with one, a pattern that plays a sound with no notes (asset_rules.ts has the
 // rules). Each is a warning with a place on its tab, and a press on its row
-// goes there.
+// goes there. And a name the code asks for that no sound, pattern, map or font
+// has (name_rules.ts): a warning at its line of the code.
+//
+// The code is read as it is saved, as the build and the type check read it:
+// the marks in the text are put by the saved text too.
 //
 // The engine looks through a layer's tiles (dev.tilesOver), which stay out of
 // the editor's memory. The maps are still looked through only when one may
@@ -13,6 +17,9 @@
 
 import { carryOver, gidOffSheet, offSheetText, silentPlays } from './asset_rules.js';
 import { TAB_MAP, TAB_MUSIC } from './config.js';
+import { readText } from './fileio.js';
+import { projectFiles } from './files_pane.js';
+import { fontList } from './font_data.js';
 import { status, tileH, tileW } from './helpers.js';
 import { editsOf } from './live.js';
 import { mapDrawing, settleMap } from './map_editor.js';
@@ -20,9 +27,11 @@ import { showMap, shownSlot } from './map_files.js';
 import { chooseLayer } from './map_layers.js';
 import { sheetTileCount } from './map_tiles.js';
 import { showCell } from './map_view.js';
-import { patterns } from './music_data.js';
+import { musNames, patterns } from './music_data.js';
 import { choosePattern } from './music_play.js';
-import { hasNotes, sfxNumber } from './sfx_data.js';
+import { NamedCalls, NamedKind, namedCalls, unknownCalls, unknownText } from './name_rules.js';
+import { isGameCode, textStamp } from './project_text.js';
+import { hasNotes, sfxNames, sfxNumber } from './sfx_data.js';
 import { showTab } from './shell.js';
 import { st } from './state.js';
 
@@ -39,12 +48,23 @@ export interface AssetProblem extends DevMessage {
 /** How long the maps have not changed for, in frames, before they are read again. */
 const REST = 20;
 
-/** How many frames pass between two looks at the music: it is small. */
+/** How many frames pass between two looks at the music and the names: they are small. */
 const MUSIC_EVERY = 10;
 
-let found: readonly AssetProblem[] = [];
+let found: readonly DevMessage[] = [];
 let ofMaps: AssetProblem[] = [];
 let ofMusic: AssetProblem[] = [];
+let ofCode: DevMessage[] = [];
+/**
+ * The calls with a name in each file of the game's code, with the text they
+ * were read from; what the files were when they were looked at, and how often
+ * one was another since.
+ */
+let named = new Map<string, { text: string; found: NamedCalls }>();
+let namedAt = -1;
+let namedReads = 0;
+/** What the names' problems were made from. */
+let namesFrom: string | null = null;
 /** What the maps' problems were made from, and what they are to be made from once it rests. */
 let madeFrom: string | null = null;
 let wanted = '';
@@ -153,6 +173,77 @@ function checkMusic(): AssetProblem[] {
     }));
 }
 
+/** Read the calls with a name again in the files of code that are other files now. */
+function readCode(): void {
+    const stamp = textStamp();
+    const now = new Map<string, { text: string; found: NamedCalls }>();
+    let same = true;
+
+    if (stamp === namedAt) return;
+    namedAt = stamp;
+    for (const file of projectFiles()) {
+        const text = isGameCode(file) ? readText(file) : undefined;
+        if (text === undefined) continue;
+        const had = named.get(file);
+        // Most writes are of one file, or of none that is code
+        if (had?.text === text) now.set(file, had);
+        else {
+            now.set(file, { text, found: namedCalls(text) });
+            same = false;
+        }
+    }
+    if (!same || now.size !== named.size) namedReads++;
+    named = now;
+}
+
+/**
+ * A warning for each name the code asks for that nothing has, in the order of
+ * the files. Null when the code and the names are what they were made from
+ * last time.
+ */
+function checkCode(): DevMessage[] | null {
+    readCode();
+    const fonts = fontList();
+    const files = [...named];
+    const names: Record<NamedKind, readonly string[] | null> = {
+        sound: sfxNames,
+        pattern: musNames,
+        // A map the game makes has a name that no file gives
+        map: files.some(([, { found: made }]) => made.makesMaps) ? null : map.list(),
+        // A font that did not load has a name all the same
+        font: fonts.some((entry) => !entry.font)
+            ? null
+            : fonts.map((entry) => entry.font?.name ?? ''),
+    };
+    const from = JSON.stringify([namedReads, names]);
+    // What a name's row says, looked for among the names once
+    const said = new Map<string, string>();
+
+    if (from === namesFrom) return null;
+    namesFrom = from;
+    return files.flatMap(
+        ([
+            file,
+            {
+                found: { calls },
+            },
+        ]) =>
+            unknownCalls(calls, names).map((call): DevMessage => {
+                const key = `${call.kind}/${call.name}`;
+                const text = said.get(key) ?? unknownText(call, names[call.kind] ?? []);
+                said.set(key, text);
+                return {
+                    source: 'dev',
+                    level: 'warning',
+                    text,
+                    file,
+                    line: call.line,
+                    col: call.col,
+                };
+            }),
+    );
+}
+
 /** Look at the assets again, where they may have changed. */
 function look(frame: number): void {
     const size = `${tileCount()}/${tileW()}x${tileH()}`;
@@ -176,20 +267,29 @@ function look(frame: number): void {
     }
     if (frame - musicAt >= MUSIC_EVERY || frame < musicAt) {
         const list = carryOver(ofMusic, checkMusic());
+        const asked = checkCode();
+        const names = asked && carryOver(ofCode, asked);
         musicAt = frame;
         if (list) {
             ofMusic = list;
             changed = true;
         }
+        if (names) {
+            ofCode = names;
+            changed = true;
+        }
     }
     if (changed) {
-        found = [...ofMaps, ...ofMusic];
+        found = [...ofCode, ...ofMaps, ...ofMusic];
         looks++;
     }
 }
 
-/** The problems of the maps and the music, and a number that is another when they are others. */
-export function assetProblems(): { list: readonly AssetProblem[]; stamp: number } {
+/**
+ * The problems of the maps and the music and the names that nothing has, and a
+ * number that is another when they are others.
+ */
+export function assetProblems(): { list: readonly DevMessage[]; stamp: number } {
     const frame = sys.frame();
 
     if (frame !== lookedAt) {
