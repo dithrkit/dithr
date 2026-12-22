@@ -10802,7 +10802,8 @@ static void test_map_recent_tiles(void)
 // The map view opens with tiles large enough to see and to hit, and keeps the zoom chosen
 /*
  * FIT shows the whole map with its tiles as large as that lets them be, which
- * need not be a whole zoom, and - and = pass through it between the whole ones.
+ * need not be a whole zoom, and - and = pass through it between the zoom's
+ * steps: the whole zooms, and below 1 a half, a quarter and an eighth.
  */
 static void test_map_fit_zoom(void)
 {
@@ -10830,7 +10831,7 @@ static void test_map_fit_zoom(void)
     DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,3,24,24");
     DTR_ASSERT_EQ_STR(prv_js(con, "mapView.canFit()"), "true");
 
-    // - goes from 3 to 2, to the fit, to 1, and stays there
+    // - goes from 3 to 2, to the fit, to 1, on to an eighth, and stays there
     prv_tap(con, SDL_SCANCODE_MINUS);
     DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,2,16,16");
     (void)prv_js(con, "st.mapCamX = 6; st.mapCamY = 4; 0");
@@ -10855,6 +10856,21 @@ static void test_map_fit_zoom(void)
     snprintf(text, sizeof(text), "%d", full[1]);
     DTR_ASSERT_EQ_STR(prv_js(con, "areas.mapView.y"), text);
     prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,0.5,4,4");
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,0.25,2,2");
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,0.125,1,1");
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,0.125,1,1");
+    // The stepper's - is off at the end
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapView.mapScale()"), "0.125");
+    prv_click_button(con, "mapZoom:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,0.125,1,1");
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    prv_tap(con, SDL_SCANCODE_EQUALS);
     DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,1,8,8");
     // = comes back the same way
     prv_tap(con, SDL_SCANCODE_EQUALS);
@@ -10906,24 +10922,71 @@ static void test_map_fit_zoom(void)
     DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,3,24,24");
     prv_close(con);
 
-    // A map that does not fit at zoom 1 has no fit: 0 says so, and - goes straight to 1
+    // A map too large for zoom 1 fits below it, and a press there paints the cell under it
     con = prv_open();
-    prv_give_map(con);
+    (void)prv_js(con, "map.create(150, 70, 'default'); 0");
     prv_ctrl(con, SDL_SCANCODE_4);
     (void)prv_js(con, "st.mapZoom = 2; 0");
+    prv_frames(con, 2);
+    prv_area(con, "mapView", full);
+    fit = SDL_min(full[2] / 150, full[3] / 70);
+    DTR_ASSERT(fit >= 1 && fit < 8);
+    prv_tap(con, SDL_SCANCODE_0);
+    snprintf(fitted, sizeof(fitted), "true,2,%d,%d", fit, fit);
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), fitted);
+    prv_frames(con, 1);
+    prv_area(con, "mapView", view);
+    (void)prv_js(con, "st.mapTile = 3; st.mapTool = 0; 0");
+    prv_click(con, view[0] + (149 * fit), view[1] + (69 * fit));
+    prv_click(con, view[0] + (20 * fit), view[1] + (10 * fit));
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.get(149, 69), map.get(20, 10), map.get(21, 10)].join()"),
+                      "4,4,0");
+    // From the fit, - and = go on to the steps on either side of it
+    prv_tap(con, SDL_SCANCODE_EQUALS);
+    DTR_ASSERT(SDL_atoi(prv_js(con, "mapView.tileSizeW()")) > fit);
+    prv_tap(con, SDL_SCANCODE_0);
+    prv_tap(con, SDL_SCANCODE_MINUS);
+    DTR_ASSERT(SDL_atoi(prv_js(con, "mapView.tileSizeW()")) < fit);
+    prv_close(con);
+
+    // A map with more tiles across than the view has pixels has no fit: 0 says so
+    con = prv_open();
+    (void)prv_js(con, "map.create(1000, 4, 'default'); 0");
+    prv_ctrl(con, SDL_SCANCODE_4);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "mapView.canFit()"), "false");
     prv_tap(con, SDL_SCANCODE_0);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapFit, st.msg].join()"),
-                      "false,The map is larger than the view at zoom 1");
-    prv_tap(con, SDL_SCANCODE_MINUS);
-    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,1,8,8");
-    // One that was fitted, in a window it no longer fits, is shown at zoom 1
+                      "false,The map is too large to show whole, even at a pixel a tile");
+    // One that was fitted, in a window it no longer fits, is shown at the smallest zoom
     (void)prv_js(con, "st.mapFit = true; 0");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[mapView.tileSizeW(), mapView.mapScale()].join()"), "8,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[mapView.tileSizeW(), mapView.mapScale()].join()"), "1,0.125");
     prv_tap(con, SDL_SCANCODE_EQUALS);
-    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,2,16,16");
+    DTR_ASSERT_EQ_STR(prv_js(con, zoom), "false,0.25,2,2");
+    prv_close(con);
+
+    /*
+     * A tile wider than tall: at a pixel across it is no pixels down, so a map
+     * with more rows than the view has pixels has no fit, and one with fewer has
+     */
+    con = prv_open_tiled(16, 8, 64, 32);
+    prv_give_map(con);
+    prv_ctrl(con, SDL_SCANCODE_4);
+    prv_frames(con, 2);
+    prv_area(con, "mapView", full);
+    snprintf(text, sizeof(text), "map.create(4, %d, 'default'); 0", full[3] + 10);
+    (void)prv_js(con, text);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapView.canFit()"), "false");
+    snprintf(text, sizeof(text), "map.create(4, %d, 'default'); 0", full[3] - 10);
+    (void)prv_js(con, text);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "mapView.canFit()"), "true");
+    prv_tap(con, SDL_SCANCODE_0);
+    DTR_ASSERT(SDL_atoi(prv_js(con, "map.height() * mapView.tileSizeH()")) <= full[3]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapFit, mapView.tileSizeW(), mapView.tileSizeH()].join()"),
+                      "true,2,1");
     prv_close(con);
     DTR_PASS();
 }
@@ -10956,6 +11019,19 @@ static void test_map_opens_with_larger_tiles(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "2");
     prv_close(con);
     prv_save(".dithr/editor.json", "{\"mapZoom\":9}");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "3");
+    prv_close(con);
+    // A zoom below 1 is a half, a quarter or an eighth
+    prv_save(".dithr/editor.json", "{\"mapZoom\":0.25}");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "0.25");
+    prv_close(con);
+    prv_save(".dithr/editor.json", "{\"mapZoom\":0.3}");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "3");
+    prv_close(con);
+    prv_save(".dithr/editor.json", "{\"mapZoom\":0.0625}");
     con = prv_open_written();
     DTR_ASSERT_EQ_STR(prv_js(con, "st.mapZoom"), "3");
     prv_close(con);
@@ -14861,6 +14937,26 @@ static void test_map_view_pixels_at_zoom(void)
     (void)prv_js(con, "st.mapLayerVis[3] = true; 0");
     prv_frames(con, 2);
     DTR_ASSERT(prv_frame_hash(con) != zoom4_hash);
+
+    // Below zoom 1 the engine shrinks a layer in one call: the same as a tile shrunk at a time
+    for (int eighths = 4; eighths >= 1; eighths /= 2) {
+        char code[64];
+        int  shown[4];
+
+        snprintf(code, sizeof(code), "st.mapZoom = %d / 8; 0", eighths);
+        (void)prv_js(con, code);
+        prv_frames(con, 2);
+        DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "mapView.tileSizeW()")), eighths);
+        prv_area(con, "mapView", view);
+        zoom_h = SDL_atoi(prv_js(con, "uikit.size.ctrl + 8"));
+        // The part of the view the map takes, from the cell (3, 2) the view starts at
+        shown[0] = view[0];
+        shown[1] = view[1] + zoom_h;
+        shown[2] = SDL_min(view[2], (61 - 3) * eighths);
+        shown[3] = SDL_min(view[3], (34 - 2) * eighths) - zoom_h;
+        DTR_ASSERT(shown[3] > 0);
+        prv_check_view(con, code, MAP_REFERENCE, shown);
+    }
     prv_close(con);
     DTR_PASS();
 }

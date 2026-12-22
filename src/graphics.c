@@ -3826,6 +3826,116 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
     }
 }
 
+void dtr_gfx_map_draw_small(dtr_graphics_t *gfx,
+                            const int32_t  *tiles,
+                            int32_t         map_w,
+                            int32_t         map_h,
+                            int32_t         src_x,
+                            int32_t         src_y,
+                            int32_t         num_w,
+                            int32_t         num_h,
+                            int32_t         dst_x,
+                            int32_t         dst_y,
+                            int32_t         cell_w,
+                            int32_t         cell_h)
+{
+    const dtr_sprite_sheet_t *sht;
+    int32_t                   ty_start;
+    int32_t                   ty_end;
+    int32_t                   tx_start;
+    int32_t                   tx_end;
+    int32_t                   clip_l;
+    int32_t                   clip_t;
+    int32_t                   clip_r;
+    int32_t                   clip_b;
+    int64_t                   step_x;
+    int64_t                   step_y;
+    int64_t                   base_x;
+    int64_t                   base_y;
+    uint16_t                  pat;
+    const bool               *transp;
+    const uint8_t            *dpal;
+
+    sht = &gfx->sheet;
+    if (sht->pixels == NULL || tiles == NULL || num_w <= 0 || num_h <= 0 || cell_w < 1 ||
+        cell_h < 1 || cell_w > sht->tile_w || cell_h > sht->tile_h) {
+        return;
+    }
+
+    prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
+    // The steps through a tile, in 16.16 as dtr_gfx_sspr takes them
+    step_x = ((int64_t)sht->tile_w << 16) / cell_w;
+    step_y = ((int64_t)sht->tile_h << 16) / cell_h;
+    pat    = gfx->fill_pattern;
+    transp = gfx->transparent;
+    dpal   = gfx->draw_pal;
+    base_x = (int64_t)dst_x - (int64_t)gfx->camera_x;
+    base_y = (int64_t)dst_y - (int64_t)gfx->camera_y;
+
+    /*
+     * Only the cells that exist in the map, and of those the ones that can
+     * reach the clip rectangle. The bounds are widened by a cell, as division
+     * rounds toward zero; the test of each pixel is the exact one.
+     */
+    ty_start = (int32_t)prv_clamp64(-(int64_t)src_y, 0, num_h);
+    ty_end   = (int32_t)prv_clamp64((int64_t)map_h - src_y, ty_start, num_h);
+    tx_start = (int32_t)prv_clamp64(-(int64_t)src_x, 0, num_w);
+    tx_end   = (int32_t)prv_clamp64((int64_t)map_w - src_x, tx_start, num_w);
+    ty_start = (int32_t)prv_clamp64((clip_t - base_y) / cell_h - 1, ty_start, ty_end);
+    ty_end   = (int32_t)prv_clamp64((clip_b - base_y) / cell_h + 2, ty_start, ty_end);
+    tx_start = (int32_t)prv_clamp64((clip_l - base_x) / cell_w - 1, tx_start, tx_end);
+    tx_end   = (int32_t)prv_clamp64((clip_r - base_x) / cell_w + 2, tx_start, tx_end);
+
+    for (int32_t ty = ty_start; ty < ty_end; ++ty) {
+        const int32_t *row_tiles;
+        int64_t        top;
+
+        row_tiles = &tiles[(ptrdiff_t)(src_y + ty) * map_w];
+        top       = base_y + (int64_t)ty * cell_h;
+        for (int32_t sub_y = 0; sub_y < cell_h; ++sub_y) {
+            int64_t  scr_y;
+            int32_t  from_y;
+            uint8_t *dst_row;
+            uint16_t row_pat;
+
+            scr_y = top + sub_y;
+            if (scr_y < clip_t || scr_y > clip_b) {
+                continue;
+            }
+            from_y  = (int32_t)((sub_y * step_y) >> 16);
+            dst_row = &gfx->framebuffer[(ptrdiff_t)scr_y * gfx->width];
+            row_pat = prv_row_pattern(pat, (int32_t)scr_y);
+            for (int32_t tx = tx_start; tx < tx_end; ++tx) {
+                const uint8_t *src_row;
+                int32_t        idx;
+                int64_t        left;
+
+                idx = row_tiles[src_x + tx] - 1;
+                if (idx < 0 || idx >= sht->count) {
+                    continue;
+                }
+                src_row = &sht->pixels[(ptrdiff_t)((idx / sht->cols) * sht->tile_h + from_y) *
+                                           sht->width +
+                                       (ptrdiff_t)(idx % sht->cols) * sht->tile_w];
+                left    = base_x + (int64_t)tx * cell_w;
+                for (int32_t sub_x = 0; sub_x < cell_w; ++sub_x) {
+                    int64_t scr_x;
+                    uint8_t col;
+
+                    scr_x = left + sub_x;
+                    if (scr_x < clip_l || scr_x > clip_r) {
+                        continue;
+                    }
+                    col = src_row[(sub_x * step_x) >> 16];
+                    if (!transp[col] && (pat == 0 || (row_pat & (1 << (int32_t)(scr_x & 3))))) {
+                        dst_row[scr_x] = dpal[col];
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------
 // Draw list (sprite batch)
 // ------------------------------------------------------------------

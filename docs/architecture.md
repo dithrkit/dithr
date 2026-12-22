@@ -363,6 +363,7 @@ reference.
 | `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format                   |
 | `dev.saveMap(path, slot?, name?)`    | Write the map in a slot to a file, under its own name or another; the tiles stay out of the JS heap           |
 | `dev.mapName(path)`                  | The name in a map file, without loading the map                                                               |
+| `dev.drawMapSmall(layer, …)`         | A part of a layer as `map.draw` draws it, its tiles shrunk: the map view below zoom 1, a layer in one call    |
 | `dev.layerTiles(layer)`              | A layer's tiles as an `Int32Array`, with its width                                                            |
 | `dev.setLayerTiles(layer, tiles, w)` | Put back tiles that `dev.layerTiles` gave                                                                     |
 | `dev.tilesOver(layer, most, slot?)`  | The first cell of a layer whose tile is past a number, and how many are; the tiles stay out of the JS heap    |

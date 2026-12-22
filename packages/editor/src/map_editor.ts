@@ -70,6 +70,7 @@ import {
     drawObjectPane,
     drawTilePane,
     drawZoomBox,
+    NO_FIT,
 } from './map_panes.js';
 import type { LayersAsk, MapsAsk, ObjectAsk, TileAsk } from './map_panes.js';
 import {
@@ -929,7 +930,7 @@ export function updateMapEditor() {
     if (tapped(key.EQUALS) && !ctrl) stepZoom(1);
     if (tapped(key.NUM0) && !ctrl) {
         if (canFit()) fitMap();
-        else status('The map is larger than the view at zoom 1');
+        else status(NO_FIT);
     }
     const tsw = tileSizeW();
     const tsh = tileSizeH();

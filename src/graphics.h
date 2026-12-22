@@ -651,6 +651,25 @@ void dtr_gfx_map_draw(dtr_graphics_t *gfx,
                       int32_t         tile_pw,
                       int32_t         tile_ph);
 
+/**
+ * Draw a part of a tile layer with each tile shrunk to `cell_w` by `cell_h`
+ * pixels, no larger than the sheet's tile, picking pixels as dtr_gfx_sspr
+ * does. For the editor's view of a map at a zoom below 1: one call draws a
+ * layer. Nothing is drawn for a cell size outside 1 to the tile's.
+ */
+void dtr_gfx_map_draw_small(dtr_graphics_t *gfx,
+                            const int32_t  *tiles,
+                            int32_t         map_w,
+                            int32_t         map_h,
+                            int32_t         src_x,
+                            int32_t         src_y,
+                            int32_t         num_w,
+                            int32_t         num_h,
+                            int32_t         dst_x,
+                            int32_t         dst_y,
+                            int32_t         cell_w,
+                            int32_t         cell_h);
+
 // ------------------------------------------------------------------------
 // Sprite flags
 // ------------------------------------------------------------------------

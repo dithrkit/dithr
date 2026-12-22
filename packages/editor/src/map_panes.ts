@@ -17,7 +17,7 @@ import { layerRoom } from './map_layers.js';
 import { OBJECT_TEXT_MAX, chosenObject, objectKey } from './map_objects.js';
 import { drawProps, propsHeight, typeList } from './object_form.js';
 import type { ObjectFields } from './map_objects.js';
-import { canFit, mapScale, zoomAfter } from './map_view.js';
+import { canFit, mapScale, scaleAt, zoomAfter } from './map_view.js';
 import { brushCell, brushOf, recentTiles, sameTile, tileToSpr } from './map_tiles.js';
 import type { Brush } from './map_tiles.js';
 import { paneRow } from './pane_layout.js';
@@ -621,6 +621,14 @@ export function drawObjectPane(rect: DithrRect, disabled: boolean): ObjectAsk {
     return ask;
 }
 
+/** What FIT says when the map cannot all show. */
+export const NO_FIT = 'The map is too large to show whole, even at a pixel a tile';
+
+/** A tile's scale as the stepper shows it: to a tenth, or below 1 to a hundredth. */
+function shownScale(scale: number): number {
+    return scale >= 1 ? Math.round(scale * 10) / 10 : Math.round(scale * 100) / 100;
+}
+
 /** What the zoom's box asks for: the whole map in view, steps in or out, or a zoom that was typed. */
 export interface ZoomAsk {
     fit?: boolean;
@@ -631,8 +639,8 @@ export interface ZoomAsk {
 /**
  * Draw FIT and the stepper of the view's zoom, over its corner; gives what
  * they ask for, or null. The stepper shows how many times its size a tile is,
- * which is not a whole number while the map is fitted, and steps through the
- * fit on its way between the whole zooms.
+ * which is not a whole number while the map is fitted or below zoom 1, and
+ * steps through the fit on its way between the zoom's steps.
  */
 export function drawZoomBox(shell: Shell, max: number, disabled: boolean): ZoomAsk | null {
     const { zoomBox } = shell;
@@ -640,7 +648,8 @@ export function drawZoomBox(shell: Shell, max: number, disabled: boolean): ZoomA
     const fitW = kit.buttonW('FIT');
     const top = zoomBox.y + 2;
     const left = zoomBox.x + zoomBox.w - 2 - wide;
-    const shown = Math.round(mapScale() * 10) / 10;
+    const shown = shownScale(mapScale());
+    const least = shownScale(Math.min(scaleAt(zoomAfter(-99)), mapScale()));
     const fits = canFit();
     let steps = 0;
 
@@ -656,21 +665,17 @@ export function drawZoomBox(shell: Shell, max: number, disabled: boolean): ZoomA
             on: st.mapFit,
             name: 'Fit the map',
             key: '0',
-            tip: fits
-                ? 'Show the whole map, with its tiles as large as that lets them be'
-                : 'The map is larger than the view at zoom 1',
+            tip: fits ? 'Show the whole map, with its tiles as large as that lets them be' : NO_FIT,
             disabled: disabled || !fits,
         },
     );
     const zoom = kit.stepper('mapZoom', { x: left, y: top, w: wide, h: kit.size.ctrl }, shown, {
-        min: 1,
+        min: least,
         max,
         // The steps are not all as long: the view says where each one goes
         move: (from, by) => {
-            const to = zoomAfter(by);
             steps = by;
-            if (!to.fit) return to.zoom;
-            return by > 0 ? Math.floor(from) + 1 : Math.ceil(from) - 1;
+            return shownScale(scaleAt(zoomAfter(by)));
         },
         name: 'Zoom of the map',
         key: '- and =',
@@ -679,5 +684,5 @@ export function drawZoomBox(shell: Shell, max: number, disabled: boolean): ZoomA
     });
     if (fit.pressed) return { fit: true };
     if (steps !== 0) return { steps };
-    return zoom.changed ? { to: Math.round(zoom.value) } : null;
+    return zoom.changed ? { to: zoom.value } : null;
 }
