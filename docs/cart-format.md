@@ -200,8 +200,11 @@ of dithr may have a key this one doesn't know. The names of the buttons in
 
 ### Limits
 
-Values outside these limits are cut to the nearest allowed value (or, where
-noted, reset to the default), with a log message for some.
+Every limit a cart can come up against, in one place. The editor's
+[LIMITS page](editor.md#limits) shows how much of each the project uses.
+
+**`cart.json`.** Values outside these limits are cut to the nearest allowed value
+(or, where noted, reset to the default), with a log message for some.
 
 | Field                           | Allowed                                                                  |
 | ------------------------------- | ------------------------------------------------------------------------ |
@@ -213,12 +216,46 @@ noted, reset to the default), with a log message for some.
 | `input.mappings`                | 32 buttons, each with up to 8 bindings; the rest are ignored             |
 | `maps`                          | 32 maps                                                                  |
 | `fonts`                         | 16 fonts; the rest are not loaded                                        |
-| `cart.save` keys and values     | 64 keys of up to 63 bytes, with values of up to 4095 bytes               |
-| `cart.dset` slots               | 64 numeric slots, numbered 0 to 63                                       |
 
-The build limits (`maps` and the JS limits above) are CMake
-cache variables, so a custom build may differ. `sys.limit()` reports several of
-them.
+**What the cart holds.** A file over its limit is not loaded, with a log message
+that says why, unless the row says otherwise.
+
+| What           | Limit                                                                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| Palette        | 256 colours                                                                                                |
+| Sprite sheet   | 1024×1024 pixels                                                                                           |
+| Sprites        | 1024; cells of the sheet past that can't be drawn as sprites                                               |
+| Sprite flags   | 16 for each sprite                                                                                         |
+| Map            | 1024×1024 tiles, 6 layers, 2048 objects in an object layer; all the maps' tiles together at most 64 MiB    |
+| Sounds         | 256, of 32 notes each; a speed over 32 is read as 32                                                       |
+| Waves          | 8 built in and 8 of the cart's own, of 64 steps                                                            |
+| Music patterns | 256, each playing a sound on each of 4 channels                                                            |
+| Names          | A sound's or a pattern's name is kept to 63 bytes                                                          |
+| Fonts          | Letters up to 32×32 pixels, of the 95 printable ASCII characters                                           |
+| Label art      | 640×360 pixels and 1 MiB (see [Label art](#label-art))                                                     |
+| Cart file      | 4 MiB packed, picture and all; unpacked, 32 MiB for one file, 64 MiB in all and 4096 entries (folders too) |
+
+**At run time.** These are what the engine holds at once.
+
+| What                           | Limit                                                                                   |
+| ------------------------------ | --------------------------------------------------------------------------------------- |
+| Draw list (`gfx.dlBegin`)      | 4096 commands; the rest are not drawn, and `dlEnd` says so once                         |
+| Particles                      | 1024; `emit` makes as many as there is room for                                         |
+| Tweens                         | 256; a new one takes the slot of the one that finished longest ago                      |
+| Tween sequences and parallels  | 16, of up to 8 steps; steps past 8 are left out                                         |
+| Events                         | 128 handlers and 256 queued events; names shorter than 48 bytes                         |
+| UI layout (`ui`)               | 256 nodes in a tree, nested up to 16 deep                                               |
+| Perf markers (`sys.perfBegin`) | 16 a frame                                                                              |
+| Text scale (`gfx.print`)       | 1 to 16                                                                                 |
+| Gamepads                       | 4                                                                                       |
+| Touch                          | 10 fingers                                                                              |
+| JS memory                      | 64 MiB heap and 512 KiB stack (`runtime.memoryLimitMB` and `stackLimitKB` may set less) |
+| `cart.save` keys and values    | 64 keys of up to 63 bytes, with values of up to 4095 bytes                              |
+| `cart.dset` slots              | 64 numeric slots, numbered 0 to 63                                                      |
+
+Some of these are CMake cache variables, so a custom build may differ: the
+palette, the sprites, the maps and their size, layers and objects, and the JS
+heap and stack. `sys.limit()` reports them.
 
 ### Scaling and window size
 
