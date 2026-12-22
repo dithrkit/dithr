@@ -1351,6 +1351,62 @@ const dtr_frame_times_t *dtr_console_frame(const dtr_console_t *con, uint64_t fr
 }
 #endif
 
+/** Bytes in a MiB, for the memory the game's code holds */
+#define USAGE_MIB (1024.0 * 1024.0)
+
+/*
+ * What the game uses of the pools at the end of a frame: tweens, particles and
+ * the saved names, and the longest saved value once one may be another. The
+ * draw list and refusals are counted where they happen, and memory when asked.
+ */
+static void prv_count_usage(dtr_console_t *con)
+{
+    dtr_usage_set(&con->usage, DTR_USAGE_TWEENS, (double)dtr_tween_running(&con->tween));
+    if (con->particles != NULL) {
+        dtr_usage_set(
+            &con->usage, DTR_USAGE_PARTICLES, (double)dtr_particles_count(con->particles));
+    }
+    if (con->cart != NULL) {
+        dtr_usage_set(&con->usage, DTR_USAGE_SAVE_KEYS, (double)con->cart->kv_count);
+        if (con->usage_kv != con->cart->kv_edits) {
+            con->usage_kv = con->cart->kv_edits;
+            dtr_usage_set(
+                &con->usage, DTR_USAGE_SAVE_VALUE, (double)dtr_cart_longest_value(con->cart));
+        }
+    }
+}
+
+double dtr_console_usage_limit(const dtr_console_t *con, dtr_usage_key_t key)
+{
+    switch (key) {
+        case DTR_USAGE_DRAW_CMDS:
+            return (double)CONSOLE_MAX_DRAW_CMDS;
+        case DTR_USAGE_TWEENS:
+            return (double)CONSOLE_MAX_TWEENS;
+        case DTR_USAGE_PARTICLES:
+            return (double)CONSOLE_MAX_PARTICLES;
+        case DTR_USAGE_SAVE_KEYS:
+            return (double)DTR_CART_MAX_KV;
+        case DTR_USAGE_SAVE_VALUE:
+            return (double)(DTR_CART_VAL_LEN - 1);
+        case DTR_USAGE_HEAP:
+            return con->cart != NULL ? (double)con->cart->runtime.mem_limit / USAGE_MIB : 0.0;
+        default:
+            return 0.0;
+    }
+}
+
+void dtr_console_measure_heap(dtr_console_t *con)
+{
+    JSMemoryUsage mem;
+
+    if (con->runtime == NULL || con->runtime->rt == NULL) {
+        return;
+    }
+    JS_ComputeMemoryUsage(con->runtime->rt, &mem);
+    dtr_usage_set(&con->usage, DTR_USAGE_HEAP, (double)mem.malloc_size / USAGE_MIB);
+}
+
 void dtr_console_iterate(dtr_console_t *con)
 {
     uint64_t now;
@@ -1538,6 +1594,7 @@ void dtr_console_iterate(dtr_console_t *con)
 #if DEV_BUILD
     prv_log_frame(con);
 #endif
+    prv_count_usage(con);
 
     // The frame's cart.save/dset/delete calls, written now: a tab may be hidden before the next
     dtr_cart_persist_flush(con->cart);
@@ -1931,6 +1988,12 @@ bool dtr_console_reload(dtr_console_t *con)
 
     // ---- 6d2. cart.save warns again of a value the new code saves ----
     con->cart->save_warned = false;
+
+    // ---- 6d3. The new code's peaks are its own: the most starts again from now ----
+    dtr_usage_restart(&con->usage);
+    // The memory measured was the old code's: the new code's is measured when asked
+    con->usage.counts[DTR_USAGE_HEAP].now  = 0.0;
+    con->usage.counts[DTR_USAGE_HEAP].most = 0.0;
 
     /*
      * ---- 6e. Particle pool already survives — it's heap-allocated and the

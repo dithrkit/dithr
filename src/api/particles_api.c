@@ -68,11 +68,20 @@ static double prv_obj_float(JSContext *ctx, JSValueConst obj, const char *key, d
 // the pool is full).
 // ------------------------------------------------------------------
 
+// Particles the pool had no room for: the most alive at once goes past the limit
+static void prv_count_refused(dtr_console_t *con, int32_t refused)
+{
+    dtr_usage_asked(&con->usage,
+                    DTR_USAGE_PARTICLES,
+                    (double)dtr_particles_count(con->particles) + (double)refused);
+}
+
 static JSValue js_p_emit(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t       *con;
     dtr_particle_spawn_t spawn;
     int32_t              count;
+    int32_t              asked;
     double               base_vx;
     double               base_vy;
     double               base_speed;
@@ -114,10 +123,15 @@ static JSValue js_p_emit(JSContext *ctx, JSValueConst this_val, int argc, JSValu
     if (count <= 1) {
         spawn.vx = (float)base_vx;
         spawn.vy = (float)base_vy;
-        return JS_NewInt32(ctx, dtr_particles_emit(con->particles, &spawn) >= 0 ? 1 : 0);
+        if (dtr_particles_emit(con->particles, &spawn) < 0) {
+            prv_count_refused(con, 1);
+            return JS_NewInt32(ctx, 0);
+        }
+        return JS_NewInt32(ctx, 1);
     }
 
     // No more than the pool holds: the loop below is not one a cart's number may size
+    asked = count;
     if (count > CONSOLE_MAX_PARTICLES) {
         count = CONSOLE_MAX_PARTICLES;
     }
@@ -164,6 +178,9 @@ static JSValue js_p_emit(JSContext *ctx, JSValueConst this_val, int argc, JSValu
         if (dtr_particles_emit(con->particles, &spawn) >= 0) {
             ++spawned;
         }
+    }
+    if (spawned < asked) {
+        prv_count_refused(con, asked - spawned);
     }
 
     return JS_NewInt32(ctx, spawned);

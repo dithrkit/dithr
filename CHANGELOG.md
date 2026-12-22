@@ -80,6 +80,12 @@ folder: update everyone who works on a project together.
   too when the format number rises. Tests hold dithr to it for formats 1 and 2: a fixed
   project of each, in the forms of its time, must load as it did, and format 1's must
   load the same after the editor has saved every file of it.
+- **How near a game comes to its limits.** `sys.usage(key)` returns `{now, most, limit}`
+  for the limits a game meets while it runs: the sprites of a draw list, tweens,
+  particles, saved names, the longest saved value and the memory its code holds. `most`
+  is the most since the game started, and past `limit` when something was refused or
+  dropped, so a game can show its own counts. `sys.limit` knows the new names too. The
+  LIMITS page has a GAME column beside PROJECT with the same counts for the game playing.
 - **The cart file's size.** The LIMITS page has a Cart file row: the cart as export packs
   it, as a cartridge picture (the largest file it makes), of the 4 MiB the player opens.
   `dithrkit dev` counts it when the project opens and a second after the editor saves a
