@@ -34,7 +34,12 @@ test("exportProject writes the cart file and says where", (t) => {
     ]);
     assert.ok(fs.existsSync(path.join(dir, "build", "space-game.dithr")));
     assert.ok(lines.includes("Files in the cart (2):"));
-    assert.ok(lines.includes("Cart file created: " + path.join("build", "space-game.dithr")));
+    // With how much of the most the player opens it takes, rounded up
+    assert.ok(
+        lines.includes(
+            "Cart file created: " + path.join("build", "space-game.dithr") + ", 0.01 of 4 MiB",
+        ),
+    );
 });
 
 test("exportProject resolves outDir against the project, not the current folder", (t) => {
@@ -118,5 +123,9 @@ test("a file written outside the project is named as its folder was", (t) => {
     const out = path.join("..", path.basename(dir) + "-out");
     t.after(() => fs.rmSync(path.resolve(dir, out), { recursive: true, force: true }));
     exportProject(dir, { targets: ["cart"], outDir: out, log: (line) => lines.push(line) });
-    assert.ok(lines.includes("Cart file created: " + path.join(out, "space-game.dithr")));
+    assert.ok(
+        lines.includes(
+            "Cart file created: " + path.join(out, "space-game.dithr") + ", 0.01 of 4 MiB",
+        ),
+    );
 });

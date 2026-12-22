@@ -5,7 +5,8 @@ const path = require("node:path");
 const { findBinary, platformPackage } = require("./binary.js");
 const { buildSync, detectBuild, makeBuildDir } = require("./build-helper.js");
 const { checkScreen, missingFiles, readCartJson } = require("./cart-files.js");
-const { cartFileList, cartFileName, writeCartFile } = require("./cart-writer.js");
+const { MIB, mibText } = require("./cart-size.js");
+const { MAX_PACKED_BYTES, cartFileList, cartFileName, writeCartFile } = require("./cart-writer.js");
 const { drawCartridge, readLabel } = require("./cartridge.js");
 const { writeDesktopArchive, writeDesktopExport } = require("./desktop-export.js");
 const { NOTICES_NAME, noticesPath } = require("./notices.js");
@@ -236,7 +237,10 @@ function exportCart({ root, cart, source, code, log }, out, shownOut, { png }) {
     // Inside the project, from its folder; outside it, the folder as it was named
     const inside = path.relative(root, file);
     const shown = inside.startsWith("..") ? path.join(shownOut, name) : inside;
-    log(`${png ? "Cartridge picture" : "Cart file"} created: ${shown}`);
+    log(
+        `${png ? "Cartridge picture" : "Cart file"} created: ${shown}, ` +
+            `${mibText(data.length)} of ${MAX_PACKED_BYTES / MIB} MiB`,
+    );
     return { target: png ? "png" : "cart", dir: out, files: [name] };
 }
 

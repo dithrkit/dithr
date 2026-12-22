@@ -14,6 +14,7 @@ const {
     reportOutsideInputs,
 } = require("../build-helper.js");
 const { checkScreen, readCartJson } = require("../cart-files.js");
+const { MIB, measureCart, sizeLine } = require("../cart-size.js");
 const { childExitCode, onEsbuildBuild } = require("../child-process.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
@@ -116,5 +117,33 @@ if (watchMode) {
     } catch (err) {
         console.error(`Failed to run esbuild: ${err.message}`);
         process.exit(err.status || 1);
+    }
+    reportSize();
+}
+
+/**
+ * Say how much of the most the player opens the cart file takes, as export
+ * would pack it; and warn when an export of it would be refused. The build
+ * is done either way.
+ */
+function reportSize() {
+    let size;
+    try {
+        size = measureCart(".");
+    } catch (err) {
+        console.error(`The cart file was not counted: ${err.message}`);
+        return;
+    }
+    console.log(sizeLine(size));
+    const most = `${size.most / MIB} MiB`;
+    if (size.cart > size.most) {
+        console.error(
+            `Warning: the cart file is past the ${most} the player opens: export refuses it.`,
+        );
+    } else if (size.png > size.most) {
+        console.error(
+            `Warning: as a cartridge picture the cart is past the ${most} the player opens: ` +
+                "export --png refuses it.",
+        );
     }
 }
