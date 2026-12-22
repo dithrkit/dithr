@@ -7,7 +7,8 @@
 //
 //   risen       waits under a mound, claws out when the apprentice is near, shambles after
 //   pallbearer  a skeleton behind a coffin lid: a blow from the front is turned
-//   bat         swoops across the room from off the screen, again and again
+//   bat         swoops across the room from off the screen, now and then: not every room
+//               that has one has it every time
 //   shade       drifts through walls; its touch chills, and the chilled walk slowly
 //   grotesque   a stone face on a wall that spits along a line. The spade cannot hurt it
 //   grasper     a hand in a hole that lunges straight out, and can be struck while it is out
@@ -145,8 +146,17 @@ const STRIKE = 9;
 const SHOVE_SPEED = 90;
 const SHOVE_TIME = 0.12;
 const FLASH_TIME = 0.15;
+/**
+ * A room's bat is not there every time. How often it comes at all when the room is entered,
+ * the seconds before its first pass and between one pass and the next, each from a least to
+ * a most, and how far above or below the apprentice it comes in, in pixels.
+ */
+const BAT_CHANCE = 0.4;
+const BAT_FIRST = [1.5, 6];
+const BAT_AGAIN = [4, 10];
+const BAT_SPREAD = 40;
 /** How often a fallen enemy leaves a flame, how long it lies, and how near picks it up. */
-const FLAME_CHANCE = 0.3;
+const FLAME_CHANCE = 0.45;
 const FLAME_LIES = 8;
 const FLAME_NEAR = 7;
 const PUFF_TIME = 0.3;
@@ -190,6 +200,7 @@ export function raiseEnemies(things: DithrMapObject[], sliding = false): void {
         const stage = typeof thing.props.stage === 'number' ? thing.props.stage : 0;
         const hour = textOf(thing, 'hour');
         if (stage > world.stage || (hour !== '' && hour !== world.hour)) continue;
+        if (kind === 'bat' && math.rnd(1) >= BAT_CHANCE) continue;
 
         const dir = textOf(thing, 'dir');
         enemies.push({
@@ -200,7 +211,7 @@ export function raiseEnemies(things: DithrMapObject[], sliding = false): void {
             dir: isDir(dir) ? dir : 'down',
             state: kind === 'risen' || kind === 'bat' || kind === 'grotesque' ? 'wait' : 'hunt',
             time: math.rnd(1),
-            wait: kind === 'bat' ? 0.5 + math.rnd(2) : 0,
+            wait: kind === 'bat' ? between(BAT_FIRST) : 0,
             health: KINDS[kind].health,
             flash: 0,
             shove: 0,
@@ -347,6 +358,11 @@ function updatePallbearer(enemy: Enemy, dt: number): void {
     hurtBy(enemy, enemy.x, enemy.y);
 }
 
+/** A number of seconds somewhere from the least to the most of a pair. */
+function between(pair: number[]): number {
+    return pair[0] + math.rnd(pair[1] - pair[0]);
+}
+
 function updateBat(enemy: Enemy, dt: number): void {
     const room = roomRect();
     if (enemy.state === 'wait') {
@@ -357,7 +373,7 @@ function updateBat(enemy: Enemy, dt: number): void {
         enemy.dir = fromLeft ? 'right' : 'left';
         enemy.x = fromLeft ? room.x - TILE : room.x + room.w;
         enemy.level = math.clamp(
-            player.y + math.rnd(40) - 20,
+            player.y + math.rnd(BAT_SPREAD * 2) - BAT_SPREAD,
             room.y + 4,
             room.y + room.h - TILE - 4,
         );
@@ -371,7 +387,7 @@ function updateBat(enemy: Enemy, dt: number): void {
 
     if (enemy.x < room.x - TILE || enemy.x > room.x + room.w) {
         setState(enemy, 'wait');
-        enemy.wait = 1.5 + math.rnd(2.5);
+        enemy.wait = between(BAT_AGAIN);
     }
 }
 
