@@ -49,6 +49,8 @@ static JSValue js_cart_save(JSContext *ctx, JSValueConst this_val, int argc, JSV
         if (done == DTR_CART_SAVE_CHANGED) {
             CART(ctx)->save_dirty = true;
         } else if (done == DTR_CART_SAVE_TOO_LONG && SDL_strlen(value) == len) {
+            // The value asked for: the longest goes past the limit
+            dtr_usage_asked(&dtr_api_get_console(ctx)->usage, DTR_USAGE_SAVE_VALUE, (double)len);
             SDL_snprintf(why,
                          sizeof(why),
                          "the value is %u bytes, over the %d a value can have",
@@ -56,6 +58,9 @@ static JSValue js_cart_save(JSContext *ctx, JSValueConst this_val, int argc, JSV
                          DTR_CART_VAL_LEN - 1);
             prv_warn_refused(ctx, key, why);
         } else if (done == DTR_CART_SAVE_FULL) {
+            dtr_usage_asked(&dtr_api_get_console(ctx)->usage,
+                            DTR_USAGE_SAVE_KEYS,
+                            (double)CART(ctx)->kv_count + 1.0);
             SDL_snprintf(why, sizeof(why), "all %d names are in use", DTR_CART_MAX_KV);
             prv_warn_refused(ctx, key, why);
         }

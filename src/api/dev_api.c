@@ -1630,6 +1630,45 @@ js_dev_game_memory(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
 }
 
 // ------------------------------------------------------------------
+// dev.gameUsage() — how near the playing game came to its limits
+// ------------------------------------------------------------------
+
+/*
+ * What sys.usage gives the game, for every name at once: { max_draw_cmds:
+ * { now, most, limit }, ... }, or null when no game is playing. Measures the
+ * game's memory too, so it is not for every frame.
+ */
+static JSValue
+js_dev_game_usage(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *game = dtr_host_game(prv_host(ctx));
+    JSValue        out;
+    JSValue        item;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    if (game == NULL || game->runtime == NULL || game->runtime->rt == NULL) {
+        return JS_NULL;
+    }
+    dtr_console_measure_heap(game);
+    out = JS_NewObject(ctx);
+    for (int32_t idx = 0; idx < DTR_USAGE_KEY_COUNT; ++idx) {
+        const dtr_usage_count_t *count = &game->usage.counts[idx];
+
+        item = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, item, "now", JS_NewFloat64(ctx, count->now));
+        JS_SetPropertyStr(ctx, item, "most", JS_NewFloat64(ctx, count->most));
+        JS_SetPropertyStr(ctx,
+                          item,
+                          "limit",
+                          JS_NewFloat64(ctx, dtr_console_usage_limit(game, (dtr_usage_key_t)idx)));
+        JS_SetPropertyStr(ctx, out, dtr_usage_name((dtr_usage_key_t)idx), item);
+    }
+    return out;
+}
+
+// ------------------------------------------------------------------
 // dev.savePicture(path) — the game's picture, as a file
 // ------------------------------------------------------------------
 
@@ -2355,6 +2394,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("gameStats", 0, js_dev_game_stats),
     JS_CFUNC_DEF("gameFrames", 1, js_dev_game_frames),
     JS_CFUNC_DEF("gameMemory", 0, js_dev_game_memory),
+    JS_CFUNC_DEF("gameUsage", 0, js_dev_game_usage),
     JS_CFUNC_DEF("savePicture", 1, js_dev_save_picture),
     JS_CFUNC_DEF("gameView", 5, js_dev_game_view),
     JS_CFUNC_DEF("popOut", 1, js_dev_pop_out),

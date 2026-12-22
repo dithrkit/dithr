@@ -54,6 +54,15 @@ interface DevGameMemory {
     limit: number;
 }
 
+/** The names of the limits `sys.usage` counts, which `dev.gameUsage` gives all of. */
+type DevUsageName =
+    | 'max_draw_cmds'
+    | 'max_tweens'
+    | 'max_particles'
+    | 'max_save_keys'
+    | 'max_save_value'
+    | 'js_heap_mb';
+
 /** A rectangle in whole desktop coordinates. */
 interface DevRect {
     x: number;
@@ -321,6 +330,11 @@ declare const dev: {
      * Counting walks everything the game holds: it is not for every frame.
      */
     gameMemory(): DevGameMemory | null;
+    /**
+     * What `sys.usage` gives the game, for every name it takes, or null when no game is
+     * playing. Measures the game's memory, so it is not for every frame.
+     */
+    gameUsage(): Record<DevUsageName, DithrUsage> | null;
     /**
      * Save the picture the game shows to a project file, as a PNG: the label of
      * the project's cartridge, made as small as one may be (640x360). A game

@@ -25,7 +25,12 @@ export type LimitKind =
     | 'patterns'
     | 'fonts'
     | 'buttons'
-    | 'cartFile';
+    | 'cartFile'
+    | GameLimitKind;
+
+/** What a limit the game reaches while it plays is counted as (sys.usage). */
+export type GameLimitKind =
+    'drawList' | 'tweens' | 'particles' | 'saveKeys' | 'saveValue' | 'memory';
 
 /** One limit and how much of it the project uses. */
 export interface LimitCount {
@@ -39,6 +44,8 @@ export interface LimitCount {
     alone?: number;
     /** Why the count is not known, when it is not: it counts as nothing used. */
     none?: string;
+    /** Of a limit the game reaches: what it uses now, where `used` is the most it has. */
+    now?: number;
 }
 
 const MIB = 1024 * 1024;
@@ -60,7 +67,23 @@ export const LIMIT_NAMES: Record<LimitKind, string> = {
     fonts: 'Fonts',
     buttons: 'Buttons',
     cartFile: 'Cart file',
+    drawList: 'Draw list',
+    tweens: 'Tweens',
+    particles: 'Particles',
+    saveKeys: 'Save names',
+    saveValue: 'Save value',
+    memory: 'Memory',
 };
+
+/** What the game reaches of each, by the name sys.usage gives it. */
+export const GAME_LIMITS: readonly (readonly [DevUsageName, GameLimitKind])[] = [
+    ['max_draw_cmds', 'drawList'],
+    ['max_tweens', 'tweens'],
+    ['max_particles', 'particles'],
+    ['max_save_keys', 'saveKeys'],
+    ['max_save_value', 'saveValue'],
+    ['js_heap_mb', 'memory'],
+];
 
 /** How a limit is. */
 export function limitTone(used: number, most: number): LimitTone {
@@ -95,13 +118,39 @@ export function limitBarW(used: number, most: number, w: number): number {
 export function limitText(count: LimitCount): string {
     if (count.none !== undefined) return '-';
     if (count.kind === 'cartFile') return `${mibText(count.used)} of ${count.most / MIB} MiB`;
-    const unit = count.kind === 'mapSize' ? ' tiles' : '';
+    if (count.kind === 'memory') return `${tenths(count.used)} of ${count.most} MiB`;
+    const unit = count.kind === 'mapSize' ? ' tiles' : count.kind === 'saveValue' ? ' bytes' : '';
     return `${count.used} of ${count.most}${unit}`;
+}
+
+/** A number with one decimal, rounded up: memory in MiB. */
+function tenths(value: number): string {
+    return (Math.ceil(value * 10) / 10).toFixed(1);
+}
+
+/** What a game row's tip says of now, after what the row counts. */
+function nowText(count: LimitCount): string {
+    const now = count.now ?? 0;
+    const text = count.kind === 'memory' ? `${tenths(now)} MiB` : `${now}`;
+    const past = count.used > count.most ? ' Past the limit: some were refused or dropped.' : '';
+    return `. The most since the game started; ${text} now.${past}`;
 }
 
 /** What a row's tip says the count is. */
 export function limitTip(count: LimitCount): string {
     switch (count.kind) {
+        case 'drawList':
+            return `Sprites queued between gfx.dlBegin and gfx.dlEnd${nowText(count)}`;
+        case 'tweens':
+            return `Tweens running at once${nowText(count)}`;
+        case 'particles':
+            return `Particles alive at once${nowText(count)}`;
+        case 'saveKeys':
+            return `Names cart.save keeps${nowText(count)}`;
+        case 'saveValue':
+            return `Bytes of the longest value cart.save keeps${nowText(count)}`;
+        case 'memory':
+            return `What the game's code holds, of runtime.memoryLimitMB${nowText(count)}`;
         case 'sprites':
             return 'Sprites the sprite sheet holds, of the most there can be';
         case 'maps':
@@ -161,5 +210,8 @@ export function limitProblemText(count: LimitCount): string {
             return `The game has ${used} of the ${most} buttons it can have`;
         case 'cartFile':
             return `As a cartridge picture the cart takes ${mibText(used)} of the ${most / MIB} MiB a cart file can`;
+        default:
+            // The game's limits are not PROBLEMS: the console says what it refused
+            return `${LIMIT_NAMES[count.kind]}: ${limitText(count)}`;
     }
 }

@@ -14288,6 +14288,79 @@ static void test_limits_page(void)
     DTR_PASS();
 }
 
+// The GAME half of LIMITS: what the playing game reaches, asked of the engine twice a second
+// while the page shows
+static void test_limits_game(void)
+{
+    const char    *none = "gameSaid(2)";
+    const char    *said = "gameSaid(13)";
+    const char    *red  = "printed.filter((one) => one[1] === uikit.theme.error && "
+                          "one[0].includes(' of ')).map((one) => one[0]).join('|')";
+    const char    *xs   = "(() => { const at = (text) => printed.find((one) => "
+                          "one[0].startsWith(text)); return [at('PROJECT'), at('GAME  ')]"
+                          ".map((one) => one[2] + ':' + one[3]).join(); })()";
+    dtr_console_t *con;
+
+    prv_write_tiled(8, 8, 128, 64);
+    con = prv_open_written();
+    (void)prv_js(con,
+                 "globalThis.printed = []; { const print = gfx.print; gfx.print = (...args) =>"
+                 " { printed.push([String(args[0]), args[3], args[1], args[2]]);"
+                 " return print(...args); }; } 0");
+    (void)prv_js(con,
+                 "globalThis.asked = 0; globalThis.fakeUsage = null;"
+                 " dev.playing = () => fakeUsage !== null;"
+                 " dev.gameUsage = () => (++asked, fakeUsage); 0");
+    (void)prv_js(con,
+                 "globalThis.gameSaid = (n) => { const t = printed.map((one) => one[0]);"
+                 " return t.slice(t.indexOf('PROJECT') + 21, t.indexOf('PROJECT') + 21 + n)"
+                 ".join('|'); }; 0");
+    prv_frames(con, 2);
+
+    // No game: the page says how to have it counted
+    (void)prv_js(con, "st.panelOpen = true; st.panelPage = limitsPage.PAGE_LIMITS; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, none), "GAME|Play the game to count what it reaches");
+
+    // A game that plays: the most of each since it started, red past a limit
+    (void)prv_js(con,
+                 "const one = (now, most, limit) => ({ now, most, limit });"
+                 " fakeUsage = { max_draw_cmds: one(212, 388, 4096), max_tweens: one(3, 9, 256),"
+                 " max_particles: one(1024, 2000, 1024), max_save_keys: one(7, 7, 64),"
+                 " max_save_value: one(48, 48, 4095), js_heap_mb: one(1.5, 2.01, 64) }; 0");
+    (void)prv_js(con, "printed.length = 0; asked = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(asked)"), "1");
+    DTR_ASSERT_EQ_STR(prv_js(con, said),
+                      "GAME  the most since it started|Draw list|388 of 4096|Tweens|9 of 256|"
+                      "Particles|2000 of 1024|Save names|7 of 64|Save value|48 of 4095 bytes|"
+                      "Memory|2.1 of 64 MiB");
+    DTR_ASSERT_EQ_STR(prv_js(con, red), "2000 of 1024");
+    DTR_ASSERT_EQ_STR(prv_js(con, xs), "6:396,482:396");
+
+    // Asked again 30 frames on, not before
+    prv_frames(con, 29);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(asked)"), "1");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(asked)"), "2");
+
+    // Not while another page shows
+    (void)prv_js(con, "st.panelPage = 0; asked = 0; 0");
+    prv_frames(con, 70);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(asked)"), "0");
+
+    // Once the game stops, the page says so again at once
+    (void)prv_js(con, "st.panelPage = limitsPage.PAGE_LIMITS; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "fakeUsage = null; printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, none), "GAME|Play the game to count what it reaches");
+    prv_close(con);
+    DTR_PASS();
+}
+
 /*
  * The cart file on the LIMITS page: dithrkit dev counts it, when the project opens and a
  * second after a file is written; without it the row says it is not counted.
@@ -22448,6 +22521,7 @@ int main(void)
     DTR_RUN_TEST(test_performance_page);
     DTR_RUN_TEST(test_limits_page);
     DTR_RUN_TEST(test_limits_cart_file);
+    DTR_RUN_TEST(test_limits_game);
     DTR_RUN_TEST(test_uses_page);
     DTR_RUN_TEST(test_performance_of_a_game);
     DTR_RUN_TEST(test_names_nothing_has_are_problems);
