@@ -13,6 +13,10 @@
 //   - sfx.json, music.json: the sound effects and the looping cave tune
 //
 // On a touch screen, dragging anywhere walks: see touchstick.ts.
+//
+// The game pauses itself: P or a pad's START (the `pause` action in cart.json),
+// a tap on the pause button at the top right, or the window losing focus. The
+// engine has no pause of its own, so this is all there is to it.
 
 import { drawDarkness, Light } from './darkness';
 import { createStick, drawStick, releaseStick, stickHeld, updateStick } from './touchstick';
@@ -71,6 +75,12 @@ const MOTH_FLEE_SPEED = 48;
 const MOTH_SENSE = 1.9; // senses a light this many radii away
 const MOTH_COOLDOWN = 2.2;
 const BEST_KEY = 'best';
+// The pause button, drawn at the right of the status strip on a touch screen. A
+// finger anywhere in the strip's right part presses it, the bars beside the game
+// included: a strip 11 pixels high is a small mark for a finger
+const PAUSE_BUTTON_X = 276;
+const PAUSE_TAP_LEFT = SCREEN_W - 64;
+const PAUSE_TAP_BOTTOM = 24;
 
 // =====================================================================
 // State
@@ -124,6 +134,8 @@ let lowOilTimer = 0;
 let hint = '';
 let hintTime = 0;
 let originalTiles: number[] = [];
+// Paused, play stands still: nothing moves, the oil does not burn and the clock stops
+let paused = false;
 
 // A finger anywhere, the black bars around the game included, takes the stick
 const stick = createStick(-Infinity, -Infinity, Infinity, Infinity);
@@ -152,6 +164,11 @@ export function _init(): void {
 
     const saved = cart.load(BEST_KEY);
     best = saved ? Number(saved) || 0 : 0;
+
+    // Going to another window or tab pauses a game in play
+    evt.on('sys:focus_lost', () => {
+        if (mode === 'play') pause();
+    });
 }
 
 function newGame(): void {
@@ -191,6 +208,12 @@ function newGame(): void {
 function setMode(next: Mode): void {
     mode = next;
     modeTime = 0;
+    paused = false;
+    releaseStick(stick);
+}
+
+function pause(): void {
+    paused = true;
     releaseStick(stick);
 }
 
@@ -216,7 +239,16 @@ export function _update(dt: number): void {
             }
             break;
         case 'play':
-            updatePlay(dt);
+            if (paused) {
+                // P or START again, a tap anywhere or a click goes on
+                if (input.btnp('pause') || anyTouchPressed() || mouse.btnp(0)) {
+                    paused = false;
+                }
+            } else if (input.btnp('pause') || pauseButtonPressed()) {
+                pause();
+            } else {
+                updatePlay(dt);
+            }
             break;
         case 'won':
         case 'lost':
@@ -229,9 +261,28 @@ function noteInputKind(): void {
     for (let i = 0; i < touch.MAX_FINGERS; i++) {
         if (touch.pressed(i)) touchInput = true;
     }
-    for (const action of ['left', 'right', 'up', 'down', 'start']) {
+    for (const action of ['left', 'right', 'up', 'down', 'start', 'pause']) {
         if (input.btnp(action)) touchInput = false;
     }
+}
+
+function anyTouchPressed(): boolean {
+    for (let i = 0; i < touch.MAX_FINGERS; i++) {
+        if (touch.pressed(i)) return true;
+    }
+    return false;
+}
+
+/** Whether a finger or a click went down on the pause button this frame. */
+function pauseButtonPressed(): boolean {
+    for (let i = 0; i < touch.MAX_FINGERS; i++) {
+        if (touch.pressed(i) && inPauseButton(touch.x(i), touch.y(i))) return true;
+    }
+    return touchInput && mouse.btnp(0) && inPauseButton(mouse.x(), mouse.y());
+}
+
+function inPauseButton(x: number, y: number): boolean {
+    return touchInput && x >= PAUSE_TAP_LEFT && y < PAUSE_TAP_BOTTOM;
 }
 
 function updatePlay(dt: number): void {
@@ -468,8 +519,10 @@ export function _draw(): void {
     }
 
     drawWorld();
+    if (paused) dimCavern();
     drawHud();
     drawStick(stick, SCREEN_W, SCREEN_H, COL_GREY, COL_LIGHT_GREY);
+    if (paused) drawPaused();
     if (mode === 'won') drawEnd('The cavern is lit', COL_YELLOW);
     if (mode === 'lost') drawEnd('Your lantern went out', COL_LIGHT_GREY);
 }
@@ -537,11 +590,35 @@ function drawHud(): void {
     const time = formatTime(runTime);
     gfx.print(time, SCREEN_W - 4 - gfx.textWidth(time), 3, COL_LIGHT_GREY);
 
+    // The pause button: two bars, for a touch screen, where there is no P key
+    if (touchInput && mode === 'play' && !paused) {
+        gfx.rectfill(PAUSE_BUTTON_X, 2, PAUSE_BUTTON_X + 1, 8, COL_LIGHT_GREY);
+        gfx.rectfill(PAUSE_BUTTON_X + 4, 2, PAUSE_BUTTON_X + 5, 8, COL_LIGHT_GREY);
+    }
+
     if (hintTime > 0 && hint !== '') {
         const w = gfx.textWidth(hint);
         gfx.rectfill(SCREEN_W / 2 - w / 2 - 3, 15, SCREEN_W / 2 + w / 2 + 2, 24, COL_DARK_BLUE);
         gfx.print(hint, SCREEN_W / 2 - w / 2, 17, COL_WHITE);
     }
+}
+
+// Paused, the cavern is dimmed under the status strip and the hint, which stay sharp
+function dimCavern(): void {
+    gfx.fillp(0x5a5a);
+    gfx.rectfill(0, HUD_H, SCREEN_W - 1, SCREEN_H - 1, COL_BLACK);
+    gfx.fillp(0);
+}
+
+// The box that says how to go on
+function drawPaused(): void {
+    const boxW = 140;
+    const left = (SCREEN_W - boxW) / 2;
+    const top = 74;
+    gfx.rectfill(left, top, left + boxW - 1, top + 32, COL_BLACK);
+    gfx.rect(left, top, left + boxW - 1, top + 32, COL_ORANGE);
+    printCentred('PAUSED', top + 8, COL_ORANGE, 1);
+    printCentred(touchInput ? 'Tap to go on' : 'Press P to go on', top + 20, COL_GREY, 1);
 }
 
 function drawEnd(title: string, colour: number): void {
@@ -578,7 +655,7 @@ function drawTitle(): void {
     printCentred('Light every lamp before your oil runs out', 74, COL_WHITE, 1);
 
     // A phone's first tap starts the game, so the title names both ways to play
-    printCentred('Arrows, WASD or drag to walk', 116, COL_LIGHT_GREY, 1);
+    printCentred('Arrows, WASD or drag to walk, P to pause', 116, COL_LIGHT_GREY, 1);
     printCentred('Moths follow the brightest light', 126, COL_LIGHT_GREY, 1);
     if (best > 0) printCentred(`Best ${formatTime(best)}`, 140, COL_ORANGE, 1);
     if (math.flr(modeTime * 2) % 2 === 0)

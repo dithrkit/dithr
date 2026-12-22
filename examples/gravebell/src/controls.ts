@@ -6,8 +6,19 @@
 // screen with bars beside it, as in fullscreen, a finger in a bar counts as well: it has a
 // place past the screen's edge. Until the bell hammer is found there is only Z. Out of
 // play any tap is the start key.
+//
+// A finger on the right half of the status strip pauses the game instead, where a pause
+// button is drawn. P and a pad's START are the `pause` action of cart.json.
 
-import { COL_GREY_BLUE, COL_NIGHT, COL_PALE, COL_SLATE, COL_WHITE } from './sprites';
+import { HUD_H } from './hud';
+import {
+    COL_GREY_BLUE,
+    COL_LIGHT_SLATE,
+    COL_NIGHT,
+    COL_PALE,
+    COL_SLATE,
+    COL_WHITE,
+} from './sprites';
 import { createStick, drawStick, releaseStick, updateStick } from './touchstick';
 
 const SCREEN_W = 320;
@@ -25,8 +36,10 @@ const BUTTONS: { id: Button; label: string; x: number; y: number }[] = [
     { id: 'swing', label: 'Z', x: 292, y: 134 },
     { id: 'tool', label: 'X', x: 262, y: 148 },
 ];
+/** The pause button's left edge, between the keys in hand and the clock. */
+const PAUSE_X = 267;
 /** The actions of cart.json that a key or a pad presses. */
-const ACTIONS = ['left', 'right', 'up', 'down', 'swing', 'tool', 'start'];
+const ACTIONS = ['left', 'right', 'up', 'down', 'swing', 'tool', 'start', 'pause'];
 
 const stick = createStick(-Infinity, -Infinity, SCREEN_W / 2, Infinity, 14, 0.2);
 /** Whether the last thing pressed was a touch screen. */
@@ -38,6 +51,8 @@ let toolShown = false;
 let tapped: { x: number; y: number } | null = null;
 /** The button a finger pressed this frame. */
 let touched: Button | null = null;
+/** Whether a finger pressed the pause button this frame. */
+let pauseTouched = false;
 const lit = { swing: 0, tool: 0 };
 
 /**
@@ -49,6 +64,7 @@ export function updateControls(dt: number, play: boolean, hasTool: boolean): voi
     toolShown = hasTool;
     tapped = null;
     touched = null;
+    pauseTouched = false;
     lit.swing -= dt;
     lit.tool -= dt;
 
@@ -63,7 +79,8 @@ export function updateControls(dt: number, play: boolean, hasTool: boolean): voi
         const x = touch.x(i);
         const y = touch.y(i);
         if (!tapped) tapped = { x, y };
-        if (play && x >= SCREEN_W / 2) touched = hasTool ? nearest(x, y) : 'swing';
+        if (play && x >= SCREEN_W / 2 && y < HUD_H) pauseTouched = true;
+        else if (play && x >= SCREEN_W / 2) touched = hasTool ? nearest(x, y) : 'swing';
     }
     if (touched) lit[touched] = BUTTON_LIT;
 }
@@ -100,6 +117,11 @@ export function pressed(button: Button): boolean {
     return input.btnp(button) || touched === button;
 }
 
+/** Whether P or START was pressed this frame, or the pause button of a touch screen. */
+export function pausePressed(): boolean {
+    return input.btnp('pause') || pauseTouched;
+}
+
 /** Whether the start key was pressed this frame, or the screen tapped anywhere. */
 export function startPressed(): boolean {
     return input.btnp('start') || tapped !== null;
@@ -114,6 +136,8 @@ export function tap(): { x: number; y: number } | null {
 export function drawControls(): void {
     if (!touching || !playing) return;
     drawStick(stick, SCREEN_W, SCREEN_H, COL_GREY_BLUE, COL_PALE);
+    gfx.rectfill(PAUSE_X, 6, PAUSE_X + 1, 13, COL_LIGHT_SLATE);
+    gfx.rectfill(PAUSE_X + 4, 6, PAUSE_X + 5, 13, COL_LIGHT_SLATE);
     for (const button of BUTTONS) {
         if (button.id === 'tool' && !toolShown) continue;
         const down = lit[button.id] > 0;
