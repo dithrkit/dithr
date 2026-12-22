@@ -11,7 +11,7 @@ const test = require("node:test");
 
 const { hasBinary, platformPackage } = require("../lib/binary.js");
 const { buildSync } = require("../lib/build-helper.js");
-const { exportNeeds } = require("../lib/export-project.js");
+const { exportNeeds, exportProject } = require("../lib/export-project.js");
 const {
     answerRequest,
     folderOpener,
@@ -46,7 +46,7 @@ test("the prefix of a request is the engine's", () => {
     // A reply starts with what the engine looks for, whatever it holds
     const prefix = /#define DTR_DEV_REPLY_PREFIX (".*")/.exec(header);
     assert.ok(replyLine({ id: 1 }).startsWith(JSON.parse(prefix[1])));
-    assert.equal(helloLine(), '{"reply":{"hello":["export","can-export","show","try"]}}\n');
+    assert.equal(helloLine(), '{"reply":{"hello":["export","can-export","show","try","size"]}}\n');
 });
 
 test("requests are taken out of what the runtime prints, and the rest is passed on", () => {
@@ -95,6 +95,46 @@ test("an export for the editor answers where it is and leaves dist/ alone", (t) 
     assert.ok(size > 0);
     assert.ok(fs.readFileSync(dist).equals(before));
     assert.ok(lines.includes("Files in the cart (2):"));
+});
+
+test("the cart file's size is answered as an export would pack it", (t) => {
+    const dir = makeProject(t);
+    assert.equal(buildSync(dir), true);
+
+    const reply = answerRequest(dir, { id: 4, do: "size" });
+    exportProject(dir, { targets: ["cart", "png"] });
+    const exported = (name) => fs.statSync(path.join(dir, "build", name)).size;
+    assert.deepEqual(reply, {
+        id: 4,
+        ok: true,
+        cart: exported("space-game.dithr"),
+        png: exported("space-game.dithr.png"),
+        most: 4 * 1024 * 1024,
+    });
+});
+
+test("a size not counted answers why, and is not printed as an error", (t) => {
+    const dir = makeProject(t, { ...FILES, "src/main.ts": "const = ;\n" });
+    fs.mkdirSync(path.join(dir, "dist"));
+    fs.writeFileSync(path.join(dir, "dist", "main.js"), "// the last good build\n");
+
+    assert.deepEqual(answerRequest(dir, { id: 5, do: "size" }), {
+        id: 5,
+        ok: false,
+        error: "The code does not build, so the cart file is not counted.",
+    });
+
+    const child = { stdout: new PassThrough(), stdin: new PassThrough() };
+    const errors = [];
+    const answered = new Promise((resolve) =>
+        child.stdin.once("data", (data) => resolve(String(data))),
+    );
+    serveRequests(child, dir, { error: (line) => errors.push(line), passOn: () => {} });
+    child.stdout.write('dithr-request: {"id":6,"do":"size"}\n');
+    return answered.then((line) => {
+        assert.match(line, /"id":6,"ok":false/);
+        assert.deepEqual(errors, []);
+    });
 });
 
 test("an export that fails answers why", (t) => {

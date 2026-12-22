@@ -14254,6 +14254,92 @@ static void test_limits_page(void)
     prv_frames(con, 25);
     DTR_ASSERT_EQ_STR(prv_js(con, listed), "");
     prv_close(con);
+    DTR_PASS();
+}
+
+/*
+ * The cart file on the LIMITS page: dithrkit dev counts it, when the project opens and a
+ * second after a file is written; without it the row says it is not counted.
+ */
+static void test_limits_cart_file(void)
+{
+    static const char hello[] =
+        "{\"reply\":{\"hello\":[\"export\",\"can-export\",\"show\",\"try\",\"size\"]}}\n";
+    const char *row    = "(() => { const c = limits.projectLimits().slice(-1)[0]; "
+                         "return [limitRules.limitText(c), limitRules.limitTone(c.used, c.most), "
+                         "limitRules.limitTip(c)].join('|'); })()";
+    const char *listed = "problems.problems().filter((p) => problems.kindOf(p) === 'LIMIT')"
+                         ".map((p) => [problems.placeText(p), p.text].join('|')).join('\\n')";
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    FILE          *input;
+    FILE          *output;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    output = fopen("test_editor_ui_requests.txt", "w+b");
+    DTR_ASSERT_NOT_NULL(output);
+    dtr_host_ask_on(host, output);
+
+    // An editor that dithrkit dev did not start counts no cart file
+    DTR_ASSERT_EQ_STR(prv_js(editor, row), "-|room|Not counted: only dithrkit dev counts it");
+    DTR_ASSERT_EQ_STR(prv_written(output), "");
+
+    // With it, the editor asks at once; the cartridge picture is the count, and 3.72 of 4 MiB
+    // is amber and a problem
+    input = fopen("test_editor_ui_input.txt", "w+b");
+    DTR_ASSERT_NOT_NULL(input);
+    DTR_ASSERT(fputs(hello, input) >= 0);
+    rewind(input);
+    DTR_ASSERT(dtr_host_listen(host, input));
+    for (int idx = 0; idx < 200 && !dtr_dev_channel_ended(host->channel); ++idx) {
+        SDL_Delay(10);
+    }
+    DTR_ASSERT(dtr_dev_channel_ended(host->channel));
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_last_written(output), "dithr-request: {\"id\":1,\"do\":\"size\"}");
+    prv_reply(host,
+              "{\"reply\":{\"id\":1,\"ok\":true,\"cart\":300000,\"png\":3900000,"
+              "\"most\":4194304}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, row),
+                      "3.72 of 4 MiB|near|The cart as export packs it, as a cartridge "
+                      "picture: the largest file it makes. As a .dithr file, 0.29 MiB. "
+                      "Counted when a file is saved");
+    DTR_ASSERT_EQ_STR(prv_js(editor, listed),
+                      "Cart file|As a cartridge picture the cart takes 3.72 of the 4 MiB a "
+                      "cart file can");
+
+    // Nothing is asked again until a file is written, and then once it has rested a second
+    prv_host_frames(host, 90);
+    DTR_ASSERT_EQ_STR(prv_last_written(output), "dithr-request: {\"id\":1,\"do\":\"size\"}");
+    (void)prv_js(editor, "fileio.writeText('notes.txt', 'one'); 0");
+    prv_host_frames(host, 30);
+    (void)prv_js(editor, "fileio.writeText('notes.txt', 'two'); 0");
+    prv_host_frames(host, 40);
+    DTR_ASSERT_EQ_STR(prv_last_written(output), "dithr-request: {\"id\":1,\"do\":\"size\"}");
+    prv_host_frames(host, 30);
+    DTR_ASSERT_EQ_STR(prv_last_written(output), "dithr-request: {\"id\":2,\"do\":\"size\"}");
+
+    // A count that failed says why, and is no problem
+    prv_reply(host,
+              "{\"reply\":{\"id\":2,\"ok\":false,"
+              "\"error\":\"The code does not build, so the cart file is not counted.\"}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, row),
+                      "-|room|Not counted: The code does not build, so the cart file is not "
+                      "counted.");
+    DTR_ASSERT_EQ_STR(prv_js(editor, listed), "");
+
+    dtr_host_destroy(host);
+    (void)fclose(input);
+    (void)fclose(output);
+    (void)SDL_RemovePath("test_editor_ui_input.txt");
+    (void)SDL_RemovePath("test_editor_ui_requests.txt");
+    DTR_PASS();
 }
 
 /*
@@ -22329,6 +22415,7 @@ int main(void)
     DTR_RUN_TEST(test_panel_filters);
     DTR_RUN_TEST(test_performance_page);
     DTR_RUN_TEST(test_limits_page);
+    DTR_RUN_TEST(test_limits_cart_file);
     DTR_RUN_TEST(test_uses_page);
     DTR_RUN_TEST(test_performance_of_a_game);
     DTR_RUN_TEST(test_names_nothing_has_are_problems);

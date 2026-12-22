@@ -74,6 +74,11 @@ folder: update everyone who works on a project together.
 
 ### Added
 
+- **The cart file's size.** The LIMITS page has a Cart file row: the cart as export packs
+  it, as a cartridge picture (the largest file it makes), of the 4 MiB the player opens.
+  `dithrkit dev` counts it when the project opens and a second after the editor saves a
+  file, and PROBLEMS lists it from 90%. `dithrkit build` prints the size after a build,
+  with a warning past 4 MiB, and `dithrkit export` says it on each cart file it writes.
 - **LIMITS, a page of the editor's panel.** How much of each of the engine's limits the
   project uses, with a bar for each: the sprites of the sheet, the maps, the largest map,
   the most layers of a map, the most objects of a layer, the sounds, the patterns, the
