@@ -37,7 +37,8 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   pattern. The whole name comes first, then the names that start with what was typed,
   then the rest, each with where it is (`player.ts:96`, `sound 049`). Objects of one name
   on a map are one row that opens to show each. A number is also a line of the file the
-  code shows, and that sprite, sound and pattern.
+  code shows, and that sprite, sound and pattern. Before anything is typed, it lists the
+  last eight places gone to with it.
 - **PROBLEMS checks the maps and the music.** It lists a map's tiles that are not on the
   sprite sheet (one row a layer, with the first cell and how many more there are), an
   object drawn with such a tile, and a pattern that plays a sound with no notes. A row
