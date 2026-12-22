@@ -389,6 +389,10 @@ folder: update everyone who works on a project together.
 
 ### Fixed
 
+- **Marks on the MAP tab keep all four sides with the grid on.** The grid was drawn
+  over the outlines of objects on another layer, of tiles' flags and of a selection,
+  so where they lay on a tile's edges only their right and bottom sides showed. The
+  grid is now drawn under them.
 - **`dithrkit serve` opens the page it serves.** It printed and opened
   `http://localhost:8080` while it listened on `127.0.0.1`. On a Mac that name can
   lead to `::1`, so when another program held the same port there, the browser
