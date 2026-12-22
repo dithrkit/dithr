@@ -9506,6 +9506,42 @@ static bool prv_is_colour(dtr_console_t *con, int pos_x, int pos_y, const char *
     return strcmp(prv_js(con, code), "true") == 0;
 }
 
+// Marks on the edges of tiles keep all four sides with the grid on: the grid is drawn under them
+static void test_map_marks_over_grid(void)
+{
+    dtr_console_t *con   = prv_open_level("world", 60, 32);
+    const char    *ghost = "uikit.theme.mark5";
+    const char    *sel   = "uikit.theme.mark1";
+    const char    *pink  = "mapFlags.flagInk(0)";
+    int            view[4];
+    int            top;
+
+    prv_map_tab(con);
+    // An object on another layer at tile 2,2, a tile with flag 0 at 5,2, a selection at 8,2
+    (void)prv_js(con,
+                 "map.addObjectLayer('things'); map.addObject(1, {name: 'a', x: 16, y: 16, w: 8, "
+                 "h: 8}); gfx.fset(4, 1); map.set(5, 2, 5, 0); st.mapLayer = 0; st.mapZoom = 3; "
+                 "st.mapCamX = 0; st.mapCamY = 0; st.mapGridOn = true; st.mapFlags = true; "
+                 "st.mapSelRect = {x0: 8, y0: 2, x1: 9, y1: 3}; st.mapTool = 0; 0");
+    prv_frames(con, 2);
+    prv_area(con, "mapView", view);
+    top = view[1] + 2 * 24;
+    // The grid is on: a line passes along the top of each of them
+    DTR_ASSERT(prv_is_colour(con, view[0] + 3 * 24 + 5, top, "config.GRIDC"));
+
+    // Each mark has its top and left edges, and its bottom and right ones
+    DTR_ASSERT(prv_is_colour(con, view[0] + 2 * 24 + 12, top, ghost));
+    DTR_ASSERT(prv_is_colour(con, view[0] + 2 * 24, top + 12, ghost));
+    DTR_ASSERT(prv_is_colour(con, view[0] + 2 * 24 + 23, top + 23, ghost));
+    DTR_ASSERT(prv_is_colour(con, view[0] + 5 * 24 + 12, top, pink));
+    DTR_ASSERT(prv_is_colour(con, view[0] + 5 * 24, top + 12, pink));
+    DTR_ASSERT(prv_is_colour(con, view[0] + 8 * 24 + 30, top, sel));
+    DTR_ASSERT(prv_is_colour(con, view[0] + 8 * 24, top + 30, sel));
+    DTR_ASSERT(prv_is_colour(con, view[0] + 10 * 24 - 1, top + 47, sel));
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The flags of the tiles, shown on the map: each flag in its colour, and the list of them
 static void test_map_flags_shown(void)
 {
@@ -22195,6 +22231,7 @@ int main(void)
     DTR_RUN_TEST(test_layers_pane);
     DTR_RUN_TEST(test_map_view_overlays);
     DTR_RUN_TEST(test_map_minimap_hides);
+    DTR_RUN_TEST(test_map_marks_over_grid);
     DTR_RUN_TEST(test_map_flags_shown);
     DTR_RUN_TEST(test_map_rooms_shown);
     DTR_RUN_TEST(test_map_rooms_grow);

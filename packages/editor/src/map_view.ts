@@ -542,6 +542,20 @@ export function drawMapView(shell: Shell): void {
     gfx.clip(view.x, view.y, view.w, view.h);
     drawOutside(view);
 
+    // Grid overlay, as far as the map goes: under every mark, whose edges lie on its lines
+    if (st.mapGridOn && detail) {
+        const cols = Math.min(visCols, mw - st.mapCamX);
+        const rows = Math.min(visRows, mh - st.mapCamY);
+        for (let c = 0; c < cols; c++) {
+            const x = view.x + c * tsw;
+            gfx.line(x, view.y, x, view.y + rows * tsh - 1, GRIDC);
+        }
+        for (let r = 0; r < rows; r++) {
+            const y = view.y + r * tsh;
+            gfx.line(view.x, y, view.x + cols * tsw - 1, y, GRIDC);
+        }
+    }
+
     // The flags of the tiles that are drawn
     if (st.mapFlags && detail) {
         const drawn: number[] = [];
@@ -615,20 +629,6 @@ export function drawMapView(shell: Shell): void {
         const fx0 = view.x + (f.x - st.mapCamX) * tsw;
         const fy0 = view.y + (f.y - st.mapCamY) * tsh;
         gfx.rect(fx0, fy0, fx0 + f.w * tsw - 1, fy0 + f.h * tsh - 1, kit.theme.mark1);
-    }
-
-    // Grid overlay, as far as the map goes
-    if (st.mapGridOn && detail) {
-        const cols = Math.min(visCols, mw - st.mapCamX);
-        const rows = Math.min(visRows, mh - st.mapCamY);
-        for (let c = 0; c < cols; c++) {
-            const x = view.x + c * tsw;
-            gfx.line(x, view.y, x, view.y + rows * tsh - 1, GRIDC);
-        }
-        for (let r = 0; r < rows; r++) {
-            const y = view.y + r * tsh;
-            gfx.line(view.x, y, view.x + cols * tsw - 1, y, GRIDC);
-        }
     }
 
     drawGuides(view);
