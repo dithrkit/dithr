@@ -635,6 +635,35 @@ when its editor saves the file again.
 dithr 0.14 and earlier refuse a newer cart file, but not a newer project folder:
 they open a format 2 project, and skip the files they can't read.
 
+### The promise
+
+From 1.0 on:
+
+> A cart made with any 1.x version runs, and opens in the editor, in every later
+> 1.x version. An older version refuses a newer cart, with a message, instead of
+> losing what it can't read.
+
+It holds now for formats 1 and 2. Tests keep it: `tests/carts/format-<n>/` is a
+project in the forms of format _n_, with every field of `cart.json` and every
+kind of file it has, and `summary.txt` beside it says what the engine loaded from
+it. The projects are never edited. A later version that loads one differently, or
+not at all, fails the tests. The editor opens format 1's project, saves every file
+of it in the forms of now, and the engine must load the same from what it wrote.
+
+The format rises by these rules:
+
+- **It rises** when a version saves a file, or a member of `cart.json`, in a
+  form an older version reads wrongly or skips. A new key that an older version
+  can do without doesn't raise it: the older one
+  [warns of it](#keys-dithr-doesnt-know) and goes on.
+- **At most once a release**, in the first change of the release that needs it.
+  That change raises `CONSOLE_CART_FORMAT`, the SDK's `CART_FORMAT` and the
+  editor's together, adds `tests/carts/format-<n>/` for the new format with its
+  summary, adds a row to the table above, and says so in the CHANGELOG, under
+  "Migrating".
+- **An old form is read for good.** A loader may stop writing a form, never
+  stop reading it. A renamed member keeps its [old name](#old-names).
+
 ## Cart files (`.dithr`)
 
 A cart file is the whole cart in one file, for sharing and running:
