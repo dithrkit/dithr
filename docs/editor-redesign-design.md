@@ -134,7 +134,9 @@ cart sounds, so they are better done before a release than after it.
       lists, chosen from a menu; and a count of errors on CONSOLE. _Built so
       far:_ PROBLEMS for maps and music (a tile that is not on the sheet, an
       object drawn with one, a pattern that plays a sound with no notes), and
-      for the names in the code that no sound, pattern, map or font has.
+      for the names in the code that no sound, pattern, map or font has; the
+      menu of what each page lists; the count of errors on CONSOLE, with its
+      dot on the status bar.
     - Side panes that can be dragged wider or narrower, each between a least
       and a greatest width, so that a wide window gives room to more than the
       canvas, the map or the text.

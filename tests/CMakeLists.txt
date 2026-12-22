@@ -289,8 +289,11 @@ if (NOT EMSCRIPTEN)
         )
         add_custom_target(editor_ui_bundle DEPENDS "${_editor_ui_dir}/main.js")
         # In parts, as it is by far the longest suite: each has a time limit and
-        # a project folder of its own, so `ctest -j` can run them side by side
-        set(_editor_ui_parts 4)
+        # a project folder of its own, so `ctest -j` can run them side by side.
+        # A part takes about ten times as long under ASan on a CI runner as in
+        # a debug build here: make them more before the longest comes near its
+        # time limit there (with four, one of 65 s here ran out of 600 s)
+        set(_editor_ui_parts 8)
         set(_editor_ui_targets "")
         add_custom_target(test_editor_ui)
         foreach (_part RANGE 1 ${_editor_ui_parts})
@@ -340,8 +343,8 @@ set_tests_properties(${DTR_TEST_TARGETS}
         ENVIRONMENT "${_test_env};DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/dithr_test_saves"
 )
 if (DTR_EDITOR_UI_TESTS)
-    # The whole editor, a frame at a time: under ASan on a CI runner all parts
-    # together take six to eleven minutes, and more as the editor grows
+    # The whole editor, a frame at a time: under ASan on a CI runner a part
+    # takes six minutes or more, and more as the editor grows
     foreach (_name IN LISTS _editor_ui_targets)
         set_tests_properties(${_name} PROPERTIES
             TIMEOUT 600

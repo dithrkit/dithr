@@ -24,6 +24,7 @@ import {
 } from './config.js';
 import { buildEnded, settleBuild } from './build_wait.js';
 import { fillRect } from './layout.js';
+import { drawLeftOut, filterStamp, lists } from './panel_filter.js';
 import * as kit from './uikit/index.js';
 
 /** Messages kept; the oldest from the game and the dev runtime go first. */
@@ -55,11 +56,12 @@ interface ListRow {
     link: string;
 }
 
-/** The list's rows and counts, made again only when the entries or the width change. */
+/** The list's rows, made again only when the entries, the width or what the funnel lists change. */
 let listRows: ListRow[] = [];
 let listRev = -1;
 let listLen = -1;
 let listWidth = -1;
+let listFilter = -1;
 /** Bumped whenever an entry is added or removed here. */
 let rev = 0;
 
@@ -80,6 +82,45 @@ const LEVEL_COL: Record<DevLevel, number> = {
     warning: UI_YELLOW,
     error: UI_RED,
 };
+
+/**
+ * What the dev runtime says when the errors before it are not those of the
+ * code that runs now: before the game's code first runs, each time the game
+ * starts (host.c); when the game takes new code as it runs (console.c); and
+ * when it could not keep all that was said, with the start among what it
+ * dropped, perhaps (dev_msg.c).
+ */
+const NEW_RUN =
+    /^(?:The game started$|Code reloaded in |\d+ earlier messages? w(?:as|ere) dropped$)/;
+
+/** How many errors of the game the list has since then, and what that was counted from. */
+let thrown = 0;
+let thrownFrom = '';
+
+/**
+ * How many errors the game has thrown, or logged with sys.error, since it
+ * started or took new code, of those the list still has: CLEAR takes them
+ * away.
+ */
+export function gameErrors(): number {
+    const from = consoleStamp();
+
+    if (from !== thrownFrom) {
+        thrownFrom = from;
+        thrown = 0;
+        for (let at = entries.length - 1; at >= 0; at--) {
+            const entry = entries[at];
+            if (entry.source === 'dev' && NEW_RUN.test(entry.text)) break;
+            if (entry.source === 'game' && entry.level === 'error') thrown++;
+        }
+    }
+    return thrown;
+}
+
+/** The text of each row of the list as it was last drawn, for the tests. */
+export function consoleRows(): string[] {
+    return listRows.map((row) => row.text);
+}
 
 /** Take the dev runtime's new messages; call every frame. */
 export function takeMessages(): void {
@@ -213,10 +254,16 @@ export function drawConsoleList(list: DithrRect, disabled = false): DevMessage |
     const tagW = gfx.textWidth('types ');
     const textX = list.x + PAD + 1 + tagW;
     const textW = list.x + list.w - SCROLLBAR_W - PAD - textX;
-    if (listRev !== rev || listLen !== entries.length || listWidth !== textW) {
+    if (
+        listRev !== rev ||
+        listLen !== entries.length ||
+        listWidth !== textW ||
+        listFilter !== filterStamp()
+    ) {
         const perRow = charsIn(textW);
         listRows = [];
         for (const entry of entries) {
+            if (!lists('console', entry)) continue;
             const lines = rowsOf(entry, textW);
             const where = placeOf(entry);
             const last = lines.length - 1;
@@ -230,9 +277,12 @@ export function drawConsoleList(list: DithrRect, disabled = false): DevMessage |
                 listRows.push({ entry, text: '', first: false, link: where });
             }
         }
+        // Another list: a row's number is not the row it was, so it shows its newest
+        if (listFilter !== filterStamp()) follow = true;
         listRev = rev;
         listLen = entries.length;
         listWidth = textW;
+        listFilter = filterStamp();
     }
     const rows = listRows;
     let followed: DevMessage | null = null;
@@ -249,6 +299,12 @@ export function drawConsoleList(list: DithrRect, disabled = false): DevMessage |
             list.y + PAD,
             GUTFG,
         );
+        scrollRow = 0;
+        follow = true;
+        return null;
+    }
+    if (rows.length === 0) {
+        drawLeftOut('console', list, entries.length, 'message', disabled);
         scrollRow = 0;
         follow = true;
         return null;

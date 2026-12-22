@@ -96,7 +96,7 @@ function codeCards(): TourStep[] {
             ],
         },
         panelCard(
-            'One panel, the same on every tab. PROBLEMS lists what is wrong now: the errors of the last build and of the check of your types, what a map or the music has that is not seen or heard, and the names in your code that no sound, pattern, map or font has. A press on a row goes to its place. CONSOLE is the log: what the game printed and what the build did, the newest last. Open or not, the bar under it counts the errors and the warnings.',
+            'One panel, the same on every tab. PROBLEMS lists what is wrong now: the errors of the last build and of the check of your types, what a map or the music has that is not seen or heard, and the names in your code that no sound, pattern, map or font has. A press on a row goes to its place. CONSOLE is the log: what the game printed and what the build did, the newest last. The funnel at the right chooses what a page lists. Open or not, the bar under it counts the errors and the warnings.',
             [
                 ['Drag its top', 'make it taller or shorter'],
                 ['Click a place', 'go to it'],
