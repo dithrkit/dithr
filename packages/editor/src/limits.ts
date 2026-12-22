@@ -11,13 +11,16 @@
 // cart file is counted by dithrkit dev, which builds and packs it as an export
 // does (lib/cart-size.js in the SDK): it is asked when the project opens, and
 // a second after the editor last wrote a file of it.
+//
+// What the game reaches while it plays (sys.usage) is asked of the engine
+// twice a second, and only while the page shows: it measures the game's memory.
 
 import { MAX_BUTTONS, buttonsOf } from './cart_buttons.js';
 import { ask, canAsk } from './dev_ask.js';
 import { readText, writeStamp } from './fileio.js';
 import { fontList } from './font_data.js';
 import { editsOf } from './live.js';
-import { LimitCount } from './limit_rules.js';
+import { GAME_LIMITS, LimitCount } from './limit_rules.js';
 import { sheetTileCount } from './map_tiles.js';
 import { patterns } from './music_data.js';
 import { NUM_PATTERNS, hasSound } from './music_song.js';
@@ -32,6 +35,9 @@ const EVERY = 10;
 
 /** How long no file has been written for, in frames, before the cart file is counted again. */
 const SIZE_REST = 60;
+
+/** Frames between two asks of what the game reaches. */
+const GAME_EVERY = 30;
 
 /** Sounds read from the engine each frame, so that all are read every few frames. */
 const SOUNDS_A_FRAME = 16;
@@ -66,6 +72,9 @@ let sizeWanted = 0;
 let sizeWantedAt = 0;
 /** Whether the cart file's count is another since the counts were made. */
 let sizeChanged = false;
+/** What the game reached when last asked, null with no game; and the frame it was asked. */
+let game: LimitCount[] | null = null;
+let gameAt = -GAME_EVERY;
 
 /** Count the maps: how many, and the largest, the most layers and the fullest object layer. */
 function countMaps(): MapCounts {
@@ -254,4 +263,29 @@ export function slotOf(count: LimitCount): number {
         return -1;
     }
     return ofMaps.slots[count.kind];
+}
+
+/**
+ * What the playing game reaches of the limits it can, the most of each since it started, or
+ * null when no game is playing. Asked of the engine every half second while it is called.
+ */
+export function gameLimits(): readonly LimitCount[] | null {
+    const frame = sys.frame();
+
+    if (!dev.playing()) {
+        game = null;
+    } else if (game === null || frame - gameAt >= GAME_EVERY || frame < gameAt) {
+        const usage = dev.gameUsage();
+
+        gameAt = frame;
+        game = usage
+            ? GAME_LIMITS.map(([name, kind]) => ({
+                  kind,
+                  used: usage[name].most,
+                  most: usage[name].limit,
+                  now: usage[name].now,
+              }))
+            : null;
+    }
+    return game;
 }

@@ -463,6 +463,7 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
 {
     const char *key;
     JSValue     result;
+    int32_t     usage;
 
     (void)this_val;
     if (argc < 1) {
@@ -471,6 +472,7 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
 
     key    = JS_ToCString(ctx, argv[0]);
     result = JS_UNDEFINED;
+    usage  = dtr_usage_find(key);
 
     if (key != NULL) {
         if (SDL_strcmp(key, "fb_width") == 0) {
@@ -495,6 +497,11 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
             result = JS_NewInt32(ctx, CONSOLE_MAX_FONT_SIZE);
         } else if (SDL_strcmp(key, "max_channels") == 0) {
             result = JS_NewInt32(ctx, DTR_SYNTH_CHANNELS);
+        } else if (usage >= 0 && usage != DTR_USAGE_HEAP) {
+            // The pools sys.usage counts: draw commands, tweens, particles, saved names, bytes
+            result = JS_NewInt32(
+                ctx,
+                (int32_t)dtr_console_usage_limit(dtr_api_get_console(ctx), (dtr_usage_key_t)usage));
         } else if (SDL_strcmp(key, "js_heap_mb") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_JS_HEAP_MB);
         } else if (SDL_strcmp(key, "js_stack_kb") == 0) {
@@ -505,6 +512,49 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
         JS_FreeCString(ctx, key);
     }
     return result;
+}
+
+/*
+ * sys.usage(key): { now, most, limit } for a limit the game uses while it runs,
+ * by the name sys.limit takes for it, or undefined. The limit of "js_heap_mb" is
+ * the cart's own, where sys.limit gives the engine's default. `most` is the most since the
+ * game started, or since its code was last reloaded; past `limit` when
+ * something was refused or dropped. Memory ("js_heap_mb", in MiB, of the
+ * cart's runtime.memoryLimitMB) is measured on the call, which walks all the
+ * game holds: not a call for every frame.
+ */
+static JSValue js_sys_usage(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t           *con;
+    const dtr_usage_count_t *count;
+    const char              *name;
+    int32_t                  key;
+    JSValue                  out;
+
+    (void)this_val;
+    if (argc < 1) {
+        return JS_UNDEFINED;
+    }
+    name = JS_ToCString(ctx, argv[0]);
+    if (name == NULL) {
+        return JS_EXCEPTION;
+    }
+    key = dtr_usage_find(name);
+    JS_FreeCString(ctx, name);
+    if (key < 0) {
+        return JS_UNDEFINED;
+    }
+    con = dtr_api_get_console(ctx);
+    if (key == DTR_USAGE_HEAP) {
+        dtr_console_measure_heap(con);
+    }
+    count = &con->usage.counts[key];
+    out   = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, out, "now", JS_NewFloat64(ctx, count->now));
+    JS_SetPropertyStr(ctx, out, "most", JS_NewFloat64(ctx, count->most));
+    JS_SetPropertyStr(
+        ctx, out, "limit", JS_NewFloat64(ctx, dtr_console_usage_limit(con, (dtr_usage_key_t)key)));
+    return out;
 }
 
 // ------------------------------------------------------------------
@@ -1235,6 +1285,7 @@ static const JSCFunctionListEntry js_sys_funcs[] = {
     JS_CFUNC_DEF("windowSize", 2, js_sys_window_size),
     JS_CFUNC_DEF("config", 1, js_sys_config),
     JS_CFUNC_DEF("limit", 1, js_sys_limit),
+    JS_CFUNC_DEF("usage", 1, js_sys_usage),
     JS_CFUNC_DEF("perf", 0, js_sys_perf),
     JS_CFUNC_DEF("perfBegin", 1, js_sys_perf_begin),
     JS_CFUNC_DEF("perfEnd", 1, js_sys_perf_end),

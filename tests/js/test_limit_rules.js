@@ -107,4 +107,31 @@
     eq(limitText(none), "-", "not counted");
     eq(limitWarns(none), false, "not counted is no problem");
     eq(limitTip(none), "Not counted: only dithrkit dev counts it", "why not");
+
+    // What the game reaches: the most, with now in the tip
+    const tweens = { kind: "tweens", used: 9, most: 256, now: 3 };
+    eq(limitText(tweens), "9 of 256", "the game's tweens");
+    eq(
+        limitTip(tweens),
+        "Tweens running at once. The most since the game started; 3 now.",
+        "the tip says now",
+    );
+    eq(limitText({ kind: "saveValue", used: 48, most: 4095 }), "48 of 4095 bytes", "in bytes");
+    const memory = { kind: "memory", used: 2.01, most: 64, now: 1.5 };
+    eq(limitText(memory), "2.1 of 64 MiB", "memory rounds up to a tenth");
+    eq(
+        limitTip(memory),
+        "What the game's code holds, of runtime.memoryLimitMB. The most since the game " +
+            "started; 1.5 MiB now.",
+        "memory's tip",
+    );
+    // Past the limit is red, and the tip says why
+    const refused = { kind: "particles", used: 2000, most: 1024, now: 1024 };
+    eq(limitTone(refused.used, refused.most), "past", "refused particles are red");
+    eq(
+        limitTip(refused),
+        "Particles alive at once. The most since the game started; 1024 now. " +
+            "Past the limit: some were refused or dropped.",
+        "a refusal's tip",
+    );
 })();

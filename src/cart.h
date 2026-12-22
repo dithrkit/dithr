@@ -232,10 +232,11 @@ struct dtr_cart {
     uint64_t origin;
 
     // Named key/value persistence; save_warned once cart.save has warned of a refused value
-    bool    save_warned;
-    char    kv_keys[DTR_CART_MAX_KV][DTR_CART_KEY_LEN];
-    char    kv_values[DTR_CART_MAX_KV][DTR_CART_VAL_LEN];
-    int32_t kv_count;
+    bool     save_warned;
+    char     kv_keys[DTR_CART_MAX_KV][DTR_CART_KEY_LEN];
+    char     kv_values[DTR_CART_MAX_KV][DTR_CART_VAL_LEN];
+    int32_t  kv_count;
+    uint32_t kv_edits; // Another number when a value may be another (dtr_cart_longest_value)
 
     // Folder of cart.json, ending in a separator ("./" for the working folder),
     // for resolving relative asset paths
@@ -407,7 +408,9 @@ typedef enum dtr_cart_save_result {
 dtr_cart_save_result_t dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value);
 const char            *dtr_cart_load_key(dtr_cart_t *cart, const char *key);
 bool                   dtr_cart_delete_key(dtr_cart_t *cart, const char *key);
-bool                   dtr_cart_has_key(dtr_cart_t *cart, const char *key);
+/** \brief           The bytes of the longest value kept, for sys.usage */
+size_t dtr_cart_longest_value(const dtr_cart_t *cart);
+bool   dtr_cart_has_key(dtr_cart_t *cart, const char *key);
 
 // Persistence (numeric slots)
 bool   dtr_cart_dset(dtr_cart_t *cart, int32_t index, double value);
