@@ -421,7 +421,8 @@ may, it plays from the one with the lowest number.
 **PROBLEMS** lists the errors and warnings of the last build, type errors, and
 files that `cart.json` names but the project does not have. It also lists a
 [screen size](cart-format.md#scaling-and-window-size) that a game can't have,
-and what is in a map or the music but is not seen or heard: tiles that are not
+a [key of `cart.json`](cart-format.md#keys-dithr-doesnt-know) that dithr doesn't
+know or no longer reads, with the key it was likely meant to be, and what is in a map or the music but is not seen or heard: tiles that are not
 on the sprite sheet, an object drawn with such a tile, a pattern that plays a
 sound with no notes. And it lists a name your saved code asks for that
 nothing has: `sfx.play('lampp')` when no sound is named that, and the same for

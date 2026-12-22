@@ -337,6 +337,8 @@ const CART_FORMAT = 2;
 function exportedCartJson(cartDir, { source = false } = {}) {
     const cart = readCartJson(path.resolve(cartDir));
     delete cart.editor;
+    // Where the project's editor finds the schema: not in the cart
+    delete cart.$schema;
     // Nothing runs it any more; older carts may still carry one
     delete cart.buildCommand;
     cart.cartFormat = CART_FORMAT;

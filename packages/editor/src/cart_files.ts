@@ -8,6 +8,7 @@
 // questions the FILES pane asks (file_ops.ts), and for PROBLEMS, which lists
 // each of them that is not there (problems.ts).
 
+import { strangeKeys } from './cart_format.js';
 import { MAX_LONG, MAX_SHORT, MIN_SIDE, SCREEN, intOf, sizeAllowed } from './cart_form.js';
 import { fileExists, isFileAt, listFolder, normalPath, readText, writeStamp } from './fileio.js';
 import { projectFiles } from './files_pane.js';
@@ -194,6 +195,17 @@ function wrongScreen(text: string): DevMessage[] {
     ];
 }
 
+/** A warning for each key of cart.json that dithr doesn't know or no longer reads. */
+function strangeOnes(text: string): DevMessage[] {
+    return strangeKeys(text).map(({ path, text: said }): DevMessage => ({
+        source: 'dev',
+        level: 'warning',
+        text: said,
+        file: 'cart.json',
+        ...placeIn(text, path),
+    }));
+}
+
 function look(): DevMessage[] {
     const text = readText('cart.json');
     if (text === undefined) return [];
@@ -214,7 +226,7 @@ function look(): DevMessage[] {
                 col,
             };
         });
-    return [...absent, ...lostStart(text), ...wrongScreen(text)];
+    return [...absent, ...lostStart(text), ...wrongScreen(text), ...strangeOnes(text)];
 }
 
 /** A problem for each file that cart.json names and the project does not have, and for the rest of it that is wrong. */

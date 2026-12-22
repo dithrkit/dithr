@@ -117,7 +117,8 @@ One PR each, each opened after the one before is merged:
 1. **The format number in every project** (section 2). Done.
 2. **The names** (section 3). Done, with `sys.config`'s paths made `cart.json`'s own
    too (`sprites.tileW`, `sprites.tileH`, `audio.enabled`).
-3. **Unknown keys and the schema** (section 4).
+3. **Unknown keys and the schema** (section 4). Done: `dithrkit run` and
+   `export` warn too, and so does a key that dithr no longer reads.
 4. **The fixed projects, their tests and the promise** (section 5). Format 1
    and 2 projects are made here; 1 is the oldest form the current loaders still
    read.

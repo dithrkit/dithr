@@ -21,6 +21,12 @@ Every command that reads a project refuses one with a newer `cartFormat` than
 this `dithrkit` knows ([Cart format](cart-format.md#cart-format)), and says to
 update it: `npm install --save-dev @dithrkit/sdk@latest`.
 
+`build`, `run` and `export` warn of each key of `cart.json` that dithr doesn't
+know or no longer reads, and name the key it was likely meant to be, as in
+`Warning: cart.json: timing.fsp is not a setting dithr knows: is it timing.fps?`
+([Keys dithr doesn't know](cart-format.md#keys-dithr-doesnt-know)). They go on
+all the same.
+
 ### `dithrkit create <name>`
 
 Scaffold a new dithr project.
@@ -30,7 +36,9 @@ dithrkit create my-game
 dithrkit create my-game --template platformer
 ```
 
-Projects are TypeScript: `src/main.ts` is bundled to `dist/main.js`.
+Projects are TypeScript: `src/main.ts` is bundled to `dist/main.js`. The new
+`cart.json` names the SDK's schema of it in `$schema`, so an editor such as VS
+Code completes and checks it.
 
 | Option           | Description                         |
 | ---------------- | ----------------------------------- |
