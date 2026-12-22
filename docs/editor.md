@@ -422,7 +422,7 @@ over the line is a frame that came late.
 
 The table has the same as it is now, on average and at its worst, the frames a
 second, and the memory your code holds of what it may
-([`runtime.memoryLimitMB`](cart-format.md)). A time over the line is yellow.
+([`runtime.memoryLimitMB`](cart-format.md)). A frame's time over the line is yellow.
 To measure a part of your code, put `sys.perfBegin('name')` before it and
 `sys.perfEnd('name')` after it: each name gets a line under **Markers**.
 

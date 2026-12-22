@@ -179,6 +179,11 @@
         // And the copy counts on its own
         held.take([frame(0, 0, 0)], 60);
         eq([held.count, perf.count], [2, 8], "a copy is its own");
+        // Its graph too, when the numbers have gone all the way round theirs
+        const round = [];
+        for (let at = 0; at < GRAPH_FRAMES; ++at) round.push(frame(0, 0, 77));
+        perf.take(round, 30);
+        eq([held.graphAt(0, 2), held.graphAt(1, 2)], [0, 3], "the copy's graph is its own");
     }
 
     // The page's text

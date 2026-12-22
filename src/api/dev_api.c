@@ -1406,10 +1406,12 @@ js_dev_game_frames(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         JS_SetPropertyStr(ctx, item, "draw", JS_NewFloat64(ctx, (double)log->draw_ms));
         markers = JS_NewObject(ctx);
         for (int32_t idx = 0; idx < log->marker_count; ++idx) {
-            JS_SetPropertyStr(ctx,
-                              markers,
-                              log->markers[idx].label,
-                              JS_NewFloat64(ctx, (double)log->markers[idx].elapsed_ms));
+            // Defined, not set: a marker may have any name, __proto__ too
+            JS_DefinePropertyValueStr(ctx,
+                                      markers,
+                                      log->markers[idx].label,
+                                      JS_NewFloat64(ctx, (double)log->markers[idx].elapsed_ms),
+                                      JS_PROP_C_W_E);
         }
         JS_SetPropertyStr(ctx, item, "markers", markers);
         JS_SetPropertyUint32(ctx, out, count, item);

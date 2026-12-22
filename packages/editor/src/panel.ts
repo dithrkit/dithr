@@ -21,7 +21,7 @@ import { panelDividerLit } from './dividers.js';
 import { MOD_NAME, modKey } from './helpers.js';
 import { fillRect, panelRect, statusEnd } from './layout.js';
 import { FilterPage, filterLines, filtering, pickFilter } from './panel_filter.js';
-import { drawPerformance, freezePerf, perfFrozen, resetPerf } from './perf_page.js';
+import { drawPerformance, freezePerf, perfFrozen, perfShown, resetPerf } from './perf_page.js';
 import { drawProblemList, goToPlace, problemCounts } from './problems.js';
 import { questionOpen } from './settings_screen.js';
 import * as kit from './uikit/index.js';
@@ -252,7 +252,7 @@ export function drawPanel(): void {
             name: frozen ? 'Let the page go on' : 'Hold the page still',
             tip: frozen ? '' : 'The game runs on, and is measured',
             on: frozen,
-            disabled,
+            disabled: disabled || perfShown().count === 0,
         });
         if (reset.pressed) resetPerf();
         else if (freeze.pressed) freezePerf(!frozen);

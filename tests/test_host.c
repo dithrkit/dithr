@@ -2260,18 +2260,22 @@ static void test_host_game_frames(void)
                                "globalThis._update = () => { ++ups;"
                                " sys.perfBegin('work'); sys.perfEnd('work');"
                                " if (ups === 2) { sys.perfBegin('second'); sys.perfEnd('second'); }"
+                               " if (ups === 3) { sys.perfBegin('__proto__');"
+                               " sys.perfEnd('__proto__'); }"
                                " sys.perfBegin('open'); }; 0"),
                       0);
     for (int32_t frame = 0; frame < 3; ++frame) {
         prv_due_frame(host);
     }
     DTR_ASSERT_EQ_INT((int)game->frame_count, 3);
-    DTR_ASSERT(prv_true(main_con,
-                        "(f => f.length === 3 && f.map((one) => one.frame).join() === '1,2,3' && "
-                        "f.every((one) => one.dt >= 0 && one.fixed >= 0 && one.update >= 0 && "
-                        "one.draw >= 0 && one.markers.work >= 0 && !('open' in one.markers)) && "
-                        "f.map((one) => Object.keys(one.markers).join('+')).join() === "
-                        "'work,work+second,work')(dev.gameFrames(0))"));
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "(f => f.length === 3 && f.map((one) => one.frame).join() === '1,2,3' && "
+                 "f.every((one) => one.dt >= 0 && one.fixed >= 0 && one.update >= 0 && "
+                 "one.draw >= 0 && one.markers.work >= 0 && !('open' in one.markers)) && "
+                 "f.map((one) => Object.keys(one.markers).join('+')).join() === "
+                 "'work,work+second,work+__proto__' && Object.getPrototypeOf(f[2].markers) === "
+                 "Object.prototype && f[2].markers['__proto__'] >= 0)(dev.gameFrames(0))"));
     DTR_ASSERT_NOT_NULL(dtr_console_frame(game, 2));
     DTR_ASSERT_EQ_INT(dtr_console_frame(game, 2)->marker_count, 2);
     DTR_ASSERT_EQ_STR(dtr_console_frame(game, 2)->markers[1].label, "second");

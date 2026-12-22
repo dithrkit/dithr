@@ -84,9 +84,9 @@ export function perfFrozen(): boolean {
     return held !== null;
 }
 
-/** Hold the page still, or let it go on. */
+/** Hold the page still, or let it go on. A page with no frames has nothing to hold. */
 export function freezePerf(on: boolean): void {
-    held = on ? live.copy() : null;
+    held = on && live.count > 0 ? live.copy() : null;
 }
 
 /** Count the averages and the worst from now. */
@@ -111,10 +111,24 @@ function stillText(): string {
     return '';
 }
 
-/** Draw the last frames in `rect`, newest at the right. */
-function drawGraph(rect: DithrRect, perf: Perf, still: string): void {
-    const cap = { x: rect.x, y: rect.y, w: rect.w, h: kit.size.line };
-    const box = { x: rect.x, y: cap.y + cap.h, w: rect.w, h: rect.h - cap.h - ROW_PAD };
+/** The table's width: its names, its three numbers and its scroll bar. */
+function tableWidth(): number {
+    return (NAME_CHARS + 3 * NUM_CHARS) * kit.charW() + 2 * ROW_PAD + kit.MARK_W + kit.size.bar;
+}
+
+/** Where the bars of the graph are on a page in `rect`: left of the table, under a line of text. */
+export function perfBars(rect: DithrRect): DithrRect {
+    return {
+        x: rect.x + kit.size.inner,
+        y: rect.y + kit.size.line,
+        w: rect.w - tableWidth() - 2 * kit.size.inner,
+        h: rect.h - kit.size.line - ROW_PAD,
+    };
+}
+
+/** Draw the last frames in `box`, newest at the right, under a line of text. */
+function drawGraph(box: DithrRect, perf: Perf, still: string): void {
+    const cap = { x: box.x, y: box.y - kit.size.line, w: box.w, h: kit.size.line };
     const budget = perf.budget();
     const worst = perf.stat().worst;
     const worstText = `worst ${msText(worst)} ms`;
@@ -241,11 +255,6 @@ function tableRows(perf: Perf): Row[] {
     return rows;
 }
 
-/** The table's width: its names, its three numbers and its scroll bar. */
-function tableWidth(): number {
-    return (NAME_CHARS + 3 * NUM_CHARS) * kit.charW() + 2 * ROW_PAD + kit.MARK_W + kit.size.bar;
-}
-
 /** Draw the table in `rect`: its heads stay, its lines scroll. */
 function drawTable(rect: DithrRect, perf: Perf, still: string): void {
     const rows = tableRows(perf);
@@ -312,7 +321,6 @@ export function drawPerformance(rect: DithrRect): void {
     const perf = perfShown();
     const still = stillText();
     const tableW = tableWidth();
-    const graphW = rect.w - tableW - 2 * kit.size.inner;
 
     kit.fill(rect, kit.theme.back);
     if (perf.count === 0) {
@@ -324,11 +332,11 @@ export function drawPerformance(rect: DithrRect): void {
         return;
     }
     // The memory is counted now and then, and only while the page shows and the game runs
-    if (running && !still && !held && sys.time() - memoryAt >= MEMORY_EVERY) {
+    if (!still && !held && sys.time() - memoryAt >= MEMORY_EVERY) {
         memory = dev.gameMemory();
         memoryAt = sys.time();
     }
     // The editor is never so narrow that the graph has no room
-    drawGraph({ x: rect.x + kit.size.inner, y: rect.y, w: graphW, h: rect.h }, perf, still);
+    drawGraph(perfBars(rect), perf, still);
     drawTable({ x: rect.x + rect.w - tableW, y: rect.y, w: tableW, h: rect.h }, perf, still);
 }
