@@ -12873,6 +12873,237 @@ static void test_asset_problems(void)
     DTR_PASS();
 }
 
+// The funnel of each of the panel's pages chooses what the page lists, and nothing else
+static void test_panel_filters(void)
+{
+    const char    *listed = "problems.problemsListed().map((at) => "
+                            "problems.problems()[at].text).join()";
+    const char    *place  = "[st.fname, st.cy, problems.problemAt()].join()";
+    dtr_console_t *con    = prv_open();
+    int            rect[4];
+
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    // What a build, a check and the game say comes as the host's messages do
+    (void)prv_js(con,
+                 "globalThis.said = ["
+                 "{source: 'build', level: 'info', text: 'Built'},"
+                 "{source: 'types', level: 'error', text: 'Bad type', file: 'src/main.ts',"
+                 " line: 2, col: 7},"
+                 "{source: 'build', level: 'warning', text: 'Odd compare', file: 'src/main.ts',"
+                 " line: 4, col: 10},"
+                 "{source: 'types', level: 'error', text: 'Worse type', file: 'src/main.ts',"
+                 " line: 5, col: 1},"
+                 "{source: 'game', level: 'error', text: 'Thrown before'},"
+                 "{source: 'dev', level: 'info', text: 'The game started'},"
+                 "{source: 'game', level: 'info', text: 'Logged'},"
+                 "{source: 'game', level: 'warning', text: 'Warned'},"
+                 "{source: 'game', level: 'error', text: 'Thrown'}];"
+                 "globalThis.keptMessages = dev.messages;"
+                 "dev.messages = () => said.splice(0).concat(keptMessages()); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, listed), "Bad type,Odd compare,Worse type");
+
+    // The funnel of PROBLEMS: two lines, both ticked. A pick takes a line's tick away
+    prv_click_button(con, "problemCounts");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "JSON.stringify(panelFilter.filterLines('problems'))"),
+        "[{\"label\":\"Errors\",\"tick\":true},{\"label\":\"Warnings\",\"tick\":true}]");
+    prv_click_button(con, "panelFilter:problems");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:problems:menu:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[panelFilter.filtering('problems'), "
+                             "panelFilter.filtering('console'), "
+                             "panelFilter.filterLines('problems')[0].tick].join()"),
+                      "true,false,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, listed), "Odd compare");
+    // The counts are of all the problems there are, and so are the steps of F8
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(problems.problemCounts())"),
+                      "{\"errors\":2,\"warnings\":1}");
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "src/main.ts,1,0");
+    // A press on a row goes to the problem of that row, not to the one that was there
+    prv_area(con, "problems", rect);
+    prv_click(con, rect[0] + 200, rect[1] + 3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "src/main.ts,3,1");
+
+    // With every line unticked the page says why it is empty, and can list all again
+    prv_click_button(con, "panelFilter:problems");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:problems:menu:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "["
+                             "problems.problemsListed().length, "
+                             "uikit.emptyShown().join('|')].join()"),
+                      "0,None of these");
+    // In a panel too low for its second line and its button it says the first line alone
+    (void)prv_js(con, "st.panelH = 1; delete areas.problemsOut; 0");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "['problemsOut' in areas, uikit.emptyShown().join('|')].join()"),
+                      "false,None of these");
+    (void)prv_js(con, "st.panelH = 0; 0");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "'problemsOut' in areas"), "true");
+    prv_click_button(con, "problemsOut");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[panelFilter.filtering('problems'), "
+                             "problems.problemsListed().length].join()"),
+                      "false,3");
+    // The row gone to is marked where it is in the list now: the third problem, on the second row
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, place), "src/main.ts,4,2");
+    prv_click_button(con, "panelFilter:problems");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:problems:menu:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, listed), "Bad type,Worse type");
+    prv_move(con, 10, 10);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[0, 1, 2].map((row) => gfx.pget(areas.problems.x + 500, "
+                             "areas.problems.y + row * uikit.size.line + 3) === "
+                             "uikit.theme.hover).join()"),
+                      "false,true,false");
+    prv_click_button(con, "panelFilter:problems");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:problems:menu:1");
+    prv_frames(con, 2);
+
+    /* CONSOLE counts on its tab, and the status bar shows with a dot, the errors the game
+     * has thrown since it started: a press on the dot opens the page */
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "globalThis.countsW = areas.problemCounts.w; "
+                             "[gameErrors(), st.panelPage, st.statusEndW - config.STATUS_END_W - "
+                             "areas.problemCounts.w - uikit.MARK_W].join()"),
+                      "1,0,4");
+    prv_click_button(con, "gameErrors");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.panelOpen, st.panelPage].join()"), "true,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "consoleRows().join()"),
+                      "Built,Bad type,Odd compare,Worse type,Thrown before,The game started,"
+                      "Logged,Warned,Thrown");
+
+    // Its funnel has the levels and who said it; the page before keeps its own
+    prv_click_button(con, "panelFilter:console");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:console:menu:2");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "consoleRows().join()"),
+                      "Bad type,Odd compare,Worse type,Thrown before,Warned,Thrown");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[panelFilter.filtering('problems'), "
+                             "panelFilter.filtering('console')].join()"),
+                      "false,true");
+    prv_click_button(con, "panelFilter:console");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:console:menu:5");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "consoleRows().join()"), "Thrown before,Warned,Thrown");
+    prv_click_button(con, "panelFilter:console");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:console:menu:0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "consoleRows().join()"), "Warned");
+    // A message that comes while a line is unticked is left out too; the count is of all
+    (void)prv_js(con, "said.push({source: 'game', level: 'error', text: 'Thrown again'}); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[consoleRows().join(), gameErrors()].join()"), "Warned,2");
+    prv_click_button(con, "panelFilter:console");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:console:menu:1");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:console");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:console:menu:4");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[consoleRows().length, uikit.emptyShown().join('|')].join()"),
+                      "0,None of these");
+    prv_click_button(con, "consoleOut");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[panelFilter.filtering('console'), "
+                             "consoleRows().length].join()"),
+                      "false,10");
+    // What the dev runtime notes of the game goes with what the game says
+    prv_click_button(con, "panelFilter:console");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:console:menu:4");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "consoleRows().join()"), "Built,Bad type,Odd compare,Worse type");
+    prv_click_button(con, "panelFilter:console");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:console:menu:4");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "consoleRows().length"), "10");
+
+    // A list scrolled up shows its newest again when the funnel makes it another list
+    (void)prv_js(con,
+                 "for (let at = 0; at < 40; at++) said.push("
+                 "{source: 'game', level: 'warning', text: 'w' + at},"
+                 "{source: 'game', level: 'info', text: 'i' + at}); 0");
+    prv_frames(con, 2);
+    prv_move(con, 200, SDL_atoi(prv_js(con, "areas.problems.y + 30")));
+    prv_frames(con, 1);
+    prv_wheel(con, 20.0f);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[consoleFollows(), consoleRows().length].join()"), "false,90");
+    prv_click_button(con, "panelFilter:console");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:console:menu:2");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[consoleFollows(), consoleRows().length].join()"), "true,47");
+    prv_click_button(con, "panelFilter:console");
+    prv_frames(con, 2);
+    prv_click_button(con, "panelFilter:console:menu:2");
+    prv_frames(con, 2);
+
+    // The game starts again: what it threw before is not counted any more
+    (void)prv_js(con, "said.push({source: 'dev', level: 'info', text: 'The game started'}); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gameErrors()"), "0");
+    (void)prv_js(con, "said.push({source: 'game', level: 'error', text: 'Once more'}); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gameErrors()"), "1");
+    // New code taken as the game runs starts the count again too, and so does a note that
+    // messages were dropped: the start may be among them. Other notes do not
+    (void)prv_js(con,
+                 "said.push({source: 'dev', level: 'info', text: 'Code reloaded in 12 ms'}); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gameErrors()"), "0");
+    (void)prv_js(con,
+                 "said.push({source: 'game', level: 'error', text: 'Twice'},"
+                 "{source: 'dev', level: 'warning', text: '3 earlier messages were dropped'}); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gameErrors()"), "0");
+    (void)prv_js(con,
+                 "said.push({source: 'game', level: 'error', text: 'Thrice'},"
+                 "{source: 'dev', level: 'info', text: 'The game stopped'},"
+                 "{source: 'game', level: 'info', text: 'The game started'},"
+                 "{source: 'dev', level: 'error', text: 'The game could not restart'}); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gameErrors()"), "1");
+    // CLEAR takes what the game said away, and its count
+    prv_click_button(con, "consoleClear");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[gameErrors(), consoleRows().join()].join()"),
+                      "0,Built,Bad type,Odd compare,Worse type");
+    // The dot's room goes with it
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.statusEndW - config.STATUS_END_W - areas.problemCounts.w, "
+                             "areas.problemCounts.w === countsW].join()"),
+                      "0,true");
+    (void)prv_js(con, "dev.messages = keptMessages; 0");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 // PROBLEMS lists the names the code asks for that no sound, pattern, map or font has
 static void test_names_nothing_has_are_problems(void)
 {
@@ -20169,6 +20400,7 @@ int main(void)
     DTR_RUN_TEST(test_screen_size_is_a_problem);
     DTR_RUN_TEST(test_label_art_is_a_cart_file);
     DTR_RUN_TEST(test_files_edge_cases);
+    DTR_RUN_TEST(test_panel_filters);
     DTR_RUN_TEST(test_names_nothing_has_are_problems);
     DTR_RUN_TEST(test_missing_files_are_problems);
     DTR_RUN_TEST(test_asset_problems);

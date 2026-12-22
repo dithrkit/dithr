@@ -391,7 +391,15 @@ the map with a mark around it, or the pattern. Type errors do not stop the game
 from playing.
 
 **CONSOLE** shows those as they come, with what your game logs with `sys.log`
-and the errors it throws.
+and the errors it throws. Its tab counts the errors your game has thrown, or
+logged with `sys.error`, since it started or took your new code, and while
+there are any a red dot stands after PANEL on the status bar: click it to read
+them. The bin clears what the game said.
+
+The funnel at the right of each page chooses what the page lists: errors and
+warnings on PROBLEMS, and on CONSOLE the levels and who said it, the game or
+the build. It is lit while it leaves something out. The counts and F8 are of
+every problem, listed or not, and the editor starts with everything listed.
 
 ## Settings
 

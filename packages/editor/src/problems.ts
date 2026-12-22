@@ -22,6 +22,7 @@ import { missingFiles } from './cart_files.js';
 import { fileExists, normalPath } from './fileio.js';
 import { filesFocused } from './files_pane.js';
 import { clamp, ensureVisible, modKey, resetBlink, snapCol, status } from './helpers.js';
+import { drawLeftOut, filterStamp, lists } from './panel_filter.js';
 import * as kit from './uikit/index.js';
 
 /** The longest place a row shows whole, in characters: longer ones are cut. */
@@ -203,15 +204,37 @@ export function updateProblemKeys(): boolean {
     return true;
 }
 
+/** The problems the page lists, as their places among all of them: its funnel leaves some out. */
+let listed: number[] = [];
+let listedFrom = '';
+
+/** Where each problem that the page lists is among all of them. */
+export function problemsListed(): readonly number[] {
+    const all = problems();
+    const from = `${foundStamp}/${filterStamp()}`;
+
+    if (from !== listedFrom) {
+        listedFrom = from;
+        listed = [];
+        all.forEach((msg, at) => {
+            if (lists('problems', msg)) listed.push(at);
+        });
+    }
+    return listed;
+}
+
 /** Draw the list of problems in `rect`, and go to the one that is pressed. */
 export function drawProblemList(rect: DithrRect, disabled: boolean): void {
     const all = problems();
+    const rows = problemsListed();
     const placeW = placeChars * kit.charW();
     const kindW = KIND_CHARS * kit.charW();
 
-    if (all.length === 0) {
+    if (rows.length === 0) {
         kit.fill(rect, kit.theme.back);
-        if (rect.h >= 2 * kit.size.line) {
+        if (all.length > 0) {
+            drawLeftOut('problems', rect, all.length, 'problem', disabled);
+        } else if (rect.h >= 2 * kit.size.line) {
             kit.emptyState('problemsNone', rect, 'No problems', {
                 tone: 'good',
                 detail: 'What a build or a type check finds wrong is listed here, files that are missing, and what is wrong in the maps and the music',
@@ -222,10 +245,10 @@ export function drawProblemList(rect: DithrRect, disabled: boolean): void {
     const res = kit.list(
         'problems',
         rect,
-        all.length,
-        problemAt(),
+        rows.length,
+        rows.indexOf(problemAt()),
         (row, box, state) => {
-            const msg = all[row];
+            const msg = all[rows[row]];
             const bad = msg.level === 'error';
             const col = bad ? kit.theme.error : kit.theme.warning;
             const place = placeText(msg);
@@ -255,5 +278,5 @@ export function drawProblemList(rect: DithrRect, disabled: boolean): void {
     );
     // The keys stay the code's: the list is stepped through with F8
     if (kit.focus() === 'problems') kit.setFocus(null);
-    if (res.pressed !== null) showProblem(res.pressed);
+    if (res.pressed !== null) showProblem(rows[res.pressed]);
 }

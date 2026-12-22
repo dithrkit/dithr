@@ -41,6 +41,13 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   object drawn with such a tile, and a pattern that plays a sound with no notes. A row
   with a place names what it is in (CODE, CART, MAP or MUSIC) and where. A click, or F8, shows the cell
   on the Map tab with a mark around it, or the pattern on the Music tab.
+- **A funnel on each page of the panel.** It opens a menu of what the page lists: errors
+  and warnings on PROBLEMS; errors, warnings and info on CONSOLE, and who said it, the
+  game or the build. The funnel is lit while it leaves something out, and an empty list
+  says so and can list all again. The counts and F8 stay those of every problem.
+- **The game's errors, counted.** The CONSOLE tab counts the errors the game has thrown,
+  or logged with `sys.error`, since it started or took new code, and a red dot after PANEL
+  on the status bar says there are some from any tab: a click opens the console.
 - **PROBLEMS lists the names that nothing has.** `sfx.play('lampp')` with no sound of that
   name plays nothing, and said so only in the log, when its line ran. The saved code is now
   read for the names it gives `sfx.play`, `mus.play`, `map.load` and `gfx.font` in quotes:
@@ -165,6 +172,8 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 
 ### Changed
 
+- **The console's CLEAR is a bin.** The right of the panel's head has pictures only: the
+  funnel, the bin on CONSOLE, and the cross.
 - **Breaking:** **A sprite sheet is at most 1024×1024 pixels.** It was 4096×4096. A
   sheet larger than that, as a PNG or a `.hex` file, is refused when the game loads,
   `gfx.sheetCreate` refuses a sheet or a tile with a side over 1024, and

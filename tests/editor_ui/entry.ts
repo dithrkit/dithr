@@ -6,7 +6,8 @@
 // asked ui.press about, by id, so that the test can aim the pointer at the
 // palette or the map without knowing the layout. `consoleEntries` lists the
 // console's messages, `consoleFollows` tells whether its list stays at the
-// newest, `problems` is the list of what builds and checks found wrong
+// newest, `consoleRows` gives the rows it drew and `gameErrors` counts the game's errors,
+// `panelFilter` is what the panel's pages list (panel_filter.ts), `problems` is the list of what builds and checks found wrong
 // (problems.ts), `game` the GAME tab (game.ts), `filesPane` the code tab's tree of files (files_pane.ts), `outlinePane` the outline under it (outline_pane.ts), `gotoPop` the GO TO pop-up (goto_pop.ts), `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
@@ -34,6 +35,8 @@ import {
     clearConsole,
     consoleEntries,
     consoleFollows,
+    consoleRows,
+    gameErrors,
 } from "../../packages/editor/src/console_panel.js";
 import {
     currentLevelFile,
@@ -61,6 +64,7 @@ import * as sfxView from "../../packages/editor/src/sfx_view.js";
 import { onionUnder, settleSprites } from "../../packages/editor/src/sprite_editor.js";
 import { newColorsOpen } from "../../packages/editor/src/palette.js";
 import * as problems from "../../packages/editor/src/problems.js";
+import * as panelFilter from "../../packages/editor/src/panel_filter.js";
 import { codeSaved, conflictOpen, somethingToSave } from "../../packages/editor/src/save.js";
 import { failedText } from "../../packages/editor/src/save_fail.js";
 import * as filesPane from "../../packages/editor/src/files_pane.js";
@@ -160,6 +164,9 @@ Object.assign(globalThis, {
     clearConsole,
     consoleEntries,
     consoleFollows,
+    consoleRows,
+    gameErrors,
+    panelFilter,
     codeSaved,
     conflictOpen,
     failedText,
