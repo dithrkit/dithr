@@ -1,0 +1,87 @@
+// test_limit_rules.js — when a limit's bar turns amber or red, when PROBLEMS lists it, and its words
+// The real packages/editor/src/limit_rules.ts, bundled into the global LimitRules
+
+(function () {
+    const {
+        NEAR,
+        PROBLEM_AT,
+        limitTone,
+        limitWarns,
+        limitBarW,
+        limitText,
+        limitTip,
+        limitProblemText,
+    } = LimitRules;
+
+    function eq(got, want, msg) {
+        const a = JSON.stringify(got);
+        const b = JSON.stringify(want);
+        if (a !== b) throw new Error(`${msg}: expected ${b}, got ${a}`);
+    }
+
+    eq([NEAR, PROBLEM_AT], [0.8, 0.9], "the thresholds");
+
+    // Room, then amber from 80% with full included, then red past the limit
+    eq(limitTone(0, 32), "room", "none used");
+    eq(limitTone(25, 32), "room", "under 80%");
+    eq(limitTone(26, 32), "near", "80% and more: 25.6 of 32");
+    eq(limitTone(32, 32), "near", "full is near, not past");
+    eq(limitTone(33, 32), "past", "past the limit");
+    eq(limitTone(0, 0), "room", "a limit of nothing, unused");
+
+    // PROBLEMS from 90%
+    const of = (kind, used, most) => limitWarns({ kind, used, most });
+    eq(of("maps", 28, 32), false, "under 90%");
+    eq(of("maps", 29, 32), true, "28.8 of 32 is 90%");
+    eq(of("fonts", 16, 16), true, "full");
+    eq(of("sprites", 1100, 1024), true, "past");
+    eq(of("sounds", 0, 0), false, "a limit of nothing");
+    // A limit of one map only past it: a map may have all its layers
+    eq(of("layers", 6, 6), false, "a map's layers, full");
+    eq(of("layers", 7, 6), true, "a map's layers, past");
+    eq(of("mapSize", 1000, 1024), false, "a large map");
+    eq(of("mapSize", 1025, 1024), true, "a map too large");
+    eq(of("objects", 2048, 2048), false, "a layer's objects, full");
+    eq(of("objects", 2049, 2048), true, "a layer's objects, past");
+
+    // The bar: a pixel for any use, all of it when full or past
+    eq(limitBarW(0, 2048, 100), 0, "nothing used");
+    eq(limitBarW(1, 2048, 100), 1, "a little shows");
+    eq(limitBarW(1024, 2048, 100), 50, "half");
+    eq(limitBarW(2048, 2048, 100), 100, "full");
+    eq(limitBarW(4000, 2048, 100), 100, "past fills it");
+    eq(limitBarW(5, 10, 0), 0, "no room");
+
+    // The words
+    eq(limitText({ kind: "objects", used: 330, most: 2048 }), "330 of 2048", "a count");
+    eq(
+        limitText({ kind: "mapSize", used: 320, most: 1024 }),
+        "320 of 1024 tiles",
+        "a map's length",
+    );
+    eq(
+        limitTip({ kind: "layers", used: 6, most: 6, map: "indoors" }),
+        "The most layers of a map, on indoors",
+        "a tip names the map",
+    );
+    eq(
+        limitProblemText({ kind: "layers", used: 6, most: 6, map: "indoors" }),
+        "Map indoors has 6 of the 6 layers a map can have",
+        "layers",
+    );
+    eq(
+        limitProblemText({ kind: "objects", used: 1900, most: 2048, map: "town", layer: "things" }),
+        "Layer things of map town holds 1900 of the 2048 objects a layer can",
+        "objects",
+    );
+    eq(
+        limitProblemText({ kind: "sounds", used: 240, most: 256 }),
+        "240 of the 256 sounds have notes",
+        "sounds",
+    );
+    eq(
+        limitProblemText({ kind: "buttons", used: 30, most: 32 }),
+        "The game has 30 of the 32 buttons it can have",
+        "buttons",
+    );
+})();

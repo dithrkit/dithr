@@ -291,6 +291,11 @@ static void test_goto_find(void)
     prv_run_js_test_with("test_goto_find.js", "goto_find");
 }
 
+static void test_limit_rules(void)
+{
+    prv_run_js_test_with("test_limit_rules.js", "limit_rules");
+}
+
 static void test_sprite_frames(void)
 {
     prv_run_js_test_with("test_sprite_frames.js", "sprite_frames");
@@ -337,6 +342,7 @@ int main(void)
     DTR_RUN_TEST(test_cart_format);
     DTR_RUN_TEST(test_outline_text);
     DTR_RUN_TEST(test_goto_find);
+    DTR_RUN_TEST(test_limit_rules);
     DTR_RUN_TEST(test_sprite_frames);
     DTR_RUN_TEST(test_uikit);
 

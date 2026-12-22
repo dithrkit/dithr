@@ -3,7 +3,8 @@
 // What PROBLEMS lists besides the code's errors and the files that are
 // missing: a tile of a map that is not on the sprite sheet, an object drawn
 // with one, a pattern that plays a sound with no notes (asset_rules.ts has the
-// rules). Each is a warning with a place on its tab, and a press on its row
+// rules), and a limit of the engine that the project has used 90% of or more,
+// or that a map has gone past (limit_rules.ts). Each is a warning with a place on its tab, and a press on its row
 // goes there. And a name the code asks for that no sound, pattern, map or font
 // has (name_rules.ts): a warning at its line of the code.
 //
@@ -22,6 +23,9 @@ import { projectFiles } from './files_pane.js';
 import { fontList } from './font_data.js';
 import { status, tileH, tileW } from './helpers.js';
 import { editsOf } from './live.js';
+import { LIMIT_NAMES, limitProblemText, limitWarns } from './limit_rules.js';
+import { limitsStamp, projectLimits, slotOf } from './limits.js';
+import { showLimits } from './limits_page.js';
 import { mapDrawing, settleMap } from './map_editor.js';
 import { showMap, shownSlot } from './map_files.js';
 import { chooseLayer } from './map_layers.js';
@@ -55,6 +59,9 @@ let found: readonly DevMessage[] = [];
 let ofMaps: AssetProblem[] = [];
 let ofMusic: AssetProblem[] = [];
 let ofCode: DevMessage[] = [];
+let ofLimits: AssetProblem[] = [];
+/** The limits' counts the limits' problems were made from. */
+let limitsFrom = -1;
 /**
  * The calls with a name in each file of the game's code, with the text they
  * were read from; what the files were when they were looked at, and how often
@@ -253,6 +260,29 @@ function checkCode(): DevMessage[] | null {
     );
 }
 
+/** The limits the project has used 90% of or more, or a map has gone past. */
+function checkLimits(): AssetProblem[] {
+    return projectLimits()
+        .filter(limitWarns)
+        .map((count) => {
+            const slot = slotOf(count);
+            const name = count.map ?? '';
+            return {
+                source: 'dev',
+                level: 'warning',
+                kind: 'LIMIT',
+                text: limitProblemText(count),
+                place: count.map ? `${LIMIT_NAMES[count.kind]} · ${name}` : LIMIT_NAMES[count.kind],
+                // A limit of a map shows the map; the others, the page with them all
+                go: () => {
+                    if (slot >= 0) return goToMap(slot, name);
+                    showLimits();
+                    return true;
+                },
+            };
+        });
+}
+
 /** Look at the assets again, where they may have changed. */
 function look(frame: number): void {
     const size = `${tileCount()}/${tileW()}x${tileH()}`;
@@ -288,8 +318,17 @@ function look(frame: number): void {
             changed = true;
         }
     }
+    const limits = limitsStamp();
+    if (limits !== limitsFrom) {
+        const list = carryOver(ofLimits, checkLimits());
+        limitsFrom = limits;
+        if (list) {
+            ofLimits = list;
+            changed = true;
+        }
+    }
     if (changed) {
-        found = [...ofCode, ...ofMaps, ...ofMusic];
+        found = [...ofCode, ...ofMaps, ...ofMusic, ...ofLimits];
         looks++;
     }
 }

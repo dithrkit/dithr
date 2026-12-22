@@ -65,6 +65,13 @@ folder: update everyone who works on a project together.
 
 ### Added
 
+- **LIMITS, a page of the editor's panel.** How much of each of the engine's limits the
+  project uses, with a bar for each: the sprites of the sheet, the maps, the largest map,
+  the most layers of a map, the most objects of a layer, the sounds, the patterns, the
+  fonts and the game's buttons. A bar is dim while there is room, amber from 80% (a limit
+  used to the full is allowed) and red past the limit. PROBLEMS lists a limit from 90% on,
+  and a limit of one map (its size, its layers, the objects of a layer) once past it; its
+  row goes to the map it is of, or to the page.
 - **Themes of your own.** A theme is a JSON file in the `themes` folder beside the
   editor's settings file. It starts from Dark, Light or High contrast and changes the
   colours it names, by role. THEME lists your themes after the built-in ones, and its last

@@ -46,7 +46,7 @@ export const st = {
     editTab: TAB_CODE, // the last tab shown that is not the game's: the one kept for next time
     gameScale: 0, // the game's scale on its tab: 0 fits the tab, n is n pixels per game pixel
     panelOpen: false, // the panel above the status bar is open (panel.ts)
-    panelPage: 0, // the page it shows: 0 PROBLEMS, 1 CONSOLE, 2 PERFORMANCE, 3 USES
+    panelPage: 0, // the page it shows: 0 PROBLEMS, 1 CONSOLE, 2 PERFORMANCE, 3 LIMITS, 4 USES
     panelH: 0, // its height, as its top edge was left; 0 is the height it starts at
     statusEndW: STATUS_END_W, // the right end of the status bar: the counts and PANEL
     paneW: {} as Record<string, number>, // the side columns' widths, as their edges were left (pane_width.ts)
