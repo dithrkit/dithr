@@ -13289,14 +13289,15 @@ static void test_asset_problems(void)
     prv_frames(con, 25);
     DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "2");
 
-    // A sprite past the engine's limit is not drawn either: its tiles are not on the sheet
+    // A sprite past the engine's limit is not drawn either: its tiles are not on the sheet.
+    // And the sheet is past the limit
     (void)prv_js(
         con,
         "globalThis.keptLimit = sys.limit; "
         "sys.limit = (name) => (name === 'max_sprites' ? 100 : globalThis.keptLimit(name)); 0");
     prv_frames(con, 25);
     DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(problems.placeText).join()"),
-                      "default \xc2\xb7 2,1,attic \xc2\xb7 2,1");
+                      "default \xc2\xb7 2,1,attic \xc2\xb7 2,1,Sprites");
     // The size of a tile is where an object's cell is: with another size it is looked at again
     (void)prv_js(con,
                  "globalThis.keptConfig = sys.config; "
@@ -13304,7 +13305,7 @@ static void test_asset_problems(void)
                  "globalThis.keptConfig(name)); 0");
     prv_frames(con, 25);
     DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(problems.placeText).join()"),
-                      "default \xc2\xb7 2,1,attic \xc2\xb7 4,1");
+                      "default \xc2\xb7 2,1,attic \xc2\xb7 4,1,Sprites");
     (void)prv_js(con, "sys.config = globalThis.keptConfig; 0");
     prv_frames(con, 25);
     (void)prv_js(con, "sys.limit = globalThis.keptLimit; 0");
@@ -14072,6 +14073,87 @@ static void test_performance_page(void)
     DTR_PASS();
 }
 
+// The LIMITS page: a line for each of the engine's limits, with how much of it the project
+// uses; a limit used to 80% or more in amber, past it in red. PROBLEMS lists one from 90% on,
+// and its row goes to the map it is of, or to the page
+static void test_limits_page(void)
+{
+    const char    *said   = "(() => { const t = printed.map((one) => one[0]); "
+                            "return t.slice(t.indexOf('PROJECT'), t.indexOf('PROJECT') + 19)"
+                            ".join('|'); })()";
+    const char    *amber  = "printed.filter((one) => one[1] === uikit.theme.warning && "
+                            "one[0].includes(' of '))"
+                            ".map((one) => one[0]).join('|')";
+    const char    *red    = "printed.filter((one) => one[1] === uikit.theme.error && "
+                            "one[0].includes(' of '))"
+                            ".map((one) => one[0]).join('|')";
+    const char    *listed = "problems.problems().filter((p) => problems.kindOf(p) === 'LIMIT')"
+                            ".map((p) => [problems.placeText(p), p.text].join('|')).join('\\n')";
+    dtr_console_t *con;
+
+    prv_write_tiled(8, 8, 128, 64);
+    con = prv_open_written();
+    prv_map_tab(con);
+    // The maps are counted once their changes have rested
+    prv_frames(con, 25);
+    (void)prv_js(con,
+                 "globalThis.printed = []; { const print = gfx.print; gfx.print = (...args) =>"
+                 " { printed.push([String(args[0]), args[3]]); return print(...args); }; } 0");
+
+    // Everything with room: no colour, and nothing in PROBLEMS
+    (void)prv_js(con, "st.panelOpen = true; st.panelPage = limitsPage.PAGE_LIMITS; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, said),
+                      "PROJECT|Sprites|128 of 1024|Maps|1 of 32|Largest map|64 of 1024 tiles|"
+                      "Layers|1 of 6|Objects|0 of 2048|Sounds|0 of 256|Patterns|0 of 256|"
+                      "Fonts|0 of 16|Buttons|0 of 32");
+    DTR_ASSERT_EQ_STR(prv_js(con, amber), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, red), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, listed), "");
+
+    // A map with all the layers it can have is full, and amber, but not a problem: the
+    // editor gives it no more. A sheet with more sprites than the engine draws and a map
+    // larger than a map can be are past their limits, and red, and PROBLEMS lists them
+    (void)prv_js(
+        con,
+        "globalThis.keptLimit = sys.limit; sys.limit = (name) => (name === "
+        "'max_sprites' ? 100 : name === 'max_map_layers' ? 1 : name === 'max_map_size' ? 32 : "
+        "globalThis.keptLimit(name)); live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+    (void)prv_js(con, "printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, amber), "1 of 1");
+    DTR_ASSERT_EQ_STR(prv_js(con, red), "128 of 100|64 of 32 tiles");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, listed),
+        "Sprites|The sprite sheet holds 128 of the 100 sprites there can be\n"
+        "Largest map \xc2\xb7 default|Map default is 64 tiles long, of the 32 a map can be");
+
+    // A press on the sheet's row shows this page; on the map's, the map
+    (void)prv_js(con, "st.panelPage = 0; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con,
+                 "problems.showProblem(problems.problems().findIndex((p) => "
+                 "problems.placeText(p) === 'Sprites')); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.panelOpen, st.panelPage === limitsPage.PAGE_LIMITS].join()"),
+                      "true,true");
+    (void)prv_js(con, "st.activeTab = 0; 0");
+    (void)prv_js(con,
+                 "problems.showProblem(problems.problems().findIndex((p) => "
+                 "problems.placeText(p).startsWith('Largest map'))); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, map.current()].join()"), "3,default");
+
+    // With the limits as they are, nothing is listed again
+    (void)prv_js(con, "sys.limit = globalThis.keptLimit; live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, listed), "");
+    prv_close(con);
+}
+
 /*
  * The panel's USES page: USES beside a sprite, a tile, a sound or a pattern
  * lists where it is used, in groups that fold, and a press on a row goes there
@@ -14103,7 +14185,7 @@ static void test_uses_page(void)
                                "g.open ? 'open' : 'shut', ...g.rows].join('/'))].join('\\n'); })()";
     const char       *at     = "[st.activeTab, map.current(), st.mapLayer, st.mapObjSel, "
                                "JSON.stringify(mapView.markedCell())].join(' ')";
-    const char       *page   = "[st.panelOpen, st.panelPage].join()";
+    const char       *page   = "[st.panelOpen, st.panelPage === usesPage.PAGE_USES].join()";
     dtr_console_t    *con;
     int               rect[4];
 
@@ -14117,8 +14199,8 @@ static void test_uses_page(void)
     prv_frames(con, 4);
 
     // With nothing asked for, the page says how to ask
-    DTR_ASSERT_EQ_STR(prv_js(con, page), "false,0");
-    (void)prv_js(con, "st.panelOpen = true; st.panelPage = 3; 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, page), "false,false");
+    (void)prv_js(con, "st.panelOpen = true; st.panelPage = usesPage.PAGE_USES; 0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "uikit.emptyShown().join('|')"), "Nothing asked for");
     DTR_ASSERT_EQ_STR(prv_js(con, "usesPage.usesShown().made"), "0");
@@ -14141,7 +14223,7 @@ static void test_uses_page(void)
     prv_frames(con, 2);
     prv_click_button(con, "sprUses");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, page), "true,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, page), "true,true");
     DTR_ASSERT_EQ_STR(prv_js(con, shown),
                       "Sprite 20\n"
                       "5 uses in 2 map layers and 2 code files\n"
@@ -14159,7 +14241,7 @@ static void test_uses_page(void)
     prv_click(con, rect[0] + 200, rect[1] + 2 * 12 + 6);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, at), "3 default 0 -1 {\"x\":40,\"y\":30}");
-    DTR_ASSERT_EQ_STR(prv_js(con, page), "true,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, page), "true,true");
     // ... on an object's row its layer, with the object chosen
     prv_area(con, "uses", rect);
     prv_click(con, rect[0] + 200, rect[1] + 4 * 12 + 6);
@@ -14249,7 +14331,8 @@ static void test_uses_page(void)
     // ... but at once when it shows again after a change made while it was not shown
     (void)prv_js(con, "st.panelPage = 0; 0");
     prv_frames(con, 2);
-    (void)prv_js(con, "map.set(2, 1, 21, 0); live.pushAsset('map'); st.panelPage = 3; 0");
+    (void)prv_js(
+        con, "map.set(2, 1, 21, 0); live.pushAsset('map'); st.panelPage = usesPage.PAGE_USES; 0");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "[usesPage.usesShown().made - madeAt, "
@@ -14347,7 +14430,7 @@ static void test_uses_page(void)
     prv_frames(con, 2);
     prv_click_button(con, "mapTileUses");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, page), "true,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, page), "true,true");
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[usesPage.usesShown().subject, usesPage.usesShown().summary].join()"),
         "Sprite 20,6 uses in 2 map layers and 2 code files");
@@ -14407,11 +14490,11 @@ static void test_uses_page(void)
     // The page is kept with the project's editor settings, and what was asked for is not
     (void)prv_js(con, "st.panelH = 0; st.activeTab = 2; 0");
     prv_frames(con, 2);
-    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"panel\":true,\"panelPage\":3,") !=
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"panel\":true,\"panelPage\":4,") !=
                NULL);
     prv_close(con);
     con = prv_open_written();
-    DTR_ASSERT_EQ_STR(prv_js(con, page), "true,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, page), "true,true");
     DTR_ASSERT_EQ_STR(prv_js(con, "uikit.emptyShown().join('|')"), "Nothing asked for");
 
     prv_close(con);
@@ -22141,6 +22224,7 @@ int main(void)
     DTR_RUN_TEST(test_files_edge_cases);
     DTR_RUN_TEST(test_panel_filters);
     DTR_RUN_TEST(test_performance_page);
+    DTR_RUN_TEST(test_limits_page);
     DTR_RUN_TEST(test_uses_page);
     DTR_RUN_TEST(test_performance_of_a_game);
     DTR_RUN_TEST(test_names_nothing_has_are_problems);

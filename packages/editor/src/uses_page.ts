@@ -38,7 +38,7 @@ import { Consts, UseKind, blockSprites, codeUses, constsOf, usesText } from './u
 import { jumpMade } from './way_back.js';
 
 /** The page's place among the panel's. */
-export const PAGE_USES = 3;
+export const PAGE_USES = 4;
 
 /** What the uses are listed of: a sprite with the size of its block in sprites, a sound, a pattern. */
 export interface Subject {
