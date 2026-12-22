@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { CART_FORMAT } = require("./cart-files.js");
 const { formatJson } = require("./json-format.js");
 const { TEMPLATE_ALLOW_SCRIPTS, TEMPLATE_SCRIPTS } = require("./package-rewrite.js");
 const { version: SDK_VERSION } = require("../package.json");
@@ -58,6 +59,7 @@ function scaffoldProject({ dir, name, safeName, template }) {
         },
         code: "dist/main.js",
         maps: [],
+        cartFormat: CART_FORMAT,
     };
     fs.writeFileSync(path.join(dir, "cart.json"), formatJson(cart));
 

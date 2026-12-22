@@ -36,6 +36,8 @@ for (const [label, args] of [
         // Every project is TypeScript
         const cart = JSON.parse(fs.readFileSync(path.join(projectDir, "cart.json"), "utf-8"));
         assert.equal(cart.code, "dist/main.js");
+        // The format it is made in, so an older dithr refuses it rather than lose its files
+        assert.equal(cart.cartFormat, 2);
 
         // A 16-colour starter palette, starting black, ending peach
         assert.equal(cart.display.palette, "palette.hex");

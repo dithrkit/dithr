@@ -2871,18 +2871,26 @@ static void test_console_refuses_cart_files(void)
     tzip_entry_t ents[2];
 
     // A newer format than this player runs
-    ents[0] = tzip_text("cart.json", "{\"cartFormat\":2,\"code\":\"main.js\"}");
+    DTR_ASSERT_EQ_INT(CONSOLE_CART_FORMAT, 2);
+    ents[0] = tzip_text("cart.json", "{\"cartFormat\":3,\"code\":\"main.js\"}");
     ents[1] = tzip_text("main.js", "globalThis.x = 1;");
     DTR_ASSERT(prv_save_cart_file(ents, 2));
     DTR_ASSERT_NULL(dtr_console_create(TEST_CART_FILE));
-    // ...while the format it knows runs
-    ents[0] = tzip_text("cart.json", "{\"cartFormat\":1,\"code\":\"main.js\"}");
-    DTR_ASSERT(prv_save_cart_file(ents, 2));
+    // ...while the formats it knows run
     {
-        dtr_console_t *con = dtr_console_create(TEST_CART_FILE);
+        const char *known[] = {"{\"cartFormat\":2,\"code\":\"main.js\"}",
+                               "{\"cartFormat\":1,\"code\":\"main.js\"}",
+                               "{\"cartFormat\":0,\"code\":\"main.js\"}"};
 
-        DTR_ASSERT_NOT_NULL(con);
-        dtr_console_destroy(con);
+        for (size_t idx = 0; idx < SDL_arraysize(known); ++idx) {
+            dtr_console_t *con;
+
+            ents[0] = tzip_text("cart.json", known[idx]);
+            DTR_ASSERT(prv_save_cart_file(ents, 2));
+            con = dtr_console_create(TEST_CART_FILE);
+            DTR_ASSERT_NOT_NULL(con);
+            dtr_console_destroy(con);
+        }
     }
     // A format that isn't a whole number of 0 or more, or that wraps round as an int32
     {
@@ -2923,6 +2931,17 @@ static void test_console_refuses_cart_files(void)
         options.editor_dir = "test_console_bundle";
         con                = dtr_console_open("test_console_folder.json", &options);
         DTR_ASSERT_NOT_NULL(con);
+        dtr_console_destroy(con);
+
+        // A project of a newer format plays nowhere and opens in no editor
+        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":3}");
+        DTR_ASSERT_NULL(dtr_console_open("test_console_folder.json", &options));
+        DTR_ASSERT_NULL(dtr_console_create("test_console_folder.json"));
+        // ...and one of the current format does both
+        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":2}");
+        con = dtr_console_open("test_console_folder.json", &options);
+        DTR_ASSERT_NOT_NULL(con);
+        DTR_ASSERT_EQ_INT(con->cart->cart_format, 2);
         dtr_console_destroy(con);
 
         // "sealed": false is an open cart

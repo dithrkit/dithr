@@ -121,7 +121,32 @@ function readCartJson(root) {
     if (cart === null || typeof cart !== "object" || Array.isArray(cart)) {
         throw new Error("cart.json must hold an object");
     }
+    checkFormat(cart);
     return cart;
+}
+
+/**
+ * Throw unless this dithrkit knows the cart's format, as the engine refuses
+ * it: `cartFormat` is absent (0), or a whole number from 0 to CART_FORMAT.
+ *
+ * @param {Record<string, any>} cart  A cart.json
+ * @throws {Error} With `code` "CART_FORMAT", saying what to do
+ */
+function checkFormat(cart) {
+    const format = cart.cartFormat === undefined ? 0 : cart.cartFormat;
+    if (Number.isInteger(format) && format >= 0 && format <= CART_FORMAT) return;
+    const error =
+        Number.isInteger(format) && format > CART_FORMAT
+            ? new Error(
+                  `cart.json: the project is cartFormat ${format}, made by a newer dithr. ` +
+                      `This one opens up to ${CART_FORMAT}: update it with ` +
+                      "npm install --save-dev @dithrkit/sdk@latest",
+              )
+            : new Error(
+                  `cart.json: cartFormat must be a whole number of 0 or more, not ${typeof format === "number" ? String(format) : JSON.stringify(format)}.`,
+              );
+    error.code = "CART_FORMAT";
+    throw error;
 }
 
 /**
@@ -291,8 +316,11 @@ function isRuntimeFile(cartDir, relPath) {
     }
 }
 
-/** The cart file format exports write, and the newest the engine runs (CONSOLE_CART_FORMAT) */
-const CART_FORMAT = 1;
+/**
+ * The cart format new projects and exports carry, and the newest this dithrkit
+ * and the engine (CONSOLE_CART_FORMAT) open
+ */
+const CART_FORMAT = 2;
 
 /**
  * The text of cart.json as an export carries it: without its `editor`
@@ -329,6 +357,7 @@ module.exports = {
     isRuntimeFile,
     labelFile,
     checkScreen,
+    checkFormat,
     readCartJson,
     missingFiles,
     exportedCartJson,

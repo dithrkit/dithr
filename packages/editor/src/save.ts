@@ -23,6 +23,7 @@ import { jsonText } from './json_text.js';
 import { st } from './state.js';
 import { CartFile, cartFilesChanged, cartFilesIn } from './cart_files.js';
 import { setPath } from './json_edit.js';
+import { withFormat } from './cart_format.js';
 import { filesChanged } from './files_pane.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import {
@@ -742,14 +743,35 @@ const savedUnder = new Set<string>();
 /** The question open is about a file in `savedUnder`, not about a change on disk. */
 let askedUnder = '';
 
-/** How the save of an asset's file went. Its text in the code tab is another now too. */
+/**
+ * How the save of an asset's file went. Its text in the code tab is another now
+ * too, and cart.json says the format it was written in.
+ */
 export function assetSaved(path: string, ok: boolean): void {
     const idx = openFileIndex(path);
 
     saveEnded(path, ok);
+    if (ok && !normalPath(path).startsWith('.dithr/')) sayFormat();
     if (!ok || idx < 0) return;
     if (codeDirty(idx)) savedUnder.add(normalPath(path));
     else reloadCode(idx, true);
+}
+
+/**
+ * Say in cart.json the format the editor saves in, once it has written a file
+ * of the project. Left for a later save while cart.json has edits that are not
+ * saved, as what the status bar says of the save is.
+ */
+function sayFormat(): void {
+    const text = readText('cart.json');
+    if (text === undefined || withFormat(text) === text) return;
+    const idx = openFileIndex('cart.json');
+    if (hasConflict('cart.json') || (idx >= 0 && codeDirty(idx))) return;
+    const { msg, msgT } = st;
+    // Not "Saved cart.json" when it is open: the person saved something else, or nothing
+    if (!rewriteFile('cart.json', withFormat)) return;
+    st.msg = msg;
+    st.msgT = msgT;
 }
 
 /** Ask about the edits the code tab has to a file, if an asset's tab saved it meanwhile. */
@@ -924,7 +946,9 @@ export function rewriteFile(path: string, edit: (text: string) => string | null)
         return false;
     }
     const text = readText(path);
-    const changed = text === undefined ? null : edit(text);
+    let changed = text === undefined ? null : edit(text);
+    // What the editor writes may be new to an older dithr: see sayFormat
+    if (changed !== null && normalPath(path) === 'cart.json') changed = withFormat(changed);
     if (changed === null) {
         status(`Could not read ${path}`);
         return false;
