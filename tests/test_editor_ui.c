@@ -689,10 +689,14 @@ static void test_says_the_cart_format(void)
     prv_remove_project_dir(".dithr/asset-unsaved-music.json");
     prv_save("music.json", "[]");
     con = prv_open_written();
-    (void)prv_js(con, "st.musPatterns[0].ch[0] = 2; st.musDirty = true; st.msg = ''; 0");
+    (void)prv_js(
+        con,
+        "openFile('cart.json'); st.musPatterns[0].ch[0] = 2; st.musDirty = true; st.msg = ''; 0");
     prv_autosaved(con);
     DTR_ASSERT_EQ_STR(prv_file("cart.json"), NOW);
-    // ... and what the status bar says is of the save, not of cart.json
+    // ... its open copy is loaded again, and what the status bar says is of the save, which
+    // a quiet one does not say, not of cart.json
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf.join('\\n') === fileio.readText('cart.json')"), "true");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "");
     prv_close(con);
 

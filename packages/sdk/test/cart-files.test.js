@@ -195,6 +195,8 @@ test("checkFormat takes the formats the engine runs, and readCartJson checks it"
             JSON.stringify(cartFormat),
         );
     }
+    // JSON gives 1e400 as Infinity, which is said as it is
+    assert.throws(() => checkFormat({ cartFormat: Infinity }), /not Infinity\./);
     const { dir } = makeCart(t, { code: "main.js", cartFormat: CART_FORMAT + 1 }, {});
     assert.throws(() => readCartJson(dir), /made by a newer dithr/);
 });

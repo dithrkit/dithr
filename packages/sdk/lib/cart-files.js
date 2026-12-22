@@ -143,7 +143,7 @@ function checkFormat(cart) {
                       "npm install --save-dev @dithrkit/sdk@latest",
               )
             : new Error(
-                  `cart.json: cartFormat must be a whole number of 0 or more, not ${JSON.stringify(format)}.`,
+                  `cart.json: cartFormat must be a whole number of 0 or more, not ${typeof format === "number" ? String(format) : JSON.stringify(format)}.`,
               );
     error.code = "CART_FORMAT";
     throw error;

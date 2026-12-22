@@ -768,7 +768,10 @@ function sayFormat(): void {
     const idx = openFileIndex('cart.json');
     if (hasConflict('cart.json') || (idx >= 0 && codeDirty(idx))) return;
     const { msg, msgT } = st;
-    if (rewriteFile('cart.json', withFormat) && msg) status(msg, msgT);
+    // Not "Saved cart.json" when it is open: the person saved something else, or nothing
+    if (!rewriteFile('cart.json', withFormat)) return;
+    st.msg = msg;
+    st.msgT = msgT;
 }
 
 /** Ask about the edits the code tab has to a file, if an asset's tab saved it meanwhile. */
