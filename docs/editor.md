@@ -83,13 +83,15 @@ editor closes.
 **BACK** and **FORWARD** are the two arrows at the left of the top bar, and Alt+Left and
 Alt+Right on every tab (Option on a Mac). They work as a web browser's do. A jump leaves a
 mark where it left from: GO TO, Ctrl+G, a click in the outline, a problem gone to, a USES
-row, and going to another tab. BACK goes to the last mark, as you left it: the file with
+row, a line of SEARCH's results (or its next match, in another file), GO TO SPRITE, GO TO A
+LETTER, and going to another tab. BACK goes to the last mark, as you left it: the file with
 its caret and scroll, the map with its view, layer and object, and the sprite, sound,
 pattern or letter that was chosen. FORWARD goes to where BACK left, until you make a new
-jump. Resting on an arrow says where it goes. A place that is gone, such as a file you
-deleted, is passed over, and the status bar says so. One that cannot be gone to yet, such
-as another map while you draw on this one, says why and stays. The last 50 marks are kept
-until the editor closes.
+jump. Resting on an arrow says where it goes, and a right-click lists the way: where you
+are, ticked, then the marks, the nearest first. A click on one goes there in one step. A
+place that is gone, such as a file you deleted, is passed over, and the status bar says so.
+One that cannot be gone to yet, such as another map while you draw on this one, says why
+and stays. The last 50 marks are kept until the editor closes.
 
 These work on every tab that has a use for them:
 

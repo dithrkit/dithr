@@ -83,7 +83,7 @@ import { updateSpriteEditor, drawSpriteEditor, leaveSprites, sheetText } from '.
 import { stepAnim } from './sprite_anim.js';
 import { drawTabAsk, dropTabAsk, tabAskOpen } from './tab_ask.js';
 import { openGoto } from './goto_pop.js';
-import { updateWayKeys, watchWay, wayArrowsTaken } from './way_back.js';
+import { updateWayKeys, watchWay, wayArrowsTaken, wayListOpen } from './way_back.js';
 import { showLoaded } from './map_files.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
 import { listFonts } from './font_data.js';
@@ -529,6 +529,12 @@ function updateEditor(dt: number): void {
         mouse.show();
         st.sprHoverX = -1;
         st.sprHoverY = -1;
+        return;
+    }
+    // BACK's or FORWARD's list has the pointer and the keys until it shuts: a press on it
+    // is not the code's, and its Esc does not shut the help under it
+    if (wayListOpen()) {
+        restTab(dt);
         return;
     }
 

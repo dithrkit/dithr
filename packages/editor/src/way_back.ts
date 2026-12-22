@@ -2,12 +2,15 @@
 //
 // BACK and FORWARD, as in a web browser: Alt+Left and Alt+Right, and the two
 // arrows at the left of the top bar. A jump leaves a mark where it left from:
-// GO TO, Ctrl+G, a press in the outline, a problem gone to, and a change of
-// tab. A mark keeps where you were on that tab (the file, the caret and the
+// GO TO, Ctrl+G, a press in the outline, a problem gone to, SEARCH's results
+// and its matches in another file, GO TO SPRITE, GO TO A LETTER, a USES line,
+// and a change of tab. A mark keeps where you were on that tab (the file, the caret and the
 // scroll; the map, its view, layer and object; the sprite, sound, pattern or
 // letter chosen). Back goes to the last mark and keeps where you were for
 // Forward; a new jump after going back clears the way forward. A place that
-// is gone is passed over, and the status bar says so.
+// is gone is passed over, and the status bar says so. A right press on an
+// arrow lists its way, the nearest first, and goes as far along it as the
+// line pressed.
 //
 // The place is taken at the start of each frame, so that a jump made in the
 // frame leaves the place it started from, wherever in the frame it was made.
@@ -231,14 +234,16 @@ function goMark(mark: Mark): Went {
 }
 
 /**
- * Go one mark along a way, and keep where you were on the other. A mark whose
- * place is gone is passed over; one refused for now stays where it was. False
- * when there was no mark to go to.
+ * Go `steps` marks along a way, and keep where you were on the other, with the
+ * marks stepped over. A mark whose place is gone is passed over; one refused
+ * for now stays where it was. False when there was no mark to go to.
  */
-function travel(from: Mark[], to: Mark[]): boolean {
+function travel(from: Mark[], to: Mark[], steps = 1): boolean {
     const start = here();
     let gone = 0;
     let went: Went = 'gone';
+    // The marks stepped over, the nearest first: not gone to, so not checked
+    const over = from.splice(Math.max(0, from.length - (steps - 1))).reverse();
 
     while (from.length > 0) {
         const mark = from.pop() as Mark;
@@ -247,6 +252,7 @@ function travel(from: Mark[], to: Mark[]): boolean {
         went = goMark(mark);
         if (went === 'there') {
             push(to, start);
+            for (const mark of over) push(to, mark);
             st.helpOverlay = false;
             break;
         }
@@ -258,6 +264,8 @@ function travel(from: Mark[], to: Mark[]): boolean {
         gone++;
     }
     if (went !== 'there') {
+        // Nowhere was gone to: the marks stepped over are where they were
+        for (const mark of over.reverse()) from.push(mark);
         // A file that could not be read may have shown the code: back to where you were
         if (st.activeTab !== start.tab) showTab(start.tab);
         if (went === 'gone' && gone > 0) {
@@ -272,14 +280,14 @@ function travel(from: Mark[], to: Mark[]): boolean {
     return went !== 'gone' || gone > 0;
 }
 
-/** Go back to the last mark. */
-export function goBack(): boolean {
-    return travel(behind, ahead);
+/** Go back to the last mark, or `steps` marks back. */
+export function goBack(steps = 1): boolean {
+    return travel(behind, ahead, steps);
 }
 
-/** Go forward again. */
-export function goForward(): boolean {
-    return travel(ahead, behind);
+/** Go forward again, or `steps` marks forward. */
+export function goForward(steps = 1): boolean {
+    return travel(ahead, behind, steps);
 }
 
 /** An arrow pressed with Alt is still down, or came up in the last frame. */
@@ -319,6 +327,100 @@ export function backMark(): Mark | null {
 }
 export function forwardMark(): Mark | null {
     return ahead[ahead.length - 1] ?? null;
+}
+
+/** How many marks a list shows: as many as fit under the top bar. */
+const LISTED = 25;
+
+/** The list a right press on an arrow has open, if one has. */
+let listOpen: 'back' | 'forward' | null = null;
+
+/** A mark as a line of a list: its tab and what it is on, then where in it. */
+function markLine(mark: Mark): { label: string; key: string } {
+    const tab = TAB_NAMES[mark.tab].padEnd(8);
+    switch (mark.tab) {
+        case TAB_CODE:
+            return mark.path
+                ? { label: tab + (mark.path.split('/').pop() ?? ''), key: `line ${mark.cy + 1}` }
+                : { label: tab, key: '' };
+        case TAB_FONT: {
+            const font = fontList().find((entry) => entry.path === mark.path)?.font;
+            return {
+                label: tab + (font?.name ?? mark.path),
+                key: mark.path ? `letter ${mark.char}` : '',
+            };
+        }
+        case TAB_SPRITES:
+            return { label: `${tab}sprite ${mark.sprite}`, key: '' };
+        case TAB_MAP:
+            return {
+                label: tab + mark.name,
+                key: mark.name ? `x ${Math.round(mark.camX)}, y ${Math.round(mark.camY)}` : '',
+            };
+        case TAB_SFX: {
+            const num = `sound ${sfxNumber(mark.sound)}`;
+            const name = sfxNames[mark.sound];
+            return name ? { label: tab + name, key: num } : { label: tab + num, key: '' };
+        }
+        case TAB_MUSIC: {
+            const num = `pattern ${sfxNumber(mark.pattern)}`;
+            const name = musNames[mark.pattern];
+            return name ? { label: tab + name, key: num } : { label: tab + num, key: '' };
+        }
+        default:
+            return { label: tab.trimEnd(), key: '' };
+    }
+}
+
+/**
+ * The lists of BACK and FORWARD: a right press on an arrow shows its way, where
+ * you are first and ticked, then the marks, the nearest first. A press on one
+ * goes there.
+ */
+export function wayLists(backRect: DithrRect, forwardRect: DithrRect, asking: boolean): void {
+    // A top bar that was not drawn, as under the settings, shut the list
+    const away = kit.appeared('top:wayLists');
+    if (asking || away) listOpen = null;
+    else if (!kit.blocked()) {
+        if (ui.press('top:backList', backRect, mouse.RIGHT).pressed && behind.length > 0)
+            listOpen = 'back';
+        if (ui.press('top:forwardList', forwardRect, mouse.RIGHT).pressed && ahead.length > 0)
+            listOpen = 'forward';
+    }
+    const way = listOpen === 'back' ? behind : ahead;
+    if (listOpen === null || way.length === 0) {
+        listOpen = null;
+        return;
+    }
+    const items: kit.MenuItem[] = [
+        { ...markLine(here()), tick: true },
+        'line',
+        ...way
+            .slice(-LISTED)
+            .reverse()
+            .map((mark) => ({ ...markLine(mark), tick: false })),
+    ];
+    const back = listOpen === 'back';
+    const res = kit.menu('top:wayList', back ? backRect : forwardRect, items);
+    if (res.closed) listOpen = null;
+    // The lines under the rule are one step, two, and on
+    if (res.picked !== null && res.picked >= 2) {
+        st.helpOverlay = false;
+        if (back) goBack(res.picked - 1);
+        else goForward(res.picked - 1);
+    }
+}
+
+/** Whether BACK's or FORWARD's list is open. */
+export function wayListOpen(): boolean {
+    return listOpen !== null;
+}
+
+/** The list open, its way and its lines, or null. For tests. */
+export function shownList(): { way: string; lines: string[] } | null {
+    if (listOpen === null) return null;
+    const way = listOpen === 'back' ? behind : ahead;
+    return { way: listOpen, lines: [here(), ...way.slice(-LISTED).reverse()].map(markName) };
 }
 
 /** The marks each way, the next first. For tests. */
