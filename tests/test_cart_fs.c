@@ -240,7 +240,7 @@ static void test_is_cart_file(void)
 static void test_file_url(void)
 {
     char url[64];
-    char small[17];
+    char tight[17];
 
     DTR_ASSERT(dtr_cart_fs_file_url(
         "/Users/me/Library/Application Support/dithr/themes", url, sizeof(url)));
@@ -256,12 +256,12 @@ static void test_file_url(void)
     DTR_ASSERT_EQ_STR(url, "file://server/share/dithr");
 
     // Too long for the room: nothing is cut
-    DTR_ASSERT(dtr_cart_fs_file_url("/12345678", small, sizeof(small)));
-    DTR_ASSERT_EQ_STR(small, "file:///12345678");
-    DTR_ASSERT(!dtr_cart_fs_file_url("/123456789", small, sizeof(small)));
-    DTR_ASSERT_EQ_STR(small, "");
-    DTR_ASSERT(!dtr_cart_fs_file_url("/1234567 ", small, sizeof(small)));
-    DTR_ASSERT_EQ_STR(small, "");
+    DTR_ASSERT(dtr_cart_fs_file_url("/12345678", tight, sizeof(tight)));
+    DTR_ASSERT_EQ_STR(tight, "file:///12345678");
+    DTR_ASSERT(!dtr_cart_fs_file_url("/123456789", tight, sizeof(tight)));
+    DTR_ASSERT_EQ_STR(tight, "");
+    DTR_ASSERT(!dtr_cart_fs_file_url("/1234567 ", tight, sizeof(tight)));
+    DTR_ASSERT_EQ_STR(tight, "");
     DTR_ASSERT(!dtr_cart_fs_file_url(NULL, url, sizeof(url)));
     DTR_PASS();
 }
