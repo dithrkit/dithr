@@ -109,7 +109,7 @@ a console with its own texture.
   the pause took is not handed to the cart. Its last picture stays, at the size
   it has. Its file watcher runs on, so saved code is loaded. `dtr_host_step_game`
   runs one frame, which lasts exactly one frame of the game's rate. The game
-  does not know of any of it, unlike the cart's own pause (`sys.pause`).
+  does not know of any of it.
 
 The host handles window events itself (quit, resize, F11). After the programs
 step it uploads each new frame to its texture and presents, then carries out
@@ -233,8 +233,8 @@ palette, then applied 8 pixels at a time: one 64-bit load of the framebuffer
 gives 8 indices, each looked up and stored. On the 320×180 (57 600 pixel)
 default framebuffer that takes about 7 µs on an Apple M-series core.
 
-The engine's own screens (the runtime error screen, the pause screen, the
-hot-reload toast and `sys.drawFps`) are drawn into a separate overlay layer
+The engine's own screens (the runtime error screen, the hot-reload toast and
+`sys.drawFps`) are drawn into a separate overlay layer
 (`dtr_gfx_overlay`) with its own draw state and the editor palette: 16 fixed
 colours (`dtr_overlay_color_t`), where colour 0 is see-through. The flip draws
 the overlay's set pixels over the converted frame, so these screens look the

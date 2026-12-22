@@ -546,8 +546,8 @@ until it is fixed.
 
 **CART** is a form for what `cart.json` says about the game: its title, author,
 version, app id and description; the size of the game and of its window, how
-the game fills a window of another size, and whether it starts fullscreen, Esc
-pauses it and frames wait for the display; how many frames it draws a second,
+the game fills a window of another size, and whether it starts fullscreen and
+frames wait for the display; how many frames it draws a second,
 and how often `_fixedUpdate` runs; the game's buttons; and its web page.
 
 ![The CART page of the settings](editor/settings-cart.png)

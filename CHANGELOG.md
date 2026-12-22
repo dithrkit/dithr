@@ -33,6 +33,30 @@ A cart file is at most 4 MiB, picture and all, where an export could be 16 MiB w
 picture left out and the player ran a larger one. `dithrkit export` refuses to write a
 larger cart file and names its largest files: make them smaller, or leave some out.
 
+The engine no longer pauses a game. Esc is a key like any other, and `sys.pause`,
+`sys.resume`, `sys.paused` and the `sys:pause` and `sys:resume` events are gone. A game
+that wants a pause keeps a flag, skips its own updates while it is set, and draws its
+own pause screen; the key, button or touch that sets it is the game's choice. A cart
+that set `"pauseKey": false` to use Esc itself needs nothing: the field is ignored.
+
+```ts
+let paused = false;
+
+export function _update(_dt: number): void {
+    if (key.btnp(key.P) || pad.btnp(pad.START)) paused = !paused;
+    if (paused) return;
+    // ... the game
+}
+
+export function _fixedUpdate(_dt: number): void {
+    if (paused) return;
+    // ... the game's physics
+}
+```
+
+Esc makes a poor pause key on the web, where it also leaves fullscreen, and on the
+editor's GAME tab, where it gives the keyboard back to the editor.
+
 ### Added
 
 - **Themes of your own.** A theme is a JSON file in the `themes` folder beside the
@@ -194,8 +218,8 @@ larger cart file and names its largest files: make them smaller, or leave some o
 - **A CART page in the editor's settings.** SETTINGS has two pages now: EDITOR, with
   what it had, and CART, a form for what `cart.json` says about the game. It has the
   title, author, version, app id and description; the size of the game and of its
-  window, how the game fills a window, and whether it starts fullscreen, Esc pauses it
-  and it waits for the display's refresh; the frames a second and the fixed updates a
+  window, how the game fills a window, and whether it starts fullscreen and it waits
+  for the display's refresh; the frames a second and the fixed updates a
   second; the game's buttons, where a new binding is taken from the key, the button or
   stick of a pad, or the mouse button that is pressed next; and the web export's
   toolbar and page, where CUSTOMIZE gives the project its own copy of the built-in
@@ -353,6 +377,13 @@ larger cart file and names its largest files: make them smaller, or leave some o
   to the pixel.
 
 ### Removed
+
+- **Breaking:** **The engine's pause is gone.** Esc paused any game, which took the key
+  from games and, on the web, fought with Esc leaving fullscreen; gamepads and touch had
+  no way to pause at all. Esc is now the game's, and `sys.pause`, `sys.resume`,
+  `sys.paused`, the `sys:pause` and `sys:resume` events, the PAUSED screen and
+  `display.pauseKey` are gone. A game pauses
+  itself, as shown under Migrating above.
 
 - **Breaking:** **`sys.stat` is gone.** It gave a value by a number, as Pico-8's `stat`
   does, and most numbers gave nothing: 0, the memory in use, was always 0, 30 and 31, the

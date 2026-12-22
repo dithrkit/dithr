@@ -1285,8 +1285,8 @@ static void test_host_pause_and_step(void)
     DTR_PASS();
 }
 
-// Paused, a game takes no text and its pause key does nothing, as nothing would show; and one that
-// restarts itself in a step shows its empty screen, not a texture that was never written
+// Paused, a game takes no text; and one that restarts itself in a step shows its empty screen, not
+// a texture that was never written
 static void test_host_paused_game_input_and_restart(void)
 {
     static const char           json[]  = "{\"display\":{\"width\":160,\"height\":90},"
@@ -1318,9 +1318,6 @@ static void test_host_paused_game_input_and_restart(void)
     dtr_host_pause_game(host, true);
     prv_due_frame(host);
 
-    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
-    prv_key(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT(!game->paused);
     SDL_zero(event);
     event.type      = SDL_EVENT_TEXT_INPUT;
     event.text.text = "a";
@@ -1332,11 +1329,6 @@ static void test_host_paused_game_input_and_restart(void)
     dtr_host_event(host, &event);
     prv_due_frame(host);
     DTR_ASSERT_EQ_INT(prv_eval(game, "texts"), 1);
-    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
-    prv_key(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_ESCAPE);
-    DTR_ASSERT(game->paused);
-    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
-    prv_key(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_ESCAPE);
 
     dtr_host_pause_game(host, true);
     prv_due_frame(host);

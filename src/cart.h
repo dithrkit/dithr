@@ -98,8 +98,7 @@ typedef struct dtr_cart_display {
     int32_t window_height; // 0 = derive from framebuffer (see dtr_cart_validate)
     int32_t scale_mode;    // A dtr_scale_mode_t
     bool    fullscreen;
-    bool    vsync; // present on the display's refresh (desktop; the web always does)
-    bool    pause_key;
+    bool    vsync;     // present on the display's refresh (desktop; the web always does)
     bool    is_editor; // The editor's own screen, which may be larger than a game's
     char    window_title[128];
 } dtr_cart_display_t;
