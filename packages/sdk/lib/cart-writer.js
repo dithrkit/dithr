@@ -231,18 +231,14 @@ function writeZip(entries, front = Buffer.alloc(0)) {
 }
 
 /**
- * Make a cart project's cart file: its exported cart.json and runtime files,
- * and when asked for, its source and package files. With a picture, the file is
- * that picture with the cart after it: a PNG is read from its start, and a zip
- * from its end.
+ * Pack a cart project's cart file, as writeCartFile does, however large it is:
+ * the file and its entries unpacked, for a count of its size.
  *
  * @param {string} cartDir  Directory containing cart.json
- * @param {{ source?: boolean, picture?: Buffer, code?: Buffer }} [options]  `code`
- *   is put in the cart in place of the code entry's file (cart.json's `code`,
- *   default dist/main.js), for a build kept out of the project's dist/
- * @returns {Buffer}
+ * @param {{ source?: boolean, picture?: Buffer, code?: Buffer }} [options]  As writeCartFile's
+ * @returns {{ file: Buffer, entries: { name: string, data: Buffer }[] }}
  */
-function writeCartFile(cartDir, options = {}) {
+function packCartFile(cartDir, options = {}) {
     const root = path.resolve(cartDir);
     // As the list names it: cart.json may spell the path another way (dist//main.js)
     const codeEntry = options.code
@@ -260,7 +256,24 @@ function writeCartFile(cartDir, options = {}) {
                   ? options.code
                   : fs.readFileSync(path.join(root, ...name.split("/"))),
     }));
-    const file = writeZip(entries, options.picture);
+    return { file: writeZip(entries, options.picture), entries };
+}
+
+/**
+ * Make a cart project's cart file: its exported cart.json and runtime files,
+ * and when asked for, its source and package files. With a picture, the file is
+ * that picture with the cart after it: a PNG is read from its start, and a zip
+ * from its end.
+ *
+ * @param {string} cartDir  Directory containing cart.json
+ * @param {{ source?: boolean, picture?: Buffer, code?: Buffer }} [options]  `code`
+ *   is put in the cart in place of the code entry's file (cart.json's `code`,
+ *   default dist/main.js), for a build kept out of the project's dist/
+ * @returns {Buffer}
+ * @throws {Error}  When the file would be larger than the player opens
+ */
+function writeCartFile(cartDir, options = {}) {
+    const { file, entries } = packCartFile(cartDir, options);
     if (file.length > MAX_PACKED_BYTES) {
         // Rounded up, as the player shows it, so a file just over shows as 4.1
         const mib = (bytes) => `${(Math.ceil((bytes * 10) / (1024 * 1024)) / 10).toFixed(1)} MiB`;
@@ -303,10 +316,12 @@ module.exports = {
     CART_FORMAT,
     METHOD_DEFLATE,
     METHOD_STORE,
+    MAX_PACKED_BYTES,
     cartFileList,
     cartFileName,
     isExcluded,
     nameProblem,
+    packCartFile,
     writeCartFile,
     writeZip,
 };

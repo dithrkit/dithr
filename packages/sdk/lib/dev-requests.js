@@ -12,6 +12,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+const { measureCart } = require("./cart-size.js");
 const { ExportError, exportNeeds, exportProject } = require("./export-project.js");
 const { createStaticHandler } = require("./static-server.js");
 
@@ -25,9 +26,9 @@ const EXPORT_TARGETS = ["cart", "png", "web", "desktop"];
  * What `dithrkit dev` can be asked for, as its first line to the editor says:
  * an export, before it what each export needs installed, and after it its
  * folder shown in the system's file manager and the web page tried in the
- * browser.
+ * browser; and how large the cart file is, for the LIMITS page.
  */
-const ABILITIES = ["export", "can-export", "show", "try"];
+const ABILITIES = ["export", "can-export", "show", "try", "size"];
 
 /**
  * The line that answers a request, or says hello.
@@ -154,6 +155,24 @@ function runExport(cartDir, target, log) {
             }
         }
         return reply;
+    }
+}
+
+/**
+ * How large the cart file is, as an export would pack it.
+ *
+ * @param {string} cartDir
+ * @returns {object}  `{ ok: true, cart, png, most }` in bytes (cart-size.js),
+ *   or `{ ok: false, error }`
+ */
+function measureForEditor(cartDir) {
+    try {
+        return { ok: true, ...measureCart(cartDir) };
+    } catch (error) {
+        // The editor shows paths from the project's folder, as its file list does
+        const root = path.resolve(cartDir) + path.sep;
+        const text = error instanceof Error ? error.message : String(error);
+        return { ok: false, error: text.split(root).join("").split(path.sep).join("/") };
     }
 }
 
@@ -364,7 +383,8 @@ function tryWeb(cartDir, log, with_ = {}) {
  * @param {unknown} request  `{ id, do: "export", target }`; `{ id, do: "can-export" }`
  *   for what each export needs installed, `{ needs: { web?, desktop? } }`; or
  *   `{ id, do: "show", dir }` for the folder of an export in the file manager;
- *   or `{ id, do: "try" }` for the web page in the browser, `{ url }`
+ *   or `{ id, do: "try" }` for the web page in the browser, `{ url }`; or
+ *   `{ id, do: "size" }` for the cart file's size, `{ cart, png, most }`
  * @param {(line: string) => void} [log]  Gets what the work says as it goes
  * @param {{ start?: typeof spawn, served?: object, port?: number }} [with_]
  *   `served` keeps the server of the web page between requests; `start` starts
@@ -382,6 +402,7 @@ function answerRequest(cartDir, request, log = () => {}, with_ = {}) {
         return showFolder(cartDir, asked.dir, with_.start).then((reply) => ({ id, ...reply }));
     }
     if (asked.do === "try") return tryWeb(cartDir, log, with_).then((reply) => ({ id, ...reply }));
+    if (asked.do === "size") return { id, ...measureForEditor(cartDir) };
     return {
         id,
         ok: false,
@@ -434,7 +455,8 @@ function serveRequests(child, cartDir, say = {}) {
                     error: `dithrkit dev failed: ${failure?.message ?? failure}`,
                 }))
                 .then((reply) => {
-                    if (!reply.ok) error(reply.error);
+                    // A size not counted shows on the LIMITS page: the build says why already
+                    if (!reply.ok && request?.do !== "size") error(reply.error);
                     // The runtime closing first leaves nobody to answer
                     if (!child.stdin.destroyed && child.stdin.writable) {
                         child.stdin.write(replyLine(reply));

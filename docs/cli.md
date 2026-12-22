@@ -101,6 +101,11 @@ serve`](#dithrkit-serve-port) does, to this machine only, and opens it in the
 browser. It asks for port 8080 and takes another when that one is in use; the
 page is served until `dithrkit dev` ends.
 
+The [LIMITS page](editor.md#limits) shows how large the cart file is. `dithrkit
+dev` counts it when the editor asks: when the project opens, and a second after
+the editor last saved a file. It builds the code minified in a folder of its own
+and packs the cart as export does, without writing anything to the project.
+
 ```bash
 dithrkit dev
 ```
@@ -117,6 +122,17 @@ from outside the project folder, other than a package in the `node_modules` of
 the project or of a folder above it. A local package linked into
 `node_modules` from elsewhere (a workspace link) resolves to a path outside
 both, so it fails too: copy it into the project, or install it as a package.
+
+After a build, the command says how large the cart file would be, as export
+packs it, of the 4 MiB the player opens:
+
+```text
+Cart file: 0.07 of 4 MiB, 0.07 as a cartridge picture
+```
+
+The cartridge picture is the cart after a picture of it, so it is the larger. A
+warning follows when either is past 4 MiB, as export would refuse it; the
+build is done all the same. With `--watch` the size is not counted.
 
 ```bash
 dithrkit build
@@ -219,7 +235,8 @@ no player and has no notices.
 `cart.json`, the built code, minified, the files `cart.json` names (the palette,
 sprite sheet, map and sound files) and everything under `assets/`. Its files are
 compressed, and the whole, with the picture of `--png`, may take at most 4 MiB:
-the player refuses a larger one. A file beside
+the player refuses a larger one. Export says how much of it each file takes
+(`Cart file created: build/my-game.dithr, 0.07 of 4 MiB`). A file beside
 `cart.json` that it doesn't name is left out: reference it from `cart.json` or
 move it under `assets/` to ship it. Export prints the list of files it ships.
 It never holds dot files, `node_modules/`, `build/` or symbolic links (a file

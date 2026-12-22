@@ -478,17 +478,18 @@ the editor's own player: an exported game on another machine has its own.
 [limits](cart-format.md#limits): a line for each, with a bar and how much of it is
 used.
 
-| Line        | What is counted                                                      |
-| ----------- | -------------------------------------------------------------------- |
-| Sprites     | The tiles the sprite sheet holds, of the sprites the engine can draw |
-| Maps        | The maps                                                             |
-| Largest map | The longer side of the largest map, in tiles                         |
-| Layers      | The layers of the map that has the most                              |
-| Objects     | The objects of the fullest object layer                              |
-| Sounds      | The sounds that have a note                                          |
-| Patterns    | The patterns that play a sound                                       |
-| Fonts       | The fonts of your own                                                |
-| Buttons     | The buttons the game has on the CART page                            |
+| Line        | What is counted                                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------- |
+| Sprites     | The tiles the sprite sheet holds, of the sprites the engine can draw                                          |
+| Maps        | The maps                                                                                                      |
+| Largest map | The longer side of the largest map, in tiles                                                                  |
+| Layers      | The layers of the map that has the most                                                                       |
+| Objects     | The objects of the fullest object layer                                                                       |
+| Sounds      | The sounds that have a note                                                                                   |
+| Patterns    | The patterns that play a sound                                                                                |
+| Fonts       | The fonts of your own                                                                                         |
+| Buttons     | The buttons the game has on the CART page                                                                     |
+| Cart file   | The cart as export packs it, as a cartridge picture, the largest file it makes, of the 4 MiB the player opens |
 
 A bar is gray while there is room, yellow from 80% (a limit used to the full is
 allowed), and red past the limit: the engine leaves out what is past it, such as
@@ -496,6 +497,11 @@ the sprites of a sheet past the last it draws. From 90% on, PROBLEMS lists the l
 too, and a press on its row shows the map it is of, or this page. The limits of one
 map (Largest map, Layers and Objects) it lists only past the limit: a map may use all
 of them, and the editor gives it no more.
+
+The cart file is counted by [`dithrkit dev`](cli.md#dithrkit-dev-cart-dir) when
+the project opens and a second after a file is saved, as building and packing it
+takes a moment. Its tip has the size of the `.dithr` file too. An editor started
+without `dithrkit dev` shows no count.
 
 The page counts what the project holds, not what the game does while it runs,
 such as how much it draws in a frame.

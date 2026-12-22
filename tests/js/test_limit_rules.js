@@ -84,4 +84,27 @@
         "The game has 30 of the 32 buttons it can have",
         "buttons",
     );
+
+    // The cart file: in MiB, rounded up so that just past the limit never reads as it
+    const MIB = 1024 * 1024;
+    const file = { kind: "cartFile", used: 3.9e6, most: 4 * MIB, alone: 300000 };
+    eq(limitText(file), "3.72 of 4 MiB", "a cart file");
+    eq(limitText({ ...file, used: 4 * MIB + 1 }), "4.01 of 4 MiB", "just past");
+    eq(limitWarns(file), true, "93% of a cart file");
+    eq(
+        limitProblemText(file),
+        "As a cartridge picture the cart takes 3.72 of the 4 MiB a cart file can",
+        "cart file",
+    );
+    eq(
+        limitTip(file),
+        "The cart as export packs it, as a cartridge picture: the largest file it makes. " +
+            "As a .dithr file, 0.29 MiB. Counted when a file is saved",
+        "a cart file's tip has the .dithr file",
+    );
+    // One not counted says why, and is no problem
+    const none = { kind: "cartFile", used: 0, most: 0, none: "only dithrkit dev counts it" };
+    eq(limitText(none), "-", "not counted");
+    eq(limitWarns(none), false, "not counted is no problem");
+    eq(limitTip(none), "Not counted: only dithrkit dev counts it", "why not");
 })();

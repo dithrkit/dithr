@@ -222,15 +222,17 @@ function reportOutsideInputs(outside) {
  * Returns true on success, false on failure.
  *
  * @param {string} cartDir
- * @param {{ minify?: boolean, outFile?: string }} [options]  `outFile` is an
- *   absolute path to write the bundle to instead of the project's dist/
+ * @param {{ minify?: boolean, outFile?: string, quiet?: boolean }} [options]  `outFile`
+ *   is an absolute path to write the bundle to instead of the project's dist/;
+ *   `quiet` prints nothing, not even why the build failed
  */
 function buildSync(cartDir, options = {}) {
+    const say = options.quiet ? () => {} : (line) => console.error(line);
     let info;
     try {
         info = detectBuild(cartDir);
     } catch (error) {
-        console.error(error.message);
+        say(error.message);
         return false;
     }
     if (!info) return true; // no build needed
@@ -238,7 +240,7 @@ function buildSync(cartDir, options = {}) {
 
     const esbuildBin = findEsbuild();
     if (!esbuildBin) {
-        console.error("esbuild not found. Install @dithrkit/sdk or run npm install.");
+        say("esbuild not found. Install @dithrkit/sdk or run npm install.");
         return false;
     }
 
@@ -248,16 +250,16 @@ function buildSync(cartDir, options = {}) {
     try {
         const { command, args } = esbuildCommand(
             esbuildBin,
-            esbuildArgs(info, { ...options, metafile: meta.file }),
+            esbuildArgs(info, { minify: options.minify, metafile: meta.file }),
         );
         const result = spawnSync(command, args, {
-            stdio: "inherit",
+            stdio: options.quiet ? "ignore" : "inherit",
             cwd: cartDir,
         });
         if (result.status !== 0) return false;
         const outside = checkInputs(meta.file, cartDir, info.outFile);
         if (outside.length > 0) {
-            reportOutsideInputs(outside);
+            if (!options.quiet) reportOutsideInputs(outside);
             return false;
         }
         return true;

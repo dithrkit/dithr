@@ -24,7 +24,8 @@ export type LimitKind =
     | 'sounds'
     | 'patterns'
     | 'fonts'
-    | 'buttons';
+    | 'buttons'
+    | 'cartFile';
 
 /** One limit and how much of it the project uses. */
 export interface LimitCount {
@@ -34,6 +35,17 @@ export interface LimitCount {
     /** The map, and the layer, the count is of, for a limit of one map or layer. */
     map?: string;
     layer?: string;
+    /** Of the cart file: the bytes of the .dithr file, where `used` is the cartridge picture's. */
+    alone?: number;
+    /** Why the count is not known, when it is not: it counts as nothing used. */
+    none?: string;
+}
+
+const MIB = 1024 * 1024;
+
+/** Bytes in MiB with two decimals, rounded up as the player rounds them. */
+export function mibText(bytes: number): string {
+    return (Math.ceil((bytes * 100) / MIB) / 100).toFixed(2);
 }
 
 /** The name of each limit, as its row says it. */
@@ -47,6 +59,7 @@ export const LIMIT_NAMES: Record<LimitKind, string> = {
     patterns: 'Patterns',
     fonts: 'Fonts',
     buttons: 'Buttons',
+    cartFile: 'Cart file',
 };
 
 /** How a limit is. */
@@ -66,6 +79,7 @@ const OF_A_MAP: readonly LimitKind[] = ['mapSize', 'layers', 'objects'];
 export function limitWarns(count: LimitCount): boolean {
     const { kind, used, most } = count;
 
+    if (count.none !== undefined) return false;
     if (OF_A_MAP.includes(kind)) return used > most;
     return most > 0 && used >= most * PROBLEM_AT;
 }
@@ -79,6 +93,8 @@ export function limitBarW(used: number, most: number, w: number): number {
 
 /** What a row says of its count: `330 of 2048`, `320 of 1024 tiles`. */
 export function limitText(count: LimitCount): string {
+    if (count.none !== undefined) return '-';
+    if (count.kind === 'cartFile') return `${mibText(count.used)} of ${count.most / MIB} MiB`;
     const unit = count.kind === 'mapSize' ? ' tiles' : '';
     return `${count.used} of ${count.most}${unit}`;
 }
@@ -110,6 +126,13 @@ export function limitTip(count: LimitCount): string {
             return 'Fonts in cart.json';
         case 'buttons':
             return "The game's buttons, in cart.json";
+        case 'cartFile':
+            if (count.none !== undefined) return `Not counted: ${count.none}`;
+            return (
+                'The cart as export packs it, as a cartridge picture: the largest file it ' +
+                `makes. As a .dithr file, ${mibText(count.alone ?? 0)} MiB. Counted when a ` +
+                'file is saved'
+            );
     }
 }
 
@@ -136,5 +159,7 @@ export function limitProblemText(count: LimitCount): string {
             return `The cart has ${used} of the ${most} fonts it can have`;
         case 'buttons':
             return `The game has ${used} of the ${most} buttons it can have`;
+        case 'cartFile':
+            return `As a cartridge picture the cart takes ${mibText(used)} of the ${most / MIB} MiB a cart file can`;
     }
 }
