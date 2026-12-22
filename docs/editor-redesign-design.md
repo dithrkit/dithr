@@ -127,8 +127,8 @@ cart sounds, so they are better done before a release than after it.
 
 - Every tab
     - Themes: the editor sets its own interface colours (about 32), then Light,
-      High contrast and a theme file of your own. _Built:_ the 30 roles, and
-      Dark, the wireframes' colours.
+      High contrast and a theme file of your own. _Built:_ the 30 roles; Dark,
+      Light and High contrast, chosen with THEME in the settings.
     - HISTORY.
     - The panel: PROBLEMS for sprites, maps, sounds and music; USES;
       PERFORMANCE, with the frame's time on the GAME tab's bar; what each page

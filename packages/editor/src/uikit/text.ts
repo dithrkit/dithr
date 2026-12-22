@@ -4,7 +4,29 @@
 // own, each one character wide: `…` for text that was cut, and `·` between a
 // name and its key.
 
-import { caps } from './theme.js';
+import { caps, theme } from './theme.js';
+
+/** Whether what is drawn now lies on a fill of `on`, as a chosen row of a list does. */
+let onFill = false;
+
+/**
+ * Say whether what is drawn next lies on a fill of `on`. While it does, text
+ * and marks drawn in text, textDim or textOff are drawn in onText, the colour
+ * a theme makes to be read on `on`. Gives what was said before.
+ */
+export function drawingOnOn(on: boolean): boolean {
+    const was = onFill;
+    onFill = on;
+    return was;
+}
+
+/** The colour to draw text in: on a fill of `on`, the text colours are onText. */
+export function ink(col: number): number {
+    if (!onFill) return col;
+    return col === theme.text || col === theme.textDim || col === theme.textOff
+        ? theme.onText
+        : col;
+}
 
 /** A character's advance in the font in use: the fonts are fixed-width. */
 export function charW(): number {
@@ -22,7 +44,8 @@ export function textMid(y: number, h: number): number {
 }
 
 /** Print a line of text, drawing the kit's own marks. */
-export function print(text: string, x: number, y: number, col: number): void {
+export function print(text: string, x: number, y: number, colour: number): void {
+    const col = ink(colour);
     const adv = charW();
     let from = 0;
     for (let at = 0; at <= text.length; at++) {
@@ -89,7 +112,8 @@ export function edge(rect: DithrRect, col: number): void {
 }
 
 /** Draw a picture of one colour from its rows of lit pixels, [x, y, length], at a corner. */
-export function drawRuns(runs: number[][], x: number, y: number, col: number): void {
+export function drawRuns(runs: number[][], x: number, y: number, colour: number): void {
+    const col = ink(colour);
     for (const [runX, runY, len] of runs) {
         gfx.line(x + runX, y + runY, x + runX + len - 1, y + runY, col);
     }

@@ -1360,6 +1360,45 @@ function fillIndex(x, y, col) {
 
 // ─── List and fold row ───────────────────────────────────────────────────────
 
+// A chosen row is drawn on `on`: its text is in onText, whatever the row asks
+// for, but a button with a fill of its own keeps its colours
+(function () {
+    var inks = function (text) {
+        return drawn
+            .filter(function (op) {
+                return op[0] === "print" && op[1] === text;
+            })
+            .map(function (op) {
+                return op[4];
+            })
+            .join();
+    };
+    var scene = function () {
+        kit.list("ink", ui.rect(10, 10, 120, 48), 3, 1, function (row, box) {
+            kit.print("row" + row, box.x, box.y, row === 2 ? T.textOff : T.text);
+            kit.print("dim" + row, box.x + 40, box.y, T.textDim);
+            kit.print("bad" + row, box.x + 70, box.y, T.error);
+            if (row === 1) kit.button("ink:go", ui.rect(box.x + 90, box.y, 20, 12), "GO");
+        });
+        kit.print("after", 0, 0, T.text);
+    };
+
+    point(300, 300);
+    frame(scene);
+    assertEq(inks("row0") + "/" + inks("dim0"), T.text + "/" + T.textDim, "a row not chosen");
+    assertEq(inks("row1") + "/" + inks("dim1"), T.onText + "/" + T.onText, "the chosen row");
+    assertEq(inks("bad1"), String(T.error), "a colour that is not text's is kept");
+    assertEq(inks("GO"), String(T.text), "a button keeps its own");
+    assertEq(inks("row2"), String(T.textOff));
+    assertEq(inks("after"), String(T.text), "and after the list, text is text again");
+    // Outside a list nothing is changed, and the switch says what it was
+    assertEq(kit.ink(T.textDim), T.textDim);
+    assert(!kit.drawingOnOn(true));
+    assertEq(kit.ink(T.textDim), T.onText);
+    assertEq(kit.ink(T.mark1), T.mark1);
+    assert(kit.drawingOnOn(false));
+})();
+
 (function () {
     var L = ui.rect(10, 10, 100, 60); // five rows of 12
     var chosen = 2;

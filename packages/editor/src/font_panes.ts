@@ -281,7 +281,7 @@ export function drawLettersPane(
             kit.label(cell, text, {
                 align: 'center',
                 cut: false,
-                col: isChosen ? kit.theme.textDim : drawn,
+                col: isChosen ? kit.theme.onText : drawn,
             });
             return;
         }

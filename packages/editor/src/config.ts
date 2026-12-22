@@ -122,7 +122,8 @@ export const UI_NONE = 0;
 
 /**
  * The few things that look the same in every theme, in the interface layer's
- * fixed colours: the keys of a keyboard, and the black a game is shown on.
+ * fixed colours: the keys of a keyboard, a number on one of the project's
+ * colours, and the black a game is shown on.
  */
 export const FIXED_BLACK = 1;
 export const FIXED_GREY = 9;

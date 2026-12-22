@@ -4,7 +4,7 @@
 // the choice of one among several, the tick box.
 
 import { ControlOpts, control, focus } from './core.js';
-import { edge, fill, print, textMid, textW } from './text.js';
+import { drawingOnOn, edge, fill, ink, print, textMid, textW } from './text.js';
 import { size, theme } from './theme.js';
 
 /** A picture of one colour, `size.icon` square, as rows of lit pixels: [x, y, length]. */
@@ -83,7 +83,10 @@ export function drawButton(
     } else if (opts.disabled) {
         back = theme.raised;
     }
+    // A button with a fill of its own keeps its colours on a chosen row
+    const was = drawingOnOn(false);
     if (back >= 0) fill(rect, back);
+    else drawingOnOn(was);
     if (focus() === id) edge(rect, theme.focus);
 
     const iconW = opts.icon ? size.icon : 0;
@@ -92,11 +95,12 @@ export function drawButton(
     if (opts.icon) {
         const top = rect.y + Math.floor((rect.h - size.icon) / 2);
         for (const [runX, runY, len] of opts.icon) {
-            gfx.line(left + runX, top + runY, left + runX + len - 1, top + runY, col);
+            gfx.line(left + runX, top + runY, left + runX + len - 1, top + runY, ink(col));
         }
         left += iconW + size.gap;
     }
     if (shown) print(shown, left, textMid(rect.y, rect.h), col);
+    drawingOnOn(was);
 }
 
 /**

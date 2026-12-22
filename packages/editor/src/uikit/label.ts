@@ -4,7 +4,7 @@
 // `…`, and the whole text is then its tip.
 
 import { tipOver } from './core.js';
-import { cutText, print, textMid, textW } from './text.js';
+import { cutText, ink, print, textMid, textW } from './text.js';
 import { caps, theme } from './theme.js';
 
 /** What a label takes. */
@@ -45,7 +45,7 @@ export function label(rect: DithrRect, text: string, opts: LabelOpts = {}): void
     print(shown, left, top, col);
     if (opts.kind === 'link') {
         const under = top + caps.top + caps.h + 1;
-        gfx.line(left, under, left + textW(shown) - 2, under, col);
+        gfx.line(left, under, left + textW(shown) - 2, under, ink(col));
     }
     if (shown !== text) tipOver(rect, text);
 }

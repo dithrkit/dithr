@@ -2402,10 +2402,10 @@ static void test_settings_screen(void)
     // Up and Down choose a setting, within the list
     prv_tap(con, SDL_SCANCODE_UP);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsRow"), "0");
-    for (int row = 0; row < 5; ++row) {
+    for (int row = 0; row < 6; ++row) {
         prv_tap(con, SDL_SCANCODE_DOWN);
     }
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsRow"), "4");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsRow"), "5");
 
     // Right on the indent writes it into cart.json, and nothing else changes there
     (void)prv_js(con, "st.settingsRow = 1; 0");
@@ -2459,7 +2459,7 @@ static void test_settings_screen(void)
                " catch (e) { return e.name } }).join() + ',' + dev.uiScale(1.5)"),
         "RangeError,RangeError,RangeError,RangeError,1");
     // The UI scale goes as far as the window shows: 1x in 960x500
-    (void)prv_js(con, "st.settingsRow = 4; 0");
+    (void)prv_js(con, "st.settingsRow = 5; 0");
     prv_tap(con, SDL_SCANCODE_RIGHT);
     prv_tap(con, SDL_SCANCODE_RIGHT);
     DTR_ASSERT_EQ_STR(prv_js(con, "settings.uiScaleSetting()"), "1");
@@ -5145,6 +5145,59 @@ static void test_palette_editing(void)
                       "true");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.palDirty + ',' + st.sprDirty"), "false,false");
     DTR_ASSERT_EQ_STR(prv_js(con, "sys.readFile('sprites.hex').slice(0, 6)"), "080504");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// THEME, in the settings' WINDOW group, changes every colour of the editor at once, and is
+// kept for every project. A theme this version does not know is kept, and Dark is used
+static void test_theme_setting(void)
+{
+    dtr_console_t  *con = prv_open();
+    dtr_graphics_t *layer;
+
+    prv_frames(con, 1);
+    layer = con->graphics->overlay;
+    // The settings file, which a console has no host to keep
+    (void)prv_js(con,
+                 "globalThis.kept = undefined;"
+                 "dev.settings = (text) => text === undefined ? kept : ((kept = text), true); 0");
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    DTR_ASSERT_EQ_STR(prv_js(con, "settings.themeSetting()"), "dark");
+    prv_click_button(con, "settings:4:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[settings.themeSetting(), st.settingsRow, st.msg].join()"),
+                      "light,4,Theme: Light");
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0xFFFFFFFFu);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "text")], (int64_t)0x1A1D24FFu);
+    // A number on one of the project's colours keeps the fixed white or black, in every theme
+    (void)prv_js(con, "st.settingsOpen = false; st.activeTab = 2; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(prv_count_in(layer, (int[4]){0, 0, 960, 500}, 10) > 0);
+    (void)prv_js(con, "st.activeTab = 0; st.settingsOpen = true; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.parse(kept).theme"), "light");
+    // Right steps to the next, and the last is as far as it goes
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "settings.themeSetting()"), "high-contrast");
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0x000000FFu);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "on")], (int64_t)0xFFFF00FFu);
+    DTR_ASSERT(prv_count_in(layer, (int[4]){0, 0, 960, 500}, prv_role(con, "on")) > 0);
+
+    // Read again as the editor starts
+    (void)prv_js(con, "themes.useTheme(themes.DARK); settings.loadUserSettings(); 0");
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "on")], (int64_t)0xFFFF00FFu);
+    // One it does not know: Dark, and the name is kept when another setting is saved
+    (void)prv_js(con, "kept = '{\"theme\": \"dusk\"}'; settings.loadUserSettings(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "settings.themeSetting()"), "dusk");
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0x0B0D12FFu);
+    prv_click_button(con, "settings:0:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[JSON.parse(kept).theme, config.CODE_FONT].join()"), "dusk,md");
+    // ... and it shows as Dark, from which Right goes to Light
+    (void)prv_js(con, "st.settingsRow = 4; 0");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "settings.themeSetting()"), "light");
 
     prv_close(con);
     DTR_PASS();
@@ -21426,6 +21479,7 @@ int main(void)
     DTR_RUN_TEST(test_sheet_marks_empty_sprites);
     DTR_RUN_TEST(test_palette_editing);
     DTR_RUN_TEST(test_theme_colours);
+    DTR_RUN_TEST(test_theme_setting);
     DTR_RUN_TEST(test_colour_picker);
     DTR_RUN_TEST(test_help_covers_the_content);
     DTR_RUN_TEST(test_help_lists_the_keys);
