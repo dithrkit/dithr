@@ -66,6 +66,11 @@
     eq(sound('"4"'), '{"audio":{"enabled":true}}', "a text of a number");
     eq(sound('"x"'), '{"audio":{"enabled":false}}', "a text of none is 0");
     eq(sound("null"), '{"audio":{"enabled":true}}', "null is none, so on");
+    eq(
+        sound('{"valueOf": 1, "toString": 1}'),
+        '{"audio":{"enabled":true}}',
+        "no number at all is the default, on",
+    );
 
     // Left: a section with the new name already (the engine reads that), and what is no object
     for (const text of [

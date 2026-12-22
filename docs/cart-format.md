@@ -160,7 +160,9 @@ my-game/
 
 Two members had other names. A `cart.json` with an old name still loads as it
 did, and the editor gives the member its new name, where it is, the next time it
-writes `cart.json`. If a section has both, the new name is read.
+changes `cart.json` itself (the CART page, a file it names, the format). A
+`cart.json` you save from the CODE tab is kept as you typed it. If a section has
+both, the new name is read.
 
 | Was                      | Is now           | Note                              |
 | ------------------------ | ---------------- | --------------------------------- |

@@ -55,7 +55,13 @@ function ownMember(object: object, name: string): unknown {
  * number as JS_ToInt32 makes it, 0 being off; absent or null, on.
  */
 function channelsOn(channels: unknown): boolean {
-    return channels === undefined || channels === null || (Number(channels) | 0) !== 0;
+    if (channels === undefined || channels === null) return true;
+    try {
+        return (Number(channels) | 0) !== 0;
+    } catch {
+        // An object that is no number at all: the engine keeps its default, on
+        return true;
+    }
 }
 
 /**

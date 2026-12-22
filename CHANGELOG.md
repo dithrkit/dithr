@@ -59,8 +59,9 @@ editor's GAME tab, where it gives the keyboard back to the editor.
 
 Two members of `cart.json` have new names: `input.default_mappings` is `input.mappings`,
 and `audio.channels` is `audio.enabled`, `true` or `false`. The old names still load,
-and the editor writes the new ones the next time it writes `cart.json`; 0.14 and earlier
-don't know the new names, so a project they open after that has no buttons. `sys.config`
+and the editor writes the new ones the next time it changes `cart.json` itself (the CART
+page, a file it names, the format); 0.14 and earlier don't know the new names, so a
+project they open after that has no buttons, and plays sound even with `"enabled": false`. `sys.config`
 takes the paths as `cart.json` names them: `sprites.tileW`, `sprites.tileH` and
 `audio.enabled` (`true` or `false`), where it took `sprites.tile_w`, `sprites.tile_h` and
 `audio.channels`, which now give `undefined`; `sys.config()` has the same names.
@@ -266,7 +267,7 @@ folder: update everyone who works on a project together.
   `input.default_mappings`, the one name in snake case, and `audio.channels`, a number
   of which only 0 meant anything (off): the synth always has 4 channels. The old names
   still load, with the new one read when a section has both, and the editor gives a
-  member its new name, where it is, the next time it writes `cart.json`. New projects
+  member its new name, where it is, the next time it changes `cart.json` itself. New projects
   and the examples have the new names. **Breaking:** `sys.config` takes `cart.json`'s
   own paths, `sprites.tileW`, `sprites.tileH` and `audio.enabled`, in place of
   `sprites.tile_w`, `sprites.tile_h` and `audio.channels`.
