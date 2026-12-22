@@ -299,6 +299,14 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   under the names now follows the flag that has the keys, and has the question a map
   is asked too: `gfx.fget(n, 3), or map.flag(cx, cy, 3) on a map`.
 
+### Performance
+
+- **Lamplighter lays its dark about seven times faster.** Each lamp is asked only about
+  the cells of a row it reaches, as Gravebell's dark rooms do, not every cell of the screen
+  about every lamp. Drawing a frame took 0.95 ms and now takes 0.13 ms, and 1.60 ms with
+  more lamps in view and now 0.17 ms (release build, Apple M3 Pro). The screen is the same
+  to the pixel.
+
 ### Removed
 
 - **Breaking:** **`sys.stat` is gone.** It gave a value by a number, as Pico-8's `stat`
