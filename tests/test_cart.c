@@ -210,6 +210,31 @@ static void test_cart_parse_input(void)
     printf("  PASS test_cart_parse_input\n");
 }
 
+static void test_cart_parse_input_most_actions(void)
+{
+    dtr_cart_t *cart;
+    char        json[4096];
+    size_t      pos;
+
+    // One action more than is read: the first 32 are kept
+    pos = (size_t)SDL_snprintf(json, sizeof(json), "{\"input\":{\"default_mappings\":{");
+    for (int32_t i = 0; i <= DTR_CART_MAX_INPUT_ACTIONS; ++i) {
+        pos += (size_t)SDL_snprintf(
+            json + pos, sizeof(json) - pos, "%s\"act%d\":[\"KEY_Z\"]", i > 0 ? "," : "", (int)i);
+    }
+    SDL_strlcpy(json + pos, "}}}", sizeof(json) - pos);
+
+    cart = dtr_cart_create();
+    prv_setup();
+    DTR_ASSERT(dtr_cart_parse(cart, s_ctx, json, SDL_strlen(json)));
+    DTR_ASSERT_EQ_INT(DTR_CART_MAX_INPUT_ACTIONS, 32);
+    DTR_ASSERT_EQ_INT(cart->input.mapping_count, DTR_CART_MAX_INPUT_ACTIONS);
+    DTR_ASSERT_EQ_STR(cart->input.mappings[31].action, "act31");
+    prv_teardown();
+    dtr_cart_destroy(cart);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Parse invalid JSON
 // ------------------------------------------------------------------
@@ -441,10 +466,12 @@ static void test_cart_kv_max_keys(void)
     }
     DTR_ASSERT_EQ_INT(cart->kv_count, DTR_CART_MAX_KV);
 
-    // One more should be silently rejected
-    dtr_cart_save(cart, "overflow", "nope");
+    // One more is refused, and says so; a key in use still takes a new value
+    DTR_ASSERT_EQ_INT(dtr_cart_save(cart, "overflow", "nope"), DTR_CART_SAVE_FULL);
     DTR_ASSERT_EQ_INT(cart->kv_count, DTR_CART_MAX_KV);
     DTR_ASSERT(!dtr_cart_has_key(cart, "overflow"));
+    DTR_ASSERT_EQ_INT(dtr_cart_save(cart, "key0", "new"), DTR_CART_SAVE_CHANGED);
+    DTR_ASSERT_EQ_INT(dtr_cart_save(cart, "key0", "new"), DTR_CART_SAVE_SAME);
 
     dtr_cart_destroy(cart);
     DTR_PASS();
@@ -1165,15 +1192,10 @@ static void test_cart_persist_truncates_utf8_on_boundary(void)
     dtr_cart_t *cart;
     char       *dir;
     char        file[1024];
-    char        long_value[512];
     char        long_key[160];
     const char *loaded;
 
-    // Two-byte characters, longer than the value (256) and key (64) buffers
-    long_value[0] = '\0';
-    for (int i = 0; i < 200; ++i) {
-        SDL_strlcat(long_value, "\xC3\xA9", sizeof(long_value));
-    }
+    // Two-byte characters, longer than the key buffer (64)
     long_key[0] = '\0';
     for (int i = 0; i < 40; ++i) {
         SDL_strlcat(long_key, "\xC3\xA9", sizeof(long_key));
@@ -1181,7 +1203,7 @@ static void test_cart_persist_truncates_utf8_on_boundary(void)
 
     cart = dtr_cart_create();
     SDL_strlcpy(cart->meta.title, "dithr_test_persist_utf8", sizeof(cart->meta.title));
-    dtr_cart_save(cart, "name", long_value);
+    dtr_cart_save(cart, "name", "x");
     dtr_cart_save(cart, long_key, "v");
     dtr_cart_dset(cart, 3, 42.0);
     DTR_ASSERT(dtr_cart_persist_save(cart));
@@ -1193,16 +1215,13 @@ static void test_cart_persist_truncates_utf8_on_boundary(void)
     SDL_strlcpy(cart->meta.title, "dithr_test_persist_utf8", sizeof(cart->meta.title));
     DTR_ASSERT(dtr_cart_persist_load(cart));
     DTR_ASSERT_NEAR(dtr_cart_dget(cart, 3), 42.0, 0.001);
-    loaded = dtr_cart_load_key(cart, "name");
-    DTR_ASSERT_NOT_NULL(loaded);
-    DTR_ASSERT(SDL_strlen(loaded) > 0);
-    DTR_ASSERT(SDL_strlen(loaded) % 2 == 0);
-    DTR_ASSERT(SDL_strncmp(loaded, long_value, SDL_strlen(loaded)) == 0);
+    DTR_ASSERT_EQ_STR(dtr_cart_load_key(cart, "name"), "x");
     DTR_ASSERT_EQ_INT(cart->kv_count, 2);
     DTR_ASSERT(SDL_strlen(cart->kv_keys[1]) % 2 == 0);
     // The full long key still finds its truncated entry
-    DTR_ASSERT_NOT_NULL(dtr_cart_load_key(cart, long_key));
-    DTR_ASSERT_EQ_STR(dtr_cart_load_key(cart, long_key), "v");
+    loaded = dtr_cart_load_key(cart, long_key);
+    DTR_ASSERT_NOT_NULL(loaded);
+    DTR_ASSERT_EQ_STR(loaded, "v");
     dtr_cart_save(cart, long_key, "w");
     DTR_ASSERT_EQ_INT(cart->kv_count, 2);
     dtr_cart_destroy(cart);
@@ -1213,6 +1232,88 @@ static void test_cart_persist_truncates_utf8_on_boundary(void)
     SDL_RemovePath(file);
     SDL_RemovePath(dir);
     SDL_free(dir);
+    DTR_PASS();
+}
+
+static void test_cart_save_long_value_refused(void)
+{
+    dtr_cart_t *cart;
+    char       *fits;
+    char       *over;
+    size_t      most;
+
+    most = (size_t)DTR_CART_VAL_LEN - 1;
+    fits = SDL_malloc(most + 2);
+    over = SDL_malloc(most + 2);
+    DTR_ASSERT_NOT_NULL(fits);
+    DTR_ASSERT_NOT_NULL(over);
+    SDL_memset(fits, 'a', most);
+    fits[most] = '\0';
+    SDL_memset(over, 'b', most + 1);
+    over[most + 1] = '\0';
+
+    cart = dtr_cart_create();
+
+    // The longest value is kept whole
+    DTR_ASSERT_EQ_INT(dtr_cart_save(cart, "state", fits), DTR_CART_SAVE_CHANGED);
+    DTR_ASSERT_EQ_INT((int)SDL_strlen(dtr_cart_load_key(cart, "state")), (int)most);
+
+    // One byte more is refused, and the value before it stays
+    DTR_ASSERT_EQ_INT(dtr_cart_save(cart, "state", over), DTR_CART_SAVE_TOO_LONG);
+    DTR_ASSERT_EQ_STR(dtr_cart_load_key(cart, "state"), fits);
+
+    // A new key with a value too long is not added
+    DTR_ASSERT_EQ_INT(dtr_cart_save(cart, "other", over), DTR_CART_SAVE_TOO_LONG);
+    DTR_ASSERT(!dtr_cart_has_key(cart, "other"));
+    DTR_ASSERT_EQ_INT(cart->kv_count, 1);
+
+    dtr_cart_destroy(cart);
+    SDL_free(fits);
+    SDL_free(over);
+    DTR_PASS();
+}
+
+static void test_cart_persist_load_cuts_long_value(void)
+{
+    dtr_cart_t *cart;
+    char       *dir;
+    char        file[1024];
+    char       *json;
+    size_t      cap;
+    size_t      pos;
+    const char *loaded;
+
+    // A save.json edited by hand, with a value of 2500 two-byte characters
+    cap  = 6000;
+    json = SDL_malloc(cap);
+    DTR_ASSERT_NOT_NULL(json);
+    pos = (size_t)SDL_snprintf(json, cap, "{\"dslots\":[],\"kv\":{\"long\":\"");
+    for (int i = 0; i < 2500; ++i) {
+        json[pos++] = (char)0xC3;
+        json[pos++] = (char)0xA9;
+    }
+    SDL_strlcpy(json + pos, "\"}}", cap - pos);
+
+    dir = dtr_cart_save_root("dithr_test_persist_cut-0000000000000000", true);
+    DTR_ASSERT_NOT_NULL(dir);
+    SDL_snprintf(file, sizeof(file), "%ssave.json", dir);
+    DTR_ASSERT(SDL_SaveFile(file, json, SDL_strlen(json)));
+
+    cart = dtr_cart_create();
+    SDL_strlcpy(cart->meta.title, "dithr_test_persist_cut", sizeof(cart->meta.title));
+    DTR_ASSERT(dtr_cart_persist_load(cart));
+    loaded = dtr_cart_load_key(cart, "long");
+    DTR_ASSERT_NOT_NULL(loaded);
+    // Cut between characters, to fit
+    DTR_ASSERT(SDL_strlen(loaded) < DTR_CART_VAL_LEN);
+    DTR_ASSERT(SDL_strlen(loaded) > DTR_CART_VAL_LEN - 3);
+    DTR_ASSERT(SDL_strlen(loaded) % 2 == 0);
+    dtr_cart_destroy(cart);
+
+    SDL_RemovePath(file);
+    SDL_RemovePath(dir);
+    SDL_free(dir);
+    SDL_free(json);
     DTR_PASS();
 }
 
@@ -1666,6 +1767,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_parse_scale_mode);
     DTR_RUN_TEST(test_cart_parse_meta);
     DTR_RUN_TEST(test_cart_parse_input);
+    DTR_RUN_TEST(test_cart_parse_input_most_actions);
     DTR_RUN_TEST(test_cart_parse_invalid_json);
     DTR_RUN_TEST(test_cart_validate_defaults);
     DTR_RUN_TEST(test_cart_validate_clamp_width);
@@ -1705,6 +1807,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_persist_title_cannot_escape_pref_dir);
     DTR_RUN_TEST(test_cart_persist_escapes_values);
     DTR_RUN_TEST(test_cart_persist_truncates_utf8_on_boundary);
+    DTR_RUN_TEST(test_cart_save_long_value_refused);
+    DTR_RUN_TEST(test_cart_persist_load_cuts_long_value);
     DTR_RUN_TEST(test_cart_persist_round_trip);
     DTR_RUN_TEST(test_cart_persist_empty);
     DTR_RUN_TEST(test_cart_persist_load_missing);

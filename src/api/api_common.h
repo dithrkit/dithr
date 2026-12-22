@@ -182,6 +182,14 @@ JSValue dtr_map_level_to_js(JSContext *ctx, const dtr_map_level_t *level, bool t
 JSValue
 dtr_api_save_file(JSContext *ctx, const char *what, const char *rel, const char *text, size_t len);
 
+/**
+ * \brief           Warn the game's author: in the log, and in the editor's console
+ *                  when the game runs in it
+ * \param[in]       fmt: printf format of the text
+ */
+void dtr_api_warn(JSContext *ctx, SDL_PRINTF_FORMAT_STRING const char *fmt, ...)
+    SDL_PRINTF_VARARG_FUNC(2);
+
 // Per-namespace registration functions
 void dtr_gfx_api_register(JSContext *ctx, JSValue global);
 void dtr_map_api_register(JSContext *ctx, JSValue global);

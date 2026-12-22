@@ -3942,8 +3942,9 @@ void dtr_gfx_map_draw_small(dtr_graphics_t *gfx,
 
 void dtr_gfx_dl_begin(dtr_graphics_t *gfx)
 {
-    gfx->draw_list.count  = 0;
-    gfx->draw_list.active = true;
+    gfx->draw_list.count   = 0;
+    gfx->draw_list.dropped = 0;
+    gfx->draw_list.active  = true;
 }
 
 static int prv_draw_cmd_cmp(const void *a, const void *b)
@@ -3972,7 +3973,8 @@ void dtr_gfx_dl_spr(dtr_graphics_t *gfx,
     dtr_draw_cmd_t *cmd;
 
     if (gfx->draw_list.count >= CONSOLE_MAX_DRAW_CMDS) {
-        fprintf(stderr, "Draw list: max commands reached, dropping command\n");
+        // Counted, for gfx.dlEnd to warn of: the list is full until it ends
+        ++gfx->draw_list.dropped;
         return;
     }
     cmd            = &gfx->draw_list.cmds[gfx->draw_list.count];
@@ -4003,7 +4005,8 @@ void dtr_gfx_dl_sspr(dtr_graphics_t *gfx,
     dtr_draw_cmd_t *cmd;
 
     if (gfx->draw_list.count >= CONSOLE_MAX_DRAW_CMDS) {
-        fprintf(stderr, "Draw list: max commands reached, dropping command\n");
+        // Counted, for gfx.dlEnd to warn of: the list is full until it ends
+        ++gfx->draw_list.dropped;
         return;
     }
     cmd            = &gfx->draw_list.cmds[gfx->draw_list.count];
@@ -4036,7 +4039,8 @@ void dtr_gfx_dl_nine_slice(dtr_graphics_t *gfx,
     dtr_draw_cmd_t *cmd;
 
     if (gfx->draw_list.count >= CONSOLE_MAX_DRAW_CMDS) {
-        fprintf(stderr, "Draw list: max commands reached, dropping command\n");
+        // Counted, for gfx.dlEnd to warn of: the list is full until it ends
+        ++gfx->draw_list.dropped;
         return;
     }
     cmd                      = &gfx->draw_list.cmds[gfx->draw_list.count];
@@ -4067,7 +4071,8 @@ void dtr_gfx_dl_spr_rot(dtr_graphics_t *gfx,
     dtr_draw_cmd_t *cmd;
 
     if (gfx->draw_list.count >= CONSOLE_MAX_DRAW_CMDS) {
-        fprintf(stderr, "Draw list: max commands reached, dropping command\n");
+        // Counted, for gfx.dlEnd to warn of: the list is full until it ends
+        ++gfx->draw_list.dropped;
         return;
     }
     cmd                  = &gfx->draw_list.cmds[gfx->draw_list.count];
@@ -4096,7 +4101,8 @@ void dtr_gfx_dl_spr_affine(dtr_graphics_t *gfx,
     dtr_draw_cmd_t *cmd;
 
     if (gfx->draw_list.count >= CONSOLE_MAX_DRAW_CMDS) {
-        fprintf(stderr, "Draw list: max commands reached, dropping command\n");
+        // Counted, for gfx.dlEnd to warn of: the list is full until it ends
+        ++gfx->draw_list.dropped;
         return;
     }
     cmd                   = &gfx->draw_list.cmds[gfx->draw_list.count];
@@ -4113,14 +4119,18 @@ void dtr_gfx_dl_spr_affine(dtr_graphics_t *gfx,
     ++gfx->draw_list.count;
 }
 
-void dtr_gfx_dl_end(dtr_graphics_t *gfx)
+int32_t dtr_gfx_dl_end(dtr_graphics_t *gfx)
 {
     int32_t cnt;
+    int32_t dropped;
 
-    gfx->draw_list.active = false;
-    cnt                   = gfx->draw_list.count;
+    // Counted again from here, as dlSpr and the rest don't need a dlBegin
+    dropped                = gfx->draw_list.dropped;
+    gfx->draw_list.dropped = 0;
+    gfx->draw_list.active  = false;
+    cnt                    = gfx->draw_list.count;
     if (cnt == 0) {
-        return;
+        return dropped;
     }
 
     /*
@@ -4247,6 +4257,7 @@ void dtr_gfx_dl_end(dtr_graphics_t *gfx)
     }
 
     gfx->draw_list.count = 0;
+    return dropped;
 }
 
 // ------------------------------------------------------------------

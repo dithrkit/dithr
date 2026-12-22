@@ -13,7 +13,7 @@ extern "C" {
 #endif // __cplusplus
 
 #ifndef CONSOLE_MAX_TWEENS
-#define CONSOLE_MAX_TWEENS 64
+#define CONSOLE_MAX_TWEENS 256 // At most 256: a handle keeps the slot in 8 bits
 #endif
 
 #ifndef CONSOLE_MAX_TWEEN_SEQS
@@ -68,6 +68,7 @@ typedef struct dtr_tween {
         uint32_t gen;      /**< Bumped each time the slot is given to a new sequence */
     } seqs[CONSOLE_MAX_TWEEN_SEQS];
     int32_t seq_count; /**< High-water mark for sequence scan */
+    bool    warned;    /**< tween.start has warned that every slot is running */
 } dtr_tween_t;
 
 // ---- Easing (stateless) ------------------------------------------------

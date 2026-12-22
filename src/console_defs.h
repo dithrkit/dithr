@@ -86,9 +86,9 @@
 #define CONSOLE_MAX_FONTS     16
 #define CONSOLE_MAX_FONT_SIZE 32 // Width and height of a letter, in pixels
 
-// Draw list
+// Draw list: room for a sprite for each of an object layer's objects, twice over
 #ifndef CONSOLE_MAX_DRAW_CMDS
-#define CONSOLE_MAX_DRAW_CMDS 1024
+#define CONSOLE_MAX_DRAW_CMDS 4096
 #endif
 
 // Runtime

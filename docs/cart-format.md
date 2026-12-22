@@ -165,10 +165,10 @@ noted, reset to the default), with a log message for some.
 | `timing.fps`                    | 15 to 60                                                                 |
 | `timing.ups`                    | 15 to 240                                                                |
 | `sprites.tileW`, `tileH`        | 4 to 64; otherwise 8                                                     |
-| `input.default_mappings`        | 16 actions, each with up to 8 bindings; the rest are ignored             |
+| `input.default_mappings`        | 32 actions, each with up to 8 bindings; the rest are ignored             |
 | `maps`                          | 32 maps                                                                  |
 | `fonts`                         | 16 fonts; the rest are not loaded                                        |
-| `cart.save` keys and values     | 64 keys of up to 63 bytes, with values of up to 255 bytes                |
+| `cart.save` keys and values     | 64 keys of up to 63 bytes, with values of up to 4095 bytes               |
 | `cart.dset` slots               | 64 numeric slots, numbered 0 to 63                                       |
 
 The build limits (`maps` and the JS limits above) are CMake
@@ -642,7 +642,8 @@ different address starts with no saves.
 
 The hash is a 64-bit FNV-1a, which keeps carts apart but is not a secret. Two
 different carts with the same title at the same path (one replacing the other
-in place) share saves. A save file over 1 MiB is not loaded.
+in place) share saves. A save file over 2 MiB is not loaded; the largest a cart
+can write is about 1.6 MiB.
 
 ## Scaffolding a new cart
 

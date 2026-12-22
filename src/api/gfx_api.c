@@ -996,10 +996,22 @@ static JSValue js_gfx_dl_begin(JSContext *ctx, JSValueConst this_val, int argc, 
 
 static JSValue js_gfx_dl_end(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
+    dtr_graphics_t *gfx;
+    int32_t         dropped;
+
     (void)this_val;
     (void)argc;
     (void)argv;
-    dtr_gfx_dl_end(GFX(ctx));
+    gfx     = GFX(ctx);
+    dropped = dtr_gfx_dl_end(gfx);
+    // Once a run: a game that overflows does so every frame
+    if (dropped > 0 && !gfx->draw_list.warned) {
+        gfx->draw_list.warned = true;
+        dtr_api_warn(ctx,
+                     "gfx.dlEnd: %d draws did not fit in the list of %d, and were not drawn",
+                     (int)dropped,
+                     CONSOLE_MAX_DRAW_CMDS);
+    }
     return JS_UNDEFINED;
 }
 

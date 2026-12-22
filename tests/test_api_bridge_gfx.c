@@ -133,6 +133,30 @@ static void test_gfx_cls(void)
     DTR_PASS();
 }
 
+static void test_gfx_dl_end_warns_once(void)
+{
+    test_ctx_t *tc = prv_setup();
+    char        code[160];
+
+    prv_register(tc, dtr_gfx_api_register);
+    // A full list draws without a warning
+    SDL_snprintf(code,
+                 sizeof(code),
+                 "gfx.dlBegin(); for (let i = 0; i < %d; i++) gfx.dlSpr(0, 0, 0, 0); gfx.dlEnd()",
+                 CONSOLE_MAX_DRAW_CMDS);
+    prv_eval_void(tc, code);
+    DTR_ASSERT(!tc->con.graphics->draw_list.warned);
+    // One more is dropped, and warned of
+    SDL_snprintf(code,
+                 sizeof(code),
+                 "gfx.dlBegin(); for (let i = 0; i <= %d; i++) gfx.dlSpr(0, 0, 0, 0); gfx.dlEnd()",
+                 CONSOLE_MAX_DRAW_CMDS);
+    prv_eval_void(tc, code);
+    DTR_ASSERT(tc->con.graphics->draw_list.warned);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_gfx_pset_pget(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -2098,6 +2122,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_tilemap_leaves_no_pending_exception);
     DTR_RUN_TEST(test_gfx_tilemap_buffer_freed_by_cart_js);
     DTR_RUN_TEST(test_ui_with_group_at_depth_limit);
+    DTR_RUN_TEST(test_gfx_dl_end_warns_once);
 
     DTR_TEST_END();
 }

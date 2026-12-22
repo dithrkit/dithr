@@ -13,7 +13,7 @@ import { removeMember, renameMember, setMember } from './json_edit.js';
 const MAPPINGS = ['input', 'default_mappings'];
 
 /** The most buttons the engine reads, and the most bindings of one: the rest are ignored. */
-export const MAX_BUTTONS = 16;
+export const MAX_BUTTONS = 32;
 export const MAX_BINDINGS = 8;
 /** The longest name of a button the engine keeps, in bytes. */
 export const NAME_MAX = 31;

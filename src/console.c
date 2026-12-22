@@ -835,6 +835,8 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
     dtr_api_register_all(con->runtime);
 
     // --- Apply default input mappings from cart.json ---
+    _Static_assert(DTR_CART_MAX_INPUT_ACTIONS <= DTR_INPUT_MAX_ACTIONS,
+                   "every action cart.json gives must fit in the input system");
     for (int32_t mi = 0; mi < con->cart->input.mapping_count; ++mi) {
         dtr_cart_input_mapping_t *mapping;
         dtr_binding_t             bindings[DTR_INPUT_MAX_BINDINGS];
@@ -1909,9 +1911,11 @@ bool dtr_console_reload(dtr_console_t *con)
         }
         con->graphics->custom_font = saved_custom_font;
 
-        // Reset draw list in case reload hit mid-batch
-        con->graphics->draw_list.active = false;
-        con->graphics->draw_list.count  = 0;
+        // Reset draw list in case reload hit mid-batch; new code may overflow it again
+        con->graphics->draw_list.active  = false;
+        con->graphics->draw_list.count   = 0;
+        con->graphics->draw_list.dropped = 0;
+        con->graphics->draw_list.warned  = false;
     }
 
     // ---- 6c. Restore fixed-update accumulator ----
@@ -1920,8 +1924,13 @@ bool dtr_console_reload(dtr_console_t *con)
     /*
      * ---- 6d. The tween pool is left as it is: nothing in a reload clears it,
      * so tweens in flight carry on, beside those the new code started at top
-     * level or in _restore (their handles stay good).
+     * level or in _restore (their handles stay good). Only its warning is
+     * given again, for the new code.
      */
+    con->tween.warned = false;
+
+    // ---- 6d2. cart.save warns again of a value the new code saves ----
+    con->cart->save_warned = false;
 
     /*
      * ---- 6e. Particle pool already survives — it's heap-allocated and the

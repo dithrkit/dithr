@@ -10,23 +10,54 @@
 
 // ---- Persistence (string key-value) -----------------------------------
 
+/** Warn once a run that cart.save refused a value: a game may save every frame */
+static void prv_warn_refused(JSContext *ctx, const char *key, const char *why)
+{
+    if (CART(ctx)->save_warned) {
+        return;
+    }
+    CART(ctx)->save_warned = true;
+    dtr_api_warn(ctx, "cart.save: \"%s\" not saved: %s", key, why);
+}
+
 static JSValue js_cart_save(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    const char *key;
-    const char *value;
+    const char            *key;
+    const char            *value;
+    size_t                 len;
+    dtr_cart_save_result_t done;
+    char                   why[96];
 
     (void)this_val;
     if (argc < 2) {
-        return JS_UNDEFINED;
+        return JS_FALSE;
     }
 
     key   = JS_ToCString(ctx, argv[0]);
-    value = JS_ToCString(ctx, argv[1]);
+    value = JS_ToCStringLen(ctx, &len, argv[1]);
+    done  = DTR_CART_SAVE_FULL;
 
     if (key != NULL && value != NULL) {
+        if (SDL_strlen(value) != len) {
+            // A NUL would end the value there: refuse it rather than keep a part
+            done = DTR_CART_SAVE_TOO_LONG;
+            prv_warn_refused(ctx, key, "the value holds a NUL character");
+        } else {
+            done = dtr_cart_save(CART(ctx), key, value);
+        }
         // Written once per frame, and only when something changed: see dtr_cart_persist_flush
-        if (dtr_cart_save(CART(ctx), key, value)) {
+        if (done == DTR_CART_SAVE_CHANGED) {
             CART(ctx)->save_dirty = true;
+        } else if (done == DTR_CART_SAVE_TOO_LONG && SDL_strlen(value) == len) {
+            SDL_snprintf(why,
+                         sizeof(why),
+                         "the value is %u bytes, over the %d a value can have",
+                         (unsigned)len,
+                         DTR_CART_VAL_LEN - 1);
+            prv_warn_refused(ctx, key, why);
+        } else if (done == DTR_CART_SAVE_FULL) {
+            SDL_snprintf(why, sizeof(why), "all %d names are in use", DTR_CART_MAX_KV);
+            prv_warn_refused(ctx, key, why);
         }
     }
 
@@ -36,7 +67,7 @@ static JSValue js_cart_save(JSContext *ctx, JSValueConst this_val, int argc, JSV
     if (value != NULL) {
         JS_FreeCString(ctx, value);
     }
-    return JS_UNDEFINED;
+    return JS_NewBool(ctx, done == DTR_CART_SAVE_SAME || done == DTR_CART_SAVE_CHANGED);
 }
 
 static JSValue js_cart_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
