@@ -80,6 +80,17 @@ editor closes.
 
 ![GO TO with bell typed: the six objects called bell on the tower map in one open row, then the bellheads of two maps, a function, three more objects and a sound, each with where it is](editor/goto.png)
 
+**BACK** and **FORWARD** are the two arrows at the left of the top bar, and Alt+Left and
+Alt+Right on every tab (Option on a Mac). They work as a web browser's do. A jump leaves a
+mark where it left from: GO TO, Ctrl+G, a click in the outline, a problem gone to, a USES
+row, and going to another tab. BACK goes to the last mark, as you left it: the file with
+its caret and scroll, the map with its view, layer and object, and the sprite, sound,
+pattern or letter that was chosen. FORWARD goes to where BACK left, until you make a new
+jump. Resting on an arrow says where it goes. A place that is gone, such as a file you
+deleted, is passed over, and the status bar says so. One that cannot be gone to yet, such
+as another map while you draw on this one, says why and stays. The last 50 marks are kept
+until the editor closes.
+
 These work on every tab that has a use for them:
 
 | Key                          | What it does                                                   |
@@ -91,6 +102,7 @@ These work on every tab that has a use for them:
 | F8 or Alt+Down               | Go to the next problem                                         |
 | Shift+F8 or Alt+Up           | Go to the problem before                                       |
 | Ctrl+P                       | Go to anything by its name or number                           |
+| Alt+Left, Alt+Right          | Back to where you were, and forward again                      |
 | F1 or Ctrl+?                 | A tour of the tab, and all its keys                            |
 | Ctrl+Z, Ctrl+Y               | Undo, redo                                                     |
 | F2, or a double-click        | Rename what is chosen                                          |

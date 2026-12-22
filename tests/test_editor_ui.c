@@ -949,9 +949,11 @@ static void test_tabs_switch_by_key_and_click(void)
     prv_click(con, tab[0] + tab[2] / 2, tab[1] + tab[3] / 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "6");
 
-    // The top bar is 20 pixels tall and the tabs fill it
-    DTR_ASSERT_EQ_STR(prv_js(con, "[areas['tab:0'].x, areas['tab:0'].y, areas['tab:0'].h].join()"),
-                      "0,0,20");
+    // The top bar is 20 pixels tall and the tabs fill it, after BACK and FORWARD
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[areas['top:back'].x, areas['tab:0'].x - areas['top:forward'].x - "
+                             "areas['top:forward'].w, areas['tab:0'].y, areas['tab:0'].h].join()"),
+                      "4,4,0,20");
     // The six that edit stand side by side; GAME is set apart, with RUN beside it, past the
     // room for the game's mark. The
     // commands are at the other end of the bar: undo, redo, SAVE ALL, HELP, SETTINGS
@@ -13693,6 +13695,13 @@ static void test_uses_page(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
                       "0,src/more.ts,1,12");
     DTR_ASSERT_EQ_STR(prv_js(con, "usesPage.usesShown().made"), "1");
+    // A press on a row is a jump: BACK goes to where it left from, and FORWARD again
+    prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
+                      "0,src/main.ts,3,12");
+    prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
+                      "0,src/more.ts,1,12");
 
     // A press on a group's head folds it, and the rows under it move up; another opens it
     prv_area(con, "uses", rect);
@@ -20073,6 +20082,115 @@ static void test_goto_tabs(void)
     DTR_PASS();
 }
 
+/*
+ * BACK and FORWARD: a jump, or another tab, leaves a mark where it left from.
+ * Alt+Left goes back to it as it was, and Alt+Right forward again, until a new jump
+ */
+static void test_way_back(void)
+{
+    dtr_console_t *con   = prv_open();
+    const char    *back  = "wayBack.shownWay().back.join('|')";
+    const char    *ahead = "wayBack.shownWay().forward.join('|')";
+    const char    *code  = "[st.activeTab, st.cy, st.cx].join()";
+    const char    *mapView =
+        "[st.activeTab, st.mapZoom, st.mapCamX, st.mapCamY, st.mapLayer, st.mapObjSel].join()";
+    char *view;
+    int   area[4];
+
+    DTR_ASSERT_EQ_STR(prv_js(con, back), "");
+    (void)prv_js(con, "st.cy = 0; st.cx = 3; 0");
+    prv_frames(con, 1);
+    // Ctrl+G is a jump; the caret moved after it is not
+    prv_ctrl(con, SDL_SCANCODE_G);
+    prv_type(con, "6");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, back), "CODE src/main.ts:1");
+    // Another tab is, from the line the caret had
+    prv_ctrl(con, SDL_SCANCODE_3);
+    (void)prv_js(con, "st.sprSel = 5; 0");
+    prv_ctrl(con, SDL_SCANCODE_5);
+    DTR_ASSERT_EQ_STR(prv_js(con, back), "SPRITES sprite 5|CODE src/main.ts:7|CODE src/main.ts:1");
+
+    // Back, as it was, and back again, with where it came from ahead
+    prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sprSel].join()"), "2,5");
+    prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "0,6,0");
+    prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "0,0,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, ahead), "CODE src/main.ts:7|SPRITES sprite 5|SFX sound 000");
+    prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Nowhere to go back to");
+    // The arrow went back, and did not move the caret too
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "0,0,3");
+    // Forward again
+    prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "0,6,0");
+    // Left alone moves the caret again
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy === 6 && st.cx === 0 ? 'still' : 'moved'"), "moved");
+
+    // A new jump clears the way forward
+    prv_ctrl(con, SDL_SCANCODE_G);
+    prv_type(con, "2");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, ahead), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, "wayBack.shownWay().back[0]"), "CODE src/main.ts:8");
+    // The arrow on the top bar goes back too, and the other forward
+    prv_area(con, "top:back", area);
+    prv_click(con, area[0] + (area[2] / 2), area[1] + (area[3] / 2));
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy"), "7");
+    prv_area(con, "top:forward", area);
+    prv_click(con, area[0] + (area[2] / 2), area[1] + (area[3] / 2));
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.cy"), "1");
+
+    // GO TO is a jump, and a map is gone back to with its view, layer and object
+    prv_map_tab(con);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
+    (void)prv_js(con,
+                 "map.addObject(1, { name: 'bell', x: 16, y: 8, w: 8, h: 8 }); "
+                 "st.mapZoom = 2; st.mapCamX = 1; st.mapCamY = 1; st.mapLayer = 1; "
+                 "st.mapObjSel = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.mapLayer, st.mapObjSel].join()"), "1,0");
+    view = SDL_strdup(prv_js(con, mapView));
+    prv_ctrl(con, SDL_SCANCODE_P);
+    prv_type(con, "resetScore");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.cy].join()"), "0,7");
+    DTR_ASSERT_EQ_STR(prv_js(con, "wayBack.shownWay().back[0]"), "MAP default");
+    (void)prv_js(con, "st.mapCamX = 0; st.mapLayer = 0; st.mapObjSel = -1; 0");
+    prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, mapView), view);
+    SDL_free(view);
+
+    // A sound and a pattern are gone back to; a file that is gone is passed over
+    prv_save("src/gone.ts", "let gone = 1;\n");
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_ctrl(con, SDL_SCANCODE_P);
+    prv_type(con, "gone");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fname"), "src/gone.ts");
+    prv_ctrl(con, SDL_SCANCODE_5);
+    (void)prv_js(con, "st.sfxSel = 7; 0");
+    prv_ctrl(con, SDL_SCANCODE_6);
+    DTR_ASSERT_EQ_STR(prv_js(con, "wayBack.shownWay().back.slice(0, 3).join('|')"),
+                      "SFX sound 007|CODE src/gone.ts:1|MAP default");
+    prv_remove_project_dir("src/gone.ts");
+    (void)prv_js(con, "closeFile(st.openFiles.findIndex((f) => f.path === 'src/gone.ts')); 0");
+    (void)prv_js(con, "st.sfxSel = 0; 0");
+    prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "4,7");
+    prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.msg].join()"),
+                      "3,A place passed over is gone");
+    DTR_ASSERT_EQ_STR(prv_js(con, ahead), "SFX sound 007|MUSIC pattern 000");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The middle of a pixel of the letter shown, on the canvas
 static void prv_font_pos(dtr_console_t *con, int col, int row, int pos[2])
 {
@@ -21376,6 +21494,7 @@ int main(void)
     DTR_RUN_TEST(test_code_outline);
     DTR_RUN_TEST(test_goto);
     DTR_RUN_TEST(test_goto_tabs);
+    DTR_RUN_TEST(test_way_back);
     DTR_RUN_TEST(test_files_new_rename_delete);
     DTR_RUN_TEST(test_files_folders);
     DTR_RUN_TEST(test_files_drag);

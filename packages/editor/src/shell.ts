@@ -31,6 +31,7 @@ import { tabBar } from './layout.js';
 import { somethingToSave } from './save.js';
 import { questionOpen, toggleSettings } from './settings_screen.js';
 import * as kit from './uikit/index.js';
+import { backMark, forwardMark, goBack, goForward, markName } from './way_back.js';
 
 /** Between the buttons of a group on the bar, and how wide a button with a picture alone is. */
 const BAR_GAP = 2;
@@ -105,6 +106,33 @@ function runButton(left: number, top: number, disabled: boolean): void {
     else play();
 }
 
+/** BACK and FORWARD, from `left`: where the tabs start, after them. */
+function wayButtons(left: number, top: number, asking: boolean): number {
+    const backRect = { x: left, y: top, w: ICON_W, h: kit.size.ctrl };
+    const forwardRect = { ...backRect, x: backRect.x + ICON_W + BAR_GAP };
+    const back = backMark();
+    const forward = forwardMark();
+    const goes = kit.button('top:back', backRect, '', {
+        icon: ICONS.back,
+        name: 'BACK',
+        key: 'Alt+Left',
+        does: 'Back to where you were',
+        tip: back ? `Back to ${markName(back)}` : 'Back to where you were, after a jump',
+        disabled: asking || !back,
+    });
+    const comes = kit.button('top:forward', forwardRect, '', {
+        icon: ICONS.forward,
+        name: 'FORWARD',
+        key: 'Alt+Right',
+        does: 'Forward again',
+        tip: forward ? `Forward to ${markName(forward)}` : 'Forward again, after going back',
+        disabled: asking || !forward,
+    });
+    if (goes.pressed) goBack();
+    if (comes.pressed) goForward();
+    return forwardRect.x + ICON_W + kit.size.gap;
+}
+
 /** Draw the top bar, and take its presses. */
 export function drawTopBar(): void {
     const bar = tabBar();
@@ -124,7 +152,12 @@ export function drawTopBar(): void {
         key: `${MOD_NAME}+${at + 1}`,
         ...(at === TAB_GAME ? { apart: true, ...gameMark(game) } : {}),
     }));
-    const tabsRect = { x: bar.x, y: bar.y, w: kit.tabsW(items), h: bar.h };
+    const tabsRect = {
+        x: wayButtons(bar.x + 4, top, asking),
+        y: bar.y,
+        w: kit.tabsW(items),
+        h: bar.h,
+    };
     const picked = kit.tabs('tab', tabsRect, items, st.activeTab, {
         bar: true,
         line: true,

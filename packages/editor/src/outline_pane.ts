@@ -18,6 +18,7 @@ import { editRows } from './layout.js';
 import { OutlineEntry, OutlineKind, entryAt, outlineOf } from './outline_text.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
+import { jumpMade } from './way_back.js';
 
 /** The files that have an outline: those of code. */
 export const CODE_FILE = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/;
@@ -222,5 +223,8 @@ export function drawOutlinePane(rect: DithrRect, disabled: boolean): void {
     );
     // A press is a wish to be at the line: the keys stay the code's
     if (kit.focus() === 'outline') kit.setFocus(null);
-    if (res.pressed !== null) goTo(list[res.pressed].line);
+    if (res.pressed !== null) {
+        jumpMade();
+        goTo(list[res.pressed].line);
+    }
 }
