@@ -1,5 +1,6 @@
 // The gravekeeper's apprentice: walking, the spade, and being hurt.
 
+import { held } from './controls';
 import {
     FLAG_CUT,
     FLAG_DIG,
@@ -116,17 +117,17 @@ export function standsAt(): { x: number; y: number } {
     return { x: player.x + 4, y: player.y + 6 };
 }
 
-/** Walk as the keys say. Returns whether the apprentice moved. */
+/** Walk as the keys or the stick say. Returns whether the apprentice moved. */
 export function walkPlayer(dt: number): boolean {
     if (player.thrown > 0) return beThrown(dt);
 
     let dx = 0;
     let dy = 0;
     if (player.swing <= 0) {
-        if (input.btn('left')) dx -= 1;
-        if (input.btn('right')) dx += 1;
-        if (input.btn('up')) dy -= 1;
-        if (input.btn('down')) dy += 1;
+        if (held('left')) dx -= 1;
+        if (held('right')) dx += 1;
+        if (held('up')) dy -= 1;
+        if (held('down')) dy += 1;
     }
     if (dx !== 0 && dy !== 0) {
         dx *= Math.SQRT1_2;

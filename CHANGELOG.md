@@ -111,7 +111,9 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   it go on from the same step in the other arrangement when the hour turns. M turns the
   music off or on. A new game opens with six pages that say what has happened, what is
   asked of the player and the keys, drawn from the sprite sheet at two and three times its
-  size with `gfx.sspr`; X passes them over.
+  size with `gfx.sspr`; X passes them over. On a touch screen a drag on the left half walks, with
+  Lamplighter's stick, Z and X are buttons at the right, and a tap turns a page, closes what
+  is read and chooses a line of the title.
 - **A tiled view and onion skin on the Sprites tab.** Two new switches on the rail. The
   tiled view (T) shows the sprite with copies of itself at every side, to see how a tile
   meets itself; you draw on the one in the middle. Onion skin (Shift+O) shows the frame

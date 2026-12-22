@@ -1,8 +1,9 @@
 // The pages before a new game: the village under its night, the open graves, what rose from
-// them, what the apprentice is to do about it, a page of words alone, and the keys. Z turns a page, Left turns
+// them, what the apprentice is to do about it, a page of words alone, and the keys. Z or a tap turns a page, Left turns
 // back, and X goes straight to the game.
 
 import { printCentred } from './backdrop';
+import { onTouch, startPressed, tap } from './controls';
 import { wrap } from './hud';
 import { play } from './sound';
 import {
@@ -118,6 +119,15 @@ const KEYS = [
     ['X', 'the bell hammer, once you find it'],
     ['M', 'music off or on'],
 ];
+/** The same for a touch screen. */
+const TOUCH_KEYS = [
+    ['Drag', 'on the left of the screen: walk'],
+    ['Z', 'swing the spade, read, talk, open'],
+    ['X', 'the bell hammer, once you find it'],
+];
+/** The corner of the screen that passes the pages over when it is tapped: its width and top. */
+const SKIP_W = 110;
+const SKIP_Y = 156;
 
 const PAGES: Page[] = [
     {
@@ -189,7 +199,8 @@ function linesShown(): number {
 /** Turn the pages by the keys. True when the last is read, or the rest are passed over. */
 export function updateIntro(dt: number): boolean {
     pageTime += dt;
-    if (input.btnp('tool')) {
+    const at = tap();
+    if (input.btnp('tool') || (at && at.x < SKIP_W && at.y >= SKIP_Y)) {
         play('start');
         return true;
     }
@@ -198,7 +209,7 @@ export function updateIntro(dt: number): boolean {
         turnTo(page - 1);
         return false;
     }
-    if (!input.btnp('start')) return false;
+    if (!startPressed()) return false;
 
     // The first press shows the rest of a page that is still being written
     if (linesShown() < lines.length) {
@@ -244,9 +255,9 @@ export function drawIntro(): void {
 
 // Which page this is, and the keys that turn it
 function drawFoot(): void {
-    gfx.print('X: skip', PIC_X, FOOT_Y, COL_SLATE);
+    gfx.print(onTouch() ? 'SKIP' : 'X: skip', PIC_X, FOOT_Y, COL_SLATE);
     const last = page === PAGES.length - 1;
-    const next = last ? 'Z: begin' : 'Z: next';
+    const next = `${onTouch() ? 'Tap' : 'Z'}: ${last ? 'begin' : 'next'}`;
     const colour = linesShown() < lines.length || math.flr(pageTime * 2) % 2 === 0;
     gfx.print(
         next,
@@ -406,14 +417,15 @@ function drawArrow(x: number, y: number): void {
 
 // The keys, each in a cap, and the candles
 function drawKeys(): void {
-    for (let i = 0; i < KEYS.length; i++) {
+    const keys = onTouch() ? TOUCH_KEYS : KEYS;
+    for (let i = 0; i < keys.length; i++) {
         const y = PIC_Y + 5 + i * 13;
-        const w = gfx.textWidth(KEYS[i][0]);
+        const w = gfx.textWidth(keys[i][0]);
         gfx.rect(PIC_X + 8, y - 2, PIC_X + 12 + w, y + 8, COL_GREY_BLUE);
-        gfx.print(KEYS[i][0], PIC_X + 11, y, COL_WHITE);
-        gfx.print(KEYS[i][1], PIC_X + 18 + w, y, COL_LIGHT_SLATE);
+        gfx.print(keys[i][0], PIC_X + 11, y, COL_WHITE);
+        gfx.print(keys[i][1], PIC_X + 18 + w, y, COL_LIGHT_SLATE);
     }
-    const y = PIC_Y + 5 + KEYS.length * 13;
+    const y = PIC_Y + 5 + keys.length * 13;
     for (let i = 0; i < 3; i++) gfx.spr(S_FLAME, PIC_X + 8 + i * 9, y - 1);
     gfx.print('your candles: a hurt puts one out', PIC_X + 38, y, COL_LIGHT_SLATE);
 }

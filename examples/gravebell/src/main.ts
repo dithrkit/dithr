@@ -12,7 +12,8 @@
 // den, sound.ts for what is heard, and intro.ts for the pages a new game opens with.
 //
 // Arrows or WASD walk, Z swings the spade or uses what is faced, X rings the bell hammer,
-// M turns the music off or on.
+// M turns the music off or on. On a touch screen a drag on the left walks, and Z and X are
+// buttons at the right: see controls.ts.
 //
 // Everything the game shows is in the editor's files beside cart.json, so the whole cart
 // can be opened and changed in `dithr-dev --editor`:
@@ -20,6 +21,7 @@
 //   - village.json, indoors.json, barrow.json, manor.json, tower.json: the maps, their room size set in MAP SETTINGS
 //   - sfx.json, music.json: the sounds and the tunes, played by their names
 
+import { drawControls, onTouch, pressed, startPressed, tap, updateControls } from './controls';
 import { drawNight, drawWall, printCentred, printShadowed } from './backdrop';
 import {
     bossFallen,
@@ -131,6 +133,13 @@ import { enterMap, firstMap, hourLayer, readMaps, resetWorld, world } from './wo
 const SCREEN_W = 320;
 const SCREEN_H = 180;
 
+/** The lines of the title to choose from: the top of the first, and from one to the next. */
+const TITLE_LINES_Y = 144;
+const TITLE_LINE_STEP = 14;
+/** How wide a line of the title is to a finger, and the line of the music at its foot. */
+const TITLE_LINE_W = 120;
+const MUSIC_LINE_W = 100;
+const MUSIC_LINE_H = 16;
 /** Seconds the screen stays dark on the far side of a door. */
 const DOOR_DARK = 0.2;
 /** Seconds the screen is pale after the hour bell. */
@@ -277,7 +286,7 @@ function newGame(): void {
     runTime = 0;
     clockRuns = false;
     beginPlay();
-    showHint('Arrows or WASD to walk', 4);
+    showHint(onTouch() ? 'Drag on the left to walk' : 'Arrows or WASD to walk', 4);
 }
 
 /** Take up the game that was kept, or begin a new one if it cannot be read. */
@@ -404,6 +413,7 @@ function showHour(): void {
 
 export function _update(dt: number): void {
     modeTime += dt;
+    updateControls(dt, mode === 'play' && !saying() && fallen <= 0, player.hasHammer);
     if (input.btnp('music')) toggleMusic();
     if (mode === 'title') updateTitle();
     else if (mode === 'intro') updateBefore(dt);
@@ -429,7 +439,18 @@ function updateTitle(): void {
         play('move');
     }
     if (titleLine >= lines) titleLine = 0;
-    if (!input.btnp('start')) return;
+
+    // A tap on the line of the music turns it off or on, and one on a line chooses it
+    const at = tap();
+    if (at && at.x < MUSIC_LINE_W && at.y >= SCREEN_H - MUSIC_LINE_H && at.y < SCREEN_H) {
+        toggleMusic();
+        return;
+    }
+    if (at && lines > 1 && Math.abs(at.x - SCREEN_W / 2) < TITLE_LINE_W / 2) {
+        const line = math.flr((at.y - TITLE_LINES_Y + 3) / TITLE_LINE_STEP);
+        if (line >= 0 && line < lines) titleLine = line;
+    }
+    if (!startPressed()) return;
     play('start');
 
     if (lines === 2 && titleLine === 0) {
@@ -457,7 +478,7 @@ function updateEnd(dt: number): void {
         play('gravebell');
         showHint('The Gravebell tolls', 1.1);
     }
-    if (modeTime > TOLLING + 1.5 && input.btnp('start')) {
+    if (modeTime > TOLLING + 1.5 && startPressed()) {
         play('next');
         titleLine = 0;
         setMode('title');
@@ -469,9 +490,9 @@ function updatePlay(dt: number): void {
     updateBits(dt);
     if (toll > 0) toll -= dt;
 
-    // The game waits while something is read, and Z closes it
+    // The game waits while something is read, and Z closes it, or a tap
     if (saying()) {
-        if (input.btnp('swing')) {
+        if (input.btnp('swing') || tap()) {
             closeSay();
             quiet = false;
             play('next');
@@ -507,8 +528,8 @@ function updatePlay(dt: number): void {
     }
     if (clockRuns) runTime += dt;
 
-    if (input.btnp('swing')) pressZ();
-    else if (input.btnp('tool')) peal();
+    if (pressed('swing')) pressZ();
+    else if (pressed('tool')) peal();
     updatePlayer(dt);
     if (saying()) return;
 
@@ -1014,6 +1035,7 @@ export function _draw(): void {
         graveFilled(creature) ? 'filled' : (goods & (1 << i)) !== 0 ? 'held' : 'open',
     );
     drawHud(runTime, graves, namesFound(), namesToFind(), keysHeld(), holdsBigKey());
+    drawControls();
 }
 
 function drawWorld(): void {
@@ -1095,18 +1117,28 @@ function drawTitle(): void {
     printCentred('The night will not end', 88, COL_LIGHT_SLATE, 1);
     const best = readBest();
     if (best > 0) printCentred(`Best night ${formatTime(best)}`, 104, COL_GREY_BLUE, 1);
-    gfx.print(`M: music ${musicIsOn() ? 'on' : 'off'}`, 4, SCREEN_H - 10, COL_GREY_BLUE);
+    const music = `${onTouch() ? 'Music' : 'M: music'} ${musicIsOn() ? 'on' : 'off'}`;
+    gfx.print(music, 4, SCREEN_H - 10, COL_GREY_BLUE);
 
     if (!hasSave()) {
-        printCentred('Arrows or WASD to walk, Z to swing the spade', 144, COL_GREY_BLUE, 1);
-        if (math.flr(modeTime * 2) % 2 === 0) printCentred('Press Z to start', 160, COL_WHITE, 1);
+        const how = onTouch()
+            ? 'Drag on the left to walk, Z to swing the spade'
+            : 'Arrows or WASD to walk, Z to swing the spade';
+        printCentred(how, 144, COL_GREY_BLUE, 1);
+        const start = onTouch() ? 'Tap to start' : 'Press Z to start';
+        if (math.flr(modeTime * 2) % 2 === 0) printCentred(start, 160, COL_WHITE, 1);
         return;
     }
     const lines = ['CONTINUE', 'NEW GAME'];
     for (let i = 0; i < lines.length; i++) {
         const chosen = i === titleLine;
         const text = chosen ? `> ${lines[i]} <` : lines[i];
-        printCentred(text, 144 + i * 14, chosen ? COL_WHITE : COL_GREY_BLUE, 1);
+        printCentred(
+            text,
+            TITLE_LINES_Y + i * TITLE_LINE_STEP,
+            chosen ? COL_WHITE : COL_GREY_BLUE,
+            1,
+        );
     }
 }
 
@@ -1131,6 +1163,6 @@ function drawEnd(): void {
     printShadowed(bestYet ? 'A new best night' : `Best night ${formatTime(readBest())}`, 72, 1);
     printShadowed(`Lost names found: ${namesFound()} of ${namesToFind()}`, 84, 1);
     if (since > 1.5 && math.flr(modeTime * 2) % 2 === 0) {
-        printCentred('Press Z', 160, COL_WHITE, 1);
+        printCentred(onTouch() ? 'Tap' : 'Press Z', 160, COL_WHITE, 1);
     }
 }
