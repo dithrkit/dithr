@@ -265,9 +265,19 @@ static void test_console_reload_roundtrip(void)
     con->graphics->draw_list.warned = true;
     con->tween.warned               = true;
     con->cart->save_warned          = true;
+    // and had once run more tweens than it does now
+    dtr_usage_set(&con->usage, DTR_USAGE_TWEENS, 9.0);
+    dtr_usage_set(&con->usage, DTR_USAGE_TWEENS, 2.0);
+    dtr_usage_set(&con->usage, DTR_USAGE_HEAP, 3.5);
     DTR_ASSERT(SDL_SaveFile(js_path, src2, SDL_strlen(src2)));
     ok = dtr_console_reload(con);
     DTR_ASSERT(ok);
+
+    // The new code's most starts again from what runs now
+    DTR_ASSERT(con->usage.counts[DTR_USAGE_TWEENS].most == 2.0);
+    DTR_ASSERT(con->usage.counts[DTR_USAGE_TWEENS].now == 2.0);
+    // and its memory is its own, measured when asked
+    DTR_ASSERT(con->usage.counts[DTR_USAGE_HEAP].most == 0.0);
 
     // New code is warned again
     DTR_ASSERT(!con->graphics->draw_list.warned);
@@ -1058,6 +1068,7 @@ static void test_console_runs_editor_on_project(void)
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameStats() === null ? 1 : 0"), 1);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameFrames(0).length"), 0);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameMemory() === null ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "dev.gameUsage() === null ? 1 : 0"), 1);
     // One folder of the project is listed, and nothing below it
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con,
                                        "(l => l.dirs.join() === 'dist' && "

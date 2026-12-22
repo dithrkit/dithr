@@ -8,6 +8,19 @@
 #include <math.h>
 #include <string.h>
 
+int32_t dtr_tween_running(const dtr_tween_t *twn)
+{
+    int32_t running = 0;
+
+    for (int32_t idx = 0; idx < twn->count; ++idx) {
+        // A finished tween keeps its slot until it is needed: it runs no more
+        if (twn->pool[idx].active && twn->pool[idx].done_stamp == 0) {
+            ++running;
+        }
+    }
+    return running;
+}
+
 // ---- Easing functions --------------------------------------------------
 
 double dtr_ease_apply(dtr_ease_t ease, double time)

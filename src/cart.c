@@ -805,6 +805,7 @@ dtr_cart_save_result_t dtr_cart_save(dtr_cart_t *cart, const char *key, const ch
             return DTR_CART_SAVE_SAME;
         }
         SDL_strlcpy(cart->kv_values[idx], value, sizeof(cart->kv_values[idx]));
+        ++cart->kv_edits;
         return DTR_CART_SAVE_CHANGED;
     }
 
@@ -817,6 +818,7 @@ dtr_cart_save_result_t dtr_cart_save(dtr_cart_t *cart, const char *key, const ch
     SDL_utf8strlcpy(cart->kv_keys[cart->kv_count], key, sizeof(cart->kv_keys[cart->kv_count]));
     SDL_strlcpy(cart->kv_values[cart->kv_count], value, sizeof(cart->kv_values[cart->kv_count]));
     ++cart->kv_count;
+    ++cart->kv_edits;
     return DTR_CART_SAVE_CHANGED;
 }
 
@@ -847,12 +849,27 @@ bool dtr_cart_delete_key(dtr_cart_t *cart, const char *key)
 
     // Compact: move last entry into removed slot
     --cart->kv_count;
+    ++cart->kv_edits;
     if (idx < cart->kv_count) {
         SDL_strlcpy(cart->kv_keys[idx], cart->kv_keys[cart->kv_count], sizeof(cart->kv_keys[idx]));
         SDL_strlcpy(
             cart->kv_values[idx], cart->kv_values[cart->kv_count], sizeof(cart->kv_values[idx]));
     }
     return true;
+}
+
+size_t dtr_cart_longest_value(const dtr_cart_t *cart)
+{
+    size_t longest = 0;
+
+    for (int32_t idx = 0; idx < cart->kv_count; ++idx) {
+        size_t len = SDL_strlen(cart->kv_values[idx]);
+
+        if (len > longest) {
+            longest = len;
+        }
+    }
+    return longest;
 }
 
 // ------------------------------------------------------------------
@@ -1349,6 +1366,7 @@ bool dtr_cart_persist_parse(dtr_cart_t *cart, const char *json, size_t len)
                                     str,
                                     sizeof(cart->kv_values[cart->kv_count]));
                     ++cart->kv_count;
+                    ++cart->kv_edits;
                 }
 
                 if (str != NULL) {

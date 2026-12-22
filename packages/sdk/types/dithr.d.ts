@@ -88,6 +88,19 @@ interface DithrTweenHandle {
     done: Promise<void>;
 }
 
+/** How much of a limit the game uses, from `sys.usage`. */
+interface DithrUsage {
+    /** What it uses now: at the end of the last frame, or the last draw list. */
+    now: number;
+    /**
+     * The most since the game started, or since its code was last reloaded. Past `limit` when
+     * something was refused or dropped: what was asked for.
+     */
+    most: number;
+    /** The most there can be. */
+    limit: number;
+}
+
 interface DithrPerfResult {
     /**
      * How long the last frame was beside the time there is for one: 1 when the game keeps up, 2 when
@@ -1251,9 +1264,20 @@ interface DithrSys {
     config(path?: string): unknown;
     /**
      * One of dithr's limits, such as `"max_sprites"`, `"max_maps"`, `"max_map_size"`,
-     * `"max_map_layers"`, `"max_map_objects"`, `"max_fonts"` or `"palette_size"`.
+     * `"max_map_layers"`, `"max_map_objects"`, `"max_fonts"`, `"palette_size"`, or one that
+     * `usage` counts: `"max_draw_cmds"`, `"max_tweens"`, `"max_particles"`, `"max_save_keys"` or
+     * `"max_save_value"`.
      */
     limit(key: string): number;
+    /**
+     * How much of a limit the game uses while it runs, and the most it has: `"max_draw_cmds"`
+     * (sprites in one `dlBegin` to `dlEnd` list), `"max_tweens"` (running at once),
+     * `"max_particles"` (alive at once), `"max_save_keys"` (names `cart.save` keeps),
+     * `"max_save_value"` (bytes of the longest value it keeps) or `"js_heap_mb"` (the memory the
+     * game's code holds, in MiB, of cart.json's `runtime.memoryLimitMB`: measured on the call,
+     * so not for every frame). Undefined for any other name.
+     */
+    usage(key: string): DithrUsage | undefined;
 
     // Profiling
     /** How long the last frame took, part by part, and the times of your own from `perfBegin`. */

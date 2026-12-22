@@ -52,6 +52,7 @@ set(DITHR_CORE_SOURCES
     ui_pointer.c
     ui_text.c
     tween.c
+    usage.c
     particles.c
     api/touch_api.c
     api/particles_api.c

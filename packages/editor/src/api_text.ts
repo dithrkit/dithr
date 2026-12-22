@@ -2899,7 +2899,18 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['key: string'],
                                 gives: 'number',
-                                text: 'One of dithr\'s limits, such as `"max_sprites"`, `"max_maps"`, `"max_map_size"`, `"max_map_layers"`, `"max_map_objects"`, `"max_fonts"` or `"palette_size"`.',
+                                text: 'One of dithr\'s limits, such as `"max_sprites"`, `"max_maps"`, `"max_map_size"`, `"max_map_layers"`, `"max_map_objects"`, `"max_fonts"`, `"palette_size"`, or one that `usage` counts: `"max_draw_cmds"`, `"max_tweens"`, `"max_particles"`, `"max_save_keys"` or `"max_save_value"`.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'usage',
+                        ways: [
+                            {
+                                args: ['key: string'],
+                                gives: 'DithrUsage | undefined',
+                                text: 'How much of a limit the game uses while it runs, and the most it has: `"max_draw_cmds"` (sprites in one `dlBegin` to `dlEnd` list), `"max_tweens"` (running at once), `"max_particles"` (alive at once), `"max_save_keys"` (names `cart.save` keeps), `"max_save_value"` (bytes of the longest value it keeps) or `"js_heap_mb"` (the memory the game\'s code holds, in MiB, of cart.json\'s `runtime.memoryLimitMB`: measured on the call, so not for every frame). Undefined for any other name.',
                             },
                         ],
                         text: '',
@@ -3980,6 +3991,20 @@ export const API_TYPES: Record<string, ApiType> = {
                 field: 'done: Promise<void>',
                 text: 'A Promise for its end, rejected when it is canceled.',
             },
+        ],
+    },
+    DithrUsage: {
+        text: 'How much of a limit the game uses, from `sys.usage`.',
+        fields: [
+            {
+                field: 'now: number',
+                text: 'What it uses now: at the end of the last frame, or the last draw list.',
+            },
+            {
+                field: 'most: number',
+                text: 'The most since the game started, or since its code was last reloaded. Past `limit` when something was refused or dropped: what was asked for.',
+            },
+            { field: 'limit: number', text: 'The most there can be.' },
         ],
     },
     DithrPerfResult: {

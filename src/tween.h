@@ -85,7 +85,9 @@ dtr_ease_t dtr_ease_from_name(const char *name);
 
 // ---- Managed tweens ----------------------------------------------------
 
-void    dtr_tween_init(dtr_tween_t *twn);
+void dtr_tween_init(dtr_tween_t *twn);
+/** \brief           How many tweens are running, for sys.usage */
+int32_t dtr_tween_running(const dtr_tween_t *twn);
 int32_t dtr_tween_add(dtr_tween_t *twn,
                       double       from,
                       double       too,

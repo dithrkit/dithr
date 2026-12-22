@@ -5,6 +5,11 @@
 // there is room, amber from 80% (full included), and red past the limit.
 // PROBLEMS lists a limit from 90% on, and one of a map only past it
 // (limit_rules.ts, asset_checks.ts).
+//
+// Beside it, GAME: the most the playing
+// game has reached of the limits it meets while it runs, as sys.usage gives
+// them. Red there is something refused or dropped, which the console says too,
+// so PROBLEMS does not list them.
 
 import {
     LIMIT_NAMES,
@@ -14,7 +19,7 @@ import {
     limitTip,
     limitTone,
 } from './limit_rules.js';
-import { projectLimits } from './limits.js';
+import { gameLimits, projectLimits } from './limits.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
@@ -26,6 +31,9 @@ const PAD = 6;
 
 /** How wide a column of limits is at the most. */
 const COLUMN_MAX = 460;
+
+/** Between PROJECT and GAME. Two columns fit the narrowest editor, 640 pixels wide. */
+const COLUMN_GAP = 16;
 
 /** The characters of a limit's name, and of its count, that a line has room for. */
 const NAME_CHARS = 13;
@@ -81,25 +89,55 @@ function drawLimit(count: LimitCount, line: DithrRect): void {
     if (seen.h > 0) kit.tipOver(seen, name, limitTip(count));
 }
 
+/** A column's head, with its tip, in `line`. */
+function drawHead(line: DithrRect, head: string, tip: string): void {
+    kit.label({ ...line }, head, { kind: 'dim' });
+    kit.tipOver({ ...line }, head.split(' ')[0], tip);
+}
+
+/** A column of limits under its head, from `line` down. */
+function drawColumn(line: DithrRect, head: string, tip: string, counts: readonly LimitCount[]) {
+    const at = { ...line };
+
+    drawHead(at, head, tip);
+    for (const count of counts) {
+        at.y += kit.size.line;
+        drawLimit(count, at);
+    }
+}
+
+/** The GAME column from `line` down: what the game reaches, or how to have it counted. */
+function drawGame(line: DithrRect, game: readonly LimitCount[] | null): void {
+    const tip = 'The most the playing game has reached of each limit since it started';
+
+    if (game) {
+        drawColumn(line, 'GAME  the most since it started', tip, game);
+        return;
+    }
+    drawHead(line, 'GAME', tip);
+    kit.label({ ...line, y: line.y + kit.size.line }, 'Play the game to count what it reaches', {
+        kind: 'dim',
+    });
+}
+
 /** Draw the page in `body`. */
 export function drawLimits(body: DithrRect): void {
     const counts = projectLimits();
-    const tall = PAD + kit.size.line * (counts.length + 1);
+    const game = gameLimits();
+    const lines = 1 + Math.max(counts.length, game ? game.length : 1);
 
     kit.fill(body, kit.theme.panel);
-    kit.scrollArea('limitsPage', body, tall, (inner) => {
-        const w = Math.min(inner.w - kit.size.bar - 2 * PAD, COLUMN_MAX);
+    kit.scrollArea('limitsPage', body, PAD + kit.size.line * lines, (inner) => {
+        const space = inner.w - kit.size.bar - 2 * PAD;
+        const w = Math.min((space - COLUMN_GAP) >> 1, COLUMN_MAX);
         const line = { x: inner.x + PAD, y: inner.y + PAD, w, h: kit.size.line };
 
-        kit.label({ ...line }, 'PROJECT', { kind: 'dim' });
-        kit.tipOver(
-            { ...line },
+        drawColumn(
+            line,
             'PROJECT',
             'What the project holds, of the most each limit allows',
+            counts,
         );
-        for (const count of counts) {
-            line.y += kit.size.line;
-            drawLimit(count, line);
-        }
+        drawGame({ ...line, x: line.x + w + COLUMN_GAP }, game);
     });
 }

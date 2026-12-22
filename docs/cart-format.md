@@ -235,7 +235,10 @@ that says why, unless the row says otherwise.
 | Label art      | 640×360 pixels and 1 MiB (see [Label art](#label-art))                                                     |
 | Cart file      | 4 MiB packed, picture and all; unpacked, 32 MiB for one file, 64 MiB in all and 4096 entries (folders too) |
 
-**At run time.** These are what the engine holds at once.
+**At run time.** These are what the engine holds at once. For the draw list,
+particles, tweens, `cart.save` and JS memory, [`sys.usage`](api-reference.md#configuration)
+tells a game how near it comes, and the LIMITS page's GAME column shows it while
+the game plays.
 
 | What                           | Limit                                                                                   |
 | ------------------------------ | --------------------------------------------------------------------------------------- |

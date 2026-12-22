@@ -141,6 +141,7 @@ dtr_add_test(test_synth test_synth.c)
 
 # --- Tween tests ---
 dtr_add_test(test_tween test_tween.c LINK_LIB dithr_core_test)
+dtr_add_test(test_usage test_usage.c LINK_LIB dithr_core_test)
 
 # --- Particle system tests ---
 dtr_add_test(test_particles test_particles.c LINK_LIB dithr_core_test)

@@ -476,7 +476,7 @@ the editor's own player: an exported game on another machine has its own.
 
 ### Limits
 
-![LIMITS: how much of each of the engine's limits the project uses](editor/limits.png)
+![LIMITS: how much of each of the engine's limits the project uses, and what the game playing reaches](editor/limits.png)
 
 **LIMITS** shows how close the project is to each of the engine's
 [limits](cart-format.md#limits): a line for each, with a bar and how much of it is
@@ -507,8 +507,23 @@ the project opens and a second after a file is saved, as building and packing it
 takes a moment. Its tip has the size of the `.dithr` file too. An editor started
 without `dithrkit dev` shows no count.
 
-The page counts what the project holds, not what the game does while it runs,
-such as how much it draws in a frame.
+Beside it, **GAME** shows what the playing game reaches of the limits it meets
+while it runs: for each, the most since it started, or since its code was last
+reloaded. Its tip says how much is used now. With no game playing, the column says
+to play it.
+
+| Line       | What is counted                                                       |
+| ---------- | --------------------------------------------------------------------- |
+| Draw list  | Sprites queued between `gfx.dlBegin` and `gfx.dlEnd`                  |
+| Tweens     | Tweens running at once                                                |
+| Particles  | Particles alive at once                                               |
+| Save names | Names `cart.save` keeps                                               |
+| Save value | Bytes of the longest value `cart.save` keeps                          |
+| Memory     | What the game's code holds, of `runtime.memoryLimitMB` in `cart.json` |
+
+A red line there is something the engine refused or dropped, which CONSOLE says
+too: the count is what the game asked for. PROBLEMS does not list these. A game can
+show the same counts itself with [`sys.usage`](api-reference.md#configuration).
 
 ### Uses
 

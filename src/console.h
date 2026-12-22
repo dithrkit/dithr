@@ -13,6 +13,7 @@
 #include "ui.h"
 #include "ui_pointer.h"
 #include "ui_text.h"
+#include "usage.h"
 
 #include <SDL3/SDL.h>
 
@@ -92,6 +93,8 @@ typedef struct dtr_console {
     dtr_tween_t           tween;
     dtr_tween_promises_t *tween_promises; // Promise callbacks of the tweens (tween_api.c)
     dtr_particles_t      *particles;
+    dtr_usage_t           usage;    // How much of each limit the game uses (sys.usage)
+    uint32_t              usage_kv; // The cart's kv_edits the save counts were made from
     dtr_ui_t             *ui;
     dtr_ui_pointer_t      ui_pointer;         /**< Which rect holds each mouse button (ui.press) */
     char   text_typed[DTR_UI_TEXT_TYPED_MAX]; /**< UTF-8 text typed this frame (ui.textField) */
@@ -272,6 +275,18 @@ void dtr_console_event(dtr_console_t *con, SDL_Event *event);
  * \param[in]       con: Console instance
  */
 void dtr_console_iterate(dtr_console_t *con);
+
+/**
+ * \brief           The limit of a usage count: commands, tweens, particles, names, bytes, or
+ *                  MiB of memory (the cart's runtime.memoryLimitMB)
+ */
+double dtr_console_usage_limit(const dtr_console_t *con, dtr_usage_key_t key);
+
+/**
+ * \brief           Measure the memory the game's code holds into its usage count. It walks
+ *                  everything the code holds, so it is done when asked, not every frame
+ */
+void dtr_console_measure_heap(dtr_console_t *con);
 
 /**
  * \brief           Begin or end a hold: the console runs no frames, and time stops for the cart

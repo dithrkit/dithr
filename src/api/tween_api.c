@@ -218,6 +218,20 @@ static void prv_resolve_finished(JSContext *ctx)
     }
 }
 
+/*
+ * Tweens asked for that the pool had no room for: the most running at once goes past
+ * the limit. `wanted` is how many the call needed; a call refused for another reason,
+ * with room for them all, is not counted.
+ */
+static void prv_count_refused(JSContext *ctx, int32_t wanted)
+{
+    double running = (double)dtr_tween_running(TWN(ctx));
+
+    if (running + (double)wanted > (double)CONSOLE_MAX_TWEENS) {
+        dtr_usage_asked(&dtr_api_get_console(ctx)->usage, DTR_USAGE_TWEENS, running + wanted);
+    }
+}
+
 // ------------------------------------------------------------------
 // tween.start(from, to, dur, ease?, delay?) → {id, done: Promise}
 // ------------------------------------------------------------------
@@ -245,6 +259,7 @@ static JSValue js_tween_start(JSContext *ctx, JSValueConst this_val, int argc, J
     prv_resolve_finished(ctx); // a finished tween's slot may be reused below
     idx = dtr_tween_add(TWN(ctx), from, too, dur, ease, delay);
     if (idx < 0) {
+        prv_count_refused(ctx, 1);
         // Once a run: a game that starts too many does so again
         if (!TWN(ctx)->warned) {
             TWN(ctx)->warned = true;
@@ -459,6 +474,7 @@ js_tween_sequence(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 
     result = JS_NewObject(ctx);
     if (si < 0) {
+        prv_count_refused(ctx, count);
         JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -1));
         JS_SetPropertyStr(ctx, result, "done", JS_UNDEFINED);
         return result;
@@ -518,6 +534,7 @@ js_tween_parallel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     prv_resolve_finished(ctx);
     si = dtr_tween_par_add(TWN(ctx), from, too, dur, ease, count);
     if (si < 0) {
+        prv_count_refused(ctx, count);
         JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -1));
         JS_SetPropertyStr(ctx, result, "done", JS_UNDEFINED);
         return result;

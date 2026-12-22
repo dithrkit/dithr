@@ -997,13 +997,17 @@ static JSValue js_gfx_dl_begin(JSContext *ctx, JSValueConst this_val, int argc, 
 static JSValue js_gfx_dl_end(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_graphics_t *gfx;
+    int32_t         queued;
     int32_t         dropped;
 
     (void)this_val;
     (void)argc;
     (void)argv;
     gfx     = GFX(ctx);
+    queued  = gfx->draw_list.count;
     dropped = dtr_gfx_dl_end(gfx);
+    // The list as the game asked for it: past the limit when some were dropped
+    dtr_usage_set(&dtr_api_get_console(ctx)->usage, DTR_USAGE_DRAW_CMDS, (double)queued + dropped);
     // Once a run: a game that overflows does so every frame
     if (dropped > 0 && !gfx->draw_list.warned) {
         gfx->draw_list.warned = true;

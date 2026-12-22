@@ -2392,10 +2392,21 @@ static void test_host_game_frames(void)
     DTR_ASSERT_EQ_INT(prv_eval(game, "globalThis.held = new Uint8Array(1 << 20), 0"), 0);
     DTR_ASSERT(prv_true(main_con, "dev.gameMemory().used - before >= 1 << 20"));
 
+    // How near the game came to each limit, by the names sys.usage takes
+    DTR_ASSERT_EQ_INT(prv_eval(game, "tween.start(0, 1, 100), tween.start(0, 1, 100), 0"), 0);
+    prv_due_frame(host);
+    DTR_ASSERT(prv_true(main_con,
+                        "(u => Object.keys(u).join() === 'max_draw_cmds,max_tweens,max_particles,"
+                        "max_save_keys,max_save_value,js_heap_mb' && "
+                        "u.max_tweens.now === 2 && u.max_tweens.most === 2 && "
+                        "u.max_tweens.limit === 256 && u.js_heap_mb.now >= 1 && "
+                        "u.js_heap_mb.limit === 64)(dev.gameUsage())"));
+
     // With no game there is nothing to read
     dtr_host_stop_game(host);
     DTR_ASSERT_NULL(dtr_host_game(host));
     DTR_ASSERT(prv_true(main_con, "dev.gameFrames(0).length === 0 && dev.gameMemory() === null"));
+    DTR_ASSERT(prv_true(main_con, "dev.gameUsage() === null"));
 
     dtr_host_destroy(host);
     DTR_PASS();

@@ -139,6 +139,22 @@ static int32_t prv_global_int(dtr_console_t *con, const char *name)
     return out;
 }
 
+/** \p code's value in \p con as a whole number, or -999 when it throws */
+static int32_t prv_eval_int(dtr_console_t *con, const char *code)
+{
+    JSContext *ctx = con->runtime->ctx;
+    JSValue    val = JS_Eval(ctx, code, SDL_strlen(code), "<test>", JS_EVAL_TYPE_GLOBAL);
+    int32_t    out = -999;
+
+    if (JS_IsException(val)) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+    } else if (JS_ToInt32(ctx, &out, val) != 0) {
+        out = -999;
+    }
+    JS_FreeValue(ctx, val);
+    return out;
+}
+
 // Reading a thrown value runs its toString and getters: they are stopped too
 static void test_stuck_error_text_is_stopped(void)
 {
@@ -402,6 +418,162 @@ static void test_map_list_over_budget(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// sys.usage: how much of each limit the game uses, and the most it has
+// ------------------------------------------------------------------
+
+/** A cart that uses a little of each pool, and its names cleared of other runs */
+static const char *const USES_A_LITTLE =
+    "for (let i = 0; i < 70; i++) cart.delete('u' + i); cart.delete('kept');"
+    "tween.start(0, 1, 100); tween.start(0, 1, 100); tween.start(0, 1, 100);"
+    "particles.emit({ count: 5, life: 100 });"
+    "cart.save('u0', 'abcdefghij'); cart.save('u1', 'ab');"
+    "globalThis._draw = () => {"
+    "  gfx.dlBegin(); for (let i = 0; i < 7; i++) gfx.dlSpr(0, 0, 0, 0); gfx.dlEnd(); };";
+
+static void test_usage_counts_what_runs(void)
+{
+    dtr_console_t *con;
+    uint64_t       took;
+
+    con = prv_run_frame(USES_A_LITTLE, 2000, &took);
+    DTR_ASSERT(!con->runtime->error_active);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "(u => u.now * 1000 + u.most)(sys.usage('max_draw_cmds'))"),
+                      7007);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_draw_cmds').limit"), 4096);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "(u => u.now * 1000 + u.most)(sys.usage('max_tweens'))"),
+                      3003);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_tweens').limit"), CONSOLE_MAX_TWEENS);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "(u => u.now * 1000 + u.most)(sys.usage('max_particles'))"),
+                      5005);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_particles').limit"), CONSOLE_MAX_PARTICLES);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_save_keys').now"),
+                      (int32_t)con->cart->kv_count);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_save_keys').limit"), DTR_CART_MAX_KV);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_save_value').now"), 10);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_save_value').limit"), DTR_CART_VAL_LEN - 1);
+    // Memory in MiB, of the cart's runtime.memoryLimitMB
+    DTR_ASSERT_EQ_INT(
+        prv_eval_int(con, "(u => u.now > 0 && u.now < u.limit ? 1 : 0)(sys.usage('js_heap_mb'))"),
+        1);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('js_heap_mb').limit"), CONSOLE_JS_MEM_MB);
+
+    // A shorter value next: the longest is measured again
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "cart.save('u0', 'abc') ? 1 : 0"), 1);
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(
+        prv_eval_int(con, "(u => u.now * 1000 + u.most)(sys.usage('max_save_value'))"), 3010);
+
+    // Names it does not count, and sys.limit for the same names
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_sprites') === undefined ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage() === undefined ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.limit('max_draw_cmds')"), 4096);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.limit('max_tweens')"), CONSOLE_MAX_TWEENS);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.limit('max_particles')"), CONSOLE_MAX_PARTICLES);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.limit('max_save_keys')"), DTR_CART_MAX_KV);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.limit('max_save_value')"), DTR_CART_VAL_LEN - 1);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.limit('js_heap_mb')"), CONSOLE_JS_HEAP_MB);
+
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "for (let i = 0; i < 70; i++) cart.delete('u' + i); 0"), 0);
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+/** A cart that asks each pool for more than it holds */
+static const char *const ASKS_TOO_MUCH =
+    "for (let i = 0; i < 70; i++) cart.delete('u' + i); cart.delete('kept');"
+    "for (let i = 0; i < 257; i++) tween.start(0, 1, 100);"
+    "particles.emit({ count: 2000, life: 100 }); particles.emit({ x: 1, life: 100 });"
+    "for (let i = 0; i < 70; i++) cart.save('u' + i, 'x');"
+    "cart.save('u0', 'y'.repeat(5000));"
+    "globalThis._draw = () => {"
+    "  gfx.dlBegin(); for (let i = 0; i < 4100; i++) gfx.dlSpr(0, 0, 0, 0); gfx.dlEnd(); };";
+
+static void test_usage_most_passes_refused_limits(void)
+{
+    dtr_console_t *con;
+    uint64_t       took;
+
+    con = prv_run_frame(ASKS_TOO_MUCH, 2000, &took);
+    DTR_ASSERT(!con->runtime->error_active);
+    // The most is what was asked for; now is what the pool holds
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_draw_cmds').most"), 4100);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "(u => u.now * 1000 + u.most)(sys.usage('max_tweens'))"),
+                      256257);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_particles').now"), CONSOLE_MAX_PARTICLES);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_particles').most"), 2000);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_save_keys').now"), DTR_CART_MAX_KV);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_save_keys').most"), DTR_CART_MAX_KV + 1);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_save_value').now"), 1);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_save_value').most"), 5000);
+
+    // Fewer later: now comes down, the most stays
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "tween.cancelAll(), 0"), 0);
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "(u => u.now * 1000 + u.most)(sys.usage('max_tweens'))"),
+                      257);
+
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "for (let i = 0; i < 70; i++) cart.delete('u' + i); 0"), 0);
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+// Finished tweens keep their slots, but run no more: they are not counted
+static void test_usage_counts_running_tweens(void)
+{
+    dtr_console_t *con;
+    uint64_t       took;
+
+    // A short tween every other frame, ticked as a game ticks them: one runs at once
+    con = prv_run_frame("globalThis._update = () => { tween.tick(0.1);"
+                        "  if (sys.frame() % 2 === 0) tween.start(0, 1, 0.05); };",
+                        2000,
+                        &took);
+    for (int32_t frame = 0; frame < 40; ++frame) {
+        dtr_console_iterate(con);
+    }
+    DTR_ASSERT(!con->runtime->error_active);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_tweens').most"), 1);
+    dtr_console_destroy(con);
+
+    // A sequence or a group refused for want of room goes past the limit, by its steps
+    con = prv_run_frame("globalThis.steps = (n) => Array.from({ length: n },"
+                        "  () => ({ from: 0, to: 1, dur: 100 }));"
+                        "for (let i = 0; i < 250; i++) tween.start(0, 1, 100);"
+                        "globalThis.seq = tween.sequence(steps(7)).id;"
+                        "globalThis._update = () => {};",
+                        2000,
+                        &took);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "seq"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_tweens').most"), 257);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "tween.parallel(steps(8)).id"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_tweens').most"), 258);
+    // One with room is no refusal
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "tween.sequence(steps(2)).id !== -1 ? 1 : 0"), 1);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_tweens').most"), 258);
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
+// A value the game saved before it started is measured on its first frame
+static void test_usage_counts_saved_values(void)
+{
+    dtr_console_t *con;
+    uint64_t       took;
+
+    con = prv_run_frame(
+        "cart.save('kept', 'k'.repeat(300)); globalThis._update = () => {};", 2000, &took);
+    dtr_console_destroy(con);
+    con = prv_run_frame("globalThis._update = () => {};", 2000, &took);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('max_save_value').most"), 300);
+    // A name that throws to be read is an exception, not an answer
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage({ toString() { throw 1; } }), 7"), -999);
+    DTR_ASSERT(!JS_HasException(con->runtime->ctx));
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "cart.delete('kept'), cart.has('kept') ? 0 : 1"), 1);
+    dtr_console_destroy(con);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("limits");
@@ -422,6 +594,10 @@ int main(void)
     DTR_RUN_TEST(test_binding_leaves_no_exception);
     DTR_RUN_TEST(test_long_cart_path_refused);
     DTR_RUN_TEST(test_map_list_over_budget);
+    DTR_RUN_TEST(test_usage_counts_what_runs);
+    DTR_RUN_TEST(test_usage_most_passes_refused_limits);
+    DTR_RUN_TEST(test_usage_counts_running_tweens);
+    DTR_RUN_TEST(test_usage_counts_saved_values);
 
     SDL_Quit();
     DTR_TEST_END();
