@@ -9,6 +9,9 @@ const { version: SDK_VERSION } = require("../package.json");
 
 const TEMPLATES_DIR = path.join(__dirname, "..", "templates");
 
+/** Where a project's cart.json finds the schema of cart.json: in the SDK it depends on. */
+const CART_SCHEMA = "./node_modules/@dithrkit/sdk/schema/cart.schema.json";
+
 /** Template name to its source file in the SDK's templates folder. */
 const TEMPLATES = {
     blank: "blank.ts",
@@ -31,6 +34,8 @@ function scaffoldProject({ dir, name, safeName, template }) {
 
     // cart.json
     const cart = {
+        // Lets an editor such as VS Code complete and check the file
+        $schema: CART_SCHEMA,
         title: name,
         author: "",
         version: "1.0.0",
@@ -189,4 +194,4 @@ function scaffoldProject({ dir, name, safeName, template }) {
     fs.writeFileSync(path.join(dir, ".prettierrc"), formatJson(prettierrc, { indent: 4 }));
 }
 
-module.exports = { TEMPLATES, scaffoldProject };
+module.exports = { CART_SCHEMA, TEMPLATES, scaffoldProject };

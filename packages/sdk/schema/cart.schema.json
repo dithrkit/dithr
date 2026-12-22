@@ -1,0 +1,310 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/dithrkit/dithr/blob/main/packages/sdk/schema/cart.schema.json",
+  "title": "dithr cart.json",
+  "description": "A dithr cart: what it is called, its screen, timing, files and buttons. See docs/cart-format.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Where editors find this schema"
+    },
+    "title": {
+      "type": "string",
+      "description": "Window title and cart.title(). Default \"Untitled\""
+    },
+    "author": {
+      "type": "string",
+      "description": "cart.author()"
+    },
+    "version": {
+      "type": "string",
+      "description": "cart.version()"
+    },
+    "description": {
+      "type": "string",
+      "description": "A short description; not used at runtime"
+    },
+    "id": {
+      "type": "string",
+      "description": "SDL app identifier, reverse-DNS such as com.example.my-game"
+    },
+    "label": {
+      "type": ["string", "null"],
+      "description": "Art for the cartridge picture: a PNG in the project, at most 640x360. Empty or null for none",
+      "pattern": "^$|\\.[pP][nN][gG]$"
+    },
+    "display": {
+      "type": "object",
+      "description": "The game's screen and window",
+      "additionalProperties": false,
+      "anyOf": [
+        { "properties": { "width": { "maximum": 640 }, "height": { "maximum": 480 } } },
+        { "properties": { "width": { "maximum": 480 }, "height": { "maximum": 640 } } }
+      ],
+      "properties": {
+        "width": {
+          "type": "integer",
+          "description": "Framebuffer width in pixels. Default 320; 64x64 to 640x480, either way up",
+          "minimum": 64,
+          "maximum": 640
+        },
+        "height": {
+          "type": "integer",
+          "description": "Framebuffer height in pixels. Default 180; 64x64 to 640x480, either way up",
+          "minimum": 64,
+          "maximum": 640
+        },
+        "windowWidth": {
+          "type": "integer",
+          "description": "Window width; caps the canvas on the web. 0 or absent is 3x the framebuffer",
+          "minimum": 0,
+          "maximum": 16384
+        },
+        "windowHeight": {
+          "type": "integer",
+          "description": "Window height; caps the canvas on the web. 0 or absent is 3x the framebuffer",
+          "minimum": 0,
+          "maximum": 16384
+        },
+        "scaleMode": {
+          "enum": ["integer", "letterbox", "stretch", "overscan", "expand"],
+          "description": "How the framebuffer fills the window. Default \"integer\""
+        },
+        "fullscreen": {
+          "type": "boolean",
+          "description": "Start in fullscreen on native platforms; the web ignores it. Default false"
+        },
+        "vsync": {
+          "type": "boolean",
+          "description": "Show frames on the display's refresh. Default true"
+        },
+        "palette": {
+          "type": "string",
+          "description": "The palette file, palette.hex: one rrggbb colour a line"
+        },
+        "scale": {
+          "description": "Removed: use windowWidth and windowHeight",
+          "deprecated": true,
+          "deprecationMessage": "dithr no longer reads this: it does nothing"
+        },
+        "pauseKey": {
+          "description": "Removed: a game pauses itself",
+          "deprecated": true,
+          "deprecationMessage": "dithr no longer reads this: it does nothing"
+        }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "description": "Frames and fixed updates",
+      "additionalProperties": false,
+      "properties": {
+        "fps": {
+          "type": "integer",
+          "description": "Target frames per second. Default 60",
+          "minimum": 15,
+          "maximum": 60
+        },
+        "ups": {
+          "type": "integer",
+          "description": "Fixed updates per second (_fixedUpdate). Default 60",
+          "minimum": 15,
+          "maximum": 240
+        }
+      }
+    },
+    "sprites": {
+      "type": "object",
+      "description": "The sprite sheet and its flags",
+      "additionalProperties": false,
+      "properties": {
+        "sheet": {
+          "type": "string",
+          "description": "The sprite sheet: a PNG, or a .hex file as the editor saves it"
+        },
+        "flags": {
+          "type": "string",
+          "description": "The sprite flags file, flags.hex"
+        },
+        "flagNames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "description": "Names of flags 0 to 15, for the editor; \"\" for one with none"
+        },
+        "tileW": {
+          "type": "integer",
+          "description": "Sprite tile width. Default 8",
+          "minimum": 4,
+          "maximum": 64
+        },
+        "tileH": {
+          "type": "integer",
+          "description": "Sprite tile height. Default 8",
+          "minimum": 4,
+          "maximum": 64
+        },
+        "sheetW": {
+          "type": "integer",
+          "description": "Old: width of a .hex sheet saved all on one line by dithr 0.11 or earlier. Default 128",
+          "minimum": 1
+        },
+        "sheetH": {
+          "type": "integer",
+          "description": "Old: height of a .hex sheet saved all on one line by dithr 0.11 or earlier. Default 128",
+          "minimum": 1
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "description": "Sound",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "false turns sound off. Default true"
+        },
+        "sfx": {
+          "type": "string",
+          "description": "The sound effects file the editor saves, sfx.json"
+        },
+        "music": {
+          "type": "string",
+          "description": "The music patterns file the editor saves, music.json"
+        },
+        "channels": {
+          "description": "Old: 0 turned sound off, any other number left it on",
+          "deprecated": true,
+          "deprecationMessage": "Old name of audio.enabled: still read, and the editor renames it",
+          "type": "number"
+        },
+        "frequency": {
+          "description": "Removed",
+          "deprecated": true,
+          "deprecationMessage": "dithr no longer reads this: it does nothing"
+        },
+        "bufferSize": {
+          "description": "Removed",
+          "deprecated": true,
+          "deprecationMessage": "dithr no longer reads this: it does nothing"
+        }
+      }
+    },
+    "web": {
+      "type": "object",
+      "description": "Web exports",
+      "additionalProperties": false,
+      "properties": {
+        "shell": {
+          "type": "string",
+          "description": "A page of your own for web exports"
+        },
+        "toolbar": {
+          "enum": ["auto", true, false],
+          "description": "The fullscreen button and attribution footer: \"auto\" (default) shows it on a top-level page and hides it in an iframe"
+        }
+      }
+    },
+    "editor": {
+      "type": "object",
+      "description": "Editor settings shared with the project; exports leave them out",
+      "additionalProperties": false,
+      "properties": {
+        "indent": {
+          "type": "integer",
+          "description": "Spaces the code editor indents by. Default 2",
+          "minimum": 1,
+          "maximum": 8
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "description": "The game's buttons",
+      "additionalProperties": false,
+      "properties": {
+        "mappings": {
+          "type": "object",
+          "description": "Button name to the keys, pad buttons, sticks, mouse buttons and touches that press it: up to 32 buttons of up to 8 bindings",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "pattern": "^(KEY|PAD|PAD_AXIS|MOUSE|TOUCH)_"
+            }
+          }
+        },
+        "default_mappings": {
+          "description": "Old name of input.mappings",
+          "deprecated": true,
+          "deprecationMessage": "Old name of input.mappings: still read, and the editor renames it",
+          "type": "object"
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "description": "JavaScript limits; a larger value is cut to the build's ceiling",
+      "additionalProperties": false,
+      "properties": {
+        "memoryLimitMB": {
+          "type": "integer",
+          "description": "JS heap limit in MB. Default 64",
+          "minimum": 1
+        },
+        "stackLimitKB": {
+          "type": "integer",
+          "description": "JS stack limit in KB. Default 512",
+          "minimum": 1
+        }
+      }
+    },
+    "code": {
+      "type": "string",
+      "description": "The bundled game code, built from src/ into dist/. Default dist/main.js"
+    },
+    "maps": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "maxItems": 32,
+      "description": "The map files, saved by the editor"
+    },
+    "startMap": {
+      "type": "string",
+      "description": "The file in maps the game starts on; the first one by default"
+    },
+    "fonts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "maxItems": 16,
+      "description": "The cart's own font files"
+    },
+    "cartFormat": {
+      "type": "integer",
+      "description": "The format of the cart's files, written by dithrkit and the editor. A newer one than dithr knows is refused",
+      "minimum": 0
+    },
+    "sealed": {
+      "type": "boolean",
+      "description": "Written by an export without its source: it plays, and is never edited"
+    },
+    "buildCommand": {
+      "description": "Removed: dithrkit builds the code",
+      "deprecated": true,
+      "deprecationMessage": "dithr no longer reads this: it does nothing"
+    }
+  }
+}

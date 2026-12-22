@@ -8800,6 +8800,35 @@ static void test_start_map(void)
     DTR_PASS();
 }
 
+// A key of cart.json that dithr doesn't know, or no longer reads, is a warning
+// in PROBLEMS where it is, with the key it was likely meant to be
+static void test_cart_json_strange_keys(void)
+{
+    static const char *const WARNINGS =
+        "problems.problems().filter(p => p.file === 'cart.json')"
+        ".map(p => [p.level, p.line, p.col, p.text].join(':')).join('|')";
+    dtr_console_t *con;
+
+    prv_write_project("{\n"
+                      "    \"code\": \"dist/main.js\",\n"
+                      "    \"timing\": { \"fsp\": 30 },\n"
+                      "    \"display\": { \"scale\": 3 },\n"
+                      "    \"input\": { \"mappings\": { \"jmup\": [\"KEY_Z\"] } },\n"
+                      "    \"audio\": { \"channels\": 4 }\n"
+                      "}\n");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, WARNINGS),
+                      "warning:3:24:timing.fsp is not a setting dithr knows: is it timing.fps?|"
+                      "warning:4:27:display.scale does nothing now: dithr no longer reads it");
+    // Put right, as a save from the CODE tab would: none left
+    (void)prv_js(con,
+                 "fileio.writeText('cart.json', '{\"code\": \"dist/main.js\", "
+                 "\"timing\": {\"fps\": 30}}'); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, WARNINGS), "");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The map's layer 0 in a file of the project
 #define TILES_IN(path) "JSON.parse(fileio.readText('" path "')).layers[0].data.join()"
 
@@ -12953,7 +12982,9 @@ static void test_files_of_the_cart(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[files.sfx, files.maps].join()"),
                       "data/sfx.json,a.json,data/cave.json");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "0");
+    // Every file is found: the one problem left is the key of the fixture's own
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(p => p.text).join('|')"),
+                      "x is not a setting dithr knows, and does nothing");
 
     // What the tabs change is saved where they are now
     (void)prv_js(con,
@@ -22310,6 +22341,7 @@ int main(void)
     DTR_RUN_TEST(test_levels_have_their_own_files);
     DTR_RUN_TEST(test_maps_pane);
     DTR_RUN_TEST(test_start_map);
+    DTR_RUN_TEST(test_cart_json_strange_keys);
     DTR_RUN_TEST(test_start_map_keeps_files);
     DTR_RUN_TEST(test_start_map_after_cart_edit);
     DTR_RUN_TEST(test_cart_json_start_map);

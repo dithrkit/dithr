@@ -14,6 +14,7 @@ const {
     reportOutsideInputs,
 } = require("../build-helper.js");
 const { checkScreen, readCartJson } = require("../cart-files.js");
+const { warnStrangeKeys } = require("../cart-keys.js");
 const { MIB, measureCart, sizeLine } = require("../cart-size.js");
 const { childExitCode, onEsbuildBuild } = require("../child-process.js");
 
@@ -44,7 +45,9 @@ if (!fs.existsSync(cartPath)) {
 
 let buildInfo;
 try {
-    checkScreen(readCartJson("."));
+    const cart = readCartJson(".");
+    checkScreen(cart);
+    warnStrangeKeys(cart);
     buildInfo = detectBuild(".");
 } catch (error) {
     console.error(error.message);

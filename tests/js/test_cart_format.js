@@ -2,7 +2,7 @@
 // The real packages/editor/src/cart_format.ts, bundled into the global CartFormat
 
 (function () {
-    const { CART_FORMAT, OLD_NAMES, withFormat, withNewNames } = CartFormat;
+    const { CART_FORMAT, OLD_NAMES, strangeKeys, withFormat, withNewNames } = CartFormat;
 
     function eq(got, want, msg) {
         const a = JSON.stringify(got);
@@ -83,4 +83,36 @@
     ]) {
         eq(withNewNames(text), text, `left: ${text}`);
     }
+
+    // Keys dithr doesn't know, with the one each was likely meant to be; the
+    // SDK's cart-keys test checks that dithrkit says the same of many more
+    eq(
+        strangeKeys('{"fps": 30, "timing": {"fsp": 1}, "display": {"scale": 2, "zzz": 1}}'),
+        [
+            { path: ["fps"], text: "fps is not a setting dithr knows: is it timing.fps?" },
+            {
+                path: ["timing", "fsp"],
+                text: "timing.fsp is not a setting dithr knows: is it timing.fps?",
+            },
+            {
+                path: ["display", "scale"],
+                text: "display.scale does nothing now: dithr no longer reads it",
+            },
+            {
+                path: ["display", "zzz"],
+                text: "display.zzz is not a setting dithr knows, and does nothing",
+            },
+        ],
+        "strange keys",
+    );
+    // Known ones, old names, the buttons' names and the schema's key say nothing
+    eq(
+        strangeKeys(
+            '{"$schema": "x", "title": "Moth", "input": {"default_mappings": {"fsp": []}}, "audio": {"channels": 2}}',
+        ),
+        [],
+        "known keys",
+    );
+    for (const text of ["[1]", "null", "{ not json", ""])
+        eq(strangeKeys(text), [], `none: ${text}`);
 })();

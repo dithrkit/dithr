@@ -34,11 +34,13 @@
     "./configs/eslint": "./configs/eslint.config.js",
     "./lib/commands/create.js": "./lib/commands/create.js",
     "./lib/node-version.js": "./lib/node-version.js",
+    "./schema/*": "./schema/*",
     "./types/*": "./types/*"
   },
   "files": [
     "bin/",
     "lib/",
+    "schema/",
     "templates/",
     "types/",
     "editor/",

@@ -23,8 +23,15 @@ my-game/
 
 ## `cart.json` schema
 
+The SDK has the same as a JSON Schema, `schema/cart.schema.json` in
+`@dithrkit/sdk`. A project made by `dithrkit create` names it in `$schema`, so an
+editor such as VS Code completes the keys of `cart.json`, describes them, and
+marks a value it can't take.
+
 ```jsonc
 {
+    "$schema": "./node_modules/@dithrkit/sdk/schema/cart.schema.json", // for your editor (optional)
+
     // --- Metadata (optional) ---
     "title": "My Game", // shown in window title
     "author": "Your Name",
@@ -115,46 +122,47 @@ my-game/
 
 ### Field reference
 
-| Field                   | Type   | Default      | Description                                                                            |
-| ----------------------- | ------ | ------------ | -------------------------------------------------------------------------------------- |
-| `title`                 | string | `"Untitled"` | Window title and `cart.title()` return value                                           |
-| `author`                | string | `""`         | `cart.author()` return value                                                           |
-| `version`               | string | `""`         | `cart.version()` return value                                                          |
-| `description`           | string | `""`         | Not used at runtime                                                                    |
-| `id`                    | string | `""`         | SDL app identifier (reverse-DNS, e.g. `com.example.app`)                               |
-| `label`                 | string | —            | Art for the cartridge picture (see [Label art](#label-art))                            |
-| `display.width`         | int    | 320          | Framebuffer width in pixels                                                            |
-| `display.height`        | int    | 180          | Framebuffer height in pixels                                                           |
-| `display.windowWidth`   | int    | width × 3    | Window width; caps the canvas on web (see below)                                       |
-| `display.windowHeight`  | int    | height × 3   | Window height; caps the canvas on web (see below)                                      |
-| `display.scaleMode`     | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, `"overscan"` or `"expand"`                    |
-| `display.fullscreen`    | bool   | `false`      | Start in fullscreen on native platforms; web ignores it                                |
-| `display.vsync`         | bool   | `true`       | Show frames on the display's refresh (`sys.setVsync`); web always does                 |
-| `display.palette`       | string | —            | Palette file (see [Palette](#palette))                                                 |
-| `timing.fps`            | int    | 60           | Target frames per second                                                               |
-| `timing.ups`            | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)                                    |
-| `sprites.sheet`         | string | —            | Sprite sheet, a PNG or a `.hex` file (see [Sprite sheet](#sprite-sheet))               |
-| `sprites.flags`         | string | —            | Sprite flags file, `flags.hex` (see [Sprite flags](#sprite-flags))                     |
-| `sprites.flagNames`     | array  | —            | Names of the flags, for the editor (see [Sprite flags](#sprite-flags))                 |
-| `sprites.tileW`         | int    | 8            | Sprite tile width                                                                      |
-| `sprites.tileH`         | int    | 8            | Sprite tile height                                                                     |
-| `sprites.sheetW`        | int    | 128          | Old: width of a `.hex` sheet saved all on one line (see [Sprite sheet](#sprite-sheet)) |
-| `sprites.sheetH`        | int    | 128          | Old: height of a `.hex` sheet saved all on one line                                    |
-| `audio.enabled`         | bool   | `true`       | `false` turns sound off                                                                |
-| `audio.sfx`             | string | —            | Synth sound effects file (see [Sound and music](#sound-and-music))                     |
-| `audio.music`           | string | —            | Synth music patterns file (see [Sound and music](#sound-and-music))                    |
-| `web.shell`             | string | —            | Custom web export shell (see the CLI guide)                                            |
-| `web.toolbar`           | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                                               |
-| `editor.indent`         | int    | 2            | Spaces the editor indents code by, 1 to 8 (see below)                                  |
-| `input.mappings`        | object | `{}`         | Button name → array of binding strings                                                 |
-| `runtime.memoryLimitMB` | int    | 64           | JS heap limit; a larger value is cut to the build's ceiling (64)                       |
-| `runtime.stackLimitKB`  | int    | 512          | JS stack limit; a larger value is cut to the build's ceiling (512)                     |
-| `code`                  | string | —            | Path to the bundled JS file (relative to cart.json)                                    |
-| `maps`                  | array  | `[]`         | Map file paths (see [Maps](#maps))                                                     |
-| `startMap`              | string | —            | The file in `maps` the game starts on; the first one by default                        |
-| `fonts`                 | array  | `[]`         | Font file paths (see [Fonts](#fonts))                                                  |
-| `cartFormat`            | int    | 0            | The format of the cart's files (see [Cart format](#cart-format))                       |
-| `sealed`                | bool   | —            | Written by an export without its source: it plays, and is never edited                 |
+| Field                   | Type   | Default      | Description                                                                                          |
+| ----------------------- | ------ | ------------ | ---------------------------------------------------------------------------------------------------- |
+| `$schema`               | string | —            | Where an editor such as VS Code finds the schema; dithr doesn't read it, and an export leaves it out |
+| `title`                 | string | `"Untitled"` | Window title and `cart.title()` return value                                                         |
+| `author`                | string | `""`         | `cart.author()` return value                                                                         |
+| `version`               | string | `""`         | `cart.version()` return value                                                                        |
+| `description`           | string | `""`         | Not used at runtime                                                                                  |
+| `id`                    | string | `""`         | SDL app identifier (reverse-DNS, e.g. `com.example.app`)                                             |
+| `label`                 | string | —            | Art for the cartridge picture (see [Label art](#label-art))                                          |
+| `display.width`         | int    | 320          | Framebuffer width in pixels                                                                          |
+| `display.height`        | int    | 180          | Framebuffer height in pixels                                                                         |
+| `display.windowWidth`   | int    | width × 3    | Window width; caps the canvas on web (see below)                                                     |
+| `display.windowHeight`  | int    | height × 3   | Window height; caps the canvas on web (see below)                                                    |
+| `display.scaleMode`     | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, `"overscan"` or `"expand"`                                  |
+| `display.fullscreen`    | bool   | `false`      | Start in fullscreen on native platforms; web ignores it                                              |
+| `display.vsync`         | bool   | `true`       | Show frames on the display's refresh (`sys.setVsync`); web always does                               |
+| `display.palette`       | string | —            | Palette file (see [Palette](#palette))                                                               |
+| `timing.fps`            | int    | 60           | Target frames per second                                                                             |
+| `timing.ups`            | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)                                                  |
+| `sprites.sheet`         | string | —            | Sprite sheet, a PNG or a `.hex` file (see [Sprite sheet](#sprite-sheet))                             |
+| `sprites.flags`         | string | —            | Sprite flags file, `flags.hex` (see [Sprite flags](#sprite-flags))                                   |
+| `sprites.flagNames`     | array  | —            | Names of the flags, for the editor (see [Sprite flags](#sprite-flags))                               |
+| `sprites.tileW`         | int    | 8            | Sprite tile width                                                                                    |
+| `sprites.tileH`         | int    | 8            | Sprite tile height                                                                                   |
+| `sprites.sheetW`        | int    | 128          | Old: width of a `.hex` sheet saved all on one line (see [Sprite sheet](#sprite-sheet))               |
+| `sprites.sheetH`        | int    | 128          | Old: height of a `.hex` sheet saved all on one line                                                  |
+| `audio.enabled`         | bool   | `true`       | `false` turns sound off                                                                              |
+| `audio.sfx`             | string | —            | Synth sound effects file (see [Sound and music](#sound-and-music))                                   |
+| `audio.music`           | string | —            | Synth music patterns file (see [Sound and music](#sound-and-music))                                  |
+| `web.shell`             | string | —            | Custom web export shell (see the CLI guide)                                                          |
+| `web.toolbar`           | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                                                             |
+| `editor.indent`         | int    | 2            | Spaces the editor indents code by, 1 to 8 (see below)                                                |
+| `input.mappings`        | object | `{}`         | Button name → array of binding strings                                                               |
+| `runtime.memoryLimitMB` | int    | 64           | JS heap limit; a larger value is cut to the build's ceiling (64)                                     |
+| `runtime.stackLimitKB`  | int    | 512          | JS stack limit; a larger value is cut to the build's ceiling (512)                                   |
+| `code`                  | string | —            | Path to the bundled JS file (relative to cart.json)                                                  |
+| `maps`                  | array  | `[]`         | Map file paths (see [Maps](#maps))                                                                   |
+| `startMap`              | string | —            | The file in `maps` the game starts on; the first one by default                                      |
+| `fonts`                 | array  | `[]`         | Font file paths (see [Fonts](#fonts))                                                                |
+| `cartFormat`            | int    | 0            | The format of the cart's files (see [Cart format](#cart-format))                                     |
+| `sealed`                | bool   | —            | Written by an export without its source: it plays, and is never edited                               |
 
 ### Old names
 
@@ -171,6 +179,24 @@ both, the new name is read.
 
 `sprites.sheetW` and `sprites.sheetH` are only for a `.hex` sheet that dithr 0.11
 or earlier saved all on one line, and do nothing for any other.
+
+### Keys dithr doesn't know
+
+A key that dithr doesn't know does nothing: one spelt wrong, or in the wrong
+section, is lost without a word. So the editor's PROBLEMS page, `dithrkit build`,
+`dithrkit run` and `dithrkit export` warn of each one, and name the key it was
+likely meant to be:
+
+```text
+Warning: cart.json: timing.fsp is not a setting dithr knows: is it timing.fps?
+Warning: cart.json: fps is not a setting dithr knows: is it timing.fps?
+```
+
+They also warn of a key that dithr no longer reads (`display.scale`,
+`display.pauseKey`, `audio.frequency`, `audio.bufferSize`, `buildCommand`), and
+not of an old name. None of them refuses the cart: one made for a later version
+of dithr may have a key this one doesn't know. The names of the buttons in
+`input.mappings` are the game's own, and are not looked at.
 
 ### Limits
 

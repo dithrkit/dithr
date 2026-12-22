@@ -79,6 +79,18 @@ folder: update everyone who works on a project together.
   `dithrkit dev` counts it when the project opens and a second after the editor saves a
   file, and PROBLEMS lists it from 90%. `dithrkit build` prints the size after a build,
   with a warning past 4 MiB, and `dithrkit export` says it on each cart file it writes.
+- **Warnings of keys of `cart.json` that dithr doesn't know.** A key spelt wrong, or in
+  the wrong section, did nothing and said nothing. The editor's PROBLEMS page and
+  `dithrkit build`, `run` and `export` now warn of each one, and name the key it was
+  likely meant to be (`timing.fsp is not a setting dithr knows: is it timing.fps?`).
+  They warn too of a key that dithr no longer reads, such as `display.scale`. A cart is
+  never refused for one: a cart made for a later version may have a key this one
+  doesn't know.
+- **A JSON Schema of `cart.json`**, `schema/cart.schema.json` in `@dithrkit/sdk`. A
+  project made by `dithrkit create` names it in `$schema`, so VS Code and other editors
+  complete the keys of `cart.json`, describe them and mark a value it can't take. An
+  export leaves `$schema` out of the cart. To use it in a project made before, add
+  `"$schema": "./node_modules/@dithrkit/sdk/schema/cart.schema.json"` to its `cart.json`.
 - **LIMITS, a page of the editor's panel.** How much of each of the engine's limits the
   project uses, with a bar for each: the sprites of the sheet, the maps, the largest map,
   the most layers of a map, the most objects of a layer, the sounds, the patterns, the

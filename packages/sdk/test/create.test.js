@@ -38,6 +38,16 @@ for (const [label, args] of [
         assert.equal(cart.code, "dist/main.js");
         // The format it is made in, so an older dithr refuses it rather than lose its files
         assert.equal(cart.cartFormat, 2);
+        // First, the schema an editor such as VS Code checks it with, in the SDK it depends on
+        assert.equal(Object.keys(cart)[0], "$schema");
+        const sdk = path.resolve(__dirname, "..");
+        assert.ok(cart.$schema.startsWith("./node_modules/@dithrkit/sdk/"));
+        assert.ok(
+            fs.existsSync(
+                path.join(sdk, cart.$schema.slice("./node_modules/@dithrkit/sdk/".length)),
+            ),
+        );
+        assert.ok(require(path.join(sdk, "package.json")).files.includes("schema/"));
         // Under the names the members have now
         assert.deepEqual(cart.input.mappings.jump, ["KEY_Z", "KEY_SPACE", "PAD_A"]);
         assert.equal(cart.input.default_mappings, undefined);
