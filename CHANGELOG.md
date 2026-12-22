@@ -245,6 +245,12 @@ editor's GAME tab, where it gives the keyboard back to the editor.
   across: Gravebell's village, 320 by 120 tiles, shows whole. Each layer is shrunk in one call to the engine, which picks the
   pixels `gfx.sspr` would. Where a tile is smaller than 4 pixels, the grid and the flag
   marks are left out.
+- **Lamplighter and Gravebell pause themselves**, now that the engine has no pause. P or
+  a pad's START (a `pause` action in each `cart.json`) pauses and goes on, and so does
+  a pause button at the right of the status strip on a touch screen, where a tap
+  anywhere goes on. A game in play also pauses when its window loses focus
+  (`sys:focus_lost`). Paused, nothing moves and the clock stops; the music plays on. The
+  title screens say P pauses. Esc is left alone, as on the web it leaves fullscreen.
 
 ### Changed
 
