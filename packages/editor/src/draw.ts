@@ -2,10 +2,9 @@
 
 import { st } from './state.js';
 import { askCommand } from './commands.js';
-import { drawStatus } from './hint.js';
+import { drawFooterText } from './hint.js';
 import { questionOpen } from './settings_screen.js';
 import {
-    CW,
     CODE_CW,
     CODE_CH,
     CODE_FONT,
@@ -17,8 +16,6 @@ import {
     FG,
     GUTBG,
     GUTFG,
-    FOOTBG,
-    FOOTFG,
     CURFG,
     LINEBG,
     SELBG,
@@ -34,7 +31,6 @@ import {
     MODCOL,
     ADDCOL,
     FILETABBG,
-    textMid,
     TAB_CODE,
 } from './config.js';
 import { MOD_NAME, clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
@@ -142,8 +138,7 @@ function drawNoFile(edit: DithrRect, footer: DithrRect): void {
         disabled,
     });
     if (show.pressed) focusFiles();
-    fillRect(footer, FOOTBG);
-    drawStatus(footer);
+    drawFooterText(footer, 'No file open');
 }
 
 // ─── Editor drawing ──────────────────────────────────────────────────────────
@@ -452,12 +447,8 @@ export function drawEditor() {
     gfx.font(UI_FONT);
 
     // ── Status bar ──
-    fillRect(footer, FOOTBG);
-    const footTextY = textMid(footY, footer.h);
-    const pos = `Ln ${st.cy + 1}, Col ${st.cx + 1}  (${st.buf.length} lines)`;
-    gfx.print(pos, gutterPx, footTextY, FOOTFG);
-    drawCaretMark(footer, gutterPx + (pos.length + 2) * CW);
-    drawStatus(footer);
+    const pos = `Ln ${st.cy + 1}, Col ${st.cx + 1} · ${st.buf.length} lines`;
+    drawFooterText(footer, pos, { drawIdle: drawCaretMark });
 
     // Over the code: the names under the line, the arguments of its call above it
     drawList();

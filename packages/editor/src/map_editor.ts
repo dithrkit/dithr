@@ -7,11 +7,11 @@
 
 import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
-import { FOOTBG, MAP_ZOOM_MAX, TAB_MAP, TAB_SPRITES } from './config.js';
+import { MAP_ZOOM_MAX, TAB_MAP, TAB_SPRITES } from './config.js';
 import { fileThere, readText, writeWith } from './fileio.js';
 import { MOD_NAME, mapOpenZoom, modKey, status } from './helpers.js';
-import { drawFooterText, drawStatus, hint, hintOver } from './hint.js';
-import { bodyRect, fillRect, inRect } from './layout.js';
+import { drawFooterText, hint, hintOver } from './hint.js';
+import { bodyRect, inRect } from './layout.js';
 import { justOpened } from './fold.js';
 import { drawFolded } from './fold_pane.js';
 import type { Shell } from './layout.js';
@@ -879,8 +879,8 @@ export function updateMapEditor() {
     hintOver(
         view,
         isObjectLayer(st.mapLayer)
-            ? 'Drag: move, or draw one  Shift+click: copy'
-            : 'Alt+click: pick up  Space+drag: pan',
+            ? 'Click: choose  Drag: move, or draw one  Shift+click: copy'
+            : `${buttonsText()}  Alt+click: pick up  Space+drag: pan`,
     );
     hintOver(zoomBox, `${MOD_NAME}+wheel: zoom`);
     hintOver(flagLine(view, flagRoom(shell)), 'Click: choose the flags to show');
@@ -1310,15 +1310,14 @@ function brushText(brush: Brush | null): string {
 
 /** What the two buttons do with the tool chosen. */
 function buttonsText(): string {
-    if (isObjectLayer(st.mapLayer)) return 'Click: choose · Drag: move, or draw a new one';
     if (st.mapTool === TOOL_SEL) return 'Drag: select, or move what is selected';
-    if (st.mapTool === TOOL_ERA) return 'Left and right erase';
-    const verb = st.mapTool === TOOL_FILL ? 'fills with' : 'paints';
-    const does = (brush: Brush | null) => (brush ? `${verb} ${brushText(brush)}` : 'erases');
-    return `Left ${does(brushOf(false))} · Right ${does(brushOf(true))}`;
+    if (st.mapTool === TOOL_ERA) return 'Click: erase';
+    const verb = st.mapTool === TOOL_FILL ? 'fill with' : 'paint';
+    const does = (brush: Brush | null) => (brush ? `${verb} ${brushText(brush)}` : 'erase');
+    return `Click: ${does(brushOf(false))}  Right-click: ${does(brushOf(true))}`;
 }
 
-/** The status bar: the map, the layer, the tool, the tile pointed at; what the buttons do. */
+/** The status bar: the map, the layer, the tool, the tile pointed at. */
 function drawFooter(footer: DithrRect): void {
     const name = (text: string) => kit.cutText(text, 20 * kit.charW());
     const parts = [
@@ -1330,7 +1329,7 @@ function drawFooter(footer: DithrRect): void {
     if (where) parts.push(where);
     const text = parts.join(' · ');
 
-    drawFooterText(footer, text, buttonsText());
+    drawFooterText(footer, text);
 }
 
 /** Draw the tab of a project that has no map, or none that could be loaded. */
@@ -1350,9 +1349,7 @@ function drawNoMap(covered: boolean): void {
             disabled: covered,
         },
     );
-    const { footer } = mapShell();
-    fillRect(footer, FOOTBG);
-    drawStatus(footer);
+    drawFooterText(mapShell().footer, 'No map');
     if (none.pressed) askNewMap();
 }
 
