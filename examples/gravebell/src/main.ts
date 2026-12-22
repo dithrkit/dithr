@@ -9,7 +9,7 @@
 // the next, world.ts for the layers of a map, things.ts for the doors between maps, what
 // can be read and what a key, a peal or a flame opens, enemies.ts for what the night raises
 // in each room, light.ts for the dark of a dark room, boss.ts for what keeps a dungeon's
-// den, and sound.ts for what is heard.
+// den, sound.ts for what is heard, and intro.ts for the pages a new game opens with.
 //
 // Arrows or WASD walk, Z swings the spade or uses what is faced, X rings the bell hammer,
 // M turns the music off or on.
@@ -20,6 +20,7 @@
 //   - village.json, indoors.json, barrow.json, manor.json, tower.json: the maps, their room size set in MAP SETTINGS
 //   - sfx.json, music.json: the sounds and the tunes, played by their names
 
+import { drawNight, drawWall, printCentred, printShadowed } from './backdrop';
 import {
     bossFallen,
     bossHealth,
@@ -56,6 +57,7 @@ import {
     showHint,
     updateHud,
 } from './hud';
+import { drawIntro, startIntro, updateIntro } from './intro';
 import { drawDarkness, Light, setLights } from './light';
 import {
     drawPlayer,
@@ -204,7 +206,7 @@ const DAWN_SKY = [
     [COL_AMBER, 132],
 ];
 
-type Mode = 'title' | 'play' | 'end';
+type Mode = 'title' | 'intro' | 'play' | 'end';
 
 /** A bit of leaf or earth thrown up by the spade. */
 interface Bit {
@@ -404,6 +406,7 @@ export function _update(dt: number): void {
     modeTime += dt;
     if (input.btnp('music')) toggleMusic();
     if (mode === 'title') updateTitle();
+    else if (mode === 'intro') updateBefore(dt);
     else if (mode === 'end') updateEnd(dt);
     else updatePlay(dt);
     setTune(tuneWanted(), world.hour === 'dead');
@@ -411,7 +414,7 @@ export function _update(dt: number): void {
 
 /** The tune for where the game is, or null for none. */
 function tuneWanted(): Tune | null {
-    if (mode === 'title') return 'title';
+    if (mode === 'title' || mode === 'intro') return 'title';
     if (mode === 'end') return modeTime >= TOLLING ? 'ending' : null;
     // Nothing plays over a fall, a creature's end, or the last grave
     if (ending || quiet || fallen > 0) return null;
@@ -429,8 +432,18 @@ function updateTitle(): void {
     if (!input.btnp('start')) return;
     play('start');
 
-    if (lines === 2 && titleLine === 0) continueGame();
-    else newGame();
+    if (lines === 2 && titleLine === 0) {
+        continueGame();
+        return;
+    }
+    // A new game opens with the pages that say what it asks
+    startIntro();
+    setMode('intro');
+}
+
+/** The pages before a new game: it begins when they are read, or passed over. */
+function updateBefore(dt: number): void {
+    if (updateIntro(dt)) newGame();
 }
 
 /** The night is over: the Gravebell tolls over the graveyard, and then the dawn is shown. */
@@ -988,6 +1001,10 @@ export function _draw(): void {
         drawTitle();
         return;
     }
+    if (mode === 'intro') {
+        drawIntro();
+        return;
+    }
     if (mode === 'end' && modeTime >= TOLLING) {
         drawEnd();
         return;
@@ -1071,10 +1088,7 @@ function drawZ(): void {
 function drawTitle(): void {
     gfx.pal();
 
-    // A red moon over the graveyard wall
-    gfx.rectfill(0, 0, SCREEN_W - 1, SCREEN_H - 1, COL_DEEP_NAVY);
-    gfx.circfill(272, 40, 22, COL_RED);
-    gfx.circfill(263, 35, 20, COL_DEEP_NAVY);
+    drawNight();
     drawWall();
 
     printCentred('GRAVEBELL', 58, COL_PALE, 3);
@@ -1094,16 +1108,6 @@ function drawTitle(): void {
         const text = chosen ? `> ${lines[i]} <` : lines[i];
         printCentred(text, 144 + i * 14, chosen ? COL_WHITE : COL_GREY_BLUE, 1);
     }
-}
-
-// The graveyard wall and its headstones, dark against the sky
-function drawWall(): void {
-    gfx.rectfill(0, 132, SCREEN_W - 1, SCREEN_H - 1, COL_NIGHT);
-    for (let x = 6; x < SCREEN_W; x += 22) {
-        gfx.rectfill(x, 122, x + 9, 132, COL_NIGHT);
-        gfx.rectfill(x + 2, 119, x + 7, 121, COL_NIGHT);
-    }
-    gfx.line(0, 132, SCREEN_W - 1, 132, COL_NAVY);
 }
 
 function drawEnd(): void {
@@ -1129,15 +1133,4 @@ function drawEnd(): void {
     if (since > 1.5 && math.flr(modeTime * 2) % 2 === 0) {
         printCentred('Press Z', 160, COL_WHITE, 1);
     }
-}
-
-// White text with a dark edge under it, to be read on a bright sky
-function printShadowed(text: string, y: number, scale: number): void {
-    printCentred(text, y + scale, COL_NIGHT, scale);
-    printCentred(text, y, COL_WHITE, scale);
-}
-
-function printCentred(text: string, y: number, colour: number, scale: number): void {
-    const w = gfx.textWidth(text) * scale;
-    gfx.print(text, math.flr(SCREEN_W / 2 - w / 2), y, colour, scale);
 }

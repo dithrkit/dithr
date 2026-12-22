@@ -100,7 +100,9 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   of the 128 sounds, a tune's lines among them. Each tune keeps to two channels and leaves
   two for sounds. The village's tune is there twice, step for step, and `mus.current` lets
   it go on from the same step in the other arrangement when the hour turns. M turns the
-  music off or on.
+  music off or on. A new game opens with six pages that say what has happened, what is
+  asked of the player and the keys, drawn from the sprite sheet at two and three times its
+  size with `gfx.sspr`; X passes them over.
 - **A tiled view and onion skin on the Sprites tab.** Two new switches on the rail. The
   tiled view (T) shows the sprite with copies of itself at every side, to see how a tile
   meets itself; you draw on the one in the middle. Onion skin (Shift+O) shows the frame
