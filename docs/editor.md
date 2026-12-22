@@ -60,14 +60,20 @@ numbered part goes straight to it. ALL KEYS (K) lists every key of the tab.
 Esc closes the help, and the next time it opens where you left it.
 
 **GO TO** (Ctrl+P, on every tab and over the settings, but not while the game has the
-keys) finds a thing of the project by its name. Type part of a name: the functions,
-classes and types of the game's code and the names of the project's text files are
-listed, the whole name first, then the names that start
-with what you typed, then the rest. Each row says the tab it goes to and where the thing
-is, such as `player.ts:96`. A number is also a line of the file the code shows. Up and
-Down choose a row, and Enter or a click goes there. Esc closes it.
+keys) finds a thing of the project by its name, and goes to it on its tab. Type part of a
+name: it lists the functions, classes and types of the game's code, the project's text
+files, the fonts, the maps and the objects on them, and the sounds and patterns that have
+names. The whole name comes first, then the names that start with what you typed, then
+the rest. Each row says the tab it goes to and where the thing is, such as
+`player.ts:96`, `sound 049` or `village, tile 181, 47`. A number is also a line of the
+file the code shows, and that sprite, sound and pattern.
 
-![GO TO with player typed: the type Player first, then the file player.ts, then the functions whose names have player in them, each with its file and line](editor/goto.png)
+Objects that share a name on one map are one row, with how many there are: Right, or a
+click on its +, shows a row for each, and Left hides them again. Up and Down choose a
+row, and Enter or a click goes there: the map scrolls to an object and chooses it. Esc
+closes GO TO.
+
+![GO TO with bell typed: the six objects called bell on the tower map in one open row, then the bellheads of two maps, a function, three more objects and a sound, each with where it is](editor/goto.png)
 
 These work on every tab that has a use for them:
 
@@ -79,7 +85,7 @@ These work on every tab that has a use for them:
 | F7                           | One frame of the game, while paused                            |
 | F8 or Alt+Down               | Go to the next problem                                         |
 | Shift+F8 or Alt+Up           | Go to the problem before                                       |
-| Ctrl+P                       | Go to a function, a file or a line by its name or number       |
+| Ctrl+P                       | Go to anything by its name or number                           |
 | F1 or Ctrl+?                 | A tour of the tab, and all its keys                            |
 | Ctrl+Z, Ctrl+Y               | Undo, redo                                                     |
 | F2, or a double-click        | Rename what is chosen                                          |

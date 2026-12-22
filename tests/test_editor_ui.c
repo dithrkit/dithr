@@ -11722,6 +11722,7 @@ static void test_goto(void)
     dtr_console_t *con   = prv_open();
     const char    *shown = "JSON.stringify(gotoPop.shownGoto())";
     const char    *rows  = "gotoPop.shownGoto().rows.join('|')";
+    const char    *code  = "gotoPop.shownGoto().rows.filter(r => r.startsWith('CODE')).join('|')";
     const char    *where =
         "[st.activeTab, st.fname, st.cy, st.settingsOpen, gotoPop.gotoOpen()].join()";
 
@@ -11731,7 +11732,7 @@ static void test_goto(void)
 
     // Ctrl+P opens it, empty
     prv_ctrl(con, SDL_SCANCODE_P);
-    DTR_ASSERT_EQ_STR(prv_js(con, shown), "{\"text\":\"\",\"rows\":[],\"chosen\":0}");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "{\"text\":\"\",\"rows\":[],\"count\":0,\"chosen\":0}");
     DTR_ASSERT_EQ_STR(prv_js(con, "'goto:list' in areas"), "true");
     // What is typed is looked for in every file, and does not go into the code: the
     // whole name first, then its start, then the rest
@@ -11761,10 +11762,10 @@ static void test_goto(void)
     // A number is a line of the file shown; there is none past its last
     prv_ctrl(con, SDL_SCANCODE_P);
     prv_type(con, "4");
-    DTR_ASSERT_EQ_STR(prv_js(con, rows), "CODE line 4 · more.ts");
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "CODE line 4 · more.ts");
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_type(con, "9");
-    DTR_ASSERT_EQ_STR(prv_js(con, rows), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "");
     // A file that comes on disk while it is open is read; a picture is not listed
     prv_tap(con, SDL_SCANCODE_BACKSPACE);
     prv_type(con, "fresh");
@@ -19091,6 +19092,111 @@ static void prv_close_fonts(dtr_console_t *con)
     prv_remove_project_dir("big.json");
 }
 
+/*
+ * GO TO finds what the other tabs have: fonts, maps and the objects on them, sounds and
+ * patterns, and a sprite, a sound and a pattern by number. The objects of one name on a
+ * map are one row, which Right opens and Left shuts
+ */
+static void test_goto_tabs(void)
+{
+    dtr_console_t *con   = prv_open_fonts();
+    const char    *rows  = "gotoPop.shownGoto().rows.join('|')";
+    const char    *count = "gotoPop.shownGoto().count";
+    const char    *where = "[st.activeTab, gotoPop.gotoOpen()].join()";
+    int            list[4];
+    int            line;
+
+    prv_map_tab(con);
+    prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_O);
+    (void)prv_js(con,
+                 "['bell', 'door', 'bell', 'bell'].forEach((name, at) => map.addObject(1, "
+                 "{ name, x: 8 + at * 16, y: 8 * at, w: 8, h: 8 })); "
+                 "sfxData.sfxNames[5] = 'bell'; musNames[2] = 'bell tune'; st.mapLayer = 0; 0");
+    prv_frames(con, 2);
+
+    // The whole name first, the tab further left first: the map's bells are one row
+    prv_ctrl(con, SDL_SCANCODE_P);
+    prv_type(con, "bell");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows),
+                      "MAP + bell · 3 in default|SFX bell · sound 005|"
+                      "MUSIC bell tune · pattern 002");
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "5");
+    // Right opens it, a row for each, with its tile
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows),
+                      "MAP - bell · 3 in default|  bell · tile 1, 0|  bell · tile 5, 2|"
+                      "  bell · tile 7, 3|SFX bell · sound 005|MUSIC bell tune · pattern 002");
+    // Left, from a row of it, shuts it and chooses it, and the caret stays at the end
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gotoPop.shownGoto().chosen"), "0");
+    prv_type(con, "x");
+    DTR_ASSERT_EQ_STR(prv_js(con, "gotoPop.shownGoto().text"), "bellx");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    // Left on a group that is shut has nothing to shut: it moves the caret
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    prv_type(con, "x");
+    DTR_ASSERT_EQ_STR(prv_js(con, "gotoPop.shownGoto().text"), "belxl");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_END);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows),
+                      "MAP + bell · 3 in default|SFX bell · sound 005|"
+                      "MUSIC bell tune · pattern 002");
+    // A press on its + opens it too
+    prv_area(con, "goto:list", list);
+    line = SDL_atoi(prv_js(con, "uikit.size.line"));
+    prv_click(con, list[0] + 54, list[1] + (line / 2));
+    DTR_ASSERT_EQ_STR(prv_js(con, "[gotoPop.gotoOpen(), gotoPop.shownGoto().rows[0]].join()"),
+                      "true,MAP - bell · 3 in default");
+    // Enter on one of them shows it on the map, chosen on its layer
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.activeTab, gotoPop.gotoOpen(), st.mapLayer, st.mapObjSel].join()"),
+        "3,false,1,2");
+
+    // A sound, from another tab
+    prv_ctrl(con, SDL_SCANCODE_1);
+    prv_ctrl(con, SDL_SCANCODE_P);
+    prv_type(con, "bell");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, gotoPop.gotoOpen(), st.sfxSel].join()"),
+                      "4,false,5");
+    // A pattern
+    prv_ctrl(con, SDL_SCANCODE_P);
+    prv_type(con, "tune");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "MUSIC bell tune · pattern 002");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "5,2");
+    // A font, and a map by its name
+    prv_ctrl(con, SDL_SCANCODE_P);
+    prv_type(con, "big");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "FONT big · big.json|CODE big.json · ");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.fontPath].join()"), "1,big.json");
+    prv_ctrl(con, SDL_SCANCODE_P);
+    prv_type(con, "default");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "MAP default · map");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "3,false");
+
+    // A number: a line, a sprite, a sound and a pattern, by the names they have
+    prv_ctrl(con, SDL_SCANCODE_P);
+    prv_type(con, "2");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows),
+                      "CODE line 2 · main.ts|SPRITES sprite 2 · |SFX sound 002 · |"
+                      "MUSIC bell tune · pattern 002");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sprSel].join()"), "2,2");
+
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
 // The middle of a pixel of the letter shown, on the canvas
 static void prv_font_pos(dtr_console_t *con, int col, int row, int pos[2])
 {
@@ -20393,6 +20499,7 @@ int main(void)
     DTR_RUN_TEST(test_files_pane);
     DTR_RUN_TEST(test_code_outline);
     DTR_RUN_TEST(test_goto);
+    DTR_RUN_TEST(test_goto_tabs);
     DTR_RUN_TEST(test_files_new_rename_delete);
     DTR_RUN_TEST(test_files_folders);
     DTR_RUN_TEST(test_files_drag);
