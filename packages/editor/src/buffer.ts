@@ -3,7 +3,7 @@
 import { codeWritten } from './build_wait.js';
 import { readText, removeText, writeText } from './fileio.js';
 import { st } from './state.js';
-import { ensureVisible, resetBlink, status, MOD_NAME } from './helpers.js';
+import { ensureVisible, resetBlink, status, MOD_NAME, statusError } from './helpers.js';
 import { saveEnded } from './save_fail.js';
 import {
     askSavedUnder,
@@ -131,7 +131,7 @@ export function openFile(path: string) {
     }
     const data = readText(path);
     if (data === undefined) {
-        status(`Cannot read: ${path}`);
+        statusError(`Cannot read: ${path}`);
         return;
     }
     storeFileState();

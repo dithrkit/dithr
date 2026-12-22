@@ -14,7 +14,7 @@ import { writeText } from './fileio.js';
 import { st } from './state.js';
 import { files, sheetIsHex } from './project.js';
 import { pushAsset } from './live.js';
-import { status } from './helpers.js';
+import { status, statusError } from './helpers.js';
 import { assetSaved } from './save.js';
 import { refuseSave } from './unloaded.js';
 import * as kit from './uikit/index.js';
@@ -138,13 +138,14 @@ function answerNewColors(add: boolean): void {
     const fit = newColorsFit();
     if (add && fit > 0) {
         if (!dev.setPalette([...dev.palette(), ...newColors.slice(0, fit)])) {
-            status('Could not add the colors');
+            statusError('Could not add the colors');
         } else {
             paletteEdited(false);
             const loaded = dev.loadSheet(files.sheet);
             if (loaded) pushAsset('sheet');
             const added = `Added ${fit} color${fit === 1 ? '' : 's'} to the palette`;
-            status(loaded ? added : `${added}; could not load ${files.sheet} again`);
+            if (loaded) status(added);
+            else statusError(`${added}; could not load ${files.sheet} again`);
         }
     }
     newColors = [];

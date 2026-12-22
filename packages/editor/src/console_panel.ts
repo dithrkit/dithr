@@ -62,6 +62,7 @@ const TAGS: Record<DevSource, { label: string; col: number }> = {
     dev: { label: 'dev', col: kit.theme.mark1 },
     build: { label: 'build', col: kit.theme.mark2 },
     types: { label: 'types', col: kit.theme.mark4 },
+    editor: { label: 'editor', col: kit.theme.mark3 },
 };
 
 const LEVEL_COL: Record<DevLevel, number> = {
@@ -126,16 +127,16 @@ export function takeMessages(): void {
 }
 
 /**
- * Keep the list to MAX_ENTRIES by dropping the oldest of what the game and the
- * dev runtime said. Build and type results stay: each build or check sends
- * them once.
+ * Keep the list to MAX_ENTRIES by dropping the oldest of what the game, the
+ * dev runtime and the editor said. Build and type results stay: each build or
+ * check sends them once.
  */
 function trim(): void {
     let extra = entries.length - MAX_ENTRIES;
     if (extra <= 0) return;
     let kept = 0;
     for (const entry of entries) {
-        const said = entry.source === 'game' || entry.source === 'dev';
+        const said = entry.source === 'game' || entry.source === 'dev' || entry.source === 'editor';
         if (said && extra > 0) extra--;
         else entries[kept++] = entry;
     }
@@ -164,6 +165,25 @@ export function reportEditorError(where: string, err: unknown): void {
     trim();
 }
 
+/**
+ * Keep what the status bar said as a line of the editor's, so that it can be
+ * read once the bar has let it go. The same line twice in a row is kept once.
+ */
+export function keepEditorLine(text: string, error: boolean): void {
+    const level: DevLevel = error ? 'error' : 'info';
+    const last = entries[entries.length - 1];
+
+    if (last && last.source === 'editor' && last.level === level && last.text === text) return;
+    entries.push({ source: 'editor', level, text });
+    rev++;
+    trim();
+}
+
+/** Take away the editor's lines, for the tests of what others say. */
+export function dropEditorLines(): void {
+    removeSource('editor');
+}
+
 /** The messages the panel lists, oldest first. */
 export function consoleEntries(): readonly DevMessage[] {
     return entries;
@@ -174,10 +194,11 @@ export function consoleFollows(): boolean {
     return follow;
 }
 
-/** Clear what the game and the dev runtime said; build and type results stay. */
+/** Clear what the game, the dev runtime and the editor said; build and type results stay. */
 export function clearConsole(): void {
     removeSource('game');
     removeSource('dev');
+    removeSource('editor');
 }
 
 /** A text that is another whenever the messages listed have changed. */
@@ -238,7 +259,7 @@ function rowsOf(entry: Entry, width: number): string[] {
  */
 export function drawConsoleList(list: DithrRect, disabled = false): DevMessage | null {
     // The list's rows are made again only when the entries or the width change
-    const tagW = gfx.textWidth('types ');
+    const tagW = gfx.textWidth('editor ');
     const textX = list.x + PAD + 1 + tagW;
     const textW = list.x + list.w - SCROLLBAR_W - PAD - textX;
     if (

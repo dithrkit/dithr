@@ -7,7 +7,7 @@
 // such a file is remembered here and not written until it loads, or is gone.
 
 import { normalPath } from './fileio.js';
-import { status } from './helpers.js';
+import { statusError } from './helpers.js';
 
 const unloaded = new Set<string>();
 
@@ -34,6 +34,6 @@ export function unloadedPaths(): string[] {
 /** Whether a save to a path must be left out, saying so if it must. */
 export function refuseSave(path: string): boolean {
     if (!isUnloaded(path)) return false;
-    status(`${path} did not load: not saved over. Fix the file, or remove it`, 8);
+    statusError(`${path} did not load: not saved over. Fix the file, or remove it`);
     return true;
 }

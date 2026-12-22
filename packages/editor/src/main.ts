@@ -30,6 +30,8 @@ import {
     tileW,
     tileH,
     mapOpenZoom,
+    ageStatus,
+    statusError,
 } from './helpers.js';
 import {
     deleteSel,
@@ -180,7 +182,7 @@ export function _draw(): void {
 /** A project file that is there did not load: say so, and do not save over it. */
 function notLoaded(path: string): void {
     markUnloaded(path);
-    status(`Could not load ${path}: the editor will not save over it`, 8);
+    statusError(`Could not load ${path}: the editor will not save over it`);
 }
 
 function initEditor(): void {
@@ -258,7 +260,7 @@ function initEditor(): void {
         const bad = unloadedPaths();
         if (bad.length > 0) {
             const them = bad.length > 1 ? 'them' : 'it';
-            status(`Could not load ${bad.join(', ')}: the editor will not save over ${them}`, 10);
+            statusError(`Could not load ${bad.join(', ')}: the editor will not save over ${them}`);
         }
     }
     st.restored = false;
@@ -478,11 +480,7 @@ function updateEditor(dt: number): void {
         st.curOn = !st.curOn;
     }
 
-    // Status decay
-    if (st.msgT > 0) {
-        st.msgT -= dt;
-        if (st.msgT <= 0) st.msg = '';
-    }
+    ageStatus(dt);
 
     // Smooth scroll interpolation
     if (st.oy !== st.targetOy) {

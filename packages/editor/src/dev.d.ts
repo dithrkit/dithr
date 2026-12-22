@@ -63,7 +63,7 @@ interface DevRect {
 }
 
 /** Where a console panel message comes from. */
-type DevSource = 'game' | 'dev' | 'build' | 'types';
+type DevSource = 'game' | 'dev' | 'build' | 'types' | 'editor';
 
 type DevLevel = 'info' | 'warning' | 'error';
 
@@ -73,6 +73,7 @@ interface DevMessage {
      * 'game': the game's sys.log, sys.warn, sys.error and uncaught errors.
      * 'dev': the dev runtime's notes on the game. 'build' and 'types': from
      * dithrkit dev, esbuild's results and the TypeScript compiler's errors.
+     * 'editor': what the editor's status bar said; never sent by the runtime.
      */
     source: DevSource;
     level: DevLevel;

@@ -17,7 +17,7 @@ import { closeAskOpen } from './close_ask.js';
 import { CODE_FONT, FONT_SIZES } from './config.js';
 import { fileOpOpen } from './file_ops.js';
 import { GAME_SCALES, SCALE_NAMES, setPopOut } from './game.js';
-import { MOD_NAME, modKey, status } from './helpers.js';
+import { MOD_NAME, modKey, status, statusError } from './helpers.js';
 import { setEditorNumber } from './json_edit.js';
 import { tabBar } from './layout.js';
 import { newColorsOpen } from './palette.js';
@@ -137,7 +137,8 @@ const DOWN_ICON: kit.Icon = [
 
 /** Open the themes folder, for a theme of your own. */
 function showThemes(): void {
-    status(dev.showThemes() ? 'Opened the themes folder' : 'Could not open the themes folder');
+    if (dev.showThemes()) status('Opened the themes folder');
+    else statusError('Could not open the themes folder');
 }
 
 /**
@@ -368,6 +369,7 @@ function drawBar(bar: DithrRect, disabled: boolean): void {
     kit.label({ x: left, y: bar.y, w: cross.x - kit.size.group - left, h: bar.h }, st.msg || hint, {
         kind: st.msg ? 'plain' : 'dim',
         align: 'right',
+        col: st.msg && st.msgError ? kit.theme.error : undefined,
     });
     const shut = kit.button('settings:close', cross, '', {
         icon: kit.CROSS_ICON,

@@ -28,6 +28,7 @@ export const st = {
     closeAsk: '', // path of the open file with unsaved edits being asked about before it closes
     msg: '',
     msgT: 0, // status message + timer
+    msgError: false, // the message says that something went wrong
     restored: false, // set by _restore to skip default open in _init
 
     // undo / redo

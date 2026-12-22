@@ -11,7 +11,7 @@
 
 import { saveAllCode } from './buffer.js';
 import { ask, canAsk, forgetAsked, type DevReply } from './dev_ask.js';
-import { IS_MAC, status } from './helpers.js';
+import { IS_MAC, status, statusError } from './helpers.js';
 import { saveAssets } from './save.js';
 
 /** One thing that can be exported: a row of the pane. */
@@ -146,11 +146,11 @@ function ended(row: ExportRow, reply: DevReply): void {
 
     if (reply.reason === 'build') {
         shown.set(row.target, { phase: 'failed', text: 'Not exported: the code does not build' });
-        status('Not exported: PROBLEMS on the CODE tab lists what stops the build', 6);
+        statusError('Not exported: PROBLEMS on the CODE tab lists what stops the build');
         return;
     }
     shown.set(row.target, { phase: 'failed', text: `Not exported: ${why}` });
-    status(typeof reply.hint === 'string' ? reply.hint : `Not exported: ${why}`, 6);
+    statusError(typeof reply.hint === 'string' ? reply.hint : `Not exported: ${why}`);
 }
 
 /**
@@ -194,10 +194,10 @@ export function showExport(row: ExportRow): void {
         if (reply.ok === true) return;
         const why = typeof reply.error === 'string' ? reply.error : 'dithrkit dev did not say why';
 
-        status(`Could not show ${dir}/: ${why}`, 6);
+        statusError(`Could not show ${dir}/: ${why}`);
     });
 
-    if (id === 0) status(`Could not show ${dir}/: dithrkit dev could not be asked`, 6);
+    if (id === 0) statusError(`Could not show ${dir}/: dithrkit dev could not be asked`);
 }
 
 /** Whether a row's export can be tried: the web page, once written, where dithrkit dev serves it. */
@@ -214,10 +214,10 @@ export function tryExport(row: ExportRow): void {
 
         if (reply.ok === true) status(`Opening ${url} in the browser`, 5);
         else if (url) status(`The page is at ${url}, but no browser opened: ${why}`, 8);
-        else status(`Could not try the web page: ${why}`, 6);
+        else statusError(`Could not try the web page: ${why}`);
     });
 
-    if (id === 0) status('Could not try the web page: dithrkit dev could not be asked', 6);
+    if (id === 0) statusError('Could not try the web page: dithrkit dev could not be asked');
 }
 
 /** Count the wait for an answer, and give up on one that does not come; call every frame. */

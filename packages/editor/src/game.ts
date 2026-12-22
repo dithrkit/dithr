@@ -30,7 +30,7 @@ import { buildDue } from './build_wait.js';
 import { cartPageAsks, cartPageWaits, gameStartsNow, settleCartPage } from './cart_page.js';
 import { saveAllCode } from './buffer.js';
 import { fileExists, normalPath } from './fileio.js';
-import { MOD_NAME, modKey, status } from './helpers.js';
+import { MOD_NAME, modKey, status, statusError } from './helpers.js';
 import { tourOpen } from './help_tour.js';
 import { drawFooterText } from './hint.js';
 import { labelAsked, takeLabel } from './label_art.js';
@@ -271,7 +271,7 @@ export function settleGame(): void {
 /** Show the game in a window of its own (true) or on its tab (false). */
 export function setPopOut(out: boolean): void {
     if (dev.popOut(out) !== out) {
-        status('The game window could not open: see the log');
+        statusError('The game window could not open: see the log');
         return;
     }
     if (!out) status('The game is on the GAME tab');

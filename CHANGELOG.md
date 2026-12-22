@@ -349,10 +349,13 @@ folder: update everyone who works on a project together.
   says where you are, CODE's line and column too, from the left edge. After that, dim, it
   says what the pointer can do where it is, and only that: the canvas says what its
   buttons draw ("Click: draw color 7 · Right-click: draw color 0"), the palette what its
-  own clicks do, all in one voice. A hint that does not fit loses whole items, never
-  part of one. A status message stands there in its place, and where you are stays. GAME says the
-  game's state at the left and its keys after it, and an empty tab says what it lacks
-  ("No font", "No file open", "No map").
+  own clicks do, all in one voice. A hint that does not fit loses whole items, never part
+  of one. A status message stands there in its place, and where you are stays. GAME says
+  the game's state at the left and its keys after it, and an empty tab says what it lacks
+  ("No font", "No file open", "No map"). What went wrong is said in red, after the error
+  mark, and stays for 3 seconds at least, and until a click or a key comes. CONSOLE keeps
+  all the status bar says, as the editor's lines, and its funnel has a line to leave them
+  out.
 - **The console's CLEAR is a bin.** The right of the panel's head has pictures only: the
   funnel, the bin on CONSOLE, the two buttons of PERFORMANCE, and the cross.
 - **Breaking:** **A sprite sheet is at most 1024×1024 pixels.** It was 4096×4096. A

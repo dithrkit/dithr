@@ -11,6 +11,7 @@ import {
     LINE_H,
 } from './config.js';
 import { codeShell, editRows, editCols } from './layout.js';
+import { keepEditorLine } from './console_panel.js';
 
 export const IS_MAC = sys.platform() === 'macos';
 export const MOD_NAME = IS_MAC ? 'Cmd' : 'Ctrl';
@@ -44,9 +45,67 @@ export function mapOpenZoom(): number {
     return clamp(Math.floor(MAP_OPEN_TILE / tile), 1, MAP_ZOOM_MAX);
 }
 
+// ─── The status message ──────────────────────────────────────────────────────
+//
+// News stands on the status bar for a few seconds. An error stands there in red
+// for ERROR_SEC at least, and then until the next click or key: a press while
+// it is up shuts it once that time is over. Each is kept in CONSOLE too, as a
+// line of the editor's, so that one missed can still be read.
+
+/** The fewest seconds an error stands on the status bar. */
+export const ERROR_SEC = 3;
+
+/** The keys, to see whether any was pressed. */
+let allKeys: number[] | null = null;
+
+/** The message came in the frame now running: its own press is not one after it. */
+let fresh = false;
+
+/** A click or a key came while the error stood. */
+let seen = false;
+
+/** Say `text` on the status bar for `sec` seconds; '' takes what it says away. */
 export function status(text: string, sec = 3) {
+    say(text, sec || 3, false);
+}
+
+/** Say on the status bar, in red, that something went wrong. */
+export function statusError(text: string): void {
+    say(text, ERROR_SEC, true);
+}
+
+function say(text: string, sec: number, error: boolean): void {
     st.msg = text;
-    st.msgT = sec || 3;
+    st.msgT = sec;
+    st.msgError = error && text !== '';
+    fresh = true;
+    seen = false;
+    if (text !== '') keepEditorLine(text, st.msgError);
+}
+
+/** Say again on the status bar what was said before, without keeping it in CONSOLE again. */
+export function restoreStatus(held: { msg: string; msgT: number; msgError: boolean }): void {
+    st.msg = held.msg;
+    st.msgT = held.msgT;
+    st.msgError = held.msgError;
+}
+
+/** Whether a mouse button or a key was pressed this frame. */
+function pressedAny(): boolean {
+    if (mouse.btnp(mouse.LEFT) || mouse.btnp(mouse.RIGHT) || mouse.btnp(mouse.MIDDLE)) {
+        return true;
+    }
+    allKeys ??= Object.values(key).filter((code): code is number => typeof code === 'number');
+    return allKeys.some((code) => key.btnp(code));
+}
+
+/** Age the status message by `dt` seconds: news goes when its time is over, an error after a press. */
+export function ageStatus(dt: number): void {
+    if (!st.msg) return;
+    if (fresh) fresh = false;
+    else if (st.msgError && !seen) seen = pressedAny();
+    if (st.msgT > 0) st.msgT -= dt;
+    if (st.msgT <= 0 && (!st.msgError || seen)) st.msg = '';
 }
 
 export function resetBlink() {

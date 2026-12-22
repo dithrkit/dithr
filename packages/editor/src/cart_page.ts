@@ -106,7 +106,7 @@ import {
     writeText,
 } from './fileio.js';
 import { gameRuns, play } from './game.js';
-import { status } from './helpers.js';
+import { status, statusError } from './helpers.js';
 import { goToPlace } from './problems.js';
 import { cartIn } from './project.js';
 import { rewriteFile, unsavedCode } from './save.js';
@@ -230,18 +230,11 @@ function lookIfStale(): void {
  * what stopped it said, when not written.
  */
 function edit(change: (text: string) => string | null, said: string): boolean {
-    let read = false;
-    const wrote = rewriteFile(CART_FILE, (text) => {
-        read = true;
-        return change(text);
-    });
+    const wrote = rewriteFile(CART_FILE, change);
 
+    // When it was not what the page showed or not what can be changed, it shows now
     look();
-    if (!wrote) {
-        // It was read, and is not what the page showed or not what can be changed: it shows now
-        if (read) status('Could not change cart.json as it is now', 4);
-        return false;
-    }
+    if (!wrote) return false;
     status(`${said}, in cart.json`);
     return true;
 }
@@ -836,12 +829,12 @@ function customizePage(): void {
 
     // Not for a cart.json that cannot name it
     if (withShell(readText(CART_FILE) ?? '', SHELL_FILE) === null) {
-        status('Could not change cart.json as it is now', 4);
+        statusError('Could not change cart.json as it is now');
         return;
     }
     // One that is there is not written over: it is the project's
     if (!had && !writeText(SHELL_FILE, SHELL_HTML)) {
-        status(`Could not write ${SHELL_FILE}: ${writeError()}`, 4);
+        statusError(`Could not write ${SHELL_FILE}: ${writeError()}`);
         return;
     }
     if (!edit((text) => withShell(text, SHELL_FILE), `Page: ${SHELL_FILE}`)) {

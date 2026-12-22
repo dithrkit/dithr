@@ -9,7 +9,7 @@
 
 import { readText, writeText } from './fileio.js';
 import { jsonText } from './json_text.js';
-import { status } from './helpers.js';
+import { status, statusError } from './helpers.js';
 import {
     END_NEXT,
     NUM_CHANNELS,
@@ -193,7 +193,7 @@ export function loadMusFromDisk(replace = false): boolean {
     // The engine plays none of a file with an entry it does not know: a save would drop it
     if (!Array.isArray(all) || !all.every(isPattern)) {
         markUnloaded(files.music);
-        status(`Bad ${files.music}: the editor will not save over it`, 8);
+        statusError(`Bad ${files.music}: the editor will not save over it`);
         return false;
     }
     if (replace) {

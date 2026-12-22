@@ -65,7 +65,7 @@ export function newLayer(objects: boolean): void {
     const name = freeName(objects ? 'Objects' : `Layer ${map.layers().length + 1}`);
     const idx = objects ? map.addObjectLayer(name) : map.addLayer(name);
     if (idx < 0) {
-        status('Could not add a layer: the maps are too large');
+        status('There is no room for a layer: the maps are too large');
         return;
     }
     record(mapHist, { type: 'addLayer', idx, name });
@@ -90,7 +90,7 @@ export function duplicateLayer(): void {
     spec.name = freeName(spec.name);
     const shown = isLayerVisible(st.mapLayer);
     if (insertLayer(at, spec) < 0) {
-        status('Could not add a layer: the maps are too large');
+        status('There is no room for a layer: the maps are too large');
         return;
     }
     record(mapHist, { type: 'addLayer', idx: at, name: spec.name });

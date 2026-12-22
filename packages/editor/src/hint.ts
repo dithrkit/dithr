@@ -3,9 +3,10 @@
 // A tab's status bar has three places, the same on every tab. At its left,
 // bright: where you are. After it, dim: what the pointer can do where it is,
 // which a tab's update names as a hint, or the tab's keys when the pointer is on
-// nothing with one. A status message stands there in its place while it is up.
-// At its right: a file that could not be saved, with TRY AGAIN, for as long as
-// that is so; the counts and PANEL after it belong to `panel.ts`.
+// nothing with one. A status message stands there in its place while it is up,
+// an error in red after the error mark. At its right: a file that could not be
+// saved, with TRY AGAIN, for as long as that is so; the counts and PANEL after
+// it belong to `panel.ts`.
 //
 // A hint is a few items, two spaces between them: `Click: choose  Tab: whole
 // sheet`. The bar shows as many whole items as fit, with dots between.
@@ -22,6 +23,9 @@ let hintText = '';
 
 /** The hint is of something that lies over the tabs' areas: they do not name another. */
 let kept = false;
+
+/** Between an error's mark and its text. */
+const MARK_GAP = 4;
 
 /** The hint as the status bar last showed it. */
 export function currentHint(): string {
@@ -100,7 +104,14 @@ export function drawFooterText(footer: DithrRect, text: string, opts: FooterOpts
     const box = { x: left, y: footer.y, w: Math.max(0, end - left), h: footer.h };
     let middle: string;
 
-    if (st.msg) {
+    if (st.msg && st.msgError) {
+        // An error, in red after its mark
+        const markY = footer.y + ((footer.h - kit.MARK_W) >> 1);
+        const textX = left + kit.MARK_W + MARK_GAP;
+        middle = kit.cutText(st.msg, box.w - kit.MARK_W - MARK_GAP);
+        kit.drawRuns(kit.ERROR_MARK, left, markY, kit.theme.error);
+        kit.print(middle, textX, textY, kit.theme.error);
+    } else if (st.msg) {
         middle = kit.cutText(st.msg, box.w);
         kit.print(middle, left, textY, kit.theme.text);
     } else if (hintText || !opts.drawIdle) {

@@ -11,7 +11,7 @@ import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import { pushAsset } from './live.js';
 import { FG, GRIDC, TAB_SPRITES } from './config.js';
-import { clamp, hexLines, modKey, status, tileW, tileH, MOD_NAME } from './helpers.js';
+import { clamp, hexLines, modKey, status, tileW, tileH, MOD_NAME, statusError } from './helpers.js';
 import { assetSaved } from './save.js';
 import { refuseSave } from './unloaded.js';
 import { screenRect, inRect, beginContent, endContent, clipRect } from './layout.js';
@@ -416,7 +416,8 @@ const SHEET_EXPORT = 1;
 function exportSheet(): void {
     if (refuseSave('spritesheet.png')) return;
     const ok = gfx.exportPNG('spritesheet.png');
-    status(ok ? 'Exported spritesheet.png' : 'Export failed');
+    if (ok) status('Exported spritesheet.png');
+    else statusError('Could not export spritesheet.png');
 }
 
 /** Ask for the sprite to show. */
@@ -938,7 +939,7 @@ function addColourCopy() {
     }
     const added = addColor(dev.palette()[st.sprCol] ?? 0);
     if (added < 0) {
-        status('Could not add a color');
+        statusError('Could not add a color');
         return;
     }
     st.sprCol = added;
@@ -969,7 +970,7 @@ function openColorRemove() {
 /** Remove a colour, renumbering what the editor holds as the sheet was. */
 function replaceColour(index: number, replacement: number): void {
     if (!removeColor(index, replacement)) {
-        status(`Could not delete color ${index}`);
+        statusError(`Could not delete color ${index}`);
         return;
     }
     const map = (col: number) => renumber(col, index, replacement);

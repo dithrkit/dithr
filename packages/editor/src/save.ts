@@ -35,7 +35,7 @@ import {
     TAB_GAME,
     TAB_NAMES,
 } from './config.js';
-import { MOD_NAME, status, tileH, tileW } from './helpers.js';
+import { MOD_NAME, restoreStatus, status, statusError, tileH, tileW } from './helpers.js';
 import { NUM_PATTERNS } from './music_song.js';
 import { NUM_SFX } from './sfx_notes.js';
 import { OWN_COUNT, OWN_FIRST } from './waves.js';
@@ -302,10 +302,8 @@ function nameFiles(): void {
     const idx = openFileIndex('cart.json');
     if (hasConflict('cart.json') || (idx >= 0 && codeDirty(idx))) return;
     // What the status bar says of the save stays: it may be that a file was not saved
-    const { msg, msgT } = st;
-    if (!rewriteFile('cart.json', edit)) return;
-    if (msg) status(msg, msgT);
-    else if (named.length > 0) status(`Saved, and named in cart.json: ${named.join(', ')}`, 5);
+    if (!rewriteFile('cart.json', edit, true)) return;
+    if (!st.msg) status(`Saved, and named in cart.json: ${named.join(', ')}`, 5);
 }
 
 /** Where the unsaved edits of the project file at a path are kept: .dithr/unsaved-<file>. */
@@ -666,7 +664,7 @@ function reloadAsset(
         // What the editor shows is not this file: it is not saved over it
         markUnloaded(path);
         const wrong = kind === 'map' && whyNotLoaded ? `${whyNotLoaded}. The` : 'the';
-        status(`Could not load ${path}: ${wrong} editor will not save over it`, 8);
+        statusError(`Could not load ${path}: ${wrong} editor will not save over it`);
         return false;
     }
     clearUnloaded(path);
@@ -691,7 +689,7 @@ function reloadAsset(
     if (kind === 'sheet') checkSheetColors();
     const clash = kind === 'font' ? fontClash(path) : '';
     if (clash)
-        status(`The game does not get ${path}: ${clash[0].toLowerCase()}${clash.slice(1)}`, 8);
+        statusError(`The game does not get ${path}: ${clash[0].toLowerCase()}${clash.slice(1)}`);
     return true;
 }
 
@@ -767,11 +765,8 @@ function sayFormat(): void {
     if (text === undefined || withFormat(text) === text) return;
     const idx = openFileIndex('cart.json');
     if (hasConflict('cart.json') || (idx >= 0 && codeDirty(idx))) return;
-    const { msg, msgT } = st;
     // Not "Saved cart.json" when it is open: the person saved something else, or nothing
-    if (!rewriteFile('cart.json', withFormat)) return;
-    st.msg = msg;
-    st.msgT = msgT;
+    rewriteFile('cart.json', withFormat, true);
 }
 
 /** Ask about the edits the code tab has to a file, if an asset's tab saved it meanwhile. */
@@ -890,8 +885,8 @@ function onFilesChanged(paths: string[]): void {
     }
     // Once the fonts' files are taken in: one that is not listed any more may have changed too
     if (paths.some((path) => normalPath(path) === 'cart.json')) listFonts();
-    // Not lost under what is said of the other files
-    if (keptSaid) status(keptSaid, 10);
+    // Not lost under what is said of the other files, and kept in CONSOLE once
+    if (keptSaid) restoreStatus({ msg: keptSaid, msgT: 10, msgError: false });
     keptSaid = '';
 }
 
@@ -936,9 +931,14 @@ export function whenDeleted(path: string): () => void {
  * Change a project file the editor writes outside its code buffers, such as
  * cart.json's editor section: edit gets its text and gives the new text, or
  * null to leave it. Not while it is open with unsaved edits or asked about;
- * an open copy is loaded again. False, with a message, when not written.
+ * an open copy is loaded again, and the status bar says it is saved unless
+ * `quiet`. False, with a message, when not written.
  */
-export function rewriteFile(path: string, edit: (text: string) => string | null): boolean {
+export function rewriteFile(
+    path: string,
+    edit: (text: string) => string | null,
+    quiet = false,
+): boolean {
     checkFiles(true);
     const idx = openFileIndex(path);
     if (conflicts.some((p) => normalPath(p) === normalPath(path)) || (idx >= 0 && codeDirty(idx))) {
@@ -947,21 +947,26 @@ export function rewriteFile(path: string, edit: (text: string) => string | null)
     }
     const cart = normalPath(path) === 'cart.json';
     const text = readText(path);
+    if (text === undefined) {
+        statusError(`Could not read ${path}`);
+        return false;
+    }
     // cart.json is changed under the names its members have now: see OLD_NAMES
-    let changed = text === undefined ? null : edit(cart ? withNewNames(text) : text);
+    let changed = edit(cart ? withNewNames(text) : text);
     // What the editor writes may be new to an older dithr: see sayFormat
     if (changed !== null && cart) changed = withFormat(withNewNames(changed));
     if (changed === null) {
-        status(`Could not read ${path}`);
+        statusError(`Could not change ${path} as it is now`);
         return false;
     }
     if (!writeText(path, changed)) {
-        status(`Could not write ${path}`);
+        statusError(`Could not write ${path}`);
         return false;
     }
     if (idx >= 0) {
-        reloadCode(idx);
-        status(`Saved ${path}`);
+        // The editor wrote it: not news of a change on disk
+        reloadCode(idx, true);
+        if (!quiet) status(`Saved ${path}`);
     }
     return true;
 }

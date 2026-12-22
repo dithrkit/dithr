@@ -28,7 +28,7 @@ import {
     writeText,
 } from './fileio.js';
 import { HIDDEN, MAX_DEPTH, pickRow, projectFiles, projectFolders } from './files_pane.js';
-import { status } from './helpers.js';
+import { status, statusError } from './helpers.js';
 import { setPath, setStartMap } from './json_edit.js';
 import { resetLevelFiles } from './levels.js';
 import { moveFonts } from './font_data.js';
@@ -285,7 +285,7 @@ export function duplicateFile(path: string): void {
         status(`Made ${copy}, as ${path} is on disk`);
         return;
     }
-    status(`Could not make a copy of ${path}`, 4);
+    statusError(`Could not make a copy of ${path}`);
 }
 
 /** Names that are devices on Windows, whatever follows their first dot. */
@@ -440,7 +440,7 @@ function relocate(path: string, isDir: boolean, to: string): string {
             if (moveOnDisk(to, path, isDir)) {
                 return 'cart.json could not be written: nothing is changed';
             }
-            status(`cart.json could not be written, and ${path} is now ${to}`, 8);
+            statusError(`cart.json could not be written, and ${path} is now ${to}`);
             return 'cart.json could not be written';
         }
         // The list has the same fonts as before, some of them by another path
@@ -580,7 +580,7 @@ function deleteNow(path: string, isDir: boolean): void {
         gone[idx]();
     });
     if (done) status(`Deleted ${path}`);
-    else status(isDir ? `Could not delete all of ${path}` : `Could not delete ${path}`, 4);
+    else statusError(isDir ? `Could not delete all of ${path}` : `Could not delete ${path}`);
 }
 
 /** The lines of a note, and how much taller they make a pop-up. */

@@ -10,7 +10,7 @@
 
 import { readText, writeText } from './fileio.js';
 import { jsonText } from './json_text.js';
-import { status } from './helpers.js';
+import { status, statusError } from './helpers.js';
 import { pushAsset } from './live.js';
 import { files } from './project.js';
 import {
@@ -383,7 +383,7 @@ export function loadSfxFromDisk(replace = false): boolean {
     // The engine plays none of a file with an entry it does not know: a save would drop it
     if (!Array.isArray(all) || !all.every(isSound)) {
         markUnloaded(files.sfx);
-        status(`Bad ${files.sfx}: the editor will not save over it`, 8);
+        statusError(`Bad ${files.sfx}: the editor will not save over it`);
         return false;
     }
     envWas.clear();
