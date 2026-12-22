@@ -2159,6 +2159,12 @@ static void test_host_watch_project(void)
                         "dev.loadMap('map2.json', 1) && map.load(map.list()[1]) && "
                         "dev.roomSize().w === 4 && dev.removeMap(1)"));
     DTR_ASSERT(prv_true(main_con, "dev.setRoomSize(0, 0) && !('roomW' in map.data())"));
+    // ... and of the map in a slot, with the one in use left as it is
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.loadMap('map2.json', 1) && dev.roomSize(1).w === 4 && "
+                        "dev.roomSize(1).h === 3 && dev.roomSize().w === 0 && "
+                        "dev.roomSize(0).w === 0 && dev.roomSize(7).w === 0 && "
+                        "dev.roomSize(-1).h === 0 && dev.removeMap(1)"));
 
     // dev.layerTiles and dev.setLayerTiles: a layer's tiles, in rows of any length
     DTR_ASSERT(prv_true(main_con,
@@ -2196,6 +2202,71 @@ static void test_host_watch_project(void)
                         "dev.tilesOver(1, 0) === null && dev.tilesOver(2, 0) === null && "
                         "dev.tilesOver(-1, 0) === null && dev.tilesOver() === null && "
                         "dev.tilesOver(0, 0, 7) === null && dev.tilesOver(0, 0, -1) === null"));
+    /* dev.tilesWith: the cells of a layer that hold one of some tiles, row by row as x, y and
+     * tile, and how many there are */
+    DTR_ASSERT(prv_true(main_con, "dev.layerTiles(0).tiles.join() === '1,2,3,5,0,0'"));
+    DTR_ASSERT(prv_true(main_con,
+                        "JSON.stringify(dev.tilesWith(0, [5, 2])) === "
+                        "'{\"cells\":2,\"found\":[1,0,2,0,1,5]}'"));
+    DTR_ASSERT(prv_true(main_con,
+                        "JSON.stringify(dev.tilesWith(0, [4, 9])) === "
+                        "'{\"cells\":0,\"found\":[]}' && "
+                        "JSON.stringify(dev.tilesWith(0, [])) === '{\"cells\":0,\"found\":[]}'"));
+    // ... an empty cell is no tile, nor is a number no layer can hold
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.tilesWith(0, [0, -1, 2 ** 31, 'x', 1.9, 1]).found.join() === "
+                        "'0,0,1'"));
+    // ... the first `most` of them, with the count of all
+    DTR_ASSERT(prv_true(main_con,
+                        "JSON.stringify(dev.tilesWith(0, [1, 2, 3, 5], undefined, 2)) === "
+                        "'{\"cells\":4,\"found\":[0,0,1,1,0,2]}' && "
+                        "JSON.stringify(dev.tilesWith(0, [1, 2, 3, 5], 0, 0)) === "
+                        "'{\"cells\":4,\"found\":[]}' && "
+                        "dev.tilesWith(0, [1, 2, 3, 5], 0, -3).found.length === 0 && "
+                        "dev.tilesWith(0, [1, 2, 3, 5], 0, 1e9).found.length === 12"));
+    // ... of the map in a slot, with the one in use left as it is
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.loadMap('map2.json', 1) && dev.tilesWith(0, [1], 1).cells === 0 && "
+                        "dev.tilesWith(0, [1], 0).cells === 1 && dev.removeMap(1)"));
+    // ... and nothing for a layer of objects, a layer or a map that is not there, or no list
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "dev.tilesWith(1, [1]) === null && dev.tilesWith(2, [1]) === null && "
+                 "dev.tilesWith(-1, [1]) === null && dev.tilesWith() === null && "
+                 "dev.tilesWith(0) === null && dev.tilesWith(0, 1) === null && "
+                 "dev.tilesWith(0, [1], 7) === null && dev.tilesWith(0, [1], -1) === null && "
+                 "dev.tilesWith(0, new Array(4097).fill(1)) === null && "
+                 "dev.tilesWith(0, new Array(4096).fill(1)).cells === 1"));
+    // ... a number past what a layer holds does not wrap round to one it holds
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.tilesWith(0, [2 ** 32 + 5, 2 ** 20 + 1, 5.5, NaN]).cells === 0 && "
+                        "dev.tilesWith(0, ['5']).found.join() === '0,1,5' && "
+                        "dev.tilesWith(0, [2 ** 20]).cells === 0"));
+    // ... a count that is not a number is the default, and more than 4096 is 4096
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.tilesWith(0, [1], 0, NaN).found.length === 3 && "
+                        "dev.tilesWith(0, [1], 0, null).found.length === 0"));
+    DTR_ASSERT(prv_true(main_con,
+                        "(map.resize(80, 80), true) && "
+                        "(() => { for (let y = 0; y < 80; ++y) for (let x = 0; x < 80; ++x) "
+                        "map.set(x, y, 2, 0); return true; })() && "
+                        "dev.tilesWith(0, [2]).cells === 6400"));
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.tilesWith(0, [2]).found.length === 3 * 4096 && "
+                        "dev.tilesWith(0, [2], 0, 5000).found.length === 3 * 4096"));
+    DTR_ASSERT(prv_true(main_con,
+                        "(map.resize(3, 2), true) && "
+                        "dev.setLayerTiles(0, new Int32Array([1, 2, 3, 5, 0, 0]), 3) && "
+                        "dev.layerTiles(0).tiles.join() === '1,2,3,5,0,0'"));
+    // ... and a list read by the game's own code, which unloads the map meanwhile, finds nothing
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "dev.loadMap('map2.json', 1) && dev.tilesWith(0, [{ valueOf() { "
+                 "dev.removeMap(1); return 1; } }], 1) === null && map.list().length === 1"));
+    // ... and a list whose item cannot be a number throws, with nothing kept
+    DTR_ASSERT(prv_true(main_con,
+                        "(() => { try { dev.tilesWith(0, [1, Symbol()]); } catch (err) "
+                        "{ return err instanceof TypeError; } return false; })()"));
     DTR_ASSERT(prv_true(main_con,
                         "!dev.setLayerTiles(0, [1, 2], 1) && !dev.setLayerTiles(0) && "
                         "!dev.setLayerTiles(0, new Int32Array(2), 0) && "

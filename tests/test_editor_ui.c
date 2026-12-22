@@ -8060,10 +8060,10 @@ static void test_map_draw_shows_the_tile_the_game_draws(void)
 // ------------------------------------------------------------------
 
 /*
- * Start the editor on a project whose sprites are tile_w by tile_h pixels, on
- * a blank .hex sheet of sheet_w by sheet_h.
+ * Write a project whose sprites are tile_w by tile_h pixels, on a blank .hex
+ * sheet of sheet_w by sheet_h.
  */
-static dtr_console_t *prv_open_tiled(int tile_w, int tile_h, int sheet_w, int sheet_h)
+static void prv_write_tiled(int tile_w, int tile_h, int sheet_w, int sheet_h)
 {
     char   cart[256];
     char  *hex;
@@ -8085,6 +8085,12 @@ static dtr_console_t *prv_open_tiled(int tile_w, int tile_h, int sheet_w, int sh
     hex[len] = '\0';
     prv_save("sprites.hex", hex);
     SDL_free(hex);
+}
+
+// Start the editor on such a project
+static dtr_console_t *prv_open_tiled(int tile_w, int tile_h, int sheet_w, int sheet_h)
+{
+    prv_write_tiled(tile_w, tile_h, sheet_w, sheet_h);
     return prv_open_written();
 }
 
@@ -13577,6 +13583,345 @@ static void test_performance_page(void)
     prv_click_button(con, "perfStart");
     DTR_ASSERT_EQ_STR(prv_js(con, "perfPage.perfMeasuring()"), "true");
     DTR_ASSERT_EQ_STR(prv_js(con, EDITOR_ERRORS), "");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+/*
+ * The panel's USES page: USES beside a sprite, a tile, a sound or a pattern
+ * lists where it is used, in groups that fold, and a press on a row goes there
+ */
+static void test_uses_page(void)
+{
+    static const char CODE[] = "const S_MOTH = 20;\n"
+                               "const HOP = 'hop';\n"
+                               "function _draw(): void {\n"
+                               "    gfx.spr(S_MOTH + frame, 0, 0);\n"
+                               "    gfx.spr(21, 8, 8);\n"
+                               "    gfx.spr(2, 8, 8);\n"
+                               "    sfx.play(HOP);\n"
+                               "    sfx.play(2);\n"
+                               "    mus.play('cave');\n"
+                               "}\n"
+                               "const S_BAT = 30;\n";
+    static const char MORE[] = "function later(): void {\n"
+                               "    gfx.spr(S_MOTH, 1, 1);\n"
+                               "    sfx.play('hop');\n"
+                               "    gfx.spr(S_BAT, 3, 3);\n"
+                               "}\n";
+    static const char LAST[] = "const S_BAT = 31;\n"
+                               "function last(): void {\n"
+                               "    gfx.spr(S_BAT, 2, 2);\n"
+                               "}\n";
+    const char       *shown  = "(() => { const u = usesPage.usesShown(); return [u.subject, "
+                               "u.summary, ...u.groups.map((g) => [g.kind, g.name, g.count, "
+                               "g.open ? 'open' : 'shut', ...g.rows].join('/'))].join('\\n'); })()";
+    const char       *at     = "[st.activeTab, map.current(), st.mapLayer, st.mapObjSel, "
+                               "JSON.stringify(mapView.markedCell())].join(' ')";
+    const char       *page   = "[st.panelOpen, st.panelPage].join()";
+    dtr_console_t    *con;
+    int               rect[4];
+
+    prv_write_tiled(8, 8, 128, 64);
+    prv_save("src/main.ts", CODE);
+    prv_save("src/more.ts", MORE);
+    prv_save("src/zlast.ts", LAST);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    con = prv_open_written();
+    prv_map_tab(con);
+    prv_frames(con, 4);
+
+    // With nothing asked for, the page says how to ask
+    DTR_ASSERT_EQ_STR(prv_js(con, page), "false,0");
+    (void)prv_js(con, "st.panelOpen = true; st.panelPage = 3; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.emptyShown().join('|')"), "Nothing asked for");
+    DTR_ASSERT_EQ_STR(prv_js(con, "usesPage.usesShown().made"), "0");
+    // A panel high enough for nine rows under the first line
+    (void)prv_js(con, "st.panelOpen = false; st.panelPage = 0; st.panelH = 180; 0");
+
+    /* A map with sprite 20 in two cells and as an object's picture, its neighbours 21 and 36
+     * in a cell each, and rooms of 16 by 8 tiles. A tile is a sprite's number and one */
+    (void)prv_js(con,
+                 "map.set(3, 2, 21, 0); map.set(40, 30, 21, 0); map.set(41, 30, 22, 0); "
+                 "map.set(5, 5, 37, 0); map.addObjectLayer('things'); "
+                 "map.addObject(1, { name: 'other', x: 0, y: 0, w: 8, h: 8, gid: 9 }); "
+                 "map.addObject(1, { name: 'door', x: 80, y: 16, w: 8, h: 8, gid: 21 }); "
+                 "map.addObject(1, { name: '', x: 8, y: 72, w: 8, h: 8, gid: 22 }); "
+                 "dev.setRoomSize(16, 8); live.pushAsset('map'); 0");
+    prv_frames(con, 2);
+
+    // USES beside the sprite's number opens the panel on its uses: cells, an object, lines
+    (void)prv_js(con, "st.activeTab = 2; st.sprSel = 20; st.sprSizeW = 1; st.sprSizeH = 1; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, page), "true,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown),
+                      "Sprite 20\n"
+                      "5 uses in 2 map layers and 2 code files\n"
+                      "MAP/default \xc2\xb7 Layer 1/2/open/3,2|room 0,0/40,30|room 2,3\n"
+                      "MAP/default \xc2\xb7 things/1/open/10,2|room 0,0 \xc2\xb7 object door\n"
+                      "CODE/src/main.ts/1/open/line 4|gfx.spr(S_MOTH + frame, 0, 0);\n"
+                      "CODE/src/more.ts/1/open/line 2|gfx.spr(S_MOTH, 1, 1);");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[uikit.emptyShown().join('|'), usesPage.usesShown().made]"
+                             ".join()"),
+                      ",1");
+
+    // A press on a cell's row shows the cell on the MAP tab, and the list stays
+    prv_area(con, "uses", rect);
+    prv_click(con, rect[0] + 200, rect[1] + 2 * 12 + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, at), "3 default 0 -1 {\"x\":40,\"y\":30}");
+    DTR_ASSERT_EQ_STR(prv_js(con, page), "true,3");
+    // ... on an object's row its layer, with the object chosen
+    prv_area(con, "uses", rect);
+    prv_click(con, rect[0] + 200, rect[1] + 4 * 12 + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, at), "3 default 1 1 {\"x\":10,\"y\":2}");
+    // ... and on a line's row the line of the code, at what is drawn
+    prv_area(con, "uses", rect);
+    prv_click(con, rect[0] + 200, rect[1] + 6 * 12 + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
+                      "0,src/main.ts,3,12");
+    prv_area(con, "uses", rect);
+    prv_click(con, rect[0] + 200, rect[1] + 8 * 12 + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
+                      "0,src/more.ts,1,12");
+    DTR_ASSERT_EQ_STR(prv_js(con, "usesPage.usesShown().made"), "1");
+
+    // A press on a group's head folds it, and the rows under it move up; another opens it
+    prv_area(con, "uses", rect);
+    prv_click(con, rect[0] + 200, rect[1] + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "usesPage.usesShown().groups.map((g) => g.open).join()"),
+                      "false,true,true,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "0");
+    prv_click(con, rect[0] + 200, rect[1] + 2 * 12 + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, at), "3 default 1 1 {\"x\":10,\"y\":2}");
+    prv_area(con, "uses", rect);
+    prv_click(con, rect[0] + 200, rect[1] + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "usesPage.usesShown().groups.map((g) => g.open).join()"),
+                      "true,true,true,true");
+
+    // The first line goes back to the sprite, from any tab
+    (void)prv_js(con, "st.sprSel = 3; st.sprSizeW = 2; 0");
+    prv_click_button(con, "usesSubject");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sprSel, st.sprSizeW, st.sprSizeH].join()"),
+                      "2,20,1,1");
+
+    // A block of sprites is used where any of them is, and a row says which
+    (void)prv_js(con, "st.sprSizeW = 2; st.sprSizeH = 2; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown),
+                      "Sprite 20 \xc2\xb7 2x2\n"
+                      "9 uses in 2 map layers and 2 code files\n"
+                      "MAP/default \xc2\xb7 Layer 1/4/open/3,2|room 0,0 \xc2\xb7 sprite 20/"
+                      "5,5|room 0,0 \xc2\xb7 sprite 36/40,30|room 2,3 \xc2\xb7 sprite 20/"
+                      "41,30|room 2,3 \xc2\xb7 sprite 21\n"
+                      "MAP/default \xc2\xb7 things/2/open/10,2|room 0,0 \xc2\xb7 object door "
+                      "\xc2\xb7 sprite 20/1,9|room 0,1 \xc2\xb7 an object \xc2\xb7 sprite 21\n"
+                      "CODE/src/main.ts/2/open/line 4|gfx.spr(S_MOTH + frame, 0, 0);/"
+                      "line 5|gfx.spr(21, 8, 8);\n"
+                      "CODE/src/more.ts/1/open/line 2|gfx.spr(S_MOTH, 1, 1);");
+
+    // The list follows the map, once its changes have rested, and a map with no rooms has none
+    (void)prv_js(con,
+                 "globalThis.madeAt = usesPage.usesShown().made; st.sprSizeW = 1; "
+                 "st.sprSizeH = 1; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprUses");
+    prv_frames(con, 2);
+    (void)prv_js(con, "map.set(1, 1, 21, 0); dev.setRoomSize(0, 0); live.pushAsset('map'); 0");
+    prv_frames(con, 5);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[usesPage.usesShown().made - madeAt, "
+                             "usesPage.usesShown().groups[0].count].join()"),
+                      "1,2");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[usesPage.usesShown().made - madeAt, "
+                             "usesPage.usesShown().groups[0].rows.join('/')].join()"),
+                      "2,1,1|/3,2|/40,30|");
+    // ... and is not made again while nothing is another
+    prv_frames(con, 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, "usesPage.usesShown().made - madeAt"), "2");
+    // ... but at once when it shows again after a change made while it was not shown
+    (void)prv_js(con, "st.panelPage = 0; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "map.set(2, 1, 21, 0); live.pushAsset('map'); st.panelPage = 3; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[usesPage.usesShown().made - madeAt, "
+                             "usesPage.usesShown().groups[0].count].join()"),
+                      "3,4");
+    (void)prv_js(con, "map.set(2, 1, 0, 0); live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+
+    // A group of more than 20 rows starts folded; a press on its head opens it
+    (void)prv_js(con,
+                 "for (let y = 40; y < 43; ++y) for (let x = 0; x < 7; ++x) map.set(x, y, 50, 0);"
+                 "live.pushAsset('map'); st.sprSel = 49; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const u = usesPage.usesShown(); return [u.subject, "
+                             "u.summary, u.groups.length, u.groups[0].count, u.groups[0].open, "
+                             "u.groups[0].rows.length].join(); })()"),
+                      "Sprite 49,21 uses in 1 map layer,1,21,false,21");
+    prv_area(con, "uses", rect);
+    prv_click(con, rect[0] + 200, rect[1] + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "usesPage.usesShown().groups[0].open"), "true");
+    // ... and it stays open when the list is made again
+    (void)prv_js(con,
+                 "globalThis.madeAt = usesPage.usesShown().made; map.set(9, 9, 5, 0); "
+                 "live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[usesPage.usesShown().made - madeAt, "
+                             "usesPage.usesShown().groups[0].open].join()"),
+                      "1,true");
+    // ... and with 20 it starts open. Asked for again, the list is at its top
+    (void)prv_js(con, "map.set(0, 40, 0, 0); live.pushAsset('map'); uikit.scrollTo('uses', 36); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('uses')"), "36");
+    prv_click_button(con, "sprUses");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('uses')"), "0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[usesPage.usesShown().groups[0].count, "
+                             "usesPage.usesShown().groups[0].open].join()"),
+                      "20,true");
+
+    // Of a layer's cells the first 500 are listed, under the count of all, and a row for the rest
+    (void)prv_js(con,
+                 "for (let y = 44; y < 64; ++y) for (let x = 0; x < 30; ++x) map.set(x, y, 60, 0);"
+                 "live.pushAsset('map'); st.sprSel = 59; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const u = usesPage.usesShown(); const g = u.groups[0]; "
+                             "return [u.summary, g.count, g.open, g.rows.length, g.rows[0], "
+                             "g.rows[499], g.rows[500]].join(); })()"),
+                      "600 uses in 1 map layer,600,false,501,0,44|,19,60|,|and 100 more");
+
+    /* A constant of another file counts while it has one value in all the files: S_BAT is 30 in
+     * one and 31 in another, so it tells nothing in a third, and each of the two has its own */
+    (void)prv_js(con, "st.sprSel = 31; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown),
+                      "Sprite 31\n"
+                      "1 use in 1 code file\n"
+                      "CODE/src/zlast.ts/1/open/line 3|gfx.spr(S_BAT, 2, 2);");
+    (void)prv_js(con, "st.sprSel = 30; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "Sprite 30\nNo uses");
+
+    // Of a layer's objects, too, the first 500 are listed
+    (void)prv_js(con,
+                 "map.addObjectLayer('many'); for (let at = 0; at < 503; ++at) "
+                 "map.addObject(2, { name: '', x: 0, y: 0, w: 8, h: 8, gid: 71 }); "
+                 "live.pushAsset('map'); st.sprSel = 70; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const g = usesPage.usesShown().groups[0]; return "
+                             "[g.name, g.count, g.rows.length, g.rows[500]].join(); })()"),
+                      "default \xc2\xb7 many,503,501,|and 3 more");
+    (void)prv_js(con, "map.removeLayer(2); live.pushAsset('map'); 0");
+    prv_frames(con, 2);
+
+    // The TILE panel of the MAP tab, which a layer of tiles has, asks for the tile it paints with
+    (void)prv_js(con,
+                 "st.activeTab = 3; st.mapLayer = 0; st.mapObjSel = -1; st.mapLeft = 'sheet'; "
+                 "st.mapTile = 20; "
+                 "st.mapStampRect = null; st.panelOpen = false; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "mapTileUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, page), "true,3");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[usesPage.usesShown().subject, usesPage.usesShown().summary].join()"),
+        "Sprite 20,6 uses in 2 map layers and 2 code files");
+
+    // A sound: the patterns that play it, by their channels, and the code that does by its
+    // name or by its number
+    (void)prv_js(con,
+                 "sfxData.sfxNames[2] = 'hop'; st.musPatterns[3].ch = [2, -1, 2, -1]; "
+                 "st.musPatterns[5].ch = [-1, 2, -1, 9]; st.activeTab = 4; st.sfxSel = 2; "
+                 "st.panelH = 0; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sfxUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown),
+                      "Sound 002 \xc2\xb7 hop\n"
+                      "5 uses in 2 patterns and 2 code files\n"
+                      "MUSIC/patterns/2/open/pattern 003|CH1, CH3/pattern 005|CH2\n"
+                      "CODE/src/main.ts/2/open/line 7|sfx.play(HOP);/line 8|sfx.play(2);\n"
+                      "CODE/src/more.ts/1/open/line 3|sfx.play('hop');");
+    // ... a press on a pattern's row shows the pattern
+    prv_area(con, "uses", rect);
+    prv_click(con, rect[0] + 200, rect[1] + 2 * 12 + 6);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "5,5");
+    // ... the list follows the music, and the first line goes back to the sound
+    (void)prv_js(con, "st.musPatterns[5].ch = [-1, -1, -1, 9]; st.sfxSel = 0; 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "usesPage.usesShown().summary"),
+                      "4 uses in 1 pattern and 2 code files");
+    prv_click_button(con, "usesSubject");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "4,2");
+
+    // A pattern: the code that plays it; one that nothing plays has no uses
+    (void)prv_js(con, "musNames[1] = 'cave'; st.activeTab = 5; st.musSel = 1; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "musUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown),
+                      "Pattern 001 \xc2\xb7 cave\n"
+                      "1 use in 1 code file\n"
+                      "CODE/src/main.ts/1/open/line 9|mus.play('cave');");
+    (void)prv_js(con, "st.musSel = 7; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "musUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "Pattern 007\nNo uses");
+    prv_click_button(con, "usesSubject");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "5,7");
+
+    // A panel as low as it gets, and nothing went wrong
+    (void)prv_js(con, "st.panelH = config.MIN_PANEL_H; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, EDITOR_ERRORS), "");
+
+    // The page is kept with the project's editor settings, and what was asked for is not
+    (void)prv_js(con, "st.panelH = 0; st.activeTab = 2; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"panel\":true,\"panelPage\":3,") !=
+               NULL);
+    prv_close(con);
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, page), "true,3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.emptyShown().join('|')"), "Nothing asked for");
 
     prv_close(con);
     DTR_PASS();
@@ -21040,6 +21385,7 @@ int main(void)
     DTR_RUN_TEST(test_files_edge_cases);
     DTR_RUN_TEST(test_panel_filters);
     DTR_RUN_TEST(test_performance_page);
+    DTR_RUN_TEST(test_uses_page);
     DTR_RUN_TEST(test_performance_of_a_game);
     DTR_RUN_TEST(test_names_nothing_has_are_problems);
     DTR_RUN_TEST(test_missing_files_are_problems);

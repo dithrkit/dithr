@@ -39,8 +39,8 @@ against it.
 
 This is not a schedule. One item is agreed at a time, before it is begun.
 
-- **The rest of the editor's design.** What was drawn and is not built: themes,
-  HISTORY, and the rest of the panel's pages (more of PROBLEMS, USES).
+- **The rest of the editor's design.** What was drawn and is not built: themes and
+  HISTORY.
   Section 1 of [the editor's design](editor-redesign-design.md) has the list.
 - **A cart format that has settled, and then 1.0.** `1.0` comes once the cart
   file format has settled through real use. From then on a cart made for one

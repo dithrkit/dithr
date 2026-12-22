@@ -195,7 +195,7 @@ if (NOT EMSCRIPTEN)
                 "waves=Waves" "json_text=JsonText" "fonts=Fonts" "complete=Complete" "code_text=CodeText"
                 "call_args=CallArgs" "api_page=ApiPage" "outline_text=OutlineText" "object_props=ObjectProps"
                 "asset_rules=AssetRules" "name_rules=NameRules" "music_song=MusicSong" "color_math=ColorMath"
-                "goto_find=GotoFind" "perf_data=PerfData"
+                "goto_find=GotoFind" "perf_data=PerfData" "uses_rules=UsesRules"
                        "uikit/index=Uikit")
             string(REPLACE "=" ";" _parts "${_pair}")
             list(GET _parts 0 _src)

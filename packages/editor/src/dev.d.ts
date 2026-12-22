@@ -184,6 +184,19 @@ declare const dev: {
         most: number,
         slot?: number,
     ): { tile: number; x: number; y: number; cells: number } | null;
+    /**
+     * The cells of a tile layer of the map in a slot (the one in use) that
+     * hold one of the tiles of a list (whole numbers from 1; others are left
+     * out): how many there are, and the first
+     * `most` of them (4096 at most, and unless given) row by row, each as
+     * three numbers of `found`: x, y and its tile. Null for another layer.
+     */
+    tilesWith(
+        layer: number,
+        tiles: number[],
+        slot?: number,
+        most?: number,
+    ): { cells: number; found: number[] } | null;
     /** The tiles of a tile layer of the map in use, in rows of w; null for another layer. */
     layerTiles(layer: number): { w: number; tiles: Int32Array } | null;
     /**
@@ -196,8 +209,11 @@ declare const dev: {
      * its index once it is moved. False if there is no such layer or place.
      */
     moveLayer(from: number, to: number): boolean;
-    /** The room size of the map in use, in tiles; zeroes for a map with no rooms. */
-    roomSize(): { w: number; h: number };
+    /**
+     * The room size of the map in a slot (the one in use), in tiles; zeroes
+     * for a map with no rooms, and for a slot with no map.
+     */
+    roomSize(slot?: number): { w: number; h: number };
     /** Give the map in use a room size in tiles; 0, 0 is no rooms. False for a size it cannot have. */
     setRoomSize(w: number, h: number): boolean;
     /**

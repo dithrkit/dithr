@@ -42,7 +42,7 @@ const FONT_SIZES = new Set(['xs', 'sm', 'md', 'lg', 'xl']);
 const SPACE = /\s/;
 
 /** Where the next character that is neither a space nor in a comment is, from `at` on. */
-function pastSpace(text: string, at: number): number {
+export function pastSpace(text: string, at: number): number {
     let to = at;
 
     for (;;) {
@@ -59,7 +59,7 @@ function pastSpace(text: string, at: number): number {
  * when it is not a plain one: it has a `\`, a template's `${`, or no end on
  * its line.
  */
-function quoteEnd(text: string, at: number): number {
+export function quoteEnd(text: string, at: number): number {
     const quote = text[at];
 
     for (let to = at + 1; to < text.length; to++) {

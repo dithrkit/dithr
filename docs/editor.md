@@ -443,6 +443,33 @@ button beside the round one counts the averages and the worst from now. A game
 that is paused or has stopped leaves its last numbers, dimmed. The numbers are those of
 the editor's own player: an exported game on another machine has its own.
 
+### Uses
+
+![USES: where a sprite is used, in the map and in the code](editor/uses.png)
+
+**USES** lists where one thing is used. Press **USES** beside a sprite's number on
+the SPRITES tab, in the TILE panel of the MAP tab, or beside the name of a sound or
+a pattern, and the panel opens on its list:
+
+- For a sprite or a tile: the cells of each map's layers that have it, the objects
+  drawn with it, and the lines of your code that draw it. A sprite of more than one
+  tile (its Size) is used where any of its tiles is.
+- For a sound: the patterns that play it, and the lines of your code that do.
+- For a pattern: the lines of your code that play it.
+
+The uses are in groups, one for each layer and each file. A press on a group's
+heading folds it, and a group of more than 20 starts folded. A press on a row goes
+to the cell, the pattern or the line, and a press on the first line goes back to
+the thing itself. Of a layer's cells the first 500 are listed, under the count of
+all of them.
+
+In the code a use is a call of `gfx.spr`, `gfx.sprRot`, `gfx.sprAffine`, `sfx.play`
+or `mus.play` whose first argument starts with a number, a name in quotes, or a
+constant that is one of those: after `const S_MOTH = 24`, the line
+`gfx.spr(S_MOTH + frame, x, y)` is a use of sprite 24. A number that your game works
+out while it runs is not found, so a list with no lines does not prove that nothing
+draws a sprite. The code is read as it is saved.
+
 ## Settings
 
 SETTINGS (Ctrl+,) has two pages.

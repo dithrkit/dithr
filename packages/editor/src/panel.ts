@@ -2,11 +2,12 @@
 //
 // A drawer above the status bar, the same on every tab: the tab shown makes
 // room for it. It opens and shuts with the PANEL button at the right end of
-// the status bar, or Mod+J, and never by itself. It has three pages: PROBLEMS
-// (problems.ts), the CONSOLE (console_panel.ts) and PERFORMANCE
-// (perf_page.ts). At the right of its head are pictures only: on the two
-// lists the funnel, a menu of what the page lists (panel_filter.ts); what
-// the page shown offers besides; and the cross.
+// the status bar, or Mod+J, and by USES beside a thing, which asks for its
+// fourth page. It has four pages: PROBLEMS (problems.ts), the CONSOLE
+// (console_panel.ts), PERFORMANCE (perf_page.ts) and USES (uses_page.ts). At
+// the right of its head are pictures only: on the first two lists the
+// funnel, a menu of what the page lists (panel_filter.ts); what the page
+// shown offers besides; and the cross.
 // Beside the PANEL button the status bar counts the problems; a press there
 // opens the panel on them. After the button is a dot while the game has
 // thrown an error, or logged one, since it started: the CONSOLE page counts
@@ -25,6 +26,7 @@ import { drawPerformance, measurePerf, perfMeasuring, resetPerf } from './perf_p
 import { drawProblemList, goToPlace, problemCounts } from './problems.js';
 import { questionOpen } from './settings_screen.js';
 import * as kit from './uikit/index.js';
+import { PAGE_USES, drawUses } from './uses_page.js';
 
 /** The pictures of the PANEL button: it opens upwards, and shuts downwards. */
 export const UP_ICON: kit.Icon = [
@@ -200,6 +202,7 @@ export function drawPanel(): void {
         { label: 'PROBLEMS', counts: problemCounts() },
         { label: 'CONSOLE', counts: { errors: gameErrors() } },
         { label: 'PERFORMANCE' },
+        { label: 'USES' },
     ];
     const page = kit.tabs(
         'panelPage',
@@ -211,6 +214,7 @@ export function drawPanel(): void {
     if (page.changed) st.panelPage = page.value;
     const onConsole = st.panelPage === PAGE_CONSOLE;
     const onPerf = st.panelPage === PAGE_PERFORMANCE;
+    const onUses = st.panelPage === PAGE_USES;
 
     const shutRect = {
         x: head.x + head.w - kit.size.gap - kit.size.ctrl,
@@ -248,7 +252,7 @@ export function drawPanel(): void {
         });
         if (reset.pressed) resetPerf();
         else if (measure.pressed) measurePerf(!measuring);
-    } else {
+    } else if (!onUses) {
         const filterPage: FilterPage = onConsole ? 'console' : 'problems';
         const filter = kit.menuButton(
             `panelFilter:${filterPage}`,
@@ -282,6 +286,8 @@ export function drawPanel(): void {
         if (followed) goToPlace(followed);
     } else if (onPerf) {
         drawPerformance(body, disabled);
+    } else if (onUses) {
+        drawUses(body, disabled);
     } else {
         drawProblemList(body, disabled);
     }
