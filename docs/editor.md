@@ -129,6 +129,10 @@ in a window of that shape; at 1X to 4X it has its own size, `display.width` by
 `display.height`. **POP OUT** gives it a window of its own, which can go on a second
 screen. There it plays on while you work on other tabs, and Esc goes to the game.
 
+The bar also says how the game runs: its frames a second, and the time its code
+takes in a frame while that is measured. Click that to open
+[PERFORMANCE](#performance) in the panel.
+
 **SET LABEL** puts the picture the game shows on the
 [cartridge](cart-format.md#label-art) that the Cartridge row of EXPORT makes, on
 the CART page of SETTINGS (or `dithrkit export --png`). PAUSE
@@ -406,6 +410,33 @@ The funnel at the right of each page chooses what the page lists: errors and
 warnings on PROBLEMS, and on CONSOLE the levels and who said it, the game or
 the build. It is lit while it leaves something out. The counts and F8 are of
 every problem, listed or not, and the editor starts with everything listed.
+
+### Performance
+
+![PERFORMANCE: a bar for each frame, and the table of what they took](editor/performance.png)
+
+**PERFORMANCE** shows what the frames of your game take. It measures nothing
+until you ask: press **START** on the page, and it counts from the game's next
+frame, on every tab, until you stop it with the round button in the panel's
+head. That button starts it again, with numbers that begin anew, and the editor
+starts with it off.
+
+A frame's time is that of your code: `_update`, the `_fixedUpdate` steps and
+`_draw`. At the left each
+of the last frames is a bar, stacked from those three, under a line at the time
+one frame may take at the game's rate (16.7 ms at 60 frames a second). A bar
+over the line is a frame that came late.
+
+The table has the same as it is now, on average and at its worst, the frames a
+second, and the memory your code holds of what it may
+([`runtime.memoryLimitMB`](cart-format.md)). A frame's time over the line is yellow.
+To measure a part of your code, put `sys.perfBegin('name')` before it and
+`sys.perfEnd('name')` after it: each name gets a line under **Markers**.
+
+Stopped, the page keeps its numbers, to read them while the game runs on. The
+button beside the round one counts the averages and the worst from now. A game
+that is paused or has stopped leaves its last numbers, dimmed. The numbers are those of
+the editor's own player: an exported game on another machine has its own.
 
 ## Settings
 

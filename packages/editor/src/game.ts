@@ -1,7 +1,8 @@
 // ─── The GAME tab ────────────────────────────────────────────────────────────
 //
 // The game has a tab of its own: a bar with Play or Stop, Pause, Step, Restart,
-// the game's scale, its frames a second, the cartridge's art (label_art.ts) and the
+// the game's scale, its frames a second and the time of a frame (a button that
+// opens the panel's PERFORMANCE page, perf_page.ts), the cartridge's art (label_art.ts) and the
 // game's own window, and under it the room the host draws the game in. The game is a separate program; the
 // editor only reserves its room and frames the rectangle the host reports back.
 // POP OUT moves the game into a window of its own, which the host keeps for
@@ -35,7 +36,14 @@ import { drawStatus } from './hint.js';
 import { labelAsked, takeLabel } from './label_art.js';
 import { fillRect, tabLayout } from './layout.js';
 import type { Shell } from './layout.js';
-import { consoleShown, showConsole, showProblems } from './panel.js';
+import {
+    consoleShown,
+    performanceShown,
+    showConsole,
+    showPerformance,
+    showProblems,
+} from './panel.js';
+import { perfBarText } from './perf_page.js';
 import { buildErrors, goToPlace } from './problems.js';
 import { placeOf } from './console_panel.js';
 import { saveAssets } from './save.js';
@@ -565,16 +573,20 @@ export function drawGameTab(covered: boolean): void {
         disabled: off || (state !== 'playing' && !still),
     });
     if (label.pressed) takeLabel();
-    // The game's frames a second, once it has counted a second of them
-    const fps =
-        state === 'playing' && stats && stats.fps > 0 ? `${Math.round(stats.fps)} fps` : '- fps';
-    const fpsRect = {
-        x: labelRect.x - kit.size.group - kit.textW(fps),
-        y: top,
-        w: kit.textW(fps),
-        h: kit.size.ctrl,
-    };
-    kit.label(fpsRect, fps, { kind: 'dim', cut: false });
+    // The game's frames a second and the time a frame takes: a press reads the rest. It is as
+    // wide as it gets, so that it stays where it is
+    const fpsW = kit.buttonW(`000 fps \u00b7 00.0 ms`);
+    const fpsRect = { x: labelRect.x - kit.size.group - fpsW, y: top, w: fpsW, h: kit.size.ctrl };
+    const perf = kit.button('gamePerf', fpsRect, state === 'playing' ? perfBarText() : '- fps', {
+        name: 'Performance',
+        tip: 'Frames a second, and the time a frame takes while PERFORMANCE measures it. Click to open PERFORMANCE, or to shut it.',
+        on: performanceShown(),
+        disabled: off,
+    });
+    if (perf.pressed) {
+        if (performanceShown()) st.panelOpen = false;
+        else showPerformance();
+    }
 
     // ── The game: the host draws it over its room, or in its own window ──
     fillRect(game, UI_BLACK);

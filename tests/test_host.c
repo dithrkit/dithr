@@ -2218,6 +2218,125 @@ static void test_host_watch_project(void)
     prv_remove_watch_files();
     DTR_PASS();
 }
+
+// The times of the game's last frames, its markers, and the memory its code has
+static void test_host_game_frames(void)
+{
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *main_con;
+    dtr_console_t              *game;
+    char                        code[160];
+    JSValue                     global;
+
+    prv_write_game_cart();
+    host = dtr_host_create(TEST_GAME_CART, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    // The main program reads them as the editor does
+    main_con            = dtr_host_main(host);
+    main_con->is_editor = true;
+    global              = JS_GetGlobalObject(main_con->runtime->ctx);
+    dtr_dev_api_register(main_con->runtime->ctx, global);
+    JS_FreeValue(main_con->runtime->ctx, global);
+    DTR_ASSERT(prv_true(main_con, "dev.gameFrames(0).length === 0 && dev.gameMemory() === null"));
+    DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+
+    // Before its first frame there are none
+    DTR_ASSERT_EQ_INT((int)game->frame_count, 0);
+    DTR_ASSERT(
+        prv_true(main_con, "dev.gameFrames(0).length === 0 && dev.gameFrames().length === 0"));
+    DTR_ASSERT(dtr_console_frame(game, 0) == NULL);
+    DTR_ASSERT(dtr_console_frame(game, 1) == NULL);
+    DTR_ASSERT(dtr_console_frame(NULL, 1) == NULL);
+    SDL_snprintf(code, sizeof(code), "dev.gameStats().target === %d", (int)game->target_fps);
+    DTR_ASSERT(game->target_fps > 0);
+    DTR_ASSERT(prv_true(main_con, code));
+
+    // A marker that was ended is in its frame; one that is still open is not
+    DTR_ASSERT_EQ_INT(prv_eval(game,
+                               "globalThis.ups = 0;"
+                               "globalThis._update = () => { ++ups;"
+                               " sys.perfBegin('work'); sys.perfEnd('work');"
+                               " if (ups === 2) { sys.perfBegin('second'); sys.perfEnd('second'); }"
+                               " if (ups === 3) { sys.perfBegin('__proto__');"
+                               " sys.perfEnd('__proto__'); }"
+                               " sys.perfBegin('open'); }; 0"),
+                      0);
+    for (int32_t frame = 0; frame < 3; ++frame) {
+        prv_due_frame(host);
+    }
+    DTR_ASSERT_EQ_INT((int)game->frame_count, 3);
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "(f => f.length === 3 && f.map((one) => one.frame).join() === '1,2,3' && "
+                 "f.every((one) => one.dt >= 0 && one.fixed >= 0 && one.update >= 0 && "
+                 "one.draw >= 0 && one.markers.work >= 0 && !('open' in one.markers)) && "
+                 "f.map((one) => Object.keys(one.markers).join('+')).join() === "
+                 "'work,work+second,work+__proto__' && Object.getPrototypeOf(f[2].markers) === "
+                 "Object.prototype && f[2].markers['__proto__'] >= 0)(dev.gameFrames(0))"));
+    DTR_ASSERT_NOT_NULL(dtr_console_frame(game, 2));
+    DTR_ASSERT_EQ_INT(dtr_console_frame(game, 2)->marker_count, 2);
+    DTR_ASSERT_EQ_STR(dtr_console_frame(game, 2)->markers[1].label, "second");
+    DTR_ASSERT(dtr_console_frame(game, 3)->update_ms == game->update_ms);
+    DTR_ASSERT(dtr_console_frame(game, 3)->draw_ms == game->draw_ms);
+    DTR_ASSERT(dtr_console_frame(game, 3)->fixed_update_ms == game->fixed_update_ms);
+    DTR_ASSERT(dtr_console_frame(game, 3)->delta == game->delta);
+    DTR_ASSERT(dtr_console_frame(game, 3)->fps == game->fps_run);
+    DTR_ASSERT(dtr_console_frame(game, 4) == NULL);
+
+    // Only those after a frame; a number that is none gives all that are kept
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.gameFrames(2).length === 1 && dev.gameFrames(2)[0].frame === 3 && "
+                        "dev.gameFrames(3).length === 0 && dev.gameFrames(99).length === 0 && "
+                        "dev.gameFrames(1.5).map((one) => one.frame).join() === '2,3' && "
+                        "dev.gameFrames(-5).length === 3 && dev.gameFrames(NaN).length === 3 && "
+                        "dev.gameFrames().length === 3 && dev.gameFrames(Infinity).length === 0"));
+    DTR_ASSERT_EQ_INT(prv_eval(main_con, "dev.gameFrames({ valueOf() { throw 1; } })"), -999);
+
+    // A frame in which the game stands still is not one
+    dtr_host_pause_game(host, true);
+    prv_due_frame(host);
+    DTR_ASSERT(prv_true(main_con, "dev.gameFrames(0).length === 3"));
+    dtr_host_pause_game(host, false);
+
+    // The last 64 are kept, and no more
+    while (game->frame_count < DTR_CONSOLE_FRAME_LOG + 6) {
+        prv_due_frame(host);
+    }
+    DTR_ASSERT(prv_true(main_con,
+                        "(f => f.length === 64 && f[0].frame === 7 && f[63].frame === 70 && "
+                        "f.every((one, at) => one.frame === 7 + at))(dev.gameFrames(0))"));
+    DTR_ASSERT(prv_true(main_con, "dev.gameFrames(68).map((one) => one.frame).join() === '69,70'"));
+    DTR_ASSERT(dtr_console_frame(game, 6) == NULL);
+    DTR_ASSERT_NOT_NULL(dtr_console_frame(game, 7));
+    DTR_ASSERT_EQ_INT((int)dtr_console_frame(game, 70)->frame, 70);
+
+    // Each frame has the count of frames a second as it stood then
+    game->fps_run        = 42.5f;
+    game->fps_run_time   = 0.0f;
+    game->fps_run_frames = 0;
+    prv_due_frame(host);
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.gameFrames(70).length === 1 && dev.gameFrames(70)[0].fps === 42.5"));
+
+    // The memory of the game's code, not the editor's: holding more takes more
+    DTR_ASSERT(prv_true(main_con,
+                        "(m => m.limit === 64 * 1024 * 1024 && m.used > 0 && m.used < m.limit)"
+                        "(dev.gameMemory())"));
+    DTR_ASSERT_EQ_INT(prv_eval(main_con, "globalThis.before = dev.gameMemory().used, 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "globalThis.held = new Uint8Array(1 << 20), 0"), 0);
+    DTR_ASSERT(prv_true(main_con, "dev.gameMemory().used - before >= 1 << 20"));
+
+    // With no game there is nothing to read
+    dtr_host_stop_game(host);
+    DTR_ASSERT_NULL(dtr_host_game(host));
+    DTR_ASSERT(prv_true(main_con, "dev.gameFrames(0).length === 0 && dev.gameMemory() === null"));
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
 #endif // DEV_BUILD
 
 // ------------------------------------------------------------------
@@ -2400,6 +2519,7 @@ int main(void)
     DTR_RUN_TEST(test_host_console_messages);
     DTR_RUN_TEST(test_host_paused_game_reloads_code);
     DTR_RUN_TEST(test_host_watch_project);
+    DTR_RUN_TEST(test_host_game_frames);
 #endif
 
     SDL_RemovePath(TEST_GAME_CART);

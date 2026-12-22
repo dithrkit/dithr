@@ -1314,10 +1314,11 @@ static JSValue js_dev_step(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 // ------------------------------------------------------------------
 
 /*
- * { fps, frame, error }, or null when no game is playing. fps is the game's
- * frames over the last whole second of them, 0 in its first second; frame is
- * how many it has run; error is the message of the uncaught error that stopped
- * its code, or null while it runs.
+ * { fps, target, frame, error }, or null when no game is playing. fps is the
+ * game's frames over the last whole second of them, 0 in its first second;
+ * target is the frames a second it asks for; frame is how many it has run;
+ * error is the message of the uncaught error that stopped its code, or null
+ * while it runs.
  */
 static JSValue
 js_dev_game_stats(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -1333,12 +1334,119 @@ js_dev_game_stats(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     }
     out = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, out, "fps", JS_NewFloat64(ctx, (double)game->fps_run));
+    JS_SetPropertyStr(ctx, out, "target", JS_NewInt32(ctx, game->target_fps));
     JS_SetPropertyStr(ctx, out, "frame", JS_NewFloat64(ctx, (double)game->frame_count));
     if (game->runtime != NULL && game->runtime->error_active) {
         JS_SetPropertyStr(ctx, out, "error", JS_NewString(ctx, game->runtime->error_msg));
     } else {
         JS_SetPropertyStr(ctx, out, "error", JS_NULL);
     }
+    return out;
+}
+
+// ------------------------------------------------------------------
+// dev.gameFrames(after) — the times of the game's last frames
+// ------------------------------------------------------------------
+
+/*
+ * The frames the game ran after frame number `after`, oldest first, of the
+ * last DTR_CONSOLE_FRAME_LOG it ran: each { frame, dt, fps, fixed, update,
+ * draw, markers }. dt is the seconds the frame lasted for the game; fps is
+ * the game's frames over the last whole second as the frame ended, 0 in its
+ * first second; fixed, update and draw are the milliseconds its _fixedUpdate
+ * steps, its _update and its _draw took; markers has the milliseconds of
+ * each sys.perfBegin that was ended in the frame, by name. Empty when no
+ * game is playing.
+ */
+static JSValue
+js_dev_game_frames(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_console_t *game = dtr_host_game(prv_host(ctx));
+    JSValue              out;
+    double               after;
+    uint64_t             first;
+    uint32_t             count;
+
+    (void)this_val;
+    out = JS_NewArray(ctx);
+    if (game == NULL) {
+        return out;
+    }
+    after = 0.0;
+    if (argc > 0 && JS_ToFloat64(ctx, &after, argv[0]) != 0) {
+        JS_FreeValue(ctx, out);
+        return JS_EXCEPTION;
+    }
+    // Not a number, or one before the first frame: every frame that is kept
+    if (!(after >= 0.0)) {
+        after = 0.0;
+    }
+    if (after >= (double)game->frame_count) {
+        return out;
+    }
+    first = (uint64_t)after + 1;
+    if (game->frame_count - first >= DTR_CONSOLE_FRAME_LOG) {
+        first = game->frame_count - DTR_CONSOLE_FRAME_LOG + 1;
+    }
+    count = 0;
+    for (uint64_t frame = first; frame <= game->frame_count; ++frame) {
+        const dtr_frame_times_t *log = dtr_console_frame(game, frame);
+        JSValue                  item;
+        JSValue                  markers;
+
+        if (log == NULL) {
+            continue;
+        }
+        item = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, item, "frame", JS_NewFloat64(ctx, (double)log->frame));
+        JS_SetPropertyStr(ctx, item, "dt", JS_NewFloat64(ctx, (double)log->delta));
+        JS_SetPropertyStr(ctx, item, "fps", JS_NewFloat64(ctx, (double)log->fps));
+        JS_SetPropertyStr(ctx, item, "fixed", JS_NewFloat64(ctx, (double)log->fixed_update_ms));
+        JS_SetPropertyStr(ctx, item, "update", JS_NewFloat64(ctx, (double)log->update_ms));
+        JS_SetPropertyStr(ctx, item, "draw", JS_NewFloat64(ctx, (double)log->draw_ms));
+        markers = JS_NewObject(ctx);
+        for (int32_t idx = 0; idx < log->marker_count; ++idx) {
+            // Defined, not set: a marker may have any name, __proto__ too
+            JS_DefinePropertyValueStr(ctx,
+                                      markers,
+                                      log->markers[idx].label,
+                                      JS_NewFloat64(ctx, (double)log->markers[idx].elapsed_ms),
+                                      JS_PROP_C_W_E);
+        }
+        JS_SetPropertyStr(ctx, item, "markers", markers);
+        JS_SetPropertyUint32(ctx, out, count, item);
+        ++count;
+    }
+    return out;
+}
+
+// ------------------------------------------------------------------
+// dev.gameMemory() — the memory the game's code has
+// ------------------------------------------------------------------
+
+/*
+ * { used, limit } in bytes, or null when no game is playing: what the game's
+ * code and its values take, and the most they may (cart.json's
+ * runtime.memoryLimitMB). Counting walks everything the game holds, so it is
+ * not for every frame.
+ */
+static JSValue
+js_dev_game_memory(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_console_t *game = dtr_host_game(prv_host(ctx));
+    JSMemoryUsage        usage;
+    JSValue              out;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    if (game == NULL || game->runtime == NULL || game->runtime->rt == NULL) {
+        return JS_NULL;
+    }
+    JS_ComputeMemoryUsage(game->runtime->rt, &usage);
+    out = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, out, "used", JS_NewFloat64(ctx, (double)usage.malloc_size));
+    JS_SetPropertyStr(ctx, out, "limit", JS_NewFloat64(ctx, (double)usage.malloc_limit));
     return out;
 }
 
@@ -1867,6 +1975,8 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("pause", 1, js_dev_pause),
     JS_CFUNC_DEF("step", 0, js_dev_step),
     JS_CFUNC_DEF("gameStats", 0, js_dev_game_stats),
+    JS_CFUNC_DEF("gameFrames", 1, js_dev_game_frames),
+    JS_CFUNC_DEF("gameMemory", 0, js_dev_game_memory),
     JS_CFUNC_DEF("savePicture", 1, js_dev_save_picture),
     JS_CFUNC_DEF("gameView", 5, js_dev_game_view),
     JS_CFUNC_DEF("popOut", 1, js_dev_pop_out),

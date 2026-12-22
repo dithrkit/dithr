@@ -20,10 +20,38 @@ interface DevGameView {
 interface DevGameStats {
     /** Its frames over the last whole second of them; 0 in its first second. */
     fps: number;
+    /** The frames a second it asks for. */
+    target: number;
     /** How many frames it has run. */
     frame: number;
     /** The message, then the stack, of the uncaught error that stopped its code; null while it runs. */
     error: string | null;
+}
+
+/** What one frame of the game took. */
+interface DevGameFrame {
+    /** Its number: the first frame the game runs is 1. */
+    frame: number;
+    /** The seconds it lasted for the game. */
+    dt: number;
+    /** The game's frames over the last whole second, as it ended; 0 in the game's first second. */
+    fps: number;
+    /** The milliseconds its _fixedUpdate steps took. */
+    fixed: number;
+    /** The milliseconds its _update took. */
+    update: number;
+    /** The milliseconds its _draw took. */
+    draw: number;
+    /** The milliseconds of each sys.perfBegin that was ended in it, by name. */
+    markers: Record<string, number>;
+}
+
+/** The memory the game's code has, in bytes. */
+interface DevGameMemory {
+    /** What its code and its values take. */
+    used: number;
+    /** The most they may: cart.json's runtime.memoryLimitMB. */
+    limit: number;
 }
 
 /** A rectangle in whole desktop coordinates. */
@@ -249,6 +277,17 @@ declare const dev: {
     step(): boolean;
     /** How the game is doing, or null when no game is playing. */
     gameStats(): DevGameStats | null;
+    /**
+     * The frames the game ran after frame number `after`, oldest first, of the
+     * last 64 it ran. A frame in which it stood still, paused or stopped on an
+     * error, is not one. Empty when no game is playing.
+     */
+    gameFrames(after?: number): DevGameFrame[];
+    /**
+     * The memory the game's code has, or null when no game is playing.
+     * Counting walks everything the game holds: it is not for every frame.
+     */
+    gameMemory(): DevGameMemory | null;
     /**
      * Save the picture the game shows to a project file, as a PNG: the label of
      * the project's cartridge, made as small as one may be (640x360). A game

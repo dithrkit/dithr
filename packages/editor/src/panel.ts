@@ -2,10 +2,11 @@
 //
 // A drawer above the status bar, the same on every tab: the tab shown makes
 // room for it. It opens and shuts with the PANEL button at the right end of
-// the status bar, or Mod+J, and never by itself. It has two pages: PROBLEMS
-// (problems.ts) and the CONSOLE (console_panel.ts). At the right of its head
-// are pictures only: the funnel, a menu of what the page lists
-// (panel_filter.ts), what the page shown offers besides, and the cross.
+// the status bar, or Mod+J, and never by itself. It has three pages: PROBLEMS
+// (problems.ts), the CONSOLE (console_panel.ts) and PERFORMANCE
+// (perf_page.ts). At the right of its head are pictures only: on the two
+// lists the funnel, a menu of what the page lists (panel_filter.ts); what
+// the page shown offers besides; and the cross.
 // Beside the PANEL button the status bar counts the problems; a press there
 // opens the panel on them. After the button is a dot while the game has
 // thrown an error, or logged one, since it started: the CONSOLE page counts
@@ -20,6 +21,7 @@ import { panelDividerLit } from './dividers.js';
 import { MOD_NAME, modKey } from './helpers.js';
 import { fillRect, panelRect, statusEnd } from './layout.js';
 import { FilterPage, filterLines, filtering, pickFilter } from './panel_filter.js';
+import { drawPerformance, measurePerf, perfMeasuring, resetPerf } from './perf_page.js';
 import { drawProblemList, goToPlace, problemCounts } from './problems.js';
 import { questionOpen } from './settings_screen.js';
 import * as kit from './uikit/index.js';
@@ -80,9 +82,35 @@ const BIN_ICON: kit.Icon = [
     [3, 9, 6],
 ];
 
+/** A round dot, as on a recorder: the game's frames are measured. */
+const MEASURE_ICON: kit.Icon = [
+    [4, 3, 4],
+    [3, 4, 6],
+    [3, 5, 6],
+    [3, 6, 6],
+    [3, 7, 6],
+    [4, 8, 4],
+];
+/** Back to the start: the numbers are counted from now. */
+const RESET_ICON: kit.Icon = [
+    [2, 3, 1],
+    [8, 3, 1],
+    [2, 4, 1],
+    [6, 4, 3],
+    [2, 5, 1],
+    [4, 5, 5],
+    [2, 6, 1],
+    [4, 6, 5],
+    [2, 7, 1],
+    [6, 7, 3],
+    [2, 8, 1],
+    [8, 8, 1],
+];
+
 /** The panel's pages. */
 export const PAGE_PROBLEMS = 0;
 export const PAGE_CONSOLE = 1;
+export const PAGE_PERFORMANCE = 2;
 
 /** The grab mark in the middle of the panel's top edge: how wide it is. */
 const GRAB_W = 24;
@@ -118,6 +146,17 @@ export function showProblems(): void {
 export function showConsole(): void {
     st.panelOpen = true;
     st.panelPage = PAGE_CONSOLE;
+}
+
+/** Open the panel on PERFORMANCE. */
+export function showPerformance(): void {
+    st.panelOpen = true;
+    st.panelPage = PAGE_PERFORMANCE;
+}
+
+/** Whether the panel is open on PERFORMANCE. */
+export function performanceShown(): boolean {
+    return st.panelOpen && st.panelPage === PAGE_PERFORMANCE;
 }
 
 /** Whether the panel is open on CONSOLE. */
@@ -160,6 +199,7 @@ export function drawPanel(): void {
     const pages: kit.Tab[] = [
         { label: 'PROBLEMS', counts: problemCounts() },
         { label: 'CONSOLE', counts: { errors: gameErrors() } },
+        { label: 'PERFORMANCE' },
     ];
     const page = kit.tabs(
         'panelPage',
@@ -170,6 +210,7 @@ export function drawPanel(): void {
     );
     if (page.changed) st.panelPage = page.value;
     const onConsole = st.panelPage === PAGE_CONSOLE;
+    const onPerf = st.panelPage === PAGE_PERFORMANCE;
 
     const shutRect = {
         x: head.x + head.w - kit.size.gap - kit.size.ctrl,
@@ -177,34 +218,53 @@ export function drawPanel(): void {
         w: kit.size.ctrl,
         h: kit.size.ctrl,
     };
-    const clearRect = { ...shutRect, x: shutRect.x - kit.size.gap - kit.size.ctrl };
+    // The button before the cross, and the one before that
+    const firstRect = { ...shutRect, x: shutRect.x - kit.size.gap - kit.size.ctrl };
+    const secondRect = { ...firstRect, x: firstRect.x - kit.size.gap - kit.size.ctrl };
     const clear = onConsole
-        ? kit.button('consoleClear', clearRect, '', {
+        ? kit.button('consoleClear', firstRect, '', {
               icon: BIN_ICON,
               name: 'Clear the console',
               tip: 'Clear what the game and the editor said. Build results stay.',
               disabled,
           })
         : { pressed: false };
-    const filterPage: FilterPage = onConsole ? 'console' : 'problems';
-    const filterRect = {
-        ...shutRect,
-        x: (onConsole ? clearRect.x : shutRect.x) - kit.size.gap - kit.size.ctrl,
-    };
-    const filter = kit.menuButton(
-        `panelFilter:${filterPage}`,
-        filterRect,
-        '',
-        filterLines(filterPage).map((line) => line ?? 'line'),
-        {
-            icon: FUNNEL_ICON,
-            name: 'Choose what is listed',
-            tip: filtering(filterPage) ? 'Some of the list is left out' : '',
-            on: filtering(filterPage),
+    if (onPerf) {
+        const measuring = perfMeasuring();
+        const reset = kit.button('perfReset', firstRect, '', {
+            icon: RESET_ICON,
+            name: 'Reset the numbers',
+            tip: 'Count the averages and the worst from now',
+            disabled: disabled || !measuring,
+        });
+        const measure = kit.button('perfMeasure', secondRect, '', {
+            icon: MEASURE_ICON,
+            name: measuring ? 'Stop measuring' : 'Start measuring',
+            tip: measuring
+                ? 'The numbers stay as they are'
+                : "Count what the game's frames take, from now",
+            on: measuring,
             disabled,
-        },
-    );
-    if (filter.picked !== null) pickFilter(filterPage, filter.picked);
+        });
+        if (reset.pressed) resetPerf();
+        else if (measure.pressed) measurePerf(!measuring);
+    } else {
+        const filterPage: FilterPage = onConsole ? 'console' : 'problems';
+        const filter = kit.menuButton(
+            `panelFilter:${filterPage}`,
+            onConsole ? secondRect : firstRect,
+            '',
+            filterLines(filterPage).map((line) => line ?? 'line'),
+            {
+                icon: FUNNEL_ICON,
+                name: 'Choose what is listed',
+                tip: filtering(filterPage) ? 'Some of the list is left out' : '',
+                on: filtering(filterPage),
+                disabled,
+            },
+        );
+        if (filter.picked !== null) pickFilter(filterPage, filter.picked);
+    }
     const shut = kit.button('panelShut', shutRect, '', {
         icon: CROSS_ICON,
         name: 'Close the panel',
@@ -220,6 +280,8 @@ export function drawPanel(): void {
     } else if (onConsole) {
         const followed = drawConsoleList(body, disabled);
         if (followed) goToPlace(followed);
+    } else if (onPerf) {
+        drawPerformance(body, disabled);
     } else {
         drawProblemList(body, disabled);
     }

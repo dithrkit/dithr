@@ -47,6 +47,29 @@ typedef enum {
  *                 the one written longest ago is forgotten for a new one
  */
 #define DTR_CONSOLE_OWN_WRITES 256
+
+/**
+ * \brief          How many of its last frames a console keeps the times of (dtr_console_frame)
+ */
+#define DTR_CONSOLE_FRAME_LOG 64
+
+/**
+ * \brief           The times of one frame a console ran, as the editor's PERFORMANCE page reads
+ * them
+ */
+typedef struct dtr_frame_times {
+    uint64_t frame;           /**< Its number: frame_count once it had run; 0 for none */
+    float    delta;           /**< The seconds it lasted for the program */
+    float    fps;             /**< fps_run as it ended: 0 in the console's first second */
+    float    fixed_update_ms; /**< The time its fixed steps took */
+    float    update_ms;       /**< The time _update took */
+    float    draw_ms;         /**< The time _draw took */
+    int32_t  marker_count;    /**< The markers that were ended in it (sys.perfEnd) */
+    struct {
+        char  label[CONSOLE_PERF_LABEL_LEN];
+        float elapsed_ms;
+    } markers[CONSOLE_MAX_PERF_MARKERS];
+} dtr_frame_times_t;
 #endif
 
 /**
@@ -167,6 +190,9 @@ typedef struct dtr_console {
     bool                      reload_pending; /**< A change was detected, debounce in progress */
     uint64_t                  reload_detect_time;  /**< Time the first change was detected */
     dtr_reload_pending_kind_t reload_pending_kind; /**< Pending debounce target: code or asset */
+
+    /** The times of its last frames: frame n is at n modulo the length (dtr_console_frame) */
+    dtr_frame_times_t frame_log[DTR_CONSOLE_FRAME_LOG];
 
     // Undo: previous code buffer for one-step revert
     char  *prev_code;     /**< Previous JS code before last reload */
@@ -407,6 +433,19 @@ bool dtr_console_remove_map(dtr_console_t *con, int32_t slot);
  * \param[in]       full: The file's whole path, as it was written
  */
 void dtr_console_wrote(dtr_console_t *con, const char *full);
+
+/**
+ * \brief           The times of one of the last frames a console ran
+ *
+ * A console keeps those of its last DTR_CONSOLE_FRAME_LOG frames. A frame in
+ * which it ran no code, paused or stopped on an error, is not a frame here: it
+ * has no number.
+ *
+ * \param[in]       con: The console
+ * \param[in]       frame: The frame's number, from 1 to con->frame_count
+ * \return          Its times, or NULL when they are no longer kept or it has not run
+ */
+const dtr_frame_times_t *dtr_console_frame(const dtr_console_t *con, uint64_t frame);
 #endif
 
 /**
