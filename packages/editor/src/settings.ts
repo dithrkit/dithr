@@ -15,7 +15,7 @@
 
 import { readText } from './fileio.js';
 import { CODE_FONT, FONT_SIZES, useCodeFont, useIndent, TAB } from './config.js';
-import { ensureVisible, modKey, status } from './helpers.js';
+import { ensureVisible, modKey, status, statusError } from './helpers.js';
 import { themeFor, readThemeFiles, watchThemeFiles } from './theme_files.js';
 import { useTheme } from './themes.js';
 
@@ -129,7 +129,7 @@ function saveUserSettings(): void {
     userSettings.uiScale = uiScale;
     if (typeof dev === 'undefined') return;
     if (!dev.settings(`${JSON.stringify(userSettings, null, 4)}\n`)) {
-        status('Could not save the editor settings');
+        statusError('Could not save the editor settings');
     }
 }
 

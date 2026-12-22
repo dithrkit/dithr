@@ -28,8 +28,10 @@ Press **F1**, or HELP, for a tour of the tab you are on.
   HELP and SETTINGS.
 - **The status bar** says where you are at its left. After that it says what the
   pointer can do where it is, such as "Click: draw color 7 · Right-click: draw
-  color 0", or, for a few seconds, what was just done. At its right end are the
-  counts of errors and warnings, and PANEL.
+  color 0", or, for a few seconds, what was just done. What went wrong is said
+  in red, for 3 seconds at least, and until you click or press a key. CONSOLE
+  keeps all of it. At its right end are the counts of errors and warnings, and
+  PANEL.
 - **The panel** (PANEL, or Ctrl+J) opens over the foot of any tab, with the
   problems, the console, the game's performance, the project's limits and the uses
   of a thing.
@@ -436,11 +438,12 @@ from playing.
 and the errors it throws. Its tab counts the errors your game has thrown, or
 logged with `sys.error`, since it started or took your new code, and while
 there are any a red dot stands after PANEL on the status bar: click it to read
-them. The bin clears what the game said.
+them. What the status bar said is there too, as the editor's lines. The bin
+clears what the game and the editor said.
 
 The funnel at the right of each page chooses what the page lists: errors and
-warnings on PROBLEMS, and on CONSOLE the levels and who said it, the game or
-the build. It is lit while it leaves something out. The counts and F8 are of
+warnings on PROBLEMS, and on CONSOLE the levels and who said it: the game, the
+build or the editor. It is lit while it leaves something out. The counts and F8 are of
 every problem, listed or not, and the editor starts with everything listed.
 
 ### Performance

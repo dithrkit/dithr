@@ -16,7 +16,7 @@ import {
     writeError,
     writeWith,
 } from './fileio.js';
-import { status } from './helpers.js';
+import { status, statusError } from './helpers.js';
 import { setLabel } from './json_edit.js';
 import { rewriteFile } from './save.js';
 import { askSure, tabAskOpen } from './tab_ask.js';
@@ -77,7 +77,7 @@ function keepLabel(path: string): void {
     // Before the picture is taken, so that it is taken once
     makeFoldersFor(path);
     if (!writeWith(path, () => dev.savePicture(path))) {
-        status(`Could not save ${path}: ${writeError()}`);
+        statusError(`Could not save ${path}: ${writeError()}`);
         return;
     }
     if (namedLabel() !== path && !rewriteFile('cart.json', (text) => setLabel(text, path))) {

@@ -9,7 +9,7 @@ import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
 import { MAP_ZOOM_MAX, TAB_MAP, TAB_SPRITES } from './config.js';
 import { fileThere, readText, writeWith } from './fileio.js';
-import { MOD_NAME, mapOpenZoom, modKey, status } from './helpers.js';
+import { MOD_NAME, mapOpenZoom, modKey, status, statusError } from './helpers.js';
 import { drawFooterText, hint, hintOver } from './hint.js';
 import { bodyRect, inRect } from './layout.js';
 import { justOpened } from './fold.js';
@@ -522,7 +522,7 @@ export function saveMapToDisk(quiet = false, path?: string): boolean {
     const own = currentLevelFile();
     const target = path ?? own;
     if (target === null) {
-        status('Map save failed: no file for this level');
+        statusError('Map save failed: no file for this level');
         return false;
     }
     // The map in memory is not that file, or only part of it: saving would drop the rest
@@ -544,7 +544,7 @@ export function loadMapFromDisk() {
     const json = readText(files.map);
     if (json === undefined && fileThere(files.map)) {
         markUnloaded(files.map);
-        status(`Could not read ${files.map}: the editor will not save over it`, 8);
+        statusError(`Could not read ${files.map}: the editor will not save over it`);
         return;
     }
     if (!json || json.trim() === '') return;
@@ -556,14 +556,14 @@ export function loadMapFromDisk() {
     }
     if (!data || !data.width || !data.height) {
         markUnloaded(files.map);
-        status(`Bad ${files.map}: the editor will not save over it`, 8);
+        statusError(`Bad ${files.map}: the editor will not save over it`);
         return;
     }
 
     // Create the level (includes one default tile layer)
     if (!map.create(data.width, data.height, data.name || 'map_0')) {
         markUnloaded(files.map);
-        status(`${files.map} is too large to load`, 8);
+        statusError(`${files.map} is too large to load`);
         return;
     }
     if (data.roomW && data.roomH) dev.setRoomSize(data.roomW, data.roomH);
@@ -587,7 +587,7 @@ export function loadMapFromDisk() {
             if (added < 0) {
                 // Out of room (too many layers, or too many tiles): keep nothing half-loaded
                 markUnloaded(files.map);
-                status(`${files.map} has more than fits: layer ${li + 1} not loaded`, 8);
+                statusError(`${files.map} has more than fits: layer ${li + 1} not loaded`);
                 return;
             }
         }

@@ -11,7 +11,7 @@
 // colour with its neighbours' in a pattern.
 
 import { Hsv, hsvToRgb, ofParts, partsOf, rgbToHsv } from './color_math.js';
-import { status } from './helpers.js';
+import { statusError } from './helpers.js';
 import { colorHex, parseColor, setColor } from './palette.js';
 import { askWith } from './tab_ask.js';
 import { FIRST_FREE, useColoursAfter } from './themes.js';
@@ -306,6 +306,6 @@ function drawPicker(): boolean {
     });
     if (res.closed || quit) return true;
     if (!done) return false;
-    if (!setColor(pick.index, pick.rgb)) status(`Could not change color ${pick.index}`);
+    if (!setColor(pick.index, pick.rgb)) statusError(`Could not change color ${pick.index}`);
     return true;
 }

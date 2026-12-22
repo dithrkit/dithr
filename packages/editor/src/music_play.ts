@@ -5,7 +5,7 @@
 // that plays, in the same frame. One pattern can be played round and round
 // as well, through dev.playPattern.
 
-import { clamp, status } from './helpers.js';
+import { clamp, status, statusError } from './helpers.js';
 import { pushAsset } from './live.js';
 import { patterns } from './music_data.js';
 import { NUM_CHANNELS, NUM_PATTERNS, hasSound, soundSeconds } from './music_song.js';
@@ -32,7 +32,7 @@ export function syncMusic(): void {
         if (mus.set(at, { sfx: pattern.ch.slice(0, NUM_CHANNELS), flags: pattern.flags })) {
             changed = true;
         } else {
-            status(`Pattern ${sfxNumber(at)} could not be played`);
+            statusError(`Pattern ${sfxNumber(at)} could not be played`);
         }
     });
     synced = done;

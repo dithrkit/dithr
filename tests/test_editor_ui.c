@@ -698,6 +698,9 @@ static void test_says_the_cart_format(void)
     // a quiet one does not say, not of cart.json
     DTR_ASSERT_EQ_STR(prv_js(con, "st.buf.join('\\n') === fileio.readText('cart.json')"), "true");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "");
+    // ... nor does CONSOLE keep a word of it
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "consoleEntries().some((e) => /^(Saved|Loaded) cart/.test(e.text))"), "false");
     prv_close(con);
 
     // The player and the editor still open it
@@ -6814,7 +6817,8 @@ static void test_game_pop_out(void)
 static const char *prv_console(dtr_console_t *editor)
 {
     return prv_js(editor,
-                  "consoleEntries().map(e => `${e.source}:${e.level}:${e.text}`).join('|')");
+                  "consoleEntries().filter(e => e.source !== 'editor')"
+                  ".map(e => `${e.source}:${e.level}:${e.text}`).join('|')");
 }
 
 static void test_console_panel(void)
@@ -6863,7 +6867,10 @@ static void test_console_panel(void)
     }
     DTR_ASSERT(dtr_dev_channel_ended(host->channel));
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "consoleEntries()[3].file + ':' + consoleEntries()[3].line"),
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "(() => { const e = consoleEntries().filter((one) => "
+                             "one.source !== 'editor')[3]; return `${e.file}:${e.line}`; "
+                             "})()"),
                       "src/main.ts:2");
     // The panel never opens by itself: Ctrl+J opens it, above the status bar,
     // and the tab makes room for it
@@ -7223,7 +7230,9 @@ static void test_problems(void)
     prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F8);
     DTR_ASSERT_EQ_STR(prv_js(con, place), "0,src/main.ts,3,9,2");
 
-    // The CONSOLE page: the line that names a place ends in a link to it
+    // The CONSOLE page: the line that names a place ends in a link to it. What the status
+    // bar said is left out, to count the rows of the others
+    (void)prv_js(con, "dropEditorLines(); 0");
     prv_click_button(con, "panelPage:1");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.panelPage"), "1");
@@ -11372,6 +11381,112 @@ static void test_hint_line(void)
     DTR_PASS();
 }
 
+// An error on the status bar is red, and stays until a press after its time; CONSOLE keeps
+// what the bar says
+static void test_status_errors(void)
+{
+    dtr_console_t *con  = prv_open();
+    const char    *last = "(() => { const e = consoleEntries()[consoleEntries().length - 1]; "
+                          "return `${e.source}:${e.level}:${e.text}`; })()";
+    int            box[4];
+
+    prv_frames(con, 2);
+    (void)prv_js(con, "dropEditorLines(); st.msg = ''; 0");
+
+    // News: in the hint's place, and kept in CONSOLE once however often it is said
+    // Each message's time is set long, so that no test frame outlasts it, and then ended
+    (void)prv_js(con, "status('Copied 3x2'); status('Copied 3x2'); st.msgT = 1e9; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msgError, hints.shownFooter().middle].join()"),
+                      "false,Copied 3x2");
+    DTR_ASSERT_EQ_STR(prv_js(con, last), "editor:info:Copied 3x2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "consoleEntries().length"), "1");
+    // ... and it goes when its time is over
+    (void)prv_js(con, "st.msgT = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "");
+
+    // An error: red, after its mark, and an error line of the editor's
+    (void)prv_js(con, "statusError('Could not save a.json: no room'); st.msgT = 1e9; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msgError, hints.shownFooter().middle].join()"),
+                      "true,Could not save a.json: no room");
+    DTR_ASSERT_EQ_STR(prv_js(con, last), "editor:error:Could not save a.json: no room");
+    box[0] = SDL_atoi(prv_js(con, "config.CW * 4 + uikit.textW(hints.shownFooter().where)"));
+    box[1] = SDL_atoi(prv_js(con, "sys.height() - config.STATUS_H"));
+    box[2] = 120;
+    box[3] = SDL_atoi(prv_js(con, "config.STATUS_H"));
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, box, prv_role(con, "error")) > 40);
+    // Its time over, it stays until a key is pressed
+    (void)prv_js(con, "st.msgT = 0; 0");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msgError && st.msg !== ''"), "true");
+    prv_tap(con, SDL_SCANCODE_LSHIFT);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "");
+
+    // A key pressed while it stands shuts it once its time is over, not before
+    (void)prv_js(con, "statusError('Could not read b.json'); st.msgT = 1e9; 0");
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_LSHIFT);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Could not read b.json");
+    (void)prv_js(con, "st.msgT = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "");
+
+    // A click does too
+    (void)prv_js(con, "statusError('Could not read c.json'); st.msgT = 0; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Could not read c.json");
+    prv_move(con, 4, SDL_atoi(prv_js(con, "sys.height() - 4")));
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "");
+
+    // The press that came with it is not one after it
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    (void)prv_js(con, "statusError('Could not read d.json'); st.msgT = 0; 0");
+    prv_frames(con, 1);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Could not read d.json");
+    (void)prv_js(con, "status(''); 0");
+
+    // CONSOLE's funnel has a line for the editor's
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "panelFilter.filterLines('console').map((line) => line && "
+                             "line.label).join()"),
+                      "Errors,Warnings,Info,,Game and dev,Build and types,Editor");
+    (void)prv_js(con, "panelFilter.pickFilter('console', 6); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[panelFilter.lists('console', {source: 'editor', level: "
+                             "'error'}), panelFilter.lists('console', {source: 'game', "
+                             "level: 'error'})].join()"),
+                      "false,true");
+    (void)prv_js(con, "panelFilter.pickFilter('console', 6); 0");
+    // ... and the bin clears them, as it clears what the game said
+    (void)prv_js(con, "status('Pasted'); clearConsole(); status(''); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "consoleEntries().some((e) => e.source === 'editor')"), "false");
+
+    // A file that could not be saved is kept there too
+    (void)prv_js(con, "dropEditorLines(); 0");
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sfx.json"));
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 5);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "consoleEntries().some((e) => e.source === 'editor' && "
+                             "e.level === 'error' && e.text.startsWith('Could not save "
+                             "sfx.json'))"),
+                      "true");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The top bar's buttons undo and redo in the tab shown, and save everything; SAVE is the code's
 static void test_top_bar_buttons(void)
 {
@@ -13569,7 +13684,9 @@ static void test_panel_filters(void)
     prv_frames(con, 2);
 
     /* CONSOLE counts on its tab, and the status bar shows with a dot, the errors the game
-     * has thrown since it started: a press on the dot opens the page */
+     * has thrown since it started: a press on the dot opens the page. What the status bar
+     * said is left out, to count the rows of the others */
+    (void)prv_js(con, "dropEditorLines(); 0");
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "globalThis.countsW = areas.problemCounts.w; "
                              "[gameErrors(), st.panelPage, st.statusEndW - config.STATUS_END_W - "
@@ -20354,7 +20471,7 @@ static void test_set_label(void)
     prv_save("cart.json", "{ \"label\": ");
     DTR_ASSERT_EQ_STR(prv_js(editor, "fileio.removeText('label.png')"), "true");
     prv_host_click(host, "gameLabel");
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Could not read cart.json");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Could not change cart.json as it is now");
     DTR_ASSERT_EQ_INT(prv_file_len("label.png"), -1);
     DTR_ASSERT_EQ_STR(
         prv_js(editor, "try { dev.savePicture('../label.png'); 'no' } catch (e) { e.name }"),
@@ -22354,6 +22471,7 @@ int main(void)
     DTR_RUN_TEST(test_map_opens_with_larger_tiles);
     DTR_RUN_TEST(test_map_fit_zoom);
     DTR_RUN_TEST(test_hint_line);
+    DTR_RUN_TEST(test_status_errors);
     DTR_RUN_TEST(test_top_bar_buttons);
     DTR_RUN_TEST(test_steppers);
     DTR_RUN_TEST(test_sprite_palette_pane);

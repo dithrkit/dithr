@@ -9,7 +9,7 @@
 import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
 import { TAB_MUSIC, TAB_SFX } from './config.js';
-import { clamp, modKey, status } from './helpers.js';
+import { clamp, modKey, status, statusError } from './helpers.js';
 import { choosePattern } from './music_play.js';
 import { drawFooterText, hintOver } from './hint.js';
 import { inRect } from './layout.js';
@@ -411,7 +411,8 @@ function duplicate(): void {
 
 function exportWav(): void {
     const name = `sfx_${sfxNumber(st.sfxSel)}.wav`;
-    status(synth.exportWav(st.sfxSel, name) ? `Exported ${name}` : 'Export failed');
+    if (synth.exportWav(st.sfxSel, name)) status(`Exported ${name}`);
+    else statusError(`Could not export ${name}`);
 }
 
 /** Ask, and then make the sound an empty one with no name. */
