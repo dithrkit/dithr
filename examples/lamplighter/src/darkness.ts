@@ -41,40 +41,65 @@ export function drawDarkness(
             l.y - l.r < viewY + viewH,
     );
     const radii = near.map((l) => STEPS.map((s) => s * s * l.r * l.r));
+    const black = STEPS.length;
+    for (let col = 0; col < cols; col++) levels[col] = black;
 
     for (let row = 0; row < rows; row++) {
         const y = y0 + row * CELL;
         const cy = y + CELL / 2;
-        let runStart = 0;
-        let runLevel = -1;
-        for (let col = 0; col <= cols; col++) {
-            const level = col === cols ? -1 : levelAt(near, radii, x0 + col * CELL + CELL / 2, cy);
-            if (level === runLevel) continue;
-            if (runLevel > 0) {
-                fillRun(x0 + runStart * CELL, y, (col - runStart) * CELL, runLevel);
+
+        // Each light is asked only about the cells of this row it reaches: most of the
+        // screen is black, and asking every cell about every light is what the dark costs
+        let first = cols;
+        let last = -1;
+        for (let i = 0; i < near.length; i++) {
+            const r = radii[i];
+            const dy = cy - near[i].y;
+            const across = r[black - 1] - dy * dy;
+            if (across < 0) continue;
+
+            const half = Math.sqrt(across);
+            const lo = Math.max(0, Math.floor((near[i].x - half - x0) / CELL) - 1);
+            const hi = Math.min(cols - 1, Math.floor((near[i].x + half - x0) / CELL) + 1);
+            for (let col = lo; col <= hi; col++) {
+                const dx = x0 + col * CELL + CELL / 2 - near[i].x;
+                const d2 = dx * dx + dy * dy;
+                let step = 0;
+                while (step < black && d2 > r[step]) step++;
+                if (step < levels[col]) levels[col] = step;
             }
+            if (lo < first) first = lo;
+            if (hi > last) last = hi;
+        }
+
+        // Cells of the same darkness side by side are filled as one run; the cells no
+        // light reaches, before the first and after the last, are black
+        let runStart = 0;
+        let runLevel = black;
+        for (let col = first; col <= last; col++) {
+            const level = levels[col];
+            levels[col] = black;
+            if (level === runLevel) continue;
+            fillRun(x0, y, runStart, col, runLevel);
             runStart = col;
             runLevel = level;
         }
+        if (runLevel !== black && last + 1 < cols) {
+            fillRun(x0, y, runStart, last + 1, runLevel);
+            runStart = last + 1;
+            runLevel = black;
+        }
+        fillRun(x0, y, runStart, cols, runLevel);
     }
     gfx.fillp(0);
 }
 
-function levelAt(near: Light[], radii: number[][], x: number, y: number): number {
-    let level = STEPS.length;
-    for (let i = 0; i < near.length && level > 0; i++) {
-        const dx = x - near[i].x;
-        const dy = y - near[i].y;
-        const d2 = dx * dx + dy * dy;
-        const r = radii[i];
-        let step = 0;
-        while (step < r.length && d2 > r[step]) step++;
-        if (step < level) level = step;
-    }
-    return level;
-}
+/** How dark each cell of the row in hand is, from 0 (clear) to black. */
+const levels: number[] = [];
 
-function fillRun(x: number, y: number, w: number, level: number): void {
+/** Black out the cells `from` to `to` (not included) of a row, as dark as `level` says. */
+function fillRun(x0: number, y: number, from: number, to: number, level: number): void {
+    if (level === 0 || to <= from) return;
     gfx.fillp(PATTERNS[level]);
-    gfx.rectfill(x, y, x + w - 1, y + CELL - 1, 0);
+    gfx.rectfill(x0 + from * CELL, y, x0 + to * CELL - 1, y + CELL - 1, 0);
 }
