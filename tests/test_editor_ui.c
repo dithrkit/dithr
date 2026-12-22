@@ -13105,6 +13105,483 @@ static void test_panel_filters(void)
     DTR_PASS();
 }
 
+// The PERFORMANCE page on a game that plays: once it is started every frame is counted once,
+// and the bar opens it
+static void test_performance_of_a_game(void)
+{
+    static const char           game_js[] = "export function _update() {\n"
+                                            "    sys.perfBegin('work');\n"
+                                            "    sys.perfEnd('work');\n"
+                                            "}\n"
+                                            "export function _draw() {\n"
+                                            "    gfx.cls(1);\n"
+                                            "}\n";
+    const dtr_console_options_t options   = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    const char    *count = "perfPage.perfShown().count";
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_console_t *game;
+    int            before;
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/dist"));
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/dist/main.js", game_js, sizeof(game_js) - 1));
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 3);
+
+    // With no game the bar has no numbers; its button is there all the same
+    (void)prv_js(editor, "st.activeTab = 6; 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[perfPage.perfBarText(), !!areas.gamePerf].join()"),
+                      "- fps,true");
+
+    // F5: nothing is measured yet, and the bar has the frames a second alone
+    prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_F5, 0);
+    prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    prv_host_frames(host, 12);
+    DTR_ASSERT(game->frame_count >= 6);
+    DTR_ASSERT_EQ_STR(prv_js(editor, count), "0");
+    game->fps_run = 0.0f;
+    DTR_ASSERT_EQ_STR(prv_js(editor, "perfPage.perfBarText()"), "- fps");
+    game->fps_run = 59.6f;
+    DTR_ASSERT_EQ_STR(prv_js(editor, "perfPage.perfBarText()"), "60 fps");
+
+    // A press on the bar's button opens the panel on PERFORMANCE, which has START
+    (void)prv_js(editor,
+                 "globalThis.memory = null; { const read = dev.gameMemory;"
+                 " dev.gameMemory = () => (memory = read()); } 0");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelOpen, st.panelPage].join()"), "false,0");
+    prv_host_click(host, "gamePerf");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "[st.panelOpen, st.panelPage, uikit.emptyShown().join(),"
+                             " memory === null].join()"),
+                      "true,2,Not measuring,true");
+    // START, with the game paused: the frames it ran before are not counted
+    prv_host_click(host, "gamePause");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.pause()"), "true");
+    prv_host_frames(host, 2);
+    before = (int)game->frame_count;
+    prv_host_click(host, "perfStart");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor, "[perfPage.perfMeasuring(), perfPage.perfShown().count].join()"), "true,0");
+    prv_host_click(host, "gamePause");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.pause()"), "false");
+    prv_host_frames(host, 12);
+    // Paused, it has run no frame the editor has not seen: each was counted, and once
+    prv_host_click(host, "gamePause");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.pause()"), "true");
+    prv_host_frames(host, 2);
+    DTR_ASSERT((int)game->frame_count >= before + 6);
+    DTR_ASSERT_EQ_INT(atoi(prv_js(editor, count)), (int)game->frame_count - before);
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "(p => [p.target, p.markerStats().map((one) => one.name).join(),"
+                             " p.graphCount() === p.count, p.stat().worst >= p.stat('draw').worst,"
+                             " p.stat().worst > 0].join())(perfPage.perfShown())"),
+                      "60,work,true,true,true");
+    prv_host_click(host, "gamePause");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.pause()"), "false");
+
+    // Measured, the bar says a frame's time after the frames a second
+    game->fps_run = 0.0f;
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor, "/^- fps \\u00b7 \\d+\\.\\d ms$/.test(perfPage.perfBarText())"), "true");
+    game->fps_run = 59.6f;
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor, "/^60 fps \\u00b7 \\d+\\.\\d ms$/.test(perfPage.perfBarText())"), "true");
+
+    // The page counts the memory of the game's code; another press on the bar shuts the panel
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "[memory.limit === 64 * 1048576, memory.used > 0,"
+                             " memory.used < memory.limit, uikit.emptyShown().join()].join()"),
+                      "true,true,true,");
+    prv_host_click(host, "gamePerf");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelOpen, st.panelPage].join()"), "false,2");
+    // Shut, or open on another page, the panel is opened on this one
+    (void)prv_js(editor, "st.panelPage = 1; 0");
+    prv_host_click(host, "gamePerf");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelOpen, st.panelPage].join()"), "true,2");
+    (void)prv_js(editor, "st.panelOpen = true; st.panelPage = 1; 0");
+    prv_host_frames(host, 1);
+    prv_host_click(host, "gamePerf");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelOpen, st.panelPage].join()"), "true,2");
+
+    // A game that ran more frames than the host keeps, while the editor ran none: the last
+    // ones are counted, and none twice
+    prv_host_click(host, "gamePause");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.pause()"), "true");
+    prv_host_frames(host, 2);
+    before = atoi(prv_js(editor, count));
+    for (int idx = 0; idx < 100; ++idx) {
+        dtr_console_iterate(game);
+    }
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_INT(atoi(prv_js(editor, count)), before + 64);
+    prv_host_click(host, "gamePause");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.pause()"), "false");
+
+    // Played again, it is measured still, and its numbers start anew: from its first frame
+    prv_host_click(host, "gameRestart");
+    prv_host_frames(host, 4);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    prv_host_click(host, "gamePause");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.pause()"), "true");
+    prv_host_frames(host, 2);
+    DTR_ASSERT(game->frame_count < 64);
+    DTR_ASSERT_EQ_INT(atoi(prv_js(editor, count)), (int)game->frame_count);
+
+    // STOP in the panel's head: the game plays on, and no frame more is counted
+    before = atoi(prv_js(editor, count));
+    prv_host_click(host, "perfMeasure");
+    prv_host_click(host, "gamePause");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.pause()"), "false");
+    prv_host_frames(host, 8);
+    DTR_ASSERT((int)game->frame_count > before);
+    game->fps_run = 59.6f;
+    DTR_ASSERT_EQ_INT(atoi(prv_js(editor, count)), before);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[perfPage.perfMeasuring(), perfPage.perfBarText()].join()"),
+                      "false,60 fps");
+
+    // With the game gone, the last numbers stay
+    (void)prv_js(editor, "dev.stop(); 0");
+    prv_host_frames(host, 3);
+    DTR_ASSERT_NULL(dtr_host_game(host));
+    DTR_ASSERT_EQ_INT(atoi(prv_js(editor, count)), before);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "perfPage.perfBarText()"), "- fps");
+    DTR_ASSERT_EQ_STR(prv_js(editor, EDITOR_ERRORS), "");
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// The panel's PERFORMANCE page: what the game's frames took, as the host hands it over
+static void test_performance_page(void)
+{
+    const char    *count = "[perfPage.perfShown().count, perfPage.perfMeasuring()].join()";
+    const char    *said  = "printed.map((one) => one[0]).join('|')";
+    const char    *warns = "printed.filter((one) => one[1] === uikit.theme.warning)"
+                           ".map((one) => one[0]).join('|')";
+    const char    *dims  = "[...new Set(printed.filter((one) => ['Frame', '10.0', 'FPS', "
+                           "'6.2 of 64 MB', 'dark'].includes(one[0])).map((one) => one[1] === "
+                           "uikit.theme.textDim))].join()";
+    dtr_console_t *con   = prv_open();
+    int            rect[4];
+
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
+    // The game, as the host would tell of it: its state, its frames, its memory, and the time
+    (void)prv_js(con,
+                 "globalThis.fake = {stats: null, frames: [], paused: false, now: 100, reads: 0,"
+                 " asked: 0};"
+                 "fake.add = (update, fixed, draw, more = {}) => fake.frames.push({frame:"
+                 " fake.frames.length + 1, dt: 0.1, fps: 0, update, fixed, draw, markers: {},"
+                 " ...more});"
+                 "fake.run = (more = {}) => { fake.stats = {fps: 0, target: 50, error: null,"
+                 " frame: fake.frames.length, ...more}; };"
+                 "dev.gameStats = () => fake.stats;"
+                 "dev.gameFrames = (after) => { ++fake.reads;"
+                 " return fake.frames.filter((one) => one.frame > after); };"
+                 "dev.gameMemory = () => { ++fake.asked;"
+                 " return {used: 6.2 * 1048576, limit: 64 * 1048576}; };"
+                 "dev.pause = () => fake.paused; sys.time = () => fake.now;"
+                 "globalThis.printed = []; { const print = gfx.print; gfx.print = (...args) =>"
+                 " { printed.push([String(args[0]), args[3]]); return print(...args); }; } 0");
+
+    // Nothing is measured until it is asked for: the page says so, over START, and its head
+    // has its own two buttons
+    (void)prv_js(con, "st.panelOpen = true; st.panelPage = 2; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.emptyShown().join('|')"), "Not measuring");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[!!areas.perfStart, !!areas.perfMeasure, !!areas.perfReset,"
+                             " !!areas.panelShut, !!areas['panelFilter:problems'],"
+                             " !!areas['panelFilter:console'], !!areas.consoleClear, fake.reads,"
+                             " fake.asked].join()"),
+                      "true,true,true,true,false,false,false,0,0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "perfPage.perfBarText()"), "- fps");
+    // A game that plays is not read: the bar has its frames a second, once it has counted them,
+    // and no more
+    (void)prv_js(con, "fake.add(9, 9, 9); fake.add(9, 9, 9); fake.run(); 0");
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "0,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "perfPage.perfBarText()"), "- fps");
+    (void)prv_js(con, "fake.run({fps: 47.4}); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[perfPage.perfBarText(), fake.reads, fake.asked,"
+                             " uikit.emptyShown().join('|')].join()"),
+                      "47 fps,0,0,Not measuring");
+    // RESET has nothing to count anew
+    prv_click_button(con, "perfReset");
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "0,false");
+    // START measures from the game's next frame: the two it ran before are not counted
+    (void)prv_js(con, "fake.run(); 0");
+    prv_click_button(con, "perfStart");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "0,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.emptyShown().join('|'), fake.reads].join()"),
+                      "No frames yet,0");
+
+    // Two frames: each time as it is now, on average and at its worst; the first second of a
+    // game has no count of frames a second; the memory is asked for once
+    (void)prv_js(con, "fake.add(3, 1, 4); fake.add(5, 1, 6); fake.run(); printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "2,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.emptyShown().join('|')"), "");
+    DTR_ASSERT(strstr(prv_js(con, said), "Frame time|worst 12.0 ms|") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "|20.0 ms | one frame|ms|now|avg|worst|") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said),
+                      "|Frame|10.0|10.0|12.0|update|4.0|4.0|5.0|fixed|1.0|1.0|1.0|draw|5.0|5.0|6.0|"
+                      "FPS|-|-|-|Memory|6.2 of 64 MB") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "Markers") == NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, warns), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, dims), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "perfPage.perfBarText()"), "- fps \xc2\xb7 10.0 ms");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fake.reads, fake.asked].join()"), "1,1");
+    /*
+     * The graph: a bar two pixels wide for each frame, the newest at the right, stacked from its
+     * update, its fixed steps and its draw. One frame's time, 20 ms, is two thirds of the way up
+     * its 78 pixels: the newest bar is 13, 3 and 15 pixels, the one before 8, 2 and 11
+     */
+    (void)prv_js(con,
+                 "globalThis.bars = perfPage.perfBars({x: 0, y: sys.height() - config.FOOT_H +"
+                 " uikit.size.title, w: sys.width(), h: config.FOOT_H - config.STATUS_H -"
+                 " uikit.size.title});"
+                 "globalThis.bar = (back, up) => gfx.pget(bars.x + bars.w - 1 - 2 * back,"
+                 " bars.y + bars.h - 1 - up); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[bars.x, bars.h, bars.x + bars.w < areas.panelShut.x].join()"),
+                      "6,78,true");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[bar(0, 0), bar(0, 12), bar(0, 13), bar(0, 15), bar(0, 16),"
+                             " bar(0, 30), bar(0, 31), bar(0.5, 30), bar(0.5, 31)].join()"),
+                      "12,12,16,16,15,15,2,15,2");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[bar(1, 7), bar(1, 8), bar(1, 9), bar(1, 10), bar(1, 20), bar(1, 21),"
+                             " bar(2, 0), bar(2, 77)].join()"),
+                      "12,16,16,15,15,2,2,2");
+    // ... under a line at that time, with its name at the left
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[bar(0, 51), bar(40, 51), bar(40, 50), bar(40, 52)]"
+                             ".map((col) => col === uikit.theme.textDim).join()"),
+                      "true,true,false,false");
+
+    // While the game runs no frame, nothing is read; the memory is counted once a second
+    prv_frames(con, 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fake.reads, fake.asked].join()"), "1,1");
+    (void)prv_js(con, "fake.now += 0.75; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fake.asked"), "1");
+    (void)prv_js(con, "fake.now += 0.25; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fake.asked"), "2");
+    // ... and not at all while the page does not show, though its frames are counted
+    (void)prv_js(con, "st.panelPage = 0; fake.now += 5; fake.add(1, 1, 8); fake.run(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fake.reads, fake.asked].join()"), "2,2");
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "3,true");
+    (void)prv_js(con, "st.panelOpen = false; fake.now += 5; fake.add(1, 1, 8); fake.run(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[fake.reads, fake.asked].join()"), "3,2");
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "4,true");
+
+    // A frame over the time one may take is told in the warning's colour; the frames a second
+    // once the game has counted them; and its own markers, under a heading
+    (void)prv_js(con,
+                 "st.panelOpen = true; st.panelPage = 2;"
+                 "fake.add(20, 2, 9, {fps: 47.4, markers: {dark: 14.2, moths: 1}});"
+                 "fake.run({fps: 47.4}); printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "5,true");
+    DTR_ASSERT(strstr(prv_js(con, said), "Frame time|worst 31.0 ms|") != NULL);
+    // Half a second of the game's time has passed: "now" is its mean
+    DTR_ASSERT(strstr(prv_js(con, said), "|Frame|14.2|14.2|31.0|update|") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said),
+                      "|FPS|47|47|47|Memory|6.2 of 64 MB|Markers|dark|14.2|14.2|moths|1.0|1.0") !=
+               NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, warns), "worst 31.0 ms|31.0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "perfPage.perfBarText()"), "47 fps \xc2\xb7 14.2 ms");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fake.asked"), "3");
+
+    // The table's lines scroll under its heads when they do not all fit
+    prv_area(con, "panelShut", rect);
+    prv_move(con, rect[0] - 60, rect[1] + 60);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('perfTable')"), "0");
+    prv_wheel(con, -3.0f);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('perfTable') > 0"), "true");
+    (void)prv_js(con, "uikit.scrollTo('perfTable', 0); 0");
+
+    /* STOP leaves the numbers as they are, in their colours: the game's frames are not read,
+     * its memory is not counted, and the bar has no time of a frame */
+    prv_click_button(con, "perfMeasure");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "5,false");
+    (void)prv_js(con,
+                 "for (let at = 0; at < 5; ++at) fake.add(1, 1, 1); fake.run({fps: 47.4});"
+                 "fake.now += 3; printed.length = 0; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "5,false");
+    DTR_ASSERT(strstr(prv_js(con, said), "Frame time, stopped|worst 31.0 ms|") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "|Frame|14.2|14.2|31.0|update|") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, warns), "worst 31.0 ms|31.0") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[perfPage.perfBarText(), fake.reads, fake.asked].join()"),
+                      "47 fps,4,3");
+    // ... whatever becomes of the game
+    (void)prv_js(con, "fake.paused = true; printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_js(con, said), "Frame time, stopped|worst 31.0 ms|") != NULL);
+    (void)prv_js(con, "fake.paused = false; 0");
+    // RESET is for numbers that are counted
+    prv_click_button(con, "perfReset");
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "5,false");
+
+    // START again begins anew, from the game's next frame: those it ran meanwhile are not counted
+    prv_click_button(con, "perfMeasure");
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "0,true");
+    (void)prv_js(con,
+                 "fake.add(20, 2, 9, {fps: 50, markers: {moths: 1}}); fake.run({fps: 50});"
+                 "printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "1,true");
+    DTR_ASSERT(strstr(prv_js(con, said), "Frame time|worst 31.0 ms|") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "|Frame|31.0|31.0|31.0|update|20.0|20.0|20.0|") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "|FPS|50|50|50|Memory|6.2 of 64 MB|Markers|moths|") !=
+               NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "dark") == NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fake.asked"), "4");
+
+    // RESET counts from now: the worst is the worst since, and the markers are those ended since
+    prv_click_button(con, "perfReset");
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "0,true");
+    (void)prv_js(con,
+                 "fake.add(2, 2, 6, {markers: {dark: 3}}); fake.run({fps: 50});"
+                 "printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "1,true");
+    DTR_ASSERT(strstr(prv_js(con, said), "Frame time|worst 10.0 ms|") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "|Frame|10.0|10.0|10.0|update|2.0|2.0|2.0|") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "|Markers|dark|3.0|3.0") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "moths") == NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, warns), "");
+
+    // A game that stands still leaves its last numbers, dim, under a line that says why
+    (void)prv_js(con, "fake.paused = true; fake.now += 9; printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_js(con, said), "The game is paused: its last numbers|worst 10.0 ms|") !=
+               NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "|Frame|10.0|10.0|10.0|") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, dims), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fake.asked"), "4");
+    // Its bars have no colours either
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[bar(0, 0), bar(0, 25), bar(0, 26)].map((col) => "
+                             "col === uikit.theme.held).join()"),
+                      "true,true,false");
+    (void)prv_js(con, "fake.paused = false; fake.stats.error = 'boom'; printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_js(con, said), "The game stopped on an error: its last numbers|") !=
+               NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "perfPage.perfBarText()"), "- fps");
+    (void)prv_js(con, "fake.stats = null; printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_js(con, said), "The game is not running: its last numbers|") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "|Frame|10.0|10.0|10.0|") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "|Markers|dark|3.0|3.0") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, dims), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "1,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[perfPage.perfBarText(), fake.asked].join()"), "- fps,4");
+
+    /* Another game starts the numbers anew, whether the last one was stopped first or not.
+     * After a stop its frame number tells nothing: this one has run for longer than the last */
+    (void)prv_js(con,
+                 "globalThis.had = fake.frames.length; fake.frames = [];"
+                 "for (let at = 0; at < had; ++at) fake.add(1, 0, 1);"
+                 "fake.add(1, 0, 3); fake.run(); printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[perfPage.perfShown().count - had, had > 1].join()"), "1,true");
+    DTR_ASSERT(strstr(prv_js(con, said), "Frame time|worst 4.0 ms|") != NULL);
+    DTR_ASSERT(strstr(prv_js(con, said), "Markers") == NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, dims), "false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fake.asked"), "5");
+    (void)prv_js(con, "for (let at = 0; at < 6; ++at) fake.add(1, 0, 1); fake.run(); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "perfPage.perfShown().count - had"), "7");
+    (void)prv_js(con, "fake.frames = []; fake.add(7, 0, 0); fake.run(); printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "1,true");
+    DTR_ASSERT(strstr(prv_js(con, said), "Frame time|worst 7.0 ms|") != NULL);
+
+    // Only the whole frame is held against the time one may take, not a part of it
+    (void)prv_js(con, "fake.add(25, 0, 0); fake.run(); printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_js(con, said), "|Frame|16.0|16.0|25.0|update|16.0|16.0|25.0|") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, warns), "worst 25.0 ms|25.0");
+
+    // A game that asks for no rate has no line to keep under
+    (void)prv_js(con, "fake.add(70, 0, 0); fake.run({target: 0}); printed.length = 0; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(strstr(prv_js(con, said), "Frame time|worst 70.0 ms|ms|now|") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, warns), "");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[...Array(78).keys()].some((up) => bar(40, up) ==="
+                             " uikit.theme.textDim)"),
+                      "false");
+
+    // Started with no game, it waits for one, and counts that from its first frame
+    prv_click_button(con, "perfMeasure");
+    (void)prv_js(con, "fake.stats = null; 0");
+    prv_frames(con, 1);
+    prv_click_button(con, "perfMeasure");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "0,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.emptyShown().join('|')"), "No frames yet");
+    (void)prv_js(con,
+                 "fake.frames = []; for (let at = 0; at < 3; ++at) fake.add(1, 1, 1);"
+                 "fake.run(); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "3,true");
+
+    // A panel as low as it gets still has its table's heads, and nothing goes wrong
+    (void)prv_js(con, "st.panelH = config.MIN_PANEL_H; printed.length = 0; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, EDITOR_ERRORS), "");
+    DTR_ASSERT(strstr(prv_js(con, said), "|ms|now|avg|worst|Frame|") != NULL);
+
+    // The page is kept with the project's editor settings, as the other two are
+    (void)prv_js(con, "st.panelH = 0; st.activeTab = 2; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"), "\"panel\":true,\"panelPage\":2,") !=
+               NULL);
+    prv_close(con);
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.panelOpen, st.panelPage].join()"), "true,2");
+    // ... and measuring is not: the editor starts with it off, and START fits the lowest panel
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[perfPage.perfMeasuring(), uikit.emptyShown().join('|')].join()"),
+        "false,Not measuring");
+    (void)prv_js(con, "st.panelH = config.MIN_PANEL_H; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.emptyShown().join('|'), !!areas.perfStart].join()"),
+                      "Not measuring,true");
+    prv_click_button(con, "perfStart");
+    DTR_ASSERT_EQ_STR(prv_js(con, "perfPage.perfMeasuring()"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, EDITOR_ERRORS), "");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 // PROBLEMS lists the names the code asks for that no sound, pattern, map or font has
 static void test_names_nothing_has_are_problems(void)
 {
@@ -20508,6 +20985,8 @@ int main(void)
     DTR_RUN_TEST(test_label_art_is_a_cart_file);
     DTR_RUN_TEST(test_files_edge_cases);
     DTR_RUN_TEST(test_panel_filters);
+    DTR_RUN_TEST(test_performance_page);
+    DTR_RUN_TEST(test_performance_of_a_game);
     DTR_RUN_TEST(test_names_nothing_has_are_problems);
     DTR_RUN_TEST(test_missing_files_are_problems);
     DTR_RUN_TEST(test_asset_problems);

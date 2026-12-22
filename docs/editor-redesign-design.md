@@ -136,7 +136,8 @@ cart sounds, so they are better done before a release than after it.
       object drawn with one, a pattern that plays a sound with no notes), and
       for the names in the code that no sound, pattern, map or font has; the
       menu of what each page lists; the count of errors on CONSOLE, with its
-      dot on the status bar.
+      dot on the status bar; PERFORMANCE, and the frame's time on the GAME
+      tab's bar. Left: USES.
     - Side panes that can be dragged wider or narrower, each between a least
       and a greatest width, so that a wide window gives room to more than the
       canvas, the map or the text.

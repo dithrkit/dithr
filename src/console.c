@@ -1326,6 +1326,46 @@ float dtr_console_snap_delta(float raw, float rate, float *residue)
     return period * (float)frames;
 }
 
+#if DEV_BUILD
+/**
+ * \brief           Keep the times of the frame that has just run, in place of the oldest kept
+ */
+static void prv_log_frame(dtr_console_t *con)
+{
+    dtr_frame_times_t *log = &con->frame_log[con->frame_count % DTR_CONSOLE_FRAME_LOG];
+
+    log->frame           = con->frame_count;
+    log->delta           = con->delta;
+    log->fps             = con->fps_run;
+    log->fixed_update_ms = con->fixed_update_ms;
+    log->update_ms       = con->update_ms;
+    log->draw_ms         = con->draw_ms;
+    log->marker_count    = 0;
+    for (int32_t idx = 0; idx < con->perf_marker_count; ++idx) {
+        // One that was begun and not ended has no time yet
+        if (con->perf_markers[idx].active) {
+            continue;
+        }
+        SDL_strlcpy(log->markers[log->marker_count].label,
+                    con->perf_markers[idx].label,
+                    CONSOLE_PERF_LABEL_LEN);
+        log->markers[log->marker_count].elapsed_ms = con->perf_markers[idx].elapsed_ms;
+        ++log->marker_count;
+    }
+}
+
+const dtr_frame_times_t *dtr_console_frame(const dtr_console_t *con, uint64_t frame)
+{
+    const dtr_frame_times_t *log;
+
+    if (con == NULL || frame == 0) {
+        return NULL;
+    }
+    log = &con->frame_log[frame % DTR_CONSOLE_FRAME_LOG];
+    return log->frame == frame ? log : NULL;
+}
+#endif
+
 void dtr_console_iterate(dtr_console_t *con)
 {
     uint64_t now;
@@ -1516,6 +1556,9 @@ void dtr_console_iterate(dtr_console_t *con)
     prv_end_frame_input(con);
 
     ++con->frame_count;
+#if DEV_BUILD
+    prv_log_frame(con);
+#endif
 
     // The frame's cart.save/dset/delete calls, written now: a tab may be hidden before the next
     dtr_cart_persist_flush(con->cart);
