@@ -764,7 +764,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: [],
                                 gives: 'void',
-                                text: 'Draw the list that `dlBegin` started, the lowest layer first. In a layer, what was put in first is drawn first.',
+                                text: 'Draw the list that `dlBegin` started, the lowest layer first. In a layer, what was put in first is drawn first. The list holds 4096 sprites; more are not drawn, and the console says so once.',
                             },
                         ],
                         text: '',
@@ -2371,8 +2371,8 @@ export const API_TEXT: Record<string, ApiPart> = {
                         ways: [
                             {
                                 args: ['key: string', 'value: string'],
-                                gives: 'void',
-                                text: 'Keep a text under a name, for the next time the game is played. A text has room for 255 bytes, and there are 64 names.',
+                                gives: 'boolean',
+                                text: 'Keep a text under a name, for the next time the game is played. A text has room for 4095 bytes, and there are 64 names. Gives false, keeping what was there, for a longer text or a 65th name; the console says so once.',
                             },
                         ],
                         text: '',
@@ -3320,7 +3320,7 @@ export const API_TEXT: Record<string, ApiPart> = {
         ],
     },
     tween: {
-        text: 'Numbers that go from one value to another over time. Call `tween.tick(dt)` once in each `_update`. There are 64 at once.',
+        text: 'Numbers that go from one value to another over time. Call `tween.tick(dt)` once in each `_update`. There are 256 at once; past that `start` gives an id of -1.',
         groups: [
             {
                 title: '',

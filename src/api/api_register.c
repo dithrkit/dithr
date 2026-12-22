@@ -5,6 +5,12 @@
 
 #include "api_common.h"
 
+#if DEV_BUILD
+#include "../host.h"
+#endif
+
+#include <stdarg.h>
+
 // ------------------------------------------------------------------
 // Guarded bindings
 // ------------------------------------------------------------------
@@ -62,6 +68,29 @@ prv_guarded(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv,
         JS_FreeValue(ctx, JS_GetException(ctx));
     }
     return ret;
+}
+
+void dtr_api_warn(JSContext *ctx, const char *fmt, ...)
+{
+    char    text[256];
+    va_list args;
+
+    va_start(args, fmt);
+    (void)SDL_vsnprintf(text, sizeof(text), fmt, args);
+    va_end(args);
+    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "%s", text);
+#if DEV_BUILD
+    {
+        dtr_console_t *con;
+
+        con = dtr_api_get_console(ctx);
+        if (con != NULL) {
+            dtr_host_log(con->host, con, DTR_DEV_WARNING, text);
+        }
+    }
+#else
+    (void)ctx;
+#endif
 }
 
 void dtr_api_set_functions(JSContext                  *ctx,

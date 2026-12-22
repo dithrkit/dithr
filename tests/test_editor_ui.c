@@ -3226,10 +3226,10 @@ static void test_cart_page_buttons(void)
     DTR_ASSERT_EQ_STR(prv_file("cart.json"), WITH);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Could not change cart.json as it is now");
 
-    // A button holds eight bindings and a game sixteen buttons: + does nothing past that
+    // A button holds eight bindings and a game 32 buttons: + does nothing past that
     snprintf(code,
              sizeof(code),
-             "'{\"input\": {\"default_mappings\": {' + Array.from({length: 16}, (_, at) => "
+             "'{\"input\": {\"default_mappings\": {' + Array.from({length: 32}, (_, at) => "
              "'\"b' + at + '\": [' + Array.from({length: at === 0 ? 8 : 0}, () => '\"KEY_Z\"')"
              ".join() + ']').join() + '}}}'");
     {

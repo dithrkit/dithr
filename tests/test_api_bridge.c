@@ -35,6 +35,10 @@
 // Test console stub
 // ==================================================================
 
+// A number macro as a string, to put in a script
+#define PRV_STR(x)  #x
+#define PRV_XSTR(x) PRV_STR(x)
+
 typedef struct test_ctx {
     dtr_console_t  con;
     dtr_runtime_t *rt;
@@ -1378,23 +1382,48 @@ static void test_tween_sequential_never_runs_out(void)
 static void test_tween_finished_promise_resolves_before_reuse(void)
 {
     test_ctx_t *tc = prv_setup();
+    char        code[512];
 
     prv_register(tc, dtr_tween_api_register);
     // Fill the pool, finish only the first, and reuse its slot with no tick in between
-    prv_eval_void(tc,
-                  "globalThis.n = 0;"
-                  "var first = tween.start(0, 1, 0.1); first.done.then(function(v){ n++; "
-                  "globalThis.pv = v === first.id; });"
-                  "tween.tick(0.2);"
-                  "for (var i = 1; i < 64; i++) tween.start(0, 1, 100).done.catch(function(){});"
-                  "var again = tween.start(0, 1, 1);"
-                  "globalThis.reused = again.id & 255; globalThis.stale = first.id === again.id;"
-                  "again.done.catch(function(){});");
+    SDL_snprintf(code,
+                 sizeof(code),
+                 "globalThis.n = 0;"
+                 "var first = tween.start(0, 1, 0.1); first.done.then(function(v){ n++; "
+                 "globalThis.pv = v === first.id; });"
+                 "tween.tick(0.2);"
+                 "for (var i = 1; i < %d; i++) tween.start(0, 1, 100).done.catch(function(){});"
+                 "var again = tween.start(0, 1, 1);"
+                 "globalThis.reused = again.id & 255; globalThis.stale = first.id === again.id;"
+                 "again.done.catch(function(){});",
+                 CONSOLE_MAX_TWEENS);
+    prv_eval_void(tc, code);
     dtr_runtime_drain_jobs(tc->rt);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "n"), 1);
     DTR_ASSERT(prv_eval_bool(tc, "pv")); // resolves with the handle's id
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "reused"), 0);
     DTR_ASSERT(!prv_eval_bool(tc, "stale")); // same slot, but a different handle
+    prv_eval_void(tc, "tween.cancelAll()");
+    dtr_runtime_drain_jobs(tc->rt);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_tween_full_pool_warns(void)
+{
+    test_ctx_t *tc = prv_setup();
+    char        code[256];
+
+    prv_register(tc, dtr_tween_api_register);
+    // Every slot runs: the next does not start, and says so
+    SDL_snprintf(code,
+                 sizeof(code),
+                 "for (var i = 0; i < %d; i++) tween.start(0, 1, 100).done.catch(function(){});"
+                 "tween.start(0, 1, 1).id",
+                 CONSOLE_MAX_TWEENS);
+    DTR_ASSERT(!tc->con.tween.warned);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, code), -1);
+    DTR_ASSERT(tc->con.tween.warned);
     prv_eval_void(tc, "tween.cancelAll()");
     dtr_runtime_drain_jobs(tc->rt);
     prv_teardown(tc);
@@ -1412,23 +1441,26 @@ static void test_tween_stale_handle_is_not_the_new_tween(void)
                       "  var old = tween.start(0, 255, 0.1);"
                       "  tween.tick(1);"
                       "  if (tween.val(old, -1) !== 255) return false;"
-                      "  for (var i = 0; i < 63; i++) tween.start(0, 1, 0.1);"
-                      "  tween.tick(1);"
-                      "  var fresh = tween.start(1000, 2000, 10);"
-                      "  if (fresh.id === old.id) return false;"
-                      "  if (tween.val(fresh, -1) !== 1000) return false;"
-                      // The old handle is unknown now: default value, done, cancel is a no-op
-                      "  if (tween.val(old, -1) !== -1) return false;"
-                      "  if (!tween.done(old)) return false;"
-                      "  tween.cancel(old);"
-                      "  if (tween.done(fresh)) return false;"
-                      "  if (tween.val(fresh, -1) !== 1000) return false;"
-                      "  if (tween.seqVal(old) !== 0 || !tween.seqDone(old)) return false;"
-                      "  tween.seqCancel(old);"
-                      "  if (tween.done(fresh)) return false;"
-                      "  tween.cancelAll();"
-                      "  return true;"
-                      "})()"));
+                      "  for (var i = 1; i < " PRV_XSTR(
+                          CONSOLE_MAX_TWEENS) "; i++) tween.start(0, 1, 0.1);"
+                                              "  tween.tick(1);"
+                                              "  var fresh = tween.start(1000, 2000, 10);"
+                                              "  if (fresh.id === old.id) return false;"
+                                              "  if (tween.val(fresh, -1) !== 1000) return false;"
+                                              // The old handle is unknown now: default value, done,
+                                              // cancel is a no-op
+                                              "  if (tween.val(old, -1) !== -1) return false;"
+                                              "  if (!tween.done(old)) return false;"
+                                              "  tween.cancel(old);"
+                                              "  if (tween.done(fresh)) return false;"
+                                              "  if (tween.val(fresh, -1) !== 1000) return false;"
+                                              "  if (tween.seqVal(old) !== 0 || "
+                                              "!tween.seqDone(old)) return false;"
+                                              "  tween.seqCancel(old);"
+                                              "  if (tween.done(fresh)) return false;"
+                                              "  tween.cancelAll();"
+                                              "  return true;"
+                                              "})()"));
     dtr_runtime_drain_jobs(tc->rt);
     prv_teardown(tc);
     DTR_PASS();
@@ -3401,12 +3433,23 @@ static void test_cart_unchanged_write_is_not_saved(void)
     DTR_ASSERT(tc->con.cart->save_dirty);
     DTR_ASSERT(dtr_cart_persist_flush(tc->con.cart));
 
-    // A value longer than is kept compares as it is stored
-    prv_eval_void(tc, "globalThis.big = 'x'.repeat(1000); cart.save('long', big)");
+    // The longest value is kept, and saved once
+    DTR_ASSERT_EQ_INT(
+        prv_eval_i32(tc, "globalThis.big = 'x'.repeat(4095); cart.save('long', big) ? 1 : 0"), 1);
     DTR_ASSERT(tc->con.cart->save_dirty);
     DTR_ASSERT(dtr_cart_persist_flush(tc->con.cart));
-    prv_eval_void(tc, "cart.save('long', big)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "cart.save('long', big) ? 1 : 0"), 1);
     DTR_ASSERT(!tc->con.cart->save_dirty);
+
+    // One byte more is refused: false, no write, and the value before it stays
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "cart.save('long', big + 'y') ? 1 : 0"), 0);
+    DTR_ASSERT(!tc->con.cart->save_dirty);
+    DTR_ASSERT(tc->con.cart->save_warned);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "cart.load('long') === big ? 1 : 0"), 1);
+    // A NUL would cut it short: refused too
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "cart.save('long', 'abc\\0def') ? 1 : 0"), 0);
+    DTR_ASSERT(!tc->con.cart->save_dirty);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "cart.load('long') === big ? 1 : 0"), 1);
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -3821,6 +3864,7 @@ int main(void)
     DTR_RUN_TEST(test_tween_sequence_basic);
     DTR_RUN_TEST(test_tween_sequential_never_runs_out);
     DTR_RUN_TEST(test_tween_stale_handle_is_not_the_new_tween);
+    DTR_RUN_TEST(test_tween_full_pool_warns);
     DTR_RUN_TEST(test_tween_stale_sequence_handle);
     DTR_RUN_TEST(test_tween_finished_promise_resolves_before_reuse);
     DTR_RUN_TEST(test_tween_sequence_invalid);
