@@ -162,30 +162,6 @@
         eq(perf.stat("update").worst, GRAPH_FRAMES + 9, "the worst of all");
     }
 
-    // A copy stands still while the numbers go on
-    {
-        const perf = new Perf();
-        perf.take([frame(1, 2, 3, { fps: 60, markers: { dark: 2 } })], 60);
-        const held = perf.copy();
-        perf.take([frame(10, 20, 30, { fps: 30, markers: { dark: 9, more: 1 } })], 30);
-        for (let at = 0; at < 6; ++at) perf.take([frame(10, 20, 30)], 30);
-        eq([held.count, held.target, held.budget()], [1, 60, 1000 / 60], "the copy's count");
-        eq(stat(held), [6, 6, 6], "the copy's frame");
-        eq(stat(held, "fixed"), [2, 2, 2], "the copy's parts");
-        eq(held.fps(), { now: 60, avg: 60, worst: 60 }, "the copy's frames a second");
-        eq(held.markerStats(), [{ name: "dark", avg: 2, worst: 2 }], "the copy's markers");
-        eq([held.graphCount(), held.graphAt(0, 2)], [1, 3], "the copy's graph");
-        eq([perf.count, stat(perf)[2], perf.graphAt(0, 2)], [8, 60, 30], "the numbers went on");
-        // And the copy counts on its own
-        held.take([frame(0, 0, 0)], 60);
-        eq([held.count, perf.count], [2, 8], "a copy is its own");
-        // Its graph too, when the numbers have gone all the way round theirs
-        const round = [];
-        for (let at = 0; at < GRAPH_FRAMES; ++at) round.push(frame(0, 0, 77));
-        perf.take(round, 30);
-        eq([held.graphAt(0, 2), held.graphAt(1, 2)], [0, 3], "the copy's graph is its own");
-    }
-
     // The page's text
     eq(
         [0, 0.04, 8.44, 8.46, 21.3, 99.94, 99.95, 104.4, 1234.5].map(msText),

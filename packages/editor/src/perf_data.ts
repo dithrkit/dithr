@@ -197,21 +197,6 @@ export class Perf {
         }
         return worst;
     }
-
-    /** These numbers as they are now, to keep while the game runs on. */
-    copy(): Perf {
-        const out = new Perf();
-        Object.assign(out, this);
-        out.total = { ...this.total };
-        out.parts = {
-            update: { ...this.parts.update },
-            fixed: { ...this.parts.fixed },
-            draw: { ...this.parts.draw },
-        };
-        out.markers = new Map([...this.markers].map(([name, one]) => [name, { ...one }]));
-        out.graph = this.graph.slice();
-        return out;
-    }
 }
 
 /** A time in milliseconds as the page writes it: 8.4, 21.3, 104. */

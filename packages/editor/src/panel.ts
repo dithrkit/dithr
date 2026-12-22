@@ -21,7 +21,7 @@ import { panelDividerLit } from './dividers.js';
 import { MOD_NAME, modKey } from './helpers.js';
 import { fillRect, panelRect, statusEnd } from './layout.js';
 import { FilterPage, filterLines, filtering, pickFilter } from './panel_filter.js';
-import { drawPerformance, freezePerf, perfFrozen, perfShown, resetPerf } from './perf_page.js';
+import { drawPerformance, measurePerf, perfMeasuring, resetPerf } from './perf_page.js';
 import { drawProblemList, goToPlace, problemCounts } from './problems.js';
 import { questionOpen } from './settings_screen.js';
 import * as kit from './uikit/index.js';
@@ -82,24 +82,14 @@ const BIN_ICON: kit.Icon = [
     [3, 9, 6],
 ];
 
-/** A snowflake: the page is held still. */
-const FREEZE_ICON: kit.Icon = [
-    [5, 2, 2],
-    [2, 3, 1],
-    [5, 3, 2],
-    [9, 3, 1],
-    [3, 4, 1],
-    [5, 4, 2],
-    [8, 4, 1],
-    [2, 5, 8],
-    [2, 6, 8],
-    [3, 7, 1],
-    [5, 7, 2],
-    [8, 7, 1],
-    [2, 8, 1],
-    [5, 8, 2],
-    [9, 8, 1],
-    [5, 9, 2],
+/** A round dot, as on a recorder: the game's frames are measured. */
+const MEASURE_ICON: kit.Icon = [
+    [4, 3, 4],
+    [3, 4, 6],
+    [3, 5, 6],
+    [3, 6, 6],
+    [3, 7, 6],
+    [4, 8, 4],
 ];
 /** Back to the start: the numbers are counted from now. */
 const RESET_ICON: kit.Icon = [
@@ -240,22 +230,24 @@ export function drawPanel(): void {
           })
         : { pressed: false };
     if (onPerf) {
-        const frozen = perfFrozen();
+        const measuring = perfMeasuring();
         const reset = kit.button('perfReset', firstRect, '', {
             icon: RESET_ICON,
             name: 'Reset the numbers',
             tip: 'Count the averages and the worst from now',
+            disabled: disabled || !measuring,
+        });
+        const measure = kit.button('perfMeasure', secondRect, '', {
+            icon: MEASURE_ICON,
+            name: measuring ? 'Stop measuring' : 'Start measuring',
+            tip: measuring
+                ? 'The numbers stay as they are'
+                : "Count what the game's frames take, from now",
+            on: measuring,
             disabled,
         });
-        const freeze = kit.button('perfFreeze', secondRect, '', {
-            icon: FREEZE_ICON,
-            name: frozen ? 'Let the page go on' : 'Hold the page still',
-            tip: frozen ? '' : 'The game runs on, and is measured',
-            on: frozen,
-            disabled: disabled || perfShown().count === 0,
-        });
         if (reset.pressed) resetPerf();
-        else if (freeze.pressed) freezePerf(!frozen);
+        else if (measure.pressed) measurePerf(!measuring);
     } else {
         const filterPage: FilterPage = onConsole ? 'console' : 'problems';
         const filter = kit.menuButton(
@@ -289,7 +281,7 @@ export function drawPanel(): void {
         const followed = drawConsoleList(body, disabled);
         if (followed) goToPlace(followed);
     } else if (onPerf) {
-        drawPerformance(body);
+        drawPerformance(body, disabled);
     } else {
         drawProblemList(body, disabled);
     }

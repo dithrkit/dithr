@@ -1,18 +1,21 @@
 // ─── The panel's PERFORMANCE page ────────────────────────────────────────────
 //
-// What the frames of the game take, read from the host each frame of the
-// editor's (samplePerf) whether or not the page shows, so that it has the last
-// seconds when it is opened. At the left the last frames are drawn, a bar
-// each, stacked from the time of _update, of the _fixedUpdate steps and of
-// _draw, with a line at the time one frame may take at the game's rate. At
-// the right is a table of the same as it is now, on average and at its worst
-// (perf_data.ts), the frames a second, the memory the game's code has, and
-// the game's own markers (sys.perfBegin, sys.perfEnd).
+// What the frames of the game take. Nothing is measured until it is asked
+// for: START, on the page while it is empty or in its head, begins with the
+// game's next frame, and from then the frames are read from the host each
+// frame of the editor's (samplePerf) whether or not the page shows. STOP
+// leaves the numbers as they are. Measuring is off again when the editor starts.
 //
-// Another game starts the numbers anew. A game that stands still, or is
-// gone, leaves its last numbers, dimmed, with a line that says so. FREEZE
-// holds the page still while the measuring goes on; RESET counts the
-// averages and the worst from now.
+// At the left the last frames are drawn, a bar each, stacked from the time of
+// _update, of the _fixedUpdate steps and of _draw, with a line at the time one
+// frame may take at the game's rate. At the right is a table of the same as it
+// is now, on average and at its worst (perf_data.ts), the frames a second, the
+// memory the game's code has, and the game's own markers (sys.perfBegin,
+// sys.perfEnd).
+//
+// While it is measured, another game starts the numbers anew, and a game that
+// stands still, or is gone, leaves its last numbers, dimmed, with a line that
+// says so. RESET counts the averages and the worst from now.
 
 import { UI_BLUE, UI_ORANGE, UI_PINK } from './config.js';
 import { PARTS, Perf, fpsText, memoryText, msText } from './perf_data.js';
@@ -39,11 +42,11 @@ const ROW_PAD = 4;
 /** The seconds between two counts of the game's memory: counting walks all it holds. */
 const MEMORY_EVERY = 1;
 
-/** The numbers of the game that is playing, or of the last one. */
-let live = new Perf();
+/** Whether the game's frames are measured: START was pressed, and STOP not since. */
+let measuring = false;
 
-/** The numbers as they were when FREEZE was pressed, while it is on. */
-let held: Perf | null = null;
+/** The numbers that were measured last: of the game that is playing, or of the last one. */
+let live = new Perf();
 
 /** The last frame of the game that was counted, and whether a game was there. */
 let lastFrame = 0;
@@ -53,8 +56,16 @@ let running = false;
 let memory: { used: number; limit: number } | null = null;
 let memoryAt = -MEMORY_EVERY;
 
-/** Count the frames the game has run since the last call. Call once a frame. */
+/** The numbers start anew: nothing is counted, and the memory is not known. */
+function startAnew(): void {
+    live = new Perf();
+    memory = null;
+    memoryAt = -MEMORY_EVERY;
+}
+
+/** While it is measured, count the frames the game has run since the last call. Call once a frame. */
 export function samplePerf(): void {
+    if (!measuring) return;
     const stats = dev.gameStats();
     if (!stats) {
         running = false;
@@ -62,11 +73,8 @@ export function samplePerf(): void {
     }
     // Another game: its numbers start anew
     if (!running || stats.frame < lastFrame) {
-        live = new Perf();
-        held = null;
+        startAnew();
         lastFrame = 0;
-        memory = null;
-        memoryAt = -MEMORY_EVERY;
     }
     running = true;
     if (stats.frame === lastFrame) return;
@@ -74,36 +82,49 @@ export function samplePerf(): void {
     lastFrame = stats.frame;
 }
 
-/** The numbers the page shows: those held by FREEZE, or the game's. */
+/** The numbers the page shows. */
 export function perfShown(): Perf {
-    return held ?? live;
+    return live;
 }
 
-/** Whether the page is held still. */
-export function perfFrozen(): boolean {
-    return held !== null;
+/** Whether the game's frames are measured. */
+export function perfMeasuring(): boolean {
+    return measuring;
 }
 
-/** Hold the page still, or let it go on. A page with no frames has nothing to hold. */
-export function freezePerf(on: boolean): void {
-    held = on && live.count > 0 ? live.copy() : null;
+/**
+ * Start to measure, from the game's next frame and with numbers that start
+ * anew, or stop, which leaves the numbers as they are.
+ */
+export function measurePerf(on: boolean): void {
+    if (on && !measuring) {
+        const stats = dev.gameStats();
+        startAnew();
+        running = stats !== null;
+        lastFrame = stats ? stats.frame : 0;
+    }
+    measuring = on;
 }
 
 /** Count the averages and the worst from now. */
 export function resetPerf(): void {
     live = new Perf();
-    held = null;
 }
 
-/** What the Game bar says: `60 fps · 8.4 ms`, or `- fps` when no game is playing. */
+/**
+ * What the Game bar says: `60 fps`, with the time of a frame after it while
+ * that is measured (`60 fps · 8.4 ms`), or `- fps` when no game is playing.
+ */
 export function perfBarText(): string {
     const stats = dev.gameStats();
-    if (!stats || stats.error !== null || live.count === 0) return '- fps';
-    return `${fpsText(stats.fps)} fps \u00b7 ${msText(live.stat().now)} ms`;
+    if (!stats || stats.error !== null) return '- fps';
+    const fps = `${fpsText(stats.fps)} fps`;
+    return measuring && live.count > 0 ? `${fps} \u00b7 ${msText(live.stat().now)} ms` : fps;
 }
 
-/** Why the numbers stand still, or nothing while the game runs. */
+/** Why the numbers stand still though they are measured, or nothing while the game runs. */
 function stillText(): string {
+    if (!measuring) return '';
     const stats = dev.gameStats();
     if (!stats) return 'The game is not running: its last numbers';
     if (stats.error !== null) return 'The game stopped on an error: its last numbers';
@@ -135,7 +156,7 @@ function drawGraph(box: DithrRect, perf: Perf, still: string): void {
 
     kit.label(
         { ...cap, w: cap.w - kit.textW(worstText) - kit.size.gap },
-        still || (held ? 'Frame time, held still' : 'Frame time'),
+        still || (measuring ? 'Frame time' : 'Frame time, stopped'),
         { kind: 'dim' },
     );
     kit.label(cap, worstText, {
@@ -316,23 +337,41 @@ function drawTable(rect: DithrRect, perf: Perf, still: string): void {
     });
 }
 
+/** Draw the page with no numbers on it: START, or what is waited for. */
+function drawNone(rect: DithrRect, disabled: boolean): void {
+    // Under four lines the button has the room, and the line that explains has none
+    const detail =
+        rect.h >= 4 * kit.size.line
+            ? "The time the game's frames take is drawn here while it is measured"
+            : undefined;
+
+    if (measuring) {
+        if (rect.h >= 2 * kit.size.line)
+            kit.emptyState('perfNone', rect, 'No frames yet', { detail });
+    } else if (rect.h >= kit.size.line + kit.size.gap + kit.size.ctrl) {
+        const start = kit.emptyState('perfStart', rect, 'Not measuring', {
+            detail,
+            button: 'START',
+            name: 'Start measuring',
+            disabled,
+        });
+        if (start.pressed) measurePerf(true);
+    }
+}
+
 /** Draw the PERFORMANCE page in `rect`. */
-export function drawPerformance(rect: DithrRect): void {
+export function drawPerformance(rect: DithrRect, disabled: boolean): void {
     const perf = perfShown();
     const still = stillText();
     const tableW = tableWidth();
 
     kit.fill(rect, kit.theme.back);
     if (perf.count === 0) {
-        if (rect.h >= 2 * kit.size.line) {
-            kit.emptyState('perfNone', rect, 'No frames yet', {
-                detail: "The time the game's frames take is drawn here while it plays",
-            });
-        }
+        drawNone(rect, disabled);
         return;
     }
     // The memory is counted now and then, and only while the page shows and the game runs
-    if (!still && !held && sys.time() - memoryAt >= MEMORY_EVERY) {
+    if (measuring && !still && sys.time() - memoryAt >= MEMORY_EVERY) {
         memory = dev.gameMemory();
         memoryAt = sys.time();
     }

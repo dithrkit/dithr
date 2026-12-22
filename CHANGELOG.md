@@ -50,15 +50,17 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 - **The game's errors, counted.** The CONSOLE tab counts the errors the game has thrown,
   or logged with `sys.error`, since it started or took new code, and a red dot after PANEL
   on the status bar says there are some from any tab: a click opens the console.
-- **PERFORMANCE, a page of the panel.** It draws the last frames of the game as bars,
+- **PERFORMANCE, a page of the panel.** Nothing is measured until START is pressed on it;
+  from then, on every tab and until it is stopped, it draws the last frames of the game as bars,
   stacked from the time of `_update`, of the `_fixedUpdate` steps and of `_draw`, under a
   line at the time one frame may take at the game's rate. Beside them a table has each as
   it is now, on average and at its worst, the frames a second, the memory the game's code
-  holds of its limit, and the game's own markers (`sys.perfBegin`, `sys.perfEnd`). A
-  snowflake holds the page still while the game runs on, and the button beside it counts
+  holds of its limit, and the game's own markers (`sys.perfBegin`, `sys.perfEnd`). The
+  round button in the panel's head stops and starts it, and the button beside it counts
   from now. A game that is paused or stopped leaves its last numbers.
-- **The time of a frame on the GAME tab's bar.** Beside the frames a second it says the
-  milliseconds the game's code takes in a frame (`60 fps · 8.4 ms`). It is a button now:
+- **The time of a frame on the GAME tab's bar.** While PERFORMANCE measures, it says beside
+  the frames a second the milliseconds the game's code takes in a frame
+  (`60 fps · 8.4 ms`). It is a button now:
   a press opens PERFORMANCE, and another shuts the panel.
 - **PROBLEMS lists the names that nothing has.** `sfx.play('lampp')` with no sound of that
   name plays nothing, and said so only in the log, when its line ran. The saved code is now

@@ -579,7 +579,7 @@ export function drawGameTab(covered: boolean): void {
     const fpsRect = { x: labelRect.x - kit.size.group - fpsW, y: top, w: fpsW, h: kit.size.ctrl };
     const perf = kit.button('gamePerf', fpsRect, state === 'playing' ? perfBarText() : '- fps', {
         name: 'Performance',
-        tip: 'Frames a second and the time a frame takes. Click to open PERFORMANCE, or to shut it.',
+        tip: 'Frames a second, and the time a frame takes while PERFORMANCE measures it. Click to open PERFORMANCE, or to shut it.',
         on: performanceShown(),
         disabled: off,
     });
