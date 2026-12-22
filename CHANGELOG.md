@@ -203,6 +203,14 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 
 ### Fixed
 
+- **`dithrkit serve` opens the page it serves.** It printed and opened
+  `http://localhost:8080` while it listened on `127.0.0.1`. On a Mac that name can
+  lead to `::1`, so when another program held the same port there, the browser
+  showed that program's page. The address is now the number: `http://127.0.0.1:8080`,
+  or `http://[::1]:8080` when it listens there. With `--host 0.0.0.0` or `::` it is
+  this machine's own address, and with another address or name the one that was
+  given. The browser is started with no shell, and the page is served without
+  waiting for it.
 - **Two names that some disk reads as one are one name in a cart file.** `export`
   refuses two files whose names differ only in case, and `unpack` refuses a cart
   that holds such a pair. Two kinds of pair got past both: `ß` beside `ẞ`, which

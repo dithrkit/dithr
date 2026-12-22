@@ -90,7 +90,7 @@ npx dithrkit export --web
 npx dithrkit serve
 ```
 
-This serves `build/web` at `http://localhost:8080`. Export again after changes.
+This serves `build/web` at `http://127.0.0.1:8080`. Export again after changes.
 
 ## 3. Write your game
 

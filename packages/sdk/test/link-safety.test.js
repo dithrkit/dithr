@@ -9,14 +9,14 @@ const fs = require("node:fs");
 const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const { cartFileList, nameProblem } = require("../lib/cart-writer.js");
 const { runtimeFiles } = require("../lib/cart-files.js");
 const { writeDesktopExport } = require("../lib/desktop-export.js");
 const { quoteForCd } = require("../lib/shell-quote.js");
-const { createStaticHandler, isAllowedHost } = require("../lib/static-server.js");
+const { createStaticHandler, isAllowedHost, pageUrl } = require("../lib/static-server.js");
 const { resolveShellPath } = require("../lib/web-shell.js");
 const { copyFileSafe, writeFileSafe } = require("../lib/safe-path.js");
 const { rawZip } = require("./raw-zip.js");
@@ -326,6 +326,106 @@ test("the Host check allows this machine and refuses other names", () => {
     assert.equal(isAllowedHost("192.168.1.5:8080", "0.0.0.0"), true);
     assert.equal(isAllowedHost("evil.example", "0.0.0.0"), false);
 });
+
+test("the address for the browser is a number, and one the Host check allows", () => {
+    const cases = [
+        // [asked for, listening on, the address]
+        ["127.0.0.1", "127.0.0.1", "http://127.0.0.1:8080"],
+        ["::1", "::1", "http://[::1]:8080"],
+        // A name for this machine: where it led, as another program may hold the other
+        ["localhost", "127.0.0.1", "http://127.0.0.1:8080"],
+        ["localhost", "::1", "http://[::1]:8080"],
+        // Every interface: this machine's own address
+        ["0.0.0.0", "0.0.0.0", "http://127.0.0.1:8080"],
+        ["::", "::", "http://[::1]:8080"],
+        // An address or a name that was asked for is the one the server answers to
+        ["192.168.1.5", "192.168.1.5", "http://192.168.1.5:8080"],
+        ["fd00::5", "fd00::5", "http://[fd00::5]:8080"],
+        ["box.example", "192.168.1.5", "http://box.example:8080"],
+        ["BOX.example", "192.168.1.5", "http://box.example:8080"],
+        // An address written another way: as a browser writes it, and sends it
+        ["::0", "::", "http://[::1]:8080"],
+        ["0:0:0:0:0:0:0:0", "::", "http://[::1]:8080"],
+        ["0", "0.0.0.0", "http://127.0.0.1:8080"],
+        ["fd00:0:0::5", "fd00::5", "http://[fd00::5]:8080"],
+        ["::ffff:127.0.0.1", "::ffff:127.0.0.1", "http://[::ffff:7f00:1]:8080"],
+    ];
+    for (const [host, address, url] of cases) {
+        assert.equal(pageUrl(host, address, 8080), url, host);
+        // What a browser makes of the address is what it sends
+        assert.equal(new URL(url).href, `${url}/`, url);
+        assert.equal(isAllowedHost(new URL(url).host, host), true, url);
+    }
+    // The address as it was given is still answered, and another is not
+    assert.equal(isAllowedHost("[fd00:0:0::5]:8080", "fd00:0:0::5"), true);
+    assert.equal(isAllowedHost("[fd00::6]:8080", "fd00:0:0::5"), false);
+    assert.equal(isAllowedHost("[FD00::5]", "[fd00::5]"), true);
+    // Every interface, however it is written: numbers, not names
+    assert.equal(isAllowedHost("192.168.1.5:8080", "::0"), true);
+    assert.equal(isAllowedHost("evil.example", "::0"), false);
+    assert.equal(isAllowedHost("evil.example", "0"), false);
+});
+
+/** A port nothing listens on (for a moment, at least). */
+function freePort() {
+    return new Promise((resolve) => {
+        const probe = http.createServer();
+        probe.listen(0, "127.0.0.1", () => {
+            const { port } = probe.address();
+            probe.close(() => resolve(port));
+        });
+    });
+}
+
+test(
+    "dithrkit serve prints and opens the page by number",
+    // The time is for a browser that is never given the address: see the wait below
+    {
+        skip: process.platform === "win32" && "the stand-in browser is a shell script",
+        timeout: 60000,
+    },
+    async (t) => {
+        const dir = tempDir(t);
+        const web = path.join(dir, "web");
+        fs.mkdirSync(web);
+        fs.writeFileSync(path.join(web, "index.html"), "<p>served</p>");
+        // In place of the system's program, so no browser opens: it writes what it was given
+        const bin = path.join(dir, "bin");
+        const opened = path.join(dir, "opened.txt");
+        fs.mkdirSync(bin);
+        for (const name of ["open", "xdg-open"]) {
+            fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nprintf '%s' "$1" > '${opened}'\n`, {
+                mode: 0o755,
+            });
+        }
+        const port = await freePort();
+        const child = spawn(process.execPath, [cli, "serve", String(port), "--dir", web], {
+            env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+            stdio: ["ignore", "pipe", "inherit"],
+        });
+        t.after(() => child.kill());
+        const url = `http://127.0.0.1:${port}`;
+        let out = "";
+        await new Promise((resolve, reject) => {
+            child.stdout.on("data", (chunk) => {
+                out += chunk;
+                if (out.includes("Ctrl+C")) resolve();
+            });
+            child.once("exit", (code) => reject(new Error(`serve ended (${code}): ${out}`)));
+        });
+        assert.match(out, new RegExp(`→ ${url}\n`));
+        assert.doesNotMatch(out, /localhost/);
+        const page = await get(port, "/");
+        assert.equal(page.status, 200);
+        assert.equal(page.body, "<p>served</p>");
+        // The program is its own: wait for what it writes
+        while (!fs.existsSync(opened) || fs.readFileSync(opened, "utf-8") !== url) {
+            // Once the test is out of time, the wait has to end too, or the file never does
+            assert.equal(t.signal.aborted, false, "the browser was not given the address");
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+    },
+);
 
 test("serve answers files, refuses links and foreign hosts, and survives an unreadable file", async (t) => {
     const outer = tempDir(t);
