@@ -31,9 +31,9 @@ export const CROSS_ICON: Icon = [
 /** Dim the screen, and draw the box of a pop-up with its shadow. */
 function drawBox(box: DithrRect): void {
     gfx.fillp(0xa5a5);
-    gfx.rectfill(0, 0, sys.width() - 1, sys.height() - 1, theme.back);
+    gfx.rectfill(0, 0, sys.width() - 1, sys.height() - 1, theme.shadow);
     gfx.fillp(0);
-    fill({ x: box.x + 3, y: box.y + 3, w: box.w, h: box.h }, theme.back);
+    fill({ x: box.x + 3, y: box.y + 3, w: box.w, h: box.h }, theme.shadow);
     fill(box, theme.panel);
     edge(box, theme.edgeStrong);
 }

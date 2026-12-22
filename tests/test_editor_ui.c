@@ -10,6 +10,7 @@
  */
 
 #include "api/api_common.h"
+#include "cart_fs.h"
 #include "console.h"
 #include "graphics.h"
 #include "host.h"
@@ -5165,7 +5166,13 @@ static void test_theme_setting(void)
                  "dev.settings = (text) => text === undefined ? kept : ((kept = text), true); 0");
     prv_ctrl(con, SDL_SCANCODE_COMMA);
     DTR_ASSERT_EQ_STR(prv_js(con, "settings.themeSetting()"), "dark");
-    prv_click_button(con, "settings:4:1");
+    // THEME is a drop-down: the built-in three, then the line that opens the themes folder
+    prv_click_button(con, "settings:4");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "String(['settings:4:menu:0', 'settings:4:menu:4']"
+                             ".map((id) => id in areas))"),
+                      "true,true");
+    prv_click_button(con, "settings:4:menu:1");
     DTR_ASSERT_EQ_STR(prv_js(con, "[settings.themeSetting(), st.settingsRow, st.msg].join()"),
                       "light,4,Theme: Light");
     DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0xFFFFFFFFu);
@@ -5200,6 +5207,155 @@ static void test_theme_setting(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "settings.themeSetting()"), "light");
 
     prv_close(con);
+    DTR_PASS();
+}
+
+static const char *prv_settings_file(void);
+
+// What dev.showThemes asked the system to open, in place of opening it
+static char prv_opened_url[1024];
+
+static bool SDLCALL prv_open_url(const char *url)
+{
+    (void)SDL_strlcpy(prv_opened_url, url, sizeof(prv_opened_url));
+    return true;
+}
+
+// Write a theme file in the themes folder
+static void prv_theme_file(const char *name, const char *text)
+{
+    char path[1024];
+
+    (void)snprintf(path, sizeof(path), "%s/themes/%s", EDITOR_UI_SETTINGS_DIR, name);
+    DTR_ASSERT(SDL_SaveFile(path, text, strlen(text)));
+}
+
+// Take the themes folder away, and what it holds
+static void prv_no_themes(void)
+{
+    static const char *const names[] = {"dusk.json", "notes.txt", ".hidden.json", "big.json"};
+    char                     path[1024];
+
+    for (size_t idx = 0; idx < sizeof(names) / sizeof(names[0]); ++idx) {
+        (void)snprintf(path, sizeof(path), "%s/themes/%s", EDITOR_UI_SETTINGS_DIR, names[idx]);
+        (void)SDL_RemovePath(path);
+    }
+    (void)SDL_RemovePath(EDITOR_UI_SETTINGS_DIR "/themes");
+}
+
+/*
+ * A theme of your own is a file in the themes folder: THEME lists it, saving
+ * it changes the editor at once, and what is wrong with it is said beside
+ * THEME. The drop-down's last line opens the folder, making it first.
+ */
+static void test_theme_files(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    const char     *dusk = "{\"name\": \"Dusk\", \"colors\": {\"back\": \"#102030\"}}";
+    char            big[70000];
+    char            link[2048];
+    dtr_host_t     *host;
+    dtr_console_t  *editor;
+    dtr_graphics_t *layer;
+    SDL_PathInfo    info;
+    int             row[4];
+
+    prv_no_themes();
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    host->open_url = prv_open_url;
+    editor         = dtr_host_main(host);
+    layer          = editor->graphics->overlay;
+    prv_host_frames(host, 2);
+
+    // No folder yet: no files, and the folder is named
+    DTR_ASSERT_EQ_STR(prv_js(editor, "JSON.stringify(dev.themeFiles())"),
+                      "{\"path\":\"" EDITOR_UI_SETTINGS_DIR "/themes\",\"files\":[]}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "themeFiles.themesFolder()"),
+                      EDITOR_UI_SETTINGS_DIR "/themes");
+    // Opening it makes it
+    prv_opened_url[0] = '\0';
+    prv_ctrl(editor, SDL_SCANCODE_COMMA);
+    prv_click_button(editor, "settings:4");
+    prv_click_button(editor, "settings:4:menu:4");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Opened the themes folder");
+    DTR_ASSERT(dtr_cart_fs_folder_link(EDITOR_UI_SETTINGS_DIR "/themes", link, sizeof(link)));
+    DTR_ASSERT_EQ_STR(prv_opened_url, link);
+    DTR_ASSERT(SDL_GetPathInfo(EDITOR_UI_SETTINGS_DIR "/themes", &info));
+    DTR_ASSERT(info.type == SDL_PATHTYPE_DIRECTORY);
+
+    // Only <name>.json files are listed, and read; one over 64 KiB is not read
+    prv_theme_file("dusk.json", dusk);
+    prv_theme_file("notes.txt", "{}");
+    prv_theme_file(".hidden.json", "{}");
+    SDL_memset(big, ' ', sizeof(big) - 1);
+    big[sizeof(big) - 1] = '\0';
+    big[0]               = '{';
+    big[1]               = '}';
+    prv_theme_file("big.json", big);
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor, "dev.themeFiles().files.map((f) => `${f.file}:${f.size}`).sort().join()"),
+        "big.json:69999,dusk.json:47");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(dev.themeFiles().files[0].modified > 1.7e12)"),
+                      "true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.themeFile('dusk.json')"), dusk);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(dev.themeFile('big.json'))"), "undefined");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(dev.themeFile('notes.txt'))"), "undefined");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(dev.themeFile('../editor.json'))"), "undefined");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(dev.themeFile('.hidden.json'))"), "undefined");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(dev.themeFile('con.json'))"), "undefined");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(dev.themeFile('COM1.json'))"), "undefined");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "try { dev.themeFile(1); 'no' } catch (e) { e.name }"),
+                      "TypeError");
+
+    // The editor looks at the folder about once a second, and lists Dusk after a line
+    prv_host_frames(host, 62);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "themeFiles.ownThemes().map((t) => t.name).join()"),
+                      "big,Dusk");
+    prv_click_button(editor, "settings:4");
+    // The open menu casts a shadow in the theme's colour for it
+    DTR_ASSERT(prv_count_in(layer, (int[4]){0, 0, 960, 500}, prv_role(editor, "shadow")) > 0);
+    prv_click_button(editor, "settings:4:menu:5");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.themeSetting(), st.msg].join()"),
+                      "dusk.json,Theme: Dusk");
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(editor, "back")], (int64_t)0x102030FFu);
+    // Its text is readable: nothing is said beside THEME
+    prv_frames(editor, 1);
+    prv_area(editor, "settings:row:4", row);
+    DTR_ASSERT_EQ_INT(prv_count_in(layer, row, prv_role(editor, "warning")), 0);
+
+    // Saved again with text too faint to read: used at once, and said
+    prv_theme_file("dusk.json",
+                   "{\"name\": \"Dusk\", \"colors\": {\"back\": \"#203040\", \"textDim\": "
+                   "\"#555555\"}}");
+    prv_host_frames(host, 62);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(editor, "back")], (int64_t)0x203040FFu);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "themeFiles.themeProblem('dusk.json')"),
+                      "Dusk: textDim on back is 1.8 to 1. 4.5 is asked for.");
+    prv_frames(editor, 1);
+    DTR_ASSERT(prv_count_in(layer, row, prv_role(editor, "warning")) > 0);
+
+    // The choice is kept as the file's name, and read again as the editor starts
+    DTR_ASSERT(strstr(prv_settings_file(), "\"theme\": \"dusk.json\"") != NULL);
+    dtr_host_destroy(host);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    layer  = editor->graphics->overlay;
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(editor, "back")], (int64_t)0x203040FFu);
+
+    // A file that is gone is Dark until it is back, and the setting says so
+    prv_no_themes();
+    prv_host_frames(host, 62);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(editor, "back")], (int64_t)0x0B0D12FFu);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "themeFiles.themeProblem(settings.themeSetting())"),
+                      "dusk.json is not in the themes folder. Dark is used");
+
+    dtr_host_destroy(host);
+    (void)SDL_RemovePath(EDITOR_UI_SETTINGS_DIR "/editor.json");
     DTR_PASS();
 }
 
@@ -21480,6 +21636,7 @@ int main(void)
     DTR_RUN_TEST(test_palette_editing);
     DTR_RUN_TEST(test_theme_colours);
     DTR_RUN_TEST(test_theme_setting);
+    DTR_RUN_TEST(test_theme_files);
     DTR_RUN_TEST(test_colour_picker);
     DTR_RUN_TEST(test_help_covers_the_content);
     DTR_RUN_TEST(test_help_lists_the_keys);

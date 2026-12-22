@@ -684,6 +684,87 @@ bool dtr_cart_fs_is_cart_file(const char *path)
     return path != NULL && (prv_has_ext(path, ".dithr") || prv_has_ext(path, ".png"));
 }
 
+// Whether a character separates the folders of a path, on any system
+static bool prv_is_sep(char chr)
+{
+    return chr == '/' || chr == '\\';
+}
+
+bool dtr_cart_fs_file_url(const char *path, char *out, size_t out_size)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    const char       *start;
+    size_t            len;
+
+    if (path == NULL || out == NULL || out_size == 0) {
+        return false;
+    }
+    // A share's path (\\server\share) is file://server/share; a drive's, file:///C:/
+    if (prv_is_sep(path[0]) && prv_is_sep(path[1])) {
+        start = "file:";
+    } else {
+        start = prv_is_sep(path[0]) ? "file://" : "file:///";
+    }
+    len = SDL_strlcpy(out, start, out_size);
+    for (const char *at = path; *at != '\0' && len < out_size; ++at) {
+        unsigned char byte = (unsigned char)*at;
+
+        if (byte == '\\') {
+            byte = '/';
+        }
+        if (SDL_isalnum(byte) || SDL_strchr("-._~/:", byte) != NULL) {
+            if (len + 1 >= out_size) {
+                len = out_size;
+                break;
+            }
+            out[len++] = (char)byte;
+        } else {
+            if (len + 3 >= out_size) {
+                len = out_size;
+                break;
+            }
+            out[len++] = '%';
+            out[len++] = hex[byte >> 4];
+            out[len++] = hex[byte & 15];
+        }
+    }
+    if (len >= out_size) {
+        // Nothing half written
+        out[0] = '\0';
+        return false;
+    }
+    out[len] = '\0';
+    return true;
+}
+
+bool dtr_cart_fs_folder_link(const char *path, char *out, size_t out_size)
+{
+    char full[1024];
+
+    if (out == NULL || out_size == 0) {
+        return false;
+    }
+    out[0] = '\0';
+    if (!dtr_cart_fs_absolute(path, full, sizeof(full))) {
+        return false;
+    }
+#if defined(_WIN32)
+    // ShellExecute opens a folder's path; it would read a link's %XX in the code page
+    if (SDL_strlcpy(out, full, out_size) >= out_size) {
+        out[0] = '\0';
+        return false;
+    }
+    for (char *at = out; *at != '\0'; ++at) {
+        if (*at == '/') {
+            *at = '\\';
+        }
+    }
+    return true;
+#else
+    return dtr_cart_fs_file_url(full, out, out_size);
+#endif
+}
+
 typedef struct prv_find_state {
     const char *dir;
     char       *found;

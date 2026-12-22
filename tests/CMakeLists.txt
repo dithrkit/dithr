@@ -195,7 +195,8 @@ if (NOT EMSCRIPTEN)
                 "waves=Waves" "json_text=JsonText" "fonts=Fonts" "complete=Complete" "code_text=CodeText"
                 "call_args=CallArgs" "api_page=ApiPage" "outline_text=OutlineText" "object_props=ObjectProps"
                 "asset_rules=AssetRules" "name_rules=NameRules" "music_song=MusicSong" "color_math=ColorMath"
-                "goto_find=GotoFind" "perf_data=PerfData" "uses_rules=UsesRules"
+                "goto_find=GotoFind" "perf_data=PerfData" "uses_rules=UsesRules" "contrast=Contrast"
+                "theme_files=ThemeFiles"
                        "uikit/index=Uikit")
             string(REPLACE "=" ";" _parts "${_pair}")
             list(GET _parts 0 _src)
@@ -216,6 +217,12 @@ if (NOT EMSCRIPTEN)
             endif()
             if (_mod STREQUAL "outline_text")
                 list(APPEND _mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/code_text.ts")
+            endif()
+            if (_mod STREQUAL "theme_files")
+                file(GLOB _kit_sources CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/packages/editor/src/uikit/*.ts")
+                list(APPEND _mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/contrast.ts"
+                                         "${PROJECT_SOURCE_DIR}/packages/editor/src/themes.ts"
+                                         ${_kit_sources})
             endif()
             if (_mod STREQUAL "api_page")
                 list(APPEND _mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/api_text.ts")

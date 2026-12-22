@@ -318,7 +318,7 @@ export function drawList(): void {
     rowsAt = { x: box.x, y: box.y + 1 + (under ? 0 : footH), w: box.w, h: shows * size.line };
     list.top = clamp(list.top, 0, items.length - shows);
 
-    kit.fill({ ...box, x: box.x + 2, y: box.y + 2 }, theme.back);
+    kit.fill({ ...box, x: box.x + 2, y: box.y + 2 }, theme.shadow);
     kit.fill(box, theme.raised);
     for (let row = 0; row < shows; row++) {
         const item = items[list.top + row];

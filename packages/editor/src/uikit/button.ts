@@ -18,6 +18,8 @@ export interface ButtonOpts extends ControlOpts {
     on?: boolean;
     /** A picture before the label, or alone when the label is empty. */
     icon?: Icon;
+    /** The picture after the label instead: a drop-down's arrow. */
+    iconAfter?: boolean;
     /** Show the key after the label: `PLAY · F5`. */
     showKey?: boolean;
 }
@@ -92,14 +94,19 @@ export function drawButton(
     const iconW = opts.icon ? size.icon : 0;
     const wide = iconW + (opts.icon && shown ? size.gap : 0) + textW(shown);
     let left = rect.x + Math.floor((rect.w - wide) / 2);
-    if (opts.icon) {
+    const drawIcon = (icon: Icon): void => {
         const top = rect.y + Math.floor((rect.h - size.icon) / 2);
-        for (const [runX, runY, len] of opts.icon) {
+        for (const [runX, runY, len] of icon) {
             gfx.line(left + runX, top + runY, left + runX + len - 1, top + runY, ink(col));
         }
         left += iconW + size.gap;
-    }
+    };
+    if (opts.icon && !opts.iconAfter) drawIcon(opts.icon);
     if (shown) print(shown, left, textMid(rect.y, rect.h), col);
+    if (opts.icon && opts.iconAfter) {
+        left += textW(shown) + (shown ? size.gap : 0);
+        drawIcon(opts.icon);
+    }
     drawingOnOn(was);
 }
 

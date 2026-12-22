@@ -225,7 +225,7 @@ export function drawHint(): void {
     if (list && box.y < list.y + list.h && list.y < box.y + box.h) return;
 
     hint.shown = true;
-    kit.fill({ ...box, x: box.x + 2, y: box.y + 2 }, theme.back);
+    kit.fill({ ...box, x: box.x + 2, y: box.y + 2 }, theme.shadow);
     kit.fill(box, theme.raised);
     kit.edge(box, theme.edgeStrong);
     for (const { text: piece, x, row, lit } of pieces) {

@@ -1459,7 +1459,10 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
     host->game          = -1;
     host->rate          = -1; // Not yet set: the first frame sets the hint
     host->frame_ns      = SDL_NS_PER_SECOND / 60;
-    prog                = &host->programs[DTR_HOST_MAIN];
+#if DEV_BUILD
+    host->open_url = SDL_OpenURL;
+#endif
+    prog = &host->programs[DTR_HOST_MAIN];
     if (options != NULL) {
         prog->options = *options;
     }

@@ -260,6 +260,19 @@ static void test_perf_data(void)
 static void test_uses_rules(void)
 {
     prv_run_js_test_with("test_uses_rules.js", "uses_rules");
+    DTR_PASS();
+}
+
+static void test_contrast(void)
+{
+    prv_run_js_test_with("test_contrast.js", "contrast");
+    DTR_PASS();
+}
+
+static void test_theme_files(void)
+{
+    prv_run_js_test_with("test_theme_files.js", "theme_files");
+    DTR_PASS();
 }
 
 static void test_outline_text(void)
@@ -313,6 +326,8 @@ int main(void)
     DTR_RUN_TEST(test_name_rules);
     DTR_RUN_TEST(test_perf_data);
     DTR_RUN_TEST(test_uses_rules);
+    DTR_RUN_TEST(test_contrast);
+    DTR_RUN_TEST(test_theme_files);
     DTR_RUN_TEST(test_outline_text);
     DTR_RUN_TEST(test_goto_find);
     DTR_RUN_TEST(test_sprite_frames);
