@@ -7,7 +7,15 @@
 // field had when it took them, and a press elsewhere keeps what was typed. Built on the engine's ui.textField, which
 // knows nothing of chosen text or of the clipboard: those are added here.
 
-import { ControlOpts, appeared, blocked, control, focus, setFocus } from './core.js';
+import {
+    ControlOpts,
+    appeared,
+    blocked,
+    control,
+    focus,
+    setFocus,
+    sideArrowsGone,
+} from './core.js';
 import { charW, cutText, edge, fill, print, textMid, textW } from './text.js';
 import { theme } from './theme.js';
 
@@ -124,8 +132,10 @@ function editKeys(text: string, opts: FieldOpts): Edit {
         } else {
             // An arrow key goes to an end of what is chosen; with Shift it moves the caret
             let next = -1;
-            if (key.btnr(key.LEFT)) next = shift ? Math.max(0, caret - 1) : from;
-            else if (key.btnr(key.RIGHT)) next = shift ? Math.min(text.length, caret + 1) : upto;
+            const sides = !sideArrowsGone();
+            if (sides && key.btnr(key.LEFT)) next = shift ? Math.max(0, caret - 1) : from;
+            else if (sides && key.btnr(key.RIGHT))
+                next = shift ? Math.min(text.length, caret + 1) : upto;
             else if (key.btnp(key.HOME)) next = 0;
             else if (key.btnp(key.END)) next = text.length;
             if (next >= 0) {
@@ -139,6 +149,9 @@ function editKeys(text: string, opts: FieldOpts): Edit {
     limits.caret = caret;
     if (opts.max !== undefined) limits.max = opts.max;
     const edit = ui.textField(text, limits);
+    // Left and Right that the caller took leave the caret where it was
+    const kept = sideArrowsGone() && !edit.changed && (key.btnr(key.LEFT) || key.btnr(key.RIGHT));
+    if (kept) return { text, entered: edit.submitted, cancelled: edit.cancelled };
     // Shift with a key that only moves the caret chooses the text it passes
     if (!shift || edit.changed) anchor = edit.caret;
     caret = edit.caret;
