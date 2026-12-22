@@ -29,7 +29,10 @@ export const S_SWITCH_ON = 260;
 export const S_CHEST_OPEN = 262;
 export const S_SCONCE_OFF = 277;
 export const S_SCONCE_ON = 278;
-/** A grave filled in: two sprites wide and four tall on the sheet, as the open grave is. */
+/** The great headstone, two sprites by two. */
+export const S_GREAT_STONE = 48;
+/** An open grave, two sprites wide and four tall on the sheet, and one filled in. */
+export const S_GRAVE_OPEN = 80;
 export const S_GRAVE_FILLED = 323;
 
 // What the night raises
