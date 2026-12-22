@@ -35,7 +35,7 @@ function drawBox(box: DithrRect): void {
     gfx.fillp(0);
     fill({ x: box.x + 3, y: box.y + 3, w: box.w, h: box.h }, theme.back);
     fill(box, theme.panel);
-    edge(box, theme.popEdge);
+    edge(box, theme.edgeStrong);
 }
 
 /** A box of a size in the middle of the screen. */

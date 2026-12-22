@@ -7,7 +7,7 @@
 
 import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
-import { FOOTBG, MAP_ZOOM_MAX, TAB_MAP, TAB_SPRITES, UI_BLUE, UI_DARK_GREY } from './config.js';
+import { FOOTBG, MAP_ZOOM_MAX, TAB_MAP, TAB_SPRITES } from './config.js';
 import { fileThere, readText, writeWith } from './fileio.js';
 import { MOD_NAME, mapOpenZoom, modKey, status } from './helpers.js';
 import { drawFooterText, drawStatus, hint, hintOver } from './hint.js';
@@ -1285,14 +1285,14 @@ function drawStripMarks(shell: Shell, scroll: StripScroll): void {
         if (other && !other.cells) {
             const row = Math.floor(other.tile / sheetCols);
             const col = other.tile % sheetCols;
-            outlineInStrip(shell, scroll, col, row, other.w, other.h, UI_DARK_GREY);
+            outlineInStrip(shell, scroll, col, row, other.w, other.h, kit.theme.textOff);
         }
         const stamp = st.mapStampRect;
         if (st.mapLeft !== 'sheet') return;
         if (stamp) {
             const w = stamp.x1 - stamp.x0 + 1;
             const h = stamp.y1 - stamp.y0 + 1;
-            outlineInStrip(shell, scroll, stamp.x0, stamp.y0, w, h, UI_BLUE);
+            outlineInStrip(shell, scroll, stamp.x0, stamp.y0, w, h, kit.theme.mark1);
         } else {
             const col = st.mapTile % sheetCols;
             outlineInStrip(shell, scroll, col, Math.floor(st.mapTile / sheetCols));

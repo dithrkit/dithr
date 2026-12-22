@@ -4,27 +4,7 @@
 // numbers, five rows of values, the pitches as bars and the volumes as bars.
 // It is drawn here, and tells which note and which value is under a point.
 
-import {
-    BG,
-    FG,
-    GUTFG,
-    UI_BLACK,
-    UI_BLUE,
-    UI_DARK_BLUE,
-    UI_DARK_GREEN,
-    UI_DARK_GREY,
-    UI_DARK_PURPLE,
-    UI_GREEN,
-    UI_LIGHT_GREY,
-    UI_ORANGE,
-    UI_PANEL,
-    UI_PINK,
-    UI_RAISED,
-    UI_RED,
-    UI_SHADE,
-    UI_WHITE,
-    UI_YELLOW,
-} from './config.js';
+import { BG, FG, GUTFG } from './config.js';
 import { fillRect } from './layout.js';
 import { NUM_ROWS, ROW_H, ROW_NOTE, ROW_OCT, ROW_VOL, ROW_WAVE, sfxBoard } from './sfx_layout.js';
 import type { SfxBoard } from './sfx_layout.js';
@@ -48,14 +28,14 @@ import * as kit from './uikit/index.js';
 
 /** The colour of each wave: its picture in BRUSH, and the cap of its notes. */
 const WAVE_COLORS = [
-    UI_ORANGE, // triangle
-    UI_WHITE, // tiltsaw
-    UI_RED, // saw
-    UI_GREEN, // square
-    UI_PINK, // pulse
-    UI_BLUE, // organ
-    UI_LIGHT_GREY, // noise
-    UI_YELLOW, // phaser
+    kit.theme.mark2, // triangle
+    kit.theme.text, // tiltsaw
+    kit.theme.error, // saw
+    kit.theme.mark5, // square
+    kit.theme.mark4, // pulse
+    kit.theme.mark1, // organ
+    kit.theme.textDim, // noise
+    kit.theme.mark6, // phaser
 ];
 
 /** The colour of a wave: those of the cart's own have the same eight, and a dashed cap. */
@@ -241,7 +221,13 @@ export function drawLength(rect: DithrRect, data: SfxData): void {
 
 /** The label and the colour of each row. */
 const ROW_LABELS = ['Note', 'Oct', 'Wave', 'Vol', 'Fx'];
-const ROW_COLORS = [UI_BLUE, UI_BLUE, UI_GREEN, UI_ORANGE, UI_PINK];
+const ROW_COLORS = [
+    kit.theme.mark1,
+    kit.theme.mark1,
+    kit.theme.mark5,
+    kit.theme.mark2,
+    kit.theme.mark4,
+];
 
 /** Draw the loop: a bar over its notes, and over the others how often they are heard. */
 function drawLoop(board: SfxBoard, data: SfxData): void {
@@ -260,11 +246,11 @@ function drawLoop(board: SfxBoard, data: SfxData): void {
     const bar = { ...row, x: loop.x + loopStart * colW, w: (loopEnd - loopStart + 1) * colW - 1 };
     note(0, loopStart, 'plays once');
     note(loopEnd + 1, NUM_NOTES, 'never plays');
-    fillRect(bar, UI_DARK_GREEN);
-    fillRect({ ...bar, w: 2 }, UI_GREEN);
-    fillRect({ ...bar, x: bar.x + bar.w - 2, w: 2 }, UI_GREEN);
+    fillRect(bar, kit.theme.over);
+    fillRect({ ...bar, w: 2 }, kit.theme.ok);
+    fillRect({ ...bar, x: bar.x + bar.w - 2, w: 2 }, kit.theme.ok);
     if (bar.w < 14) return;
-    kit.drawRuns(LOOP_MARK, bar.x + 4, bar.y + 2, UI_WHITE);
+    kit.drawRuns(LOOP_MARK, bar.x + 4, bar.y + 2, kit.theme.text);
     const text = `${noteNumber(loopStart)} to ${noteNumber(loopEnd)}`;
     if (kit.textW(text) + 18 <= bar.w) {
         kit.label({ x: bar.x + 14, y: bar.y, w: bar.w - 16, h: bar.h }, text);
@@ -288,8 +274,8 @@ function drawValues(board: SfxBoard, data: SfxData, playing: number): void {
         const heard = isHeard(data, at);
         const here = at === st.sfxNote;
 
-        if (at === playing) fillRect(column, UI_DARK_BLUE);
-        else if (chosen && at >= chosen.from && at <= chosen.to) fillRect(column, UI_RAISED);
+        if (at === playing) fillRect(column, kit.theme.bar);
+        else if (chosen && at >= chosen.from && at <= chosen.to) fillRect(column, kit.theme.over);
         const number = noteNumber(at);
         // With no room for them all, every other one, and the cursor's in place of those beside it
         if (!narrow || here || (at % 2 === 0 && Math.abs(at - st.sfxNote) > 1)) {
@@ -304,7 +290,7 @@ function drawValues(board: SfxBoard, data: SfxData, playing: number): void {
             const cell = { x, y: rows.y + row * ROW_H, w: colW - 1, h: ROW_H };
             const cursor = here && row === st.sfxField;
             const text = valueText(note, row);
-            if (cursor) fillRect(cell, UI_DARK_PURPLE);
+            if (cursor) fillRect(cell, kit.theme.on);
             const col = note.pitch === 0 || !heard ? kit.theme.textOff : ROW_COLORS[row];
             kit.print(text, middle(text), kit.textMid(cell.y, ROW_H), cursor ? FG : col);
         }
@@ -313,9 +299,9 @@ function drawValues(board: SfxBoard, data: SfxData, playing: number): void {
 
 /** The colours of the part of a bar that is the note, and of one that is never heard. */
 function barColor(at: number, playing: number, heard: boolean): number {
-    if (at === playing) return UI_GREEN;
-    if (at === st.sfxNote) return UI_WHITE;
-    return heard ? UI_BLUE : UI_DARK_BLUE;
+    if (at === playing) return kit.theme.ok;
+    if (at === st.sfxNote) return kit.theme.text;
+    return heard ? kit.theme.mark1 : kit.theme.textOff;
 }
 
 /** Fill the part of the pitches or of the volumes that goes round, and the notes selected. */
@@ -326,11 +312,11 @@ function drawGround(rect: DithrRect, colW: number, data: SfxData): void {
     if (hasLoop(data)) {
         const { loopStart, loopEnd } = data;
         const wide = (loopEnd - loopStart + 1) * colW;
-        fillRect({ ...rect, x: rect.x + loopStart * colW, w: wide }, UI_SHADE);
+        fillRect({ ...rect, x: rect.x + loopStart * colW, w: wide }, kit.theme.raised);
     }
     if (chosen) {
         const wide = (chosen.to - chosen.from + 1) * colW;
-        fillRect({ ...rect, x: rect.x + chosen.from * colW, w: wide }, UI_RAISED);
+        fillRect({ ...rect, x: rect.x + chosen.from * colW, w: wide }, kit.theme.over);
     }
 }
 
@@ -345,7 +331,7 @@ function drawPitches(board: SfxBoard, data: SfxData, playing: number): void {
     const every = Math.max(1, Math.ceil(kit.size.line / apart));
     for (let oct = 0; oct <= OCT_MAX; oct++) {
         const y = pitchTop(pitches, makePitch(0, oct) - 1);
-        if (oct > 0) gfx.line(pitches.x, y, pitches.x + pitches.w - 1, y, UI_RAISED);
+        if (oct > 0) gfx.line(pitches.x, y, pitches.x + pitches.w - 1, y, kit.theme.edge);
         if (oct % every === 0) {
             const rect = { x: pitches.x - 36, y: y - 6, w: 34, h: 11 };
             kit.label(rect, `C${oct}`, { kind: 'dim' });
@@ -358,7 +344,7 @@ function drawPitches(board: SfxBoard, data: SfxData, playing: number): void {
         const heard = isHeard(data, at);
         const below = note.pitch < MIN_PITCH;
         const top = below ? floor - 2 : pitchTop(pitches, note.pitch);
-        const cap = heard ? waveColor(note.waveform) : UI_DARK_GREY;
+        const cap = heard ? waveColor(note.waveform) : kit.theme.textOff;
 
         // One with no volume is its cap alone
         if (note.volume > 0) {
@@ -366,12 +352,12 @@ function drawPitches(board: SfxBoard, data: SfxData, playing: number): void {
         }
         drawCap(x, top, wide, note.waveform, cap);
         const markX = x + ((wide - 5) >> 1);
-        if (below) kit.drawRuns(BELOW, markX, top - 5, heard ? UI_ORANGE : UI_DARK_GREY);
+        if (below) kit.drawRuns(BELOW, markX, top - 5, heard ? kit.theme.mark2 : kit.theme.textOff);
         kit.drawRuns(
             FX_MARKS[note.effect],
             markX,
             top - (below ? 12 : 7),
-            heard ? UI_PINK : UI_DARK_GREY,
+            heard ? kit.theme.mark4 : kit.theme.textOff,
         );
     });
 }
@@ -389,9 +375,9 @@ function drawVolumes(board: SfxBoard, data: SfxData, playing: number): void {
         const high = Math.round((note.volume * volumes.h) / 7);
         const heard = isHeard(data, at);
         const bar = { x, y: floor - high, w: colW - 2, h: high };
-        fillRect(bar, at === playing ? UI_GREEN : heard ? UI_DARK_GREY : UI_PANEL);
+        fillRect(bar, at === playing ? kit.theme.ok : heard ? kit.theme.textOff : kit.theme.panel);
         const cap = { ...bar, y: Math.min(bar.y, floor - 2), h: 2 };
-        fillRect(cap, heard ? UI_ORANGE : UI_DARK_GREY);
+        fillRect(cap, heard ? kit.theme.mark2 : kit.theme.textOff);
     });
 }
 
@@ -399,7 +385,7 @@ function drawVolumes(board: SfxBoard, data: SfxData, playing: number): void {
 export function drawBoard(rect: DithrRect, data: SfxData, playing: number): void {
     const board = sfxBoard(rect);
 
-    fillRect(rect, UI_PANEL);
+    fillRect(rect, kit.theme.panel);
     kit.label({ x: board.loop.x - 36, y: board.loop.y, w: 34, h: ROW_H - 2 }, 'Loop', {
         kind: 'dim',
     });
@@ -427,12 +413,15 @@ export function drawAim(rect: DithrRect): void {
         const left = x + colW + wide <= pitches.x + pitches.w ? x + colW : x - wide - 1;
         const high = kit.size.line;
         const boxY = Math.min(Math.max(top - (high >> 1), pitches.y), pitches.y + pitches.h - high);
-        fillRect({ x, y: top, w: colW - 2, h: 1 }, UI_WHITE);
-        fillRect({ x: left, y: boxY, w: wide, h: high }, UI_BLACK);
+        fillRect({ x, y: top, w: colW - 2, h: 1 }, kit.theme.text);
+        fillRect({ x: left, y: boxY, w: wide, h: high }, kit.theme.back);
         kit.print(text, left + 2, kit.textMid(boxY, high), GUTFG);
     } else if (over(volumes)) {
         const x = volumes.x + Math.floor((mx - volumes.x) / colW) * colW;
         const top = volumes.y + volumes.h - Math.round((volumeAt(volumes, my) * volumes.h) / 7);
-        fillRect({ x, y: Math.min(top, volumes.y + volumes.h - 1), w: colW - 2, h: 1 }, UI_WHITE);
+        fillRect(
+            { x, y: Math.min(top, volumes.y + volumes.h - 1), w: colW - 2, h: 1 },
+            kit.theme.text,
+        );
     }
 }

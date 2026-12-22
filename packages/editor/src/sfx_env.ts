@@ -4,7 +4,7 @@
 // handles and as four numbers, in percent. One envelope shapes every note of
 // the sound, on top of the volume each note has.
 
-import { BG, UI_LIGHT_GREY, UI_RAISED, UI_WHITE } from './config.js';
+import { BG } from './config.js';
 import { paneRow } from './pane_layout.js';
 import { envCorners, envPercent, hasEnv } from './sfx_notes.js';
 import type { EnvPart, SfxData } from './sfx_notes.js';
@@ -116,15 +116,15 @@ function drawLine(box: DithrRect, data: SfxData, disabled: boolean): EnvAsk['env
     kit.fill(box, BG);
     gfx.polyfill(
         line.flatMap((place) => [place.x, place.y]),
-        UI_RAISED,
+        kit.theme.over,
     );
     for (let i = 1; i < line.length; i++) {
-        gfx.line(line[i - 1].x, line[i - 1].y, line[i].x, line[i].y, UI_LIGHT_GREY);
+        gfx.line(line[i - 1].x, line[i - 1].y, line[i].x, line[i].y, kit.theme.textDim);
     }
     const hot = drag?.handle ?? (res.hover ? handleAt(places, x, y) : -1);
     places.forEach((place, at) => {
         const grip = { x: place.x - 2, y: place.y - 2, w: 5, h: 5 };
-        kit.fill(grip, at === hot && !disabled ? UI_WHITE : UI_LIGHT_GREY);
+        kit.fill(grip, at === hot && !disabled ? kit.theme.text : kit.theme.textDim);
     });
     return ask;
 }

@@ -347,11 +347,11 @@ export function drawList(): void {
     if (footH) {
         const footY = under ? rowsAt.y + rowsAt.h : box.y + 1;
         const ruleY = under ? footY : footY + footH - 1;
-        gfx.line(box.x, ruleY, box.x + box.w - 1, ruleY, theme.popEdge);
+        gfx.line(box.x, ruleY, box.x + box.w - 1, ruleY, theme.edgeStrong);
         foot.forEach((call, row) => {
             const y = footY + FOOT_PAD + row * size.line;
             kit.print(call, box.x + size.pad, kit.textMid(y, size.line), theme.text);
         });
     }
-    kit.edge(box, theme.popEdge);
+    kit.edge(box, theme.edgeStrong);
 }

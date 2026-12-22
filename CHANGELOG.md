@@ -213,6 +213,11 @@ larger cart file and names its largest files: make them smaller, or leave some o
   `dithrkit export` refuses to write one, counting the picture, where it allowed 16 MiB
   without it, and `dithrkit unpack` refuses one too. The limits on what a cart holds
   unpacked are the same: 32 MiB a file, 64 MiB in all and 4096 entries.
+- **The editor is drawn in the wireframes' colours.** Its panes are blue-greys, and every
+  tab asks for a colour by what it is for (30 roles: surfaces, lines, text, states, six
+  marks, tips, code and shade), never by number. The roles' colours are the interface
+  layer's own, after its fixed 16, so a theme can change them all; Dark is the first.
+  The colour picker's square is 13 cells across, not 14, to leave them room.
 - **The console's CLEAR is a bin.** The right of the panel's head has pictures only: the
   funnel, the bin on CONSOLE, the two buttons of PERFORMANCE, and the cross.
 - **Breaking:** **A sprite sheet is at most 1024×1024 pixels.** It was 4096×4096. A

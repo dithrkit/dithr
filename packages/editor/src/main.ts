@@ -92,6 +92,7 @@ import { syncMusic } from './music_play.js';
 import { syncNames } from './sound_names.js';
 
 import { markUnloaded, unloadedPaths } from './unloaded.js';
+import { DARK, useTheme } from './themes.js';
 
 // ─── Text input event handler ────────────────────────────────────────────────
 
@@ -181,6 +182,8 @@ function initEditor(): void {
     // Text is measured in the font, so it is chosen first, with the settings
     // that size the code's text and the window
     useFont(UI_FONT);
+    // Every role's colour, before anything is drawn
+    useTheme(DARK);
     loadUserSettings();
     loadSharedSettings();
     sys.textInput(true);

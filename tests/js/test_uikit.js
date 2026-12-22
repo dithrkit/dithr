@@ -385,7 +385,7 @@ var R = ui.rect(10, 10, 60, 14);
     point(12, 12);
     res = frame(scene());
     assert(res.hover && !res.pressed);
-    assertEq(fillAt(12, 12), T.hover);
+    assertEq(fillAt(12, 12), T.over);
 
     point(12, 12, true);
     res = frame(scene());
@@ -402,12 +402,12 @@ var R = ui.rect(10, 10, 60, 14);
     frame(scene({ on: true }));
     assertEq(fillAt(12, 12), T.on);
     frame(scene({ kind: "accent" }));
-    assertEq(fillAt(12, 12), T.accent);
+    assertEq(fillAt(12, 12), T.ok);
     frame(scene({ kind: "danger" }));
     assertEq(fillAt(12, 12), T.raised);
     point(12, 12);
     frame(scene({ kind: "danger" }));
-    assertEq(fillAt(12, 12), T.danger);
+    assertEq(fillAt(12, 12), T.error);
 
     // Disabled: dim, with a hover for its tip, and no press
     res = click(12, 12, scene({ disabled: true }));
@@ -434,7 +434,7 @@ var R = ui.rect(10, 10, 60, 14);
     frame(function () {
         kit.button("i", R, "", { icon: [[0, 0, 12]], name: "Pen" });
     });
-    assertEq(fillAt(12, 12), T.hover);
+    assertEq(fillAt(12, 12), T.over);
     point(200, 200);
 })();
 
@@ -1047,7 +1047,7 @@ function fillIndex(x, y, col) {
     point(300, 300);
     frame(scene);
     assertEq(printed(), "lamp");
-    assertEq(edgeCol(), T.edge, "a field keeps a thin edge");
+    assertEq(edgeCol(), T.edgeStrong, "a field keeps a thin edge");
     assert(!last.focused && !kit.typing());
 
     // A press gives it the keys and puts the caret where the press was:
@@ -1081,7 +1081,7 @@ function fillIndex(x, y, col) {
     ptr.clicks = 2;
     click(20, 15, scene);
     ptr.clicks = 1;
-    assert(fillIndex(16, 15, T.select) >= 0, "what is chosen is lit");
+    assert(fillIndex(16, 15, T.held) >= 0, "what is chosen is lit");
     typing.push({ text: "oil" });
     frame(scene);
     assertEq(text, "oil");
@@ -1159,7 +1159,7 @@ function fillIndex(x, y, col) {
     frame(scene);
     assertEq(
         drawn.filter(function (op) {
-            return op[0] === "fill" && op[5] === T.select && op[1] === 14 && op[3] === 37;
+            return op[0] === "fill" && op[5] === T.held && op[1] === 14 && op[3] === 37;
         }).length,
         1,
     );
@@ -1603,7 +1603,7 @@ function fillIndex(x, y, col) {
     assertEq(fillAt(54, 12), -1, "the bar shows through");
     point(57, 15);
     frame(scene);
-    assertEq(fillAt(54, 12), T.hover);
+    assertEq(fillAt(54, 12), T.over);
 
     // A tab set apart has a gap before it, with a line in it, and its press is its own
     items = ["CODE", "MAP", { label: "GAME", apart: true }];
@@ -1657,7 +1657,7 @@ function fillIndex(x, y, col) {
     var box = function () {
         var found = null;
         drawn.forEach(function (op) {
-            if (op[0] === "edge" && op[5] === T.popEdge) found = op.slice(1, 5);
+            if (op[0] === "edge" && op[5] === T.edgeStrong) found = op.slice(1, 5);
         });
         return found;
     };
@@ -1703,9 +1703,9 @@ function fillIndex(x, y, col) {
     hit(key.DOWN, scene);
     hit(key.DOWN, scene);
     hit(key.DOWN, scene);
-    assertEq(fillAt(110, 155), T.hover, "the keys are on Uses");
+    assertEq(fillAt(110, 155), T.over, "the keys are on Uses");
     hit(key.DOWN, scene);
-    assertEq(fillAt(110, 120), T.hover, "past the last line is the first");
+    assertEq(fillAt(110, 120), T.over, "past the last line is the first");
     hit(key.UP, scene);
     res = hit(key.ENTER, scene);
     assertEq(res.picked, 3);
@@ -1772,7 +1772,7 @@ function fillIndex(x, y, col) {
     var widthOf = function () {
         var found = null;
         drawn.forEach(function (op) {
-            if (op[0] === "edge" && op[5] === T.popEdge) found = op[3] - op[1];
+            if (op[0] === "edge" && op[5] === T.edgeStrong) found = op[3] - op[1];
         });
         return found;
     };
@@ -1911,7 +1911,7 @@ function fillIndex(x, y, col) {
     });
     assertEq(
         drawn.filter(function (op) {
-            return op[0] === "line" && op[5] === T.good;
+            return op[0] === "line" && op[5] === T.ok;
         }).length,
         2,
     );

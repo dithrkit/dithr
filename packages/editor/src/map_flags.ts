@@ -5,16 +5,6 @@
 // of the view says which flags are shown and in which colour, and a press on
 // it opens the list of all 16, to show some and not others.
 
-import {
-    UI_BLUE,
-    UI_GREEN,
-    UI_LIGHT_GREY,
-    UI_ORANGE,
-    UI_PINK,
-    UI_RED,
-    UI_WHITE,
-    UI_YELLOW,
-} from './config.js';
 import { FLAGS, flagLabel } from './flags.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
@@ -23,7 +13,16 @@ import * as kit from './uikit/index.js';
 export const ALL_FLAGS = (1 << FLAGS) - 1;
 
 /** The colours: flags 8 to 15 have those of 0 to 7, and are drawn hollow. */
-const INKS = [UI_PINK, UI_ORANGE, UI_GREEN, UI_YELLOW, UI_BLUE, UI_LIGHT_GREY, UI_RED, UI_WHITE];
+const INKS = [
+    kit.theme.mark4,
+    kit.theme.mark2,
+    kit.theme.mark5,
+    kit.theme.mark6,
+    kit.theme.mark1,
+    kit.theme.textDim,
+    kit.theme.error,
+    kit.theme.text,
+];
 
 /** What a tile of flags 0 to 7 is filled with: a pixel in eight, so that the tile still shows. */
 const DOTS = 0x0401;
@@ -269,7 +268,7 @@ export function drawFlagLine(view: DithrRect, room: number, disabled: boolean): 
     const midY = kit.textMid(rect.y, rect.h);
     let left = rect.x + kit.size.inner;
 
-    kit.fill(rect, (res.hover && !disabled) || listOpen ? kit.theme.hover : kit.theme.panel);
+    kit.fill(rect, (res.hover && !disabled) || listOpen ? kit.theme.over : kit.theme.panel);
     if (text) {
         kit.print(text, left, midY, kit.theme.text);
     } else {
