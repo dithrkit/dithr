@@ -59,6 +59,13 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   holds of its limit, and the game's own markers (`sys.perfBegin`, `sys.perfEnd`). The
   round button in the panel's head stops and starts it, and the button beside it counts
   from now. A game that is paused or stopped leaves its last numbers.
+- **USES, a page of the panel.** USES beside a sprite's number, in the MAP tab's TILE
+  panel, and beside the name of a sound or a pattern lists where that thing is used: the
+  cells of each map layer that have the sprite and the objects drawn with it, the
+  patterns that play the sound, and the lines of the code that draw or play it (a call of
+  `gfx.spr`, `gfx.sprRot`, `gfx.sprAffine`, `sfx.play` or `mus.play` that starts with a
+  number, a name in quotes, or a constant that is one). The uses are in groups that fold,
+  and a press on a row goes to the cell, the pattern or the line.
 - **The time of a frame on the GAME tab's bar.** While PERFORMANCE measures, it says beside
   the frames a second the milliseconds the game's code takes in a frame
   (`60 fps · 8.4 ms`). It is a button now:

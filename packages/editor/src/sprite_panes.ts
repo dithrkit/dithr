@@ -20,6 +20,7 @@ import { nextBlock, prevBlock, rowsOn } from './sprite_frames.js';
 import { SWATCH_NAMES, blocks, paletteView, palGrid, swatchSize } from './sprite_layout.js';
 import { ICONS } from './icons.js';
 import * as kit from './uikit/index.js';
+import { usesOf } from './uses_page.js';
 
 /** Between two swatches. */
 const SWATCH_GAP = 2;
@@ -415,6 +416,19 @@ export function drawSpritePane(rect: DithrRect, disabled: boolean): SpriteAsk {
         },
     );
     if (number.changed) ask.sprite = number.value;
+    const uses = kit.button(
+        'sprUses',
+        { x: row.x + kit.stepperW(chars) + gap, y: top, w: kit.buttonW('USES'), h: high },
+        'USES',
+        {
+            name: 'Where the sprite is used',
+            tip: 'The cells of the maps that have it, and the lines of the code that draw it',
+            disabled,
+        },
+    );
+    if (uses.pressed) {
+        usesOf({ kind: 'sprite', index: st.sprSel, w: st.sprSizeW, h: st.sprSizeH });
+    }
 
     const square = st.sprSizeW * tileW() === st.sprSizeH * tileH();
     const turns = [

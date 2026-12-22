@@ -33,6 +33,7 @@ import { nameClash } from './sound_names.js';
 import { st } from './state.js';
 import { ICONS } from './icons.js';
 import * as kit from './uikit/index.js';
+import { usesOf } from './uses_page.js';
 
 // ─── SONG ────────────────────────────────────────────────────────────────────
 
@@ -403,6 +404,16 @@ export function drawPatternPane(rect: DithrRect, disabled: boolean): PatternAsk 
     const { body } = pane;
     const line = kit.size.line;
     const nameAt = kit.formRow(paneRow(body, body.y), 'Name', LABEL_W);
+    // Beside the name, where the pattern is used
+    const usesW = kit.buttonW('USES');
+    nameAt.w -= usesW + kit.size.gap;
+    const uses = kit.button(
+        'musUses',
+        { ...nameAt, x: nameAt.x + nameAt.w + kit.size.gap, w: usesW },
+        'USES',
+        { name: 'Where the pattern is used', tip: 'The lines of the code that play it', disabled },
+    );
+    if (uses.pressed) usesOf({ kind: 'pattern', index: st.musSel, w: 1, h: 1 });
     const clash = nameClash('music', st.musSel);
     const name = kit.textField(MUS_NAME_FIELD, nameAt, musNames[st.musSel], {
         max: SOUND_NAME_MAX,

@@ -25,6 +25,7 @@ import { files } from './project.js';
 import { sheetCols, sheetRows } from './sheet_strip.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
+import { usesOf } from './uses_page.js';
 
 /** The room for the mark at the left of a row: the arrow of the map shown, a layer's dot. */
 const MARK_W = 12;
@@ -504,6 +505,17 @@ export function drawTilePane(rect: DithrRect, disabled: boolean): TileAsk {
         disabled: disabled || !left,
     };
     if (kit.button('mapEditTile', foot, edit, editOpts).pressed) ask.edit = true;
+    const usesAt = { ...foot, x: foot.x + foot.w + kit.size.gap, w: kit.buttonW('USES') };
+    const uses = kit.button('mapTileUses', usesAt, 'USES', {
+        name: 'Where the tile is used',
+        tip: 'The cells of the maps that have it, and the lines of the code that draw it',
+        disabled: disabled || !left,
+    });
+    if (uses.pressed && left) {
+        // Tiles picked from the map are not one block of the sheet
+        const { w, h } = left.cells ? { w: 1, h: 1 } : left;
+        usesOf({ kind: 'sprite', index: left.tile, w, h });
+    }
     return ask;
 }
 
