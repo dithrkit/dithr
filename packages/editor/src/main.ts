@@ -66,7 +66,12 @@ import {
 import { drawFileTabs, drawEditor } from './draw.js';
 import { updateFolds } from './fold.js';
 import { drawNewColors, loadPaletteText, newColorsOpen } from './palette.js';
-import { loadSharedSettings, loadUserSettings, updateSettingsKeys } from './settings.js';
+import {
+    followThemeFiles,
+    loadSharedSettings,
+    loadUserSettings,
+    updateSettingsKeys,
+} from './settings.js';
 import { drawSettingsScreen, questionOpen, updateSettingsScreen } from './settings_screen.js';
 import { filesChanged, filesFocused, renameShown } from './files_pane.js';
 import { drawHelp } from './help.js';
@@ -449,6 +454,7 @@ function restTab(dt: number): void {
 function updateEditor(dt: number): void {
     // Where the frame starts from: a jump in it leaves a mark here
     watchWay();
+    followThemeFiles();
     clearHint();
     updateFolds();
     escTaken = false;

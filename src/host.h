@@ -114,6 +114,9 @@ typedef struct dtr_host {
     int32_t win_height;
 
 #if DEV_BUILD
+    // Opens a link in the system's program for it: SDL_OpenURL, or a test's
+    bool(SDLCALL *open_url)(const char *url);
+
     dtr_dev_log_t      messages; /**< For the editor's console panel (dev.messages) */
     dtr_dev_channel_t *channel;  /**< Lines from dithrkit dev (dtr_host_listen), or NULL */
     FILE              *requests; /**< Where the editor's requests go (dtr_host_ask_on), or NULL */

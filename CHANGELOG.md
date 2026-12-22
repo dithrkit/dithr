@@ -35,6 +35,12 @@ larger cart file and names its largest files: make them smaller, or leave some o
 
 ### Added
 
+- **Themes of your own.** A theme is a JSON file in the `themes` folder beside the
+  editor's settings file. It starts from Dark, Light or High contrast and changes the
+  colours it names, by role. THEME lists your themes after the built-in ones, and its last
+  line opens the folder, making it first. A theme in use changes the editor as soon as its
+  file is saved. Where its text is too faint to read (under 4.5 to 1 against what it is
+  drawn on) or the file has a mistake, the theme is still used and THEME says what is wrong.
 - **The Light and High contrast themes.** THEME, in the WINDOW group of the settings'
   EDITOR page, chooses the editor's colours: DARK, LIGHT for a bright room, or HIGH
   CONTRAST, white on black. It changes every tab at once and is kept for every project.

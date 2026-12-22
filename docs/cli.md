@@ -68,6 +68,9 @@ the operating system's user settings, beside the games' saves:
 | Windows | `%APPDATA%\dithr\editor.json`                     |
 | Linux   | `~/.local/share/dithr/editor.json`                |
 
+Themes of your own are files in the `themes` folder beside it
+([the editor guide](editor.md#settings) has their format).
+
 Settings shared with the project go in the `editor` section of `cart.json`,
 which exports leave out. The editor's settings page (Ctrl+,, or Cmd+, on
 macOS) changes them all, and shows where each is kept. `dithrkit run` and

@@ -16,7 +16,8 @@
 import { readText } from './fileio.js';
 import { CODE_FONT, FONT_SIZES, useCodeFont, useIndent, TAB } from './config.js';
 import { ensureVisible, modKey, status } from './helpers.js';
-import { themeById, useTheme } from './themes.js';
+import { themeFor, readThemeFiles, watchThemeFiles } from './theme_files.js';
+import { useTheme } from './themes.js';
 
 /** The code font's size until one is chosen. */
 export const DEFAULT_CODE_FONT: DithrFontSize = 'sm';
@@ -118,7 +119,9 @@ export function loadUserSettings(): void {
     uiScale = isUiScale(userSettings.uiScale) ? userSettings.uiScale : 0;
     if (uiScale !== 0) dev.uiScale(uiScale);
     themeId = typeof userSettings.theme === 'string' ? userSettings.theme : 'dark';
-    useTheme(themeById(themeId).colours);
+    // One of your own is read from its file first
+    readThemeFiles();
+    useTheme(themeFor(themeId).colours);
 }
 
 function saveUserSettings(): void {
@@ -150,13 +153,18 @@ export function setUiScale(scale: number): void {
 
 /** Choose the theme, and keep it for every project. */
 export function setThemeSetting(id: string): void {
-    const chosen = themeById(id);
+    const chosen = themeFor(id);
 
     themeId = chosen.id;
     userSettings.theme = themeId;
     useTheme(chosen.colours);
     saveUserSettings();
     status(`Theme: ${chosen.name}`);
+}
+
+/** Follow the themes folder: a theme file saved changes the editor at once. Each frame. */
+export function followThemeFiles(): void {
+    if (watchThemeFiles()) useTheme(themeFor(themeId).colours);
 }
 
 /**

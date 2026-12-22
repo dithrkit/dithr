@@ -458,7 +458,7 @@ function drawTip(source: TipSource): TipShown {
         }
     }
     // Its shadow, then the tip
-    fill({ x: box.x + 2, y: box.y + 2, w: box.w, h: box.h }, theme.back);
+    fill({ x: box.x + 2, y: box.y + 2, w: box.w, h: box.h }, theme.shadow);
     fill(box, theme.tipBack);
     lines.forEach((line, row) => {
         const first = row === 0 && source.title !== '';

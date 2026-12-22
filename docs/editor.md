@@ -498,6 +498,50 @@ sprites, maps and palette keep their own colors.
 
 ![The EDITOR page of the settings in the Light theme](editor/theme-light.png)
 
+**Your own theme** is a file in the `themes` folder, beside the file of your
+settings. The last line of THEME, "Open the themes folder", makes the folder
+and opens it. A file there named `dusk.json` might say:
+
+```json
+{
+    "name": "Dusk",
+    "from": "dark",
+    "colors": {
+        "back": "#101820",
+        "bar": "#2b1d53",
+        "on": "#53257e"
+    }
+}
+```
+
+It starts from a built-in theme (`dark`, `light` or `high-contrast`; Dark if
+it does not say) and changes the colors it names. THEME lists your themes by
+their names, after the built-in ones. While yours is in use, the editor changes
+as soon as you save the file.
+
+The colors are named by what they are for:
+
+| Names                                                    | What they color                                                                     |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `back`, `panel`, `raised`, `over`, `held`, `bar`         | The window, a pane, a control, a control under the pointer, one held down, the bars |
+| `edge`, `edgeStrong`                                     | Lines between panes, and around fields and pop-ups                                  |
+| `text`, `textDim`, `textOff`                             | Text, names beside controls, and what cannot be pressed                             |
+| `on`, `onText`                                           | A chosen row or a switch that is on, and its text                                   |
+| `focus`, `ok`, `error`, `warning`                        | What has the keys, the bright button, errors, warnings                              |
+| `mark1` to `mark6`                                       | Things told apart by color: sound waves, music channels, flags, bracket pairs       |
+| `tipBack`, `tipText`                                     | Tips                                                                                |
+| `codeKeyword`, `codeString`, `codeNumber`, `codeComment` | Code                                                                                |
+| `shadow`                                                 | The shadow under pop-ups and menus                                                  |
+
+Text has to stand out from what it is drawn on. Where it is too faint, or the
+file has a mistake, the theme is still used, and a warning beside THEME says
+what is wrong: `Dusk: textDim on bar is 3.7 to 1. 4.5 is asked for.` That is
+the contrast of the two colors, from 1 (the same) to 21 (black and white), and
+text asks for 4.5. A file with a mistake in its JSON keeps the colors it had
+until it is fixed.
+
+![THEME open, with a theme of your own that has a warning](editor/theme-own.png)
+
 **CART** is a form for what `cart.json` says about the game: its title, author,
 version, app id and description; the size of the game and of its window, how
 the game fills a window of another size, and whether it starts fullscreen, Esc
