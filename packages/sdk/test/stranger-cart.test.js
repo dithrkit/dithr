@@ -66,6 +66,20 @@ for (const command of [["build"], ["run"], ["export", "--cart"]]) {
     });
 }
 
+for (const command of [["build"], ["run"], ["export", "--cart"], ["dev"]]) {
+    test(`${command[0]} refuses a project of a newer format, and writes nothing`, (t) => {
+        const project = writeFiles(tempDir(t), {
+            "cart.json": JSON.stringify({ title: "Newer", code: "dist/main.js", cartFormat: 3 }),
+            "src/main.ts": GAME,
+        });
+        const result = run(project, ...command);
+        assert.equal(result.status, 1, result.stdout + result.stderr);
+        assert.match(result.stderr, /cartFormat 3, made by a newer dithr\. This one opens up to 2/);
+        assert.ok(!fs.existsSync(path.join(project, "dist")));
+        assert.ok(!fs.existsSync(path.join(project, "build")));
+    });
+}
+
 test("dev refuses a code path that leaves dist/, and writes nothing", (t) => {
     const { outer, project } = hostileProject(t);
     const result = run(project, "dev");

@@ -8,10 +8,12 @@ const test = require("node:test");
 
 const {
     CART_FORMAT,
+    checkFormat,
     checkScreen,
     exportedCartJson,
     runtimeFiles,
     isRuntimeFile,
+    readCartJson,
 } = require("../lib/cart-files.js");
 const { cartFileList } = require("../lib/cart-writer.js");
 
@@ -173,6 +175,43 @@ test("runtimeFiles does not take editor settings for file references", (t) => {
     assert.deepEqual(runtimeFiles(dir), ["cart.json", "main.js"]);
 });
 
+test("checkFormat takes the formats the engine runs, and readCartJson checks it", (t) => {
+    for (const cart of [{}, { cartFormat: 0 }, { cartFormat: 1 }, { cartFormat: CART_FORMAT }]) {
+        assert.doesNotThrow(() => checkFormat(cart), JSON.stringify(cart));
+    }
+    assert.throws(
+        () => checkFormat({ cartFormat: CART_FORMAT + 1 }),
+        (error) =>
+            error.code === "CART_FORMAT" &&
+            /made by a newer dithr/.test(error.message) &&
+            /npm install --save-dev @dithrkit\/sdk@latest/.test(error.message),
+    );
+    // As the engine: anything but a whole number of 0 or more is refused, null too
+    for (const cartFormat of [-1, 1.5, "1", null, true, [1]]) {
+        assert.throws(
+            () => checkFormat({ cartFormat }),
+            (error) =>
+                error.code === "CART_FORMAT" && /whole number of 0 or more/.test(error.message),
+            JSON.stringify(cartFormat),
+        );
+    }
+    const { dir } = makeCart(t, { code: "main.js", cartFormat: CART_FORMAT + 1 }, {});
+    assert.throws(() => readCartJson(dir), /made by a newer dithr/);
+});
+
+test("CART_FORMAT is the engine's CONSOLE_CART_FORMAT, and the editor's", () => {
+    const defs = fs.readFileSync(
+        path.join(__dirname, "..", "..", "..", "src", "console_defs.h"),
+        "utf-8",
+    );
+    assert.equal(Number(/#define CONSOLE_CART_FORMAT (\d+)/.exec(defs)[1]), CART_FORMAT);
+    const editor = fs.readFileSync(
+        path.join(__dirname, "..", "..", "editor", "src", "cart_format.ts"),
+        "utf-8",
+    );
+    assert.equal(Number(/export const CART_FORMAT = (\d+);/.exec(editor)[1]), CART_FORMAT);
+});
+
 test("checkScreen takes 64x64 to 640x480, either way up", () => {
     const screen = (width, height) => () => checkScreen({ display: { width, height } });
 
@@ -296,7 +335,7 @@ test("exportedCartJson leaves out the editor section and adds cartFormat", (t) =
     });
     // With its source, the cart can be unpacked and edited
     assert.equal(JSON.parse(exportedCartJson(dir, { source: true })).sealed, undefined);
-    assert.equal(CART_FORMAT, 1);
+    assert.equal(CART_FORMAT, 2);
     assert.ok(exported.endsWith("\n"));
 });
 
@@ -329,10 +368,15 @@ test("the label's art is part of the project, not of the game", (t) => {
     assert.equal(JSON.parse(exportedCartJson(dir, { source: true })).label, "art/label.png");
 });
 
-test("exportedCartJson writes the format a cart.json already gives over", (t) => {
-    const { dir } = makeCart(t, { code: "main.js", cartFormat: 7 }, { "main.js": "game" });
+test("exportedCartJson writes the current format over an older one, and refuses a newer", (t) => {
+    const { dir } = makeCart(t, { code: "main.js", cartFormat: 1 }, { "main.js": "game" });
 
     assert.equal(JSON.parse(exportedCartJson(dir)).cartFormat, CART_FORMAT);
+    fs.writeFileSync(
+        path.join(dir, "cart.json"),
+        JSON.stringify({ code: "main.js", cartFormat: 7 }),
+    );
+    assert.throws(() => exportedCartJson(dir), /made by a newer dithr/);
     fs.writeFileSync(path.join(dir, "cart.json"), "[1]");
     assert.throws(() => exportedCartJson(dir), /must hold an object/);
 });

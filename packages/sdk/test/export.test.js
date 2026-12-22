@@ -53,7 +53,7 @@ test("export --cart builds the code first and writes build/<title>.dithr", (t) =
     assert.match(cart["dist/main.js"], /answer=/);
     assert.doesNotMatch(cart["dist/main.js"], /stale: an old build/);
     const json = JSON.parse(cart["cart.json"]);
-    assert.equal(json.cartFormat, 1);
+    assert.equal(json.cartFormat, 2);
     assert.equal(json.sealed, true);
     assert.equal(json.editor, undefined);
 });

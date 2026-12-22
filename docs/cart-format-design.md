@@ -1,6 +1,6 @@
 # Settling the cart format: design and order of work
 
-Status: **agreed** in December 2026, not begun. It is the roadmap's "a cart format
+Status: **in progress.** Agreed in December 2026. Section 2 is built. It is the roadmap's "a cart format
 that has settled, and then 1.0".
 
 The aim is a promise that can be kept from 1.0 on:
@@ -114,7 +114,7 @@ Kept as they are:
 
 One PR each, each opened after the one before is merged:
 
-1. **The format number in every project** (section 2), after #333 is merged.
+1. **The format number in every project** (section 2). Done.
 2. **The names** (section 3).
 3. **Unknown keys and the schema** (section 4).
 4. **The fixed projects, their tests and the promise** (section 5). Format 1

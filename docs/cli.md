@@ -17,6 +17,10 @@ npm create @dithrkit my-game
 
 ## Commands
 
+Every command that reads a project refuses one with a newer `cartFormat` than
+this `dithrkit` knows ([Cart format](cart-format.md#cart-format)), and says to
+update it: `npm install --save-dev @dithrkit/sdk@latest`.
+
 ### `dithrkit create <name>`
 
 Scaffold a new dithr project.
@@ -303,8 +307,8 @@ plays only that cart: it fetches it on load and starts it on the first click
 or key press, which lets the browser play sound. Serve the folder
 over HTTP: browsers don't fetch files from a page opened from disk.
 
-Every export's `cart.json` leaves out the `editor` section and gains
-`"cartFormat": 1`.
+Every export's `cart.json` leaves out the `editor` section and says the current
+[format](cart-format.md#cart-format), `"cartFormat": 2`.
 
 The default web shell needs no cart configuration. `--init-shell` is intended
 for authors who want to edit the page and exits after creating the shell.
