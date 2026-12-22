@@ -134,22 +134,36 @@ function folded(key: string): string {
 
 const pathOf = (part: string, name: string): string => (part ? `${part}.${name}` : name);
 
-/** The keys of a part that dithr reads by their current names. */
+/** Keys never offered as the one meant: `sealed` is for exports to write, and stops the editor. */
+const NOT_OFFERED = ['sealed'];
+
+/** The keys of a part that dithr reads by their current names, and that may be offered. */
 function offered(part: string): string[] {
-    return CART_KEYS[part].filter(
-        (name) => !OLD_KEYS.includes(pathOf(part, name)) && !GONE_KEYS.includes(pathOf(part, name)),
-    );
+    return CART_KEYS[part].filter((name) => {
+        const path = pathOf(part, name);
+        return !OLD_KEYS.includes(path) && !GONE_KEYS.includes(path) && !NOT_OFFERED.includes(path);
+    });
 }
 
 /**
  * The key an unknown one was likely meant to be, as a path, or '': one of its
- * part that differs only in case or `_`, then one a letter or two away, then
- * the same key in another part.
+ * part that differs only in case, `_` or `-`; then one of another part that
+ * does, unless the key is a section's name; then one of its part a letter or
+ * two away.
  */
 function likely(key: string, at: string): string {
     const own = offered(at);
     const same = own.find((name) => folded(name) === folded(key));
     if (same) return pathOf(at, same);
+    if (!Object.keys(CART_KEYS).some((part) => folded(part) === folded(key))) {
+        for (const part of Object.keys(CART_KEYS)) {
+            const there =
+                part === at
+                    ? undefined
+                    : offered(part).find((name) => folded(name) === folded(key));
+            if (there) return pathOf(part, there);
+        }
+    }
     const most = key.length > 4 ? 2 : 1;
     let best = '';
     let bestDistance = most + 1;
@@ -160,12 +174,7 @@ function likely(key: string, at: string): string {
             bestDistance = away;
         }
     }
-    if (best) return pathOf(at, best);
-    for (const part of Object.keys(CART_KEYS)) {
-        if (part !== at && offered(part).includes(key) && !Object.keys(CART_KEYS).includes(key))
-            return pathOf(part, key);
-    }
-    return '';
+    return best ? pathOf(at, best) : '';
 }
 
 /**

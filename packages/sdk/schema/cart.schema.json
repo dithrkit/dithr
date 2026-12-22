@@ -31,14 +31,18 @@
       "description": "SDL app identifier, reverse-DNS such as com.example.my-game"
     },
     "label": {
-      "type": "string",
-      "description": "Art for the cartridge picture: a PNG in the project, at most 640x360",
-      "pattern": "\\.png$"
+      "type": ["string", "null"],
+      "description": "Art for the cartridge picture: a PNG in the project, at most 640x360. Empty or null for none",
+      "pattern": "^$|\\.[pP][nN][gG]$"
     },
     "display": {
       "type": "object",
       "description": "The game's screen and window",
       "additionalProperties": false,
+      "anyOf": [
+        { "properties": { "width": { "maximum": 640 }, "height": { "maximum": 480 } } },
+        { "properties": { "width": { "maximum": 480 }, "height": { "maximum": 640 } } }
+      ],
       "properties": {
         "width": {
           "type": "integer",

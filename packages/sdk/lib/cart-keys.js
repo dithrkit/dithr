@@ -61,20 +61,33 @@ function folded(key) {
 
 const pathOf = (part, name) => (part ? `${part}.${name}` : name);
 
+/** Keys never offered as the one meant: `sealed` is for exports to write, and stops the editor. */
+const NOT_OFFERED = ["sealed"];
+
 /**
  * The key an unknown one was likely meant to be, as a path, or "": one of its
- * part that differs only in case or `_`, then one a letter or two away, then
- * the same key in another part. Only keys that dithr reads by their current
- * names are offered.
+ * part that differs only in case, `_` or `-`; then one of another part that
+ * does, unless the key is a section's name; then one of its part a letter or
+ * two away. Only keys that dithr reads by their current names are offered.
  */
 function likely(key, at, { keys, old, gone }) {
     const offered = (part) =>
-        keys[part].filter(
-            (name) => !old.includes(pathOf(part, name)) && !gone.includes(pathOf(part, name)),
-        );
+        keys[part].filter((name) => {
+            const path = pathOf(part, name);
+            return !old.includes(path) && !gone.includes(path) && !NOT_OFFERED.includes(path);
+        });
     const own = offered(at);
     const same = own.find((name) => folded(name) === folded(key));
     if (same) return pathOf(at, same);
+    if (!Object.keys(keys).some((part) => folded(part) === folded(key))) {
+        for (const part of Object.keys(keys)) {
+            const there =
+                part === at
+                    ? undefined
+                    : offered(part).find((name) => folded(name) === folded(key));
+            if (there) return pathOf(part, there);
+        }
+    }
     const most = key.length > 4 ? 2 : 1;
     let best = "";
     let bestDistance = most + 1;
@@ -85,12 +98,7 @@ function likely(key, at, { keys, old, gone }) {
             bestDistance = away;
         }
     }
-    if (best) return pathOf(at, best);
-    for (const part of Object.keys(keys)) {
-        if (part !== at && offered(part).includes(key) && !Object.keys(keys).includes(key))
-            return pathOf(part, key);
-    }
-    return "";
+    return best ? pathOf(at, best) : "";
 }
 
 /**

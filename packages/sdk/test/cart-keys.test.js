@@ -277,3 +277,73 @@ test("the editor's PROBLEMS page says what dithrkit says", () => {
         [...old].sort(),
     );
 });
+
+test("a key in the wrong section is offered where it is, before a near one here", () => {
+    const hints = (cart) => strangeKeys(cart).map(({ text }) => text.replace(/^.* knows/, ""));
+    assert.deepEqual(hints({ tileW: 16, tile_w: 8, Fps: 30, scalemode: "x", windowwidth: 960 }), [
+        ": is it sprites.tileW?",
+        ": is it sprites.tileW?",
+        ": is it timing.fps?",
+        ": is it display.scaleMode?",
+        ": is it display.windowWidth?",
+    ]);
+    assert.deepEqual(hints({ sprites: { title: "x", shell: "x" }, web: { sheet: "x" } }), [
+        ": is it title?",
+        ": is it web.shell?",
+        ": is it sprites.sheet?",
+    ]);
+    // Never sealed, which stops the editor, nor a section's name from inside another
+    assert.deepEqual(hints({ scale: 3, selaed: true, timing: { Display: 1 } }), [
+        ", and does nothing",
+        ", and does nothing",
+        ", and does nothing",
+    ]);
+});
+
+/** The schema as an editor such as VS Code checks with it, when the SDK's tools bring a checker. */
+function schemaCheck(t) {
+    let Ajv;
+    try {
+        Ajv = require("ajv");
+    } catch {
+        t.skip("no ajv");
+        return null;
+    }
+    return new Ajv({ allErrors: true }).compile(SCHEMA);
+}
+
+test("the schema takes the examples' cart.json and what dithr takes", (t) => {
+    const valid = schemaCheck(t);
+    if (!valid) return;
+    for (const name of fs.readdirSync(path.join(ROOT, "examples"))) {
+        const file = path.join(ROOT, "examples", name, "cart.json");
+        if (fs.existsSync(file))
+            assert.ok(valid(JSON.parse(read(file))), `${file}: ${JSON.stringify(valid.errors)}`);
+    }
+    for (const cart of [
+        { label: "Art.PNG" },
+        { label: "" },
+        { label: null },
+        { display: { width: 640, height: 480 } },
+        { display: { width: 480, height: 640 } },
+        { display: { height: 640 } },
+        { $schema: CART_SCHEMA, input: { mappings: { jump: ["KEY_Z", "PAD_A"] } } },
+    ]) {
+        assert.ok(valid(cart), `${JSON.stringify(cart)}: ${JSON.stringify(valid.errors)}`);
+    }
+});
+
+test("the schema marks what dithr refuses or doesn't read", (t) => {
+    const valid = schemaCheck(t);
+    if (!valid) return;
+    for (const cart of [
+        { display: { width: 640, height: 640 } },
+        { display: { width: 600, height: 500 } },
+        { display: { width: 32 } },
+        { label: "art.jpg" },
+        { timing: { fsp: 30 } },
+        { input: { mappings: { jump: ["SPACE"] } } },
+    ]) {
+        assert.ok(!valid(cart), JSON.stringify(cart));
+    }
+});
