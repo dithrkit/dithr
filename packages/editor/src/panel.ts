@@ -3,17 +3,23 @@
 // A drawer above the status bar, the same on every tab: the tab shown makes
 // room for it. It opens and shuts with the PANEL button at the right end of
 // the status bar, or Mod+J, and never by itself. It has two pages: PROBLEMS
-// (problems.ts) and the CONSOLE (console_panel.ts). Beside the PANEL button
-// the status bar counts the problems; a press there opens the panel on them.
+// (problems.ts) and the CONSOLE (console_panel.ts). At the right of its head
+// are pictures only: the funnel, a menu of what the page lists
+// (panel_filter.ts), what the page shown offers besides, and the cross.
+// Beside the PANEL button the status bar counts the problems; a press there
+// opens the panel on them. After the button is a dot while the game has
+// thrown an error, or logged one, since it started: the CONSOLE page counts
+// those on its tab, and a press on the dot opens it.
 // The panel's top edge drags (dividers.ts). Whether it is open, its page and
 // its height are settings of the project's, kept in .dithr/editor.json.
 
 import { st } from './state.js';
 import { BG, STATUS_END_W } from './config.js';
-import { clearConsole, drawConsoleList } from './console_panel.js';
+import { clearConsole, drawConsoleList, gameErrors } from './console_panel.js';
 import { panelDividerLit } from './dividers.js';
 import { MOD_NAME, modKey } from './helpers.js';
 import { fillRect, panelRect, statusEnd } from './layout.js';
+import { FilterPage, filterLines, filtering, pickFilter } from './panel_filter.js';
 import { drawProblemList, goToPlace, problemCounts } from './problems.js';
 import { questionOpen } from './settings_screen.js';
 import * as kit from './uikit/index.js';
@@ -44,6 +50,36 @@ const CROSS_ICON: kit.Icon = [
     [8, 8, 1],
 ];
 
+/** A funnel: what a page lists. */
+const FUNNEL_ICON: kit.Icon = [
+    [2, 2, 8],
+    [3, 3, 1],
+    [8, 3, 1],
+    [4, 4, 1],
+    [7, 4, 1],
+    [5, 5, 2],
+    [5, 6, 2],
+    [5, 7, 2],
+    [5, 8, 2],
+];
+/** A bin: the console is cleared. */
+const BIN_ICON: kit.Icon = [
+    [5, 2, 2],
+    [2, 3, 8],
+    [3, 5, 1],
+    [5, 5, 2],
+    [8, 5, 1],
+    [3, 6, 1],
+    [5, 6, 2],
+    [8, 6, 1],
+    [3, 7, 1],
+    [5, 7, 2],
+    [8, 7, 1],
+    [3, 8, 1],
+    [8, 8, 1],
+    [3, 9, 6],
+];
+
 /** The panel's pages. */
 export const PAGE_PROBLEMS = 0;
 export const PAGE_CONSOLE = 1;
@@ -53,6 +89,9 @@ const GRAB_W = 24;
 
 /** Between the status bar's counts and their edges, and between the two counts. */
 const COUNT_PAD = 5;
+
+/** The room after the PANEL button for the dot that says the game threw an error, while it has. */
+const DOT_W = kit.MARK_W + 4;
 
 /** The width of the counts on the status bar. */
 function countsWidth(): number {
@@ -66,7 +105,7 @@ function countsWidth(): number {
  * frame before the tabs are laid out.
  */
 export function syncPanel(): void {
-    st.statusEndW = STATUS_END_W + countsWidth();
+    st.statusEndW = STATUS_END_W + (gameErrors() > 0 ? DOT_W : 0) + countsWidth();
 }
 
 /** Open the panel on PROBLEMS. */
@@ -118,7 +157,10 @@ export function drawPanel(): void {
     );
 
     // Its pages, then at the right what the page shown offers, and the cross
-    const pages: kit.Tab[] = [{ label: 'PROBLEMS', counts: problemCounts() }, { label: 'CONSOLE' }];
+    const pages: kit.Tab[] = [
+        { label: 'PROBLEMS', counts: problemCounts() },
+        { label: 'CONSOLE', counts: { errors: gameErrors() } },
+    ];
     const page = kit.tabs(
         'panelPage',
         { x: head.x, y: head.y + 2, w: kit.tabsW(pages), h: head.h - 2 },
@@ -135,19 +177,34 @@ export function drawPanel(): void {
         w: kit.size.ctrl,
         h: kit.size.ctrl,
     };
-    const clearW = kit.buttonW('CLEAR');
-    const clearRect = {
-        x: shutRect.x - kit.size.gap - clearW,
-        y: top,
-        w: clearW,
-        h: kit.size.ctrl,
-    };
+    const clearRect = { ...shutRect, x: shutRect.x - kit.size.gap - kit.size.ctrl };
     const clear = onConsole
-        ? kit.button('consoleClear', clearRect, 'CLEAR', {
+        ? kit.button('consoleClear', clearRect, '', {
+              icon: BIN_ICON,
+              name: 'Clear the console',
               tip: 'Clear what the game and the editor said. Build results stay.',
               disabled,
           })
         : { pressed: false };
+    const filterPage: FilterPage = onConsole ? 'console' : 'problems';
+    const filterRect = {
+        ...shutRect,
+        x: (onConsole ? clearRect.x : shutRect.x) - kit.size.gap - kit.size.ctrl,
+    };
+    const filter = kit.menuButton(
+        `panelFilter:${filterPage}`,
+        filterRect,
+        '',
+        filterLines(filterPage).map((line) => line ?? 'line'),
+        {
+            icon: FUNNEL_ICON,
+            name: 'Choose what is listed',
+            tip: filtering(filterPage) ? 'Some of the list is left out' : '',
+            on: filtering(filterPage),
+            disabled,
+        },
+    );
+    if (filter.picked !== null) pickFilter(filterPage, filter.picked);
     const shut = kit.button('panelShut', shutRect, '', {
         icon: CROSS_ICON,
         name: 'Close the panel',
@@ -205,14 +262,32 @@ function drawCounts(rect: DithrRect, disabled: boolean): void {
 export function drawPanelButton(): void {
     const end = statusEnd();
     const disabled = questionOpen();
+    const thrown = gameErrors();
+    const dotW = thrown > 0 ? DOT_W : 0;
     const rect = {
-        x: end.x + end.w - STATUS_END_W + 4,
+        x: end.x + end.w - dotW - STATUS_END_W + 4,
         y: end.y + ((end.h - kit.size.ctrl) >> 1),
         w: STATUS_END_W - 8,
         h: kit.size.ctrl,
     };
     kit.fill(end, kit.theme.bar);
-    drawCounts({ x: end.x, y: end.y, w: end.w - STATUS_END_W, h: end.h }, disabled);
+    drawCounts({ x: end.x, y: end.y, w: end.w - dotW - STATUS_END_W, h: end.h }, disabled);
+    if (thrown > 0) {
+        const dot = { x: rect.x + rect.w, y: end.y, w: end.x + end.w - rect.x - rect.w, h: end.h };
+        const res = kit.control('gameErrors', dot, {
+            name: thrown === 1 ? 'An error of the game' : `${thrown} errors of the game`,
+            tip: 'Click to read the console',
+            disabled,
+        });
+        if ((res.hover || res.held) && !disabled) kit.fill(dot, kit.theme.hover);
+        kit.drawRuns(
+            kit.ERROR_MARK,
+            dot.x + ((dot.w - kit.MARK_W) >> 1),
+            dot.y + ((dot.h - kit.MARK_W) >> 1),
+            kit.theme.error,
+        );
+        if (res.pressed) showConsole();
+    }
     const pressed = kit.button('panel', rect, 'PANEL', {
         icon: st.panelOpen ? DOWN_ICON : UP_ICON,
         key: `${MOD_NAME}+J`,
