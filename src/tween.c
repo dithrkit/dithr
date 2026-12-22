@@ -150,6 +150,7 @@ void dtr_tween_init(dtr_tween_t *twn)
         twn->seqs[idx].gen    = 0;
     }
     twn->seq_count = 0;
+    twn->warned    = false;
 }
 
 /** True when a still-running sequence or parallel group uses the tween slot. */

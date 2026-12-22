@@ -16,6 +16,18 @@
 #include <emscripten.h>
 #endif
 
+/*
+ * Upper bound of a save file's size: each slot is at most 24 chars plus a comma;
+ * each key or value character escapes to at most 6 ("\\u00XX"), plus quotes,
+ * colon and comma. A file that size must still load.
+ */
+#define DTR_CART_SAVE_WRITE_MAX                                                                    \
+    ((size_t)DTR_CART_MAX_DSLOTS * 25 +                                                            \
+     (size_t)DTR_CART_MAX_KV * ((DTR_CART_KEY_LEN + DTR_CART_VAL_LEN) * 6 + 6) + 64)
+
+_Static_assert(DTR_CART_SAVE_WRITE_MAX <= DTR_CART_SAVE_MAX_BYTES,
+               "the largest save file written must load");
+
 // ------------------------------------------------------------------
 // Create
 // ------------------------------------------------------------------
@@ -747,34 +759,34 @@ static int32_t prv_find_key(dtr_cart_t *cart, const char *key)
     return -1;
 }
 
-bool dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value)
+dtr_cart_save_result_t dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value)
 {
-    char    stored[DTR_CART_VAL_LEN];
     int32_t idx;
+
+    // A value cut short would be another value: refuse it, and keep the one before
+    if (SDL_strlen(value) >= DTR_CART_VAL_LEN) {
+        return DTR_CART_SAVE_TOO_LONG;
+    }
 
     idx = prv_find_key(cart, key);
     if (idx >= 0) {
-        // Compare the value as it would be stored: a long one is cut short
-        SDL_utf8strlcpy(stored, value, sizeof(stored));
-        if (SDL_strcmp(cart->kv_values[idx], stored) == 0) {
-            return false;
+        if (SDL_strcmp(cart->kv_values[idx], value) == 0) {
+            return DTR_CART_SAVE_SAME;
         }
-        SDL_strlcpy(cart->kv_values[idx], stored, sizeof(cart->kv_values[idx]));
-        return true;
+        SDL_strlcpy(cart->kv_values[idx], value, sizeof(cart->kv_values[idx]));
+        return DTR_CART_SAVE_CHANGED;
     }
 
     if (cart->kv_count >= DTR_CART_MAX_KV) {
-        SDL_Log("Cart persistence: max keys reached");
-        return false;
+        return DTR_CART_SAVE_FULL;
     }
 
-    // Truncate on a character boundary: a split UTF-8 sequence would make
-    // save.json invalid and lose every saved value on the next load
+    // Truncate a long key on a character boundary: a split UTF-8 sequence would
+    // make save.json invalid and lose every saved value on the next load
     SDL_utf8strlcpy(cart->kv_keys[cart->kv_count], key, sizeof(cart->kv_keys[cart->kv_count]));
-    SDL_utf8strlcpy(
-        cart->kv_values[cart->kv_count], value, sizeof(cart->kv_values[cart->kv_count]));
+    SDL_strlcpy(cart->kv_values[cart->kv_count], value, sizeof(cart->kv_values[cart->kv_count]));
     ++cart->kv_count;
-    return true;
+    return DTR_CART_SAVE_CHANGED;
 }
 
 const char *dtr_cart_load_key(dtr_cart_t *cart, const char *key)
@@ -1013,8 +1025,11 @@ static void prv_append_json_str(char *buf, size_t cap, size_t *pos, const char *
             default:
                 if (*chr < 0x20) {
                     prv_append(buf, cap, pos, "\\u%04x", (unsigned int)*chr);
-                } else {
-                    prv_append(buf, cap, pos, "%c", (int)*chr);
+                } else if (*pos + 1 < cap) {
+                    // Most bytes: no format to read for each one of a 4095-byte value
+                    buf[*pos] = (char)*chr;
+                    ++*pos;
+                    buf[*pos] = '\0';
                 }
                 break;
         }
@@ -1109,13 +1124,7 @@ static bool prv_persist_write(dtr_cart_t *cart)
         return false;
     }
 
-    /*
-     * Upper bound: each slot is at most 24 chars plus a comma; each key or
-     * value character escapes to at most 6 ("\\u00XX"), plus quotes,
-     * colon and comma.
-     */
-    cap = (size_t)DTR_CART_MAX_DSLOTS * 25 +
-          (size_t)DTR_CART_MAX_KV * ((DTR_CART_KEY_LEN + DTR_CART_VAL_LEN) * 6 + 6) + 64;
+    cap = DTR_CART_SAVE_WRITE_MAX;
     buf = DTR_MALLOC(cap);
     if (buf == NULL) {
         return false;
@@ -1302,11 +1311,12 @@ bool dtr_cart_persist_parse(dtr_cart_t *cart, const char *json, size_t len)
                 str = JS_ToCString(ctx, val);
 
                 if (key != NULL && str != NULL) {
-                    SDL_strlcpy(
+                    // A file edited by hand can hold longer ones: cut them between characters
+                    SDL_utf8strlcpy(
                         cart->kv_keys[cart->kv_count], key, sizeof(cart->kv_keys[cart->kv_count]));
-                    SDL_strlcpy(cart->kv_values[cart->kv_count],
-                                str,
-                                sizeof(cart->kv_values[cart->kv_count]));
+                    SDL_utf8strlcpy(cart->kv_values[cart->kv_count],
+                                    str,
+                                    sizeof(cart->kv_values[cart->kv_count]));
                     ++cart->kv_count;
                 }
 

@@ -245,6 +245,13 @@ static JSValue js_tween_start(JSContext *ctx, JSValueConst this_val, int argc, J
     prv_resolve_finished(ctx); // a finished tween's slot may be reused below
     idx = dtr_tween_add(TWN(ctx), from, too, dur, ease, delay);
     if (idx < 0) {
+        // Once a run: a game that starts too many does so again
+        if (!TWN(ctx)->warned) {
+            TWN(ctx)->warned = true;
+            dtr_api_warn(ctx,
+                         "tween.start: all %d tweens are running; this one did not start",
+                         CONSOLE_MAX_TWEENS);
+        }
         result = JS_NewObject(ctx);
         JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -1));
         JS_SetPropertyStr(ctx, result, "done", JS_UNDEFINED);

@@ -261,9 +261,18 @@ static void test_console_reload_roundtrip(void)
     dtr_gfx_palt(con->graphics, 0, false);
     dtr_gfx_palt(con->graphics, 7, true);
     dtr_gfx_palt(con->graphics, 8, true);
+    // and had been warned of a limit, once
+    con->graphics->draw_list.warned = true;
+    con->tween.warned               = true;
+    con->cart->save_warned          = true;
     DTR_ASSERT(SDL_SaveFile(js_path, src2, SDL_strlen(src2)));
     ok = dtr_console_reload(con);
     DTR_ASSERT(ok);
+
+    // New code is warned again
+    DTR_ASSERT(!con->graphics->draw_list.warned);
+    DTR_ASSERT(!con->tween.warned);
+    DTR_ASSERT(!con->cart->save_warned);
 
     // The palette tables are kept over what the new code set as it loaded,
     // and the counts drawing goes by match them

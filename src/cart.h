@@ -18,7 +18,7 @@ extern "C" {
 #define DTR_CART_MAX_DSLOTS    DTR_CART_PERSIST_SLOTS
 #define DTR_CART_MAX_KV        64
 #define DTR_CART_KEY_LEN       64
-#define DTR_CART_VAL_LEN       256
+#define DTR_CART_VAL_LEN       4096 // A value is at most 4095 bytes; a longer one is refused
 #define DTR_CART_TITLE_LEN     64
 
 // ------------------------------------------------------------------------
@@ -146,7 +146,7 @@ typedef struct dtr_cart_audio {
 // Cart input mapping config
 // ------------------------------------------------------------------------
 
-#define DTR_CART_MAX_INPUT_ACTIONS  16
+#define DTR_CART_MAX_INPUT_ACTIONS  32 // As many as the input system holds (DTR_INPUT_MAX_ACTIONS)
 #define DTR_CART_MAX_INPUT_BINDINGS 8
 #define DTR_CART_BIND_NAME_LEN      32
 
@@ -231,7 +231,8 @@ struct dtr_cart {
     // cart's saves, so a cart can't choose to read another's
     uint64_t origin;
 
-    // Named key/value persistence
+    // Named key/value persistence; save_warned once cart.save has warned of a refused value
+    bool    save_warned;
     char    kv_keys[DTR_CART_MAX_KV][DTR_CART_KEY_LEN];
     char    kv_values[DTR_CART_MAX_KV][DTR_CART_VAL_LEN];
     int32_t kv_count;
@@ -273,8 +274,12 @@ void        dtr_cart_free_map(dtr_cart_t *cart, int32_t idx);
  */
 void dtr_map_level_destroy(dtr_map_level_t *level, JSContext *ctx);
 
-/** Largest save file read, in bytes; a bigger one is left alone and not loaded */
-#define DTR_CART_SAVE_MAX_BYTES ((size_t)1024 * 1024)
+/*
+ * Largest save file read, in bytes; a bigger one is left alone and not loaded.
+ * It holds the largest file dtr_cart_persist_save writes: 64 keys and values
+ * whose every byte is escaped to six, about 1.6 MiB.
+ */
+#define DTR_CART_SAVE_MAX_BYTES ((size_t)2 * 1024 * 1024)
 
 /** Memory limit of the temporary runtime that parses a save file, in bytes */
 #define DTR_CART_SAVE_MEM_BYTES ((size_t)16 * 1024 * 1024)
@@ -386,14 +391,23 @@ bool dtr_cart_load(dtr_cart_t *cart, JSContext *ctx, const char *path);
  */
 const char *dtr_cart_code_dir(const dtr_cart_t *cart);
 
+/** What dtr_cart_save did with a value */
+typedef enum dtr_cart_save_result {
+    DTR_CART_SAVE_SAME,     /**< The value was kept already: nothing changed */
+    DTR_CART_SAVE_CHANGED,  /**< The value is kept, and the save file must be written */
+    DTR_CART_SAVE_TOO_LONG, /**< Refused: the value is DTR_CART_VAL_LEN bytes or more */
+    DTR_CART_SAVE_FULL,     /**< Refused: a new key, with all DTR_CART_MAX_KV of them in use */
+} dtr_cart_save_result_t;
+
 /*
- * Persistence (key-value). The functions that write return whether the
- * stored data changed, which is when the save file has to be written.
+ * Persistence (key-value). dtr_cart_delete_key and the numeric slots' dtr_cart_dset
+ * return whether the stored data changed, which is when the save file has to be
+ * written.
  */
-bool        dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value);
-const char *dtr_cart_load_key(dtr_cart_t *cart, const char *key);
-bool        dtr_cart_delete_key(dtr_cart_t *cart, const char *key);
-bool        dtr_cart_has_key(dtr_cart_t *cart, const char *key);
+dtr_cart_save_result_t dtr_cart_save(dtr_cart_t *cart, const char *key, const char *value);
+const char            *dtr_cart_load_key(dtr_cart_t *cart, const char *key);
+bool                   dtr_cart_delete_key(dtr_cart_t *cart, const char *key);
+bool                   dtr_cart_has_key(dtr_cart_t *cart, const char *key);
 
 // Persistence (numeric slots)
 bool   dtr_cart_dset(dtr_cart_t *cart, int32_t index, double value);

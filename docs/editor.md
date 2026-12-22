@@ -573,7 +573,7 @@ in its row.
 push a stick, or press a button of the mouse in the box of the pop-up. Esc
 gives the wait up, so Esc itself is bound in `cart.json`. The cross of a
 binding deletes it, and the red cross at the end of a row deletes the
-button. A game has 16 buttons at the most, each with up to 8 bindings, and a
+button. A game has 32 buttons at the most, each with up to 8 bindings, and a
 name is not a number alone.
 
 **WEB PAGE** is for a web export. Toolbar says when the bar under the game

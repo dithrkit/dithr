@@ -254,6 +254,22 @@ editor's GAME tab, where it gives the keyboard back to the editor.
   MUSIC tabs list all 256. Earlier versions skip an `sfx.json` or a `music.json` that uses
   number 128 or above, and their editor leaves such a file as it is: update everyone who
   works on a project together.
+- **A `cart.save` value holds 4095 bytes**, where it held 255, so a game's state fits in
+  one key as JSON. A longer value, or a 65th key, is refused where it was cut short
+  without a word: `cart.save` returns `false` and keeps the value before it, and the
+  first refusal of a run says so in the log and in the editor's console. A save file is
+  loaded up to 2 MiB, where it was 1 MiB, so the largest one a cart writes (about
+  1.6 MiB) loads again. A value longer than 4095 bytes in a save file edited by hand is
+  cut between characters, as a key is. A value with a NUL character in it is refused
+  too, where it was cut at the NUL. Earlier versions cut a value over 255 bytes when
+  they load the save: a game played by an older player and this one keeps the cut value.
+- **The draw list holds 4096 sprites**, where it held 1024: one for each object of a full
+  object layer, twice over. `gfx.dlEnd` says once a run, in the log and in the editor's
+  console, how many did not fit, where each was printed to standard error alone.
+- **A cart has 32 buttons in `input.default_mappings`**, where it had 16, as many as
+  `input.map` takes. The CART page adds up to 32.
+- **256 tweens run at once**, where 64 did. A `tween.start` past that still gives an id of
+  -1, and the first of a run now says so in the log and in the editor's console.
 - **An object layer holds up to 2048 objects**, where it held 512. A map file with more
   in a layer is still refused, and `map.addObject` returns -1 for a full layer
   (`sys.limit("max_map_objects")`). A build folder made before keeps 512 in its CMake
@@ -370,6 +386,10 @@ editor's GAME tab, where it gives the keyboard back to the editor.
 
 ### Performance
 
+- **Writing a save file is about six times quicker.** Bytes that need no escaping are
+  copied as they are, not formatted one at a time. With 64 values of 4095 bytes, the
+  largest save a cart can make, a write took 8.5 ms and takes 1.5 ms (debug build, Apple
+  M-series); one such value took 0.41 ms and takes 0.25 ms.
 - **Copying or deleting a layer of objects, and undoing the delete of an object, take
   time in step with the objects.** The editor read the whole layer again for each object
   it kept, so a layer of 2048 objects took 1.7 s to copy in a release build; it now

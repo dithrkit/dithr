@@ -389,8 +389,9 @@ Queue sprite draws and flush them sorted by layer. Lower layers draw first.
 Use this when you need depth-sorted rendering (e.g. isometric or top-down
 games).
 
-> **Capacity:** Up to 1 024 draw commands per frame. Commands beyond this
-> limit are silently dropped.
+> **Capacity:** Up to 4096 draw commands between `dlBegin` and `dlEnd`, twice
+> the objects an object layer holds. Commands beyond this limit are not drawn,
+> and `dlEnd` says so once in the log and in the editor's console.
 
 | Function      | Parameters                                               | Returns | Description                               |
 | ------------- | -------------------------------------------------------- | ------- | ----------------------------------------- |
@@ -889,13 +890,21 @@ hp = math.clamp(hp - dmg, 0, maxHp);
 
 | Function | Parameters   | Returns                 | Description                  |
 | -------- | ------------ | ----------------------- | ---------------------------- |
-| `save`   | `key, value` | —                       | Save a string key-value pair |
+| `save`   | `key, value` | `bool`                  | Save a string key-value pair |
 | `load`   | `key`        | `string` or `undefined` | Load a value by key          |
 | `has`    | `key`        | `bool`                  | Check whether a key exists   |
 | `delete` | `key`        | —                       | Delete a key                 |
 
 Saves are kept by where the cart is, not by its title: see
 [Persistence](cart-format.md#persistence).
+
+A value holds up to 4095 bytes, and a cart up to 64 keys of up to 63 bytes
+(a longer key is cut short). `save` returns `true` when the value is kept, and
+`false` for a value that is longer, holds a NUL character, or is a 65th key:
+nothing is cut short, the
+value before it stays, and the first refusal of a run says so in the log and in
+the editor's console. Save a game's state as JSON in one key if it fits, or
+split it across several keys.
 
 The save file is written at the end of a frame in which a value changed,
 once however many changed. Writing a value that is already stored (a high
@@ -1740,7 +1749,7 @@ all active tweens.
 `"easeOutQuad"`, `"easeInOutQuad"`, `"easeInCubic"`, `"easeOutCubic"`,
 `"easeInOutCubic"`, `"easeOutBack"`, `"easeOutElastic"`, `"easeOutBounce"`
 
-The pool supports up to **64** concurrent tweens. A finished tween keeps its slot
+The pool supports up to **256** concurrent tweens. A finished tween keeps its slot
 (and `tween.val` keeps returning its end value) until the pool is full; then a new
 tween takes the slot that finished longest ago. Sequences and parallels work the
 same way. An `id` is opaque (a small integer that is not the slot number): keep the

@@ -155,8 +155,10 @@ typedef struct dtr_draw_cmd {
  */
 typedef struct dtr_draw_list {
     dtr_draw_cmd_t cmds[CONSOLE_MAX_DRAW_CMDS];
-    int32_t        count;  /**< Number of queued commands */
-    bool           active; /**< True between dl_begin and dl_end */
+    int32_t        count;   /**< Number of queued commands */
+    int32_t        dropped; /**< Commands that did not fit, since dl_begin */
+    bool           active;  /**< True between dl_begin and dl_end */
+    bool           warned;  /**< gfx.dlEnd has warned of dropped commands this run */
 } dtr_draw_list_t;
 
 /**
@@ -835,7 +837,11 @@ void dtr_gfx_dl_spr_affine(dtr_graphics_t *gfx,
                            float           origin_y,
                            float           rot_x,
                            float           rot_y);
-void dtr_gfx_dl_end(dtr_graphics_t *gfx);
+/**
+ * \brief           Draw the queued commands, sorted by layer, and clear the list
+ * \return          How many commands did not fit in the list since dtr_gfx_dl_begin
+ */
+int32_t dtr_gfx_dl_end(dtr_graphics_t *gfx);
 
 // ------------------------------------------------------------------------
 // Default palette initialisation

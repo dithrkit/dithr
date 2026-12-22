@@ -626,6 +626,51 @@ static void test_gfx_dl_extreme_layer_range(void)
     DTR_PASS();
 }
 
+static void test_gfx_dl_counts_dropped(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+    uint8_t         sheet_data[8 * 8];
+
+    memset(sheet_data, 4, sizeof(sheet_data));
+    gfx->sheet.pixels = sheet_data;
+    gfx->sheet.width  = 8;
+    gfx->sheet.height = 8;
+    gfx->sheet.tile_w = 8;
+    gfx->sheet.tile_h = 8;
+    gfx->sheet.cols   = 1;
+    gfx->sheet.rows   = 1;
+    gfx->sheet.count  = 1;
+
+    // A sprite for each object of a full object layer fits
+    DTR_ASSERT(CONSOLE_MAX_DRAW_CMDS >= CONSOLE_MAX_MAP_OBJECTS);
+
+    // Three more than fit are counted, and the rest drawn
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_dl_begin(gfx);
+    for (int32_t i = 0; i < CONSOLE_MAX_DRAW_CMDS + 3; ++i) {
+        dtr_gfx_dl_spr(gfx, i % 7, 0, 0, 0, 1, 1, false, false);
+    }
+    DTR_ASSERT_EQ_INT(gfx->draw_list.count, CONSOLE_MAX_DRAW_CMDS);
+    DTR_ASSERT_EQ_INT(dtr_gfx_dl_end(gfx), 3);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 1), 4);
+
+    // The next list starts the count again
+    dtr_gfx_dl_begin(gfx);
+    dtr_gfx_dl_spr(gfx, 0, 0, 0, 0, 1, 1, false, false);
+    DTR_ASSERT_EQ_INT(dtr_gfx_dl_end(gfx), 0);
+
+    // So does a list with no dlBegin: dlEnd gives what did not fit since the last one
+    for (int32_t i = 0; i <= CONSOLE_MAX_DRAW_CMDS; ++i) {
+        dtr_gfx_dl_spr(gfx, 0, 0, 0, 0, 1, 1, false, false);
+    }
+    DTR_ASSERT_EQ_INT(dtr_gfx_dl_end(gfx), 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_dl_end(gfx), 0);
+
+    gfx->sheet.pixels = NULL;
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Init default palette
 // ------------------------------------------------------------------
@@ -883,6 +928,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_nine_slice_border_clamp);
     DTR_RUN_TEST(test_nine_slice_dl_dispatch);
     DTR_RUN_TEST(test_gfx_dl_extreme_layer_range);
+    DTR_RUN_TEST(test_gfx_dl_counts_dropped);
 
     DTR_TEST_END();
 }

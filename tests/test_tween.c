@@ -421,7 +421,8 @@ static void test_tween_handles_go_stale(void)
     DTR_ASSERT_EQ_INT(dtr_tween_resolve(&twn, old_handle), -1);
     DTR_ASSERT_EQ_INT(dtr_tween_resolve(&twn, new_handle), idx);
     DTR_ASSERT_EQ_INT(dtr_tween_resolve(&twn, -5), -1);
-    DTR_ASSERT_EQ_INT(dtr_tween_resolve(&twn, 255), -1);
+    // A slot no tween has had yet, with a generation it has never had
+    DTR_ASSERT_EQ_INT(dtr_tween_resolve(&twn, (1 << 8) | (CONSOLE_MAX_TWEENS - 1)), -1);
 
     si      = dtr_tween_seq_add(&twn, from, too, dur, ease, 1);
     old_seq = dtr_tween_seq_handle(&twn, si);
