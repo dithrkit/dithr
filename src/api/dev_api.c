@@ -454,16 +454,18 @@ static dtr_map_level_t *prv_level_at(const dtr_cart_t *cart, int32_t slot)
     return (slot >= 0 && slot < cart->map_count) ? cart->maps[slot] : NULL;
 }
 
-// dev.roomSize() — the room size of the map in use as { w, h }, zeroes for a map with no rooms
+/*
+ * dev.roomSize(slot?) — the room size of the map in a slot (the one in use) as { w, h }, zeroes
+ * for a map with no rooms and for no map
+ */
 static JSValue js_dev_room_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     const dtr_cart_t      *cart  = dtr_api_get_console(ctx)->cart;
-    const dtr_map_level_t *level = prv_level_at(cart, cart->current_map);
+    int32_t                slot  = dtr_api_opt_int(ctx, argc, argv, 0, cart->current_map);
+    const dtr_map_level_t *level = prv_level_at(cart, slot);
     JSValue                size;
 
     (void)this_val;
-    (void)argc;
-    (void)argv;
     size = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, size, "w", JS_NewInt32(ctx, level != NULL ? level->room_w : 0));
     JS_SetPropertyStr(ctx, size, "h", JS_NewInt32(ctx, level != NULL ? level->room_h : 0));
@@ -665,6 +667,94 @@ js_dev_tiles_over(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     JS_SetPropertyStr(ctx, res, "x", JS_NewInt32(ctx, (int32_t)(first % (size_t)layer->width)));
     JS_SetPropertyStr(ctx, res, "y", JS_NewInt32(ctx, (int32_t)(first / (size_t)layer->width)));
     JS_SetPropertyStr(ctx, res, "cells", JS_NewInt32(ctx, cells));
+    return res;
+}
+
+/** The most tiles dev.tilesWith looks for, the highest of them, and the most cells it hands back.
+ */
+#define DEV_TILES_WITH_LIST  4096
+#define DEV_TILES_WITH_TILE  (1 << 20)
+#define DEV_TILES_WITH_CELLS 4096
+
+/*
+ * dev.tilesWith(layer, tiles, slot?, most?) — the cells of a tile layer of the map in a slot
+ * (the one in use) that hold one of the tiles of a list: how many there are, and the first
+ * `most` of them row by row, each as x, y and its tile in one array. Null for another layer
+ * and for a list that is none
+ */
+static JSValue
+js_dev_tiles_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_cart_t      *cart = dtr_api_get_console(ctx)->cart;
+    int32_t                idx  = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    int32_t                slot = dtr_api_opt_int(ctx, argc, argv, 2, cart->current_map);
+    int32_t                most = dtr_api_opt_int(ctx, argc, argv, 3, DEV_TILES_WITH_CELLS);
+    const dtr_map_level_t *level;
+    const dtr_map_layer_t *layer;
+    uint8_t               *wanted;
+    int64_t                len;
+    size_t                 count;
+    int32_t                cells;
+    uint32_t               put;
+    JSValue                found;
+    JSValue                res;
+
+    (void)this_val;
+    level = prv_level_at(cart, slot);
+    if (level == NULL || idx < 0 || idx >= level->layer_count || level->layers[idx].tiles == NULL ||
+        argc < 2 || !JS_IsArray(argv[1])) {
+        return JS_NULL;
+    }
+    if (JS_GetLength(ctx, argv[1], &len) != 0) {
+        return JS_EXCEPTION;
+    }
+    if (len > DEV_TILES_WITH_LIST) {
+        return JS_NULL;
+    }
+    // Which tiles are looked for, a byte each: a tile that no layer can hold is left out
+    wanted = DTR_CALLOC((size_t)DEV_TILES_WITH_TILE + 1, sizeof(*wanted));
+    if (wanted == NULL) {
+        return JS_ThrowOutOfMemory(ctx);
+    }
+    for (int64_t pos = 0; pos < len; ++pos) {
+        JSValue item = JS_GetPropertyUint32(ctx, argv[1], (uint32_t)pos);
+        int32_t tile = 0;
+        int     err  = JS_ToInt32(ctx, &tile, item);
+
+        JS_FreeValue(ctx, item);
+        if (err != 0) {
+            DTR_FREE(wanted);
+            return JS_EXCEPTION;
+        }
+        if (tile > 0 && tile <= DEV_TILES_WITH_TILE) {
+            wanted[tile] = 1;
+        }
+    }
+    most  = most < 0 ? 0 : (most > DEV_TILES_WITH_CELLS ? DEV_TILES_WITH_CELLS : most);
+    layer = &level->layers[idx];
+    count = (size_t)layer->width * (size_t)layer->height;
+    cells = 0;
+    put   = 0;
+    found = JS_NewArray(ctx);
+    for (size_t pos = 0; pos < count; ++pos) {
+        int32_t tile = layer->tiles[pos];
+
+        if (tile <= 0 || tile > DEV_TILES_WITH_TILE || wanted[tile] == 0) {
+            continue;
+        }
+        if (cells < most) {
+            JS_SetPropertyUint32(
+                ctx, found, put++, JS_NewInt32(ctx, (int32_t)(pos % (size_t)layer->width)));
+            JS_SetPropertyUint32(
+                ctx, found, put++, JS_NewInt32(ctx, (int32_t)(pos / (size_t)layer->width)));
+            JS_SetPropertyUint32(ctx, found, put++, JS_NewInt32(ctx, tile));
+        }
+        ++cells;
+    }
+    DTR_FREE(wanted);
+    res = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, res, "cells", JS_NewInt32(ctx, cells));
+    JS_SetPropertyStr(ctx, res, "found", found);
     return res;
 }
 
@@ -1954,8 +2044,9 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("layerTiles", 1, js_dev_layer_tiles),
     JS_CFUNC_DEF("setLayerTiles", 3, js_dev_set_layer_tiles),
     JS_CFUNC_DEF("tilesOver", 3, js_dev_tiles_over),
+    JS_CFUNC_DEF("tilesWith", 4, js_dev_tiles_with),
     JS_CFUNC_DEF("moveLayer", 2, js_dev_move_layer),
-    JS_CFUNC_DEF("roomSize", 0, js_dev_room_size),
+    JS_CFUNC_DEF("roomSize", 1, js_dev_room_size),
     JS_CFUNC_DEF("setRoomSize", 2, js_dev_set_room_size),
     JS_CFUNC_DEF("playSfx", 2, js_dev_play_sfx),
     JS_CFUNC_DEF("playPattern", 1, js_dev_play_pattern),

@@ -477,7 +477,7 @@ export function loadPrefs(): void {
         if ([1, 2, 3].includes(prefs.fontTryScale)) st.fontTryScale = prefs.fontTryScale;
         if (GAME_SCALES.includes(prefs.gameScale)) st.gameScale = prefs.gameScale;
         if (typeof prefs.panel === 'boolean') st.panelOpen = prefs.panel;
-        if ([0, 1, 2].includes(prefs.panelPage as number)) st.panelPage = prefs.panelPage as number;
+        if ([0, 1, 2, 3].includes(prefs.panelPage as number)) st.panelPage = prefs.panelPage as number;
         // The panel's top edge; kept within the window as it is laid out
         if (Number.isInteger(prefs.panelH) && prefs.panelH >= 0) st.panelH = prefs.panelH;
         // The columns' edges, the same

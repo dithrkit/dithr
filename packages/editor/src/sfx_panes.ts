@@ -38,6 +38,7 @@ import { st } from './state.js';
 import { ICONS } from './icons.js';
 import { OWN_FIRST, wavePicture } from './waves.js';
 import * as kit from './uikit/index.js';
+import { usesOf } from './uses_page.js';
 
 // ─── KEYS ────────────────────────────────────────────────────────────────────
 
@@ -396,7 +397,22 @@ export function drawSoundPane(
     };
 
     const clash = nameClash('sfx', st.sfxSel);
-    const name = kit.textField(NAME_FIELD, row('Name'), sfxNames[st.sfxSel], {
+    // The name, and beside it where the sound is used
+    const usesW = kit.buttonW('USES');
+    const nameAt = row('Name');
+    nameAt.w -= usesW + kit.size.gap;
+    const uses = kit.button(
+        'sfxUses',
+        { ...nameAt, x: nameAt.x + nameAt.w + kit.size.gap, w: usesW },
+        'USES',
+        {
+            name: 'Where the sound is used',
+            tip: 'The patterns that play it, and the lines of the code that do',
+            disabled,
+        },
+    );
+    if (uses.pressed) usesOf({ kind: 'sound', index: st.sfxSel, w: 1, h: 1 });
+    const name = kit.textField(NAME_FIELD, nameAt, sfxNames[st.sfxSel], {
         max: SOUND_NAME_MAX,
         warn: clash ? `also ${sfxNumber(clash.other)}` : undefined,
         tip: clash?.text,

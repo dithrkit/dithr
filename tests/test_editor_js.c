@@ -257,6 +257,11 @@ static void test_perf_data(void)
     prv_run_js_test_with("test_perf_data.js", "perf_data");
 }
 
+static void test_uses_rules(void)
+{
+    prv_run_js_test_with("test_uses_rules.js", "uses_rules");
+}
+
 static void test_outline_text(void)
 {
     prv_run_js_test_with("test_outline_text.js", "outline_text");
@@ -307,6 +312,7 @@ int main(void)
     DTR_RUN_TEST(test_asset_rules);
     DTR_RUN_TEST(test_name_rules);
     DTR_RUN_TEST(test_perf_data);
+    DTR_RUN_TEST(test_uses_rules);
     DTR_RUN_TEST(test_outline_text);
     DTR_RUN_TEST(test_goto_find);
     DTR_RUN_TEST(test_sprite_frames);
