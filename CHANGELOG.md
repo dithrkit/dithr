@@ -29,6 +29,10 @@ sheet of 1024×1024 holds the 1024 sprites there can be. With larger sprites it 
 fewer than a larger sheet did: 256 of 64×64, the largest `cart.json` takes. Art that a
 game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 
+A cart file is at most 4 MiB, picture and all, where an export could be 16 MiB with the
+picture left out and the player ran a larger one. `dithrkit export` refuses to write a
+larger cart file and names its largest files: make them smaller, or leave some out.
+
 ### Added
 
 - **GO TO, in the editor (Ctrl+P).** A pop-up that finds a thing of the project by part of
@@ -199,6 +203,11 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 
 ### Changed
 
+- **Breaking:** **A cart file is at most 4 MiB, picture and all.** The player refuses a
+  larger `.dithr` or `.dithr.png` before reading it, and says how large it is.
+  `dithrkit export` refuses to write one, counting the picture, where it allowed 16 MiB
+  without it, and `dithrkit unpack` refuses one too. The limits on what a cart holds
+  unpacked are the same: 32 MiB a file, 64 MiB in all and 4096 entries.
 - **The console's CLEAR is a bin.** The right of the panel's head has pictures only: the
   funnel, the bin on CONSOLE, the two buttons of PERFORMANCE, and the cross.
 - **Breaking:** **A sprite sheet is at most 1024×1024 pixels.** It was 4096×4096. A

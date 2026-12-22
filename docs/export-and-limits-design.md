@@ -14,18 +14,18 @@ Two aims:
 
 ## 1. The limits
 
-| Budget                         | Before      | Now                |
-| ------------------------------ | ----------- | ------------------ |
-| Map width and height, in tiles | 4096        | **1024**           |
-| Layers per map, of both kinds  | 8           | **6**              |
-| One file of a cart, unpacked   | 16 MiB      | **32 MiB**         |
-| A finished cart file           | No cap      | **16 MiB**, packed |
-| Maps in a cart                 | 32          | The same           |
-| Objects in a layer             | 512         | The same           |
-| Tiles of all maps in memory    | 64 MiB      | The same           |
-| JS heap and stack              | 64 MB, 512K | The same           |
-| A whole cart, unpacked         | 64 MiB      | The same           |
-| Files in a cart                | 4096        | The same           |
+| Budget                         | Before      | Now                 |
+| ------------------------------ | ----------- | ------------------- |
+| Map width and height, in tiles | 4096        | **1024**            |
+| Layers per map, of both kinds  | 8           | **6**               |
+| One file of a cart, unpacked   | 16 MiB      | **32 MiB**          |
+| A finished cart file           | No cap      | **16 MiB**, packed¹ |
+| Maps in a cart                 | 32          | The same            |
+| Objects in a layer             | 512         | The same            |
+| Tiles of all maps in memory    | 64 MiB      | The same            |
+| JS heap and stack              | 64 MB, 512K | The same            |
+| A whole cart, unpacked         | 64 MiB      | The same            |
+| Files in a cart                | 4096        | The same            |
 
 - **1024 tiles** are 8192 pixels with 8×8 tiles: 25 screens of 320 pixels. A
   longer level can use 16×16 tiles, or more than one map.
@@ -35,6 +35,8 @@ Two aims:
   1024×1024 tiles, is about 31 MB of JSON.
 - **16 MiB for the finished cart** is checked by `dithrkit export`, not by the
   player: it is about what people have to download.
+- ¹ Since lowered to **4 MiB, picture and all**, and checked by the player too
+  (`CONSOLE_MAX_CART_PACKED_BYTES`).
 - The engine holds the limits, and the editor asks it for them
   (`sys.limit("max_map_size")`, `sys.limit("max_map_layers")`), so the two can't
   disagree.

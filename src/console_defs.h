@@ -51,6 +51,9 @@
 #ifndef CONSOLE_MAX_CART_BYTES
 #define CONSOLE_MAX_CART_BYTES (64u * 1024u * 1024u) // All of a cart file's entries, unpacked
 #endif
+#ifndef CONSOLE_MAX_CART_PACKED_BYTES
+#define CONSOLE_MAX_CART_PACKED_BYTES (4u * 1024u * 1024u) // A whole cart file, picture and all
+#endif
 #ifndef CONSOLE_MAX_CART_ENTRIES
 #define CONSOLE_MAX_CART_ENTRIES 4096u // Entries in a cart file, folders included
 #endif

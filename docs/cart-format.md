@@ -581,8 +581,10 @@ A cart file is the whole cart in one file, for sharing and running:
   and a cart over its limits: 32 MiB a file and 64 MiB in all, both unpacked,
   and 4096 entries. An entry that doesn't unpack to the size it gives, or whose
   data doesn't match its CRC-32, is refused when it is read.
-- **An export is at most 16 MiB.** `dithrkit export` refuses to write a larger
-  cart file and names its largest files. The player doesn't check this.
+- **A cart file is at most 4 MiB, picture and all.** The player refuses a larger
+  one before reading it (`CONSOLE_MAX_CART_PACKED_BYTES`), and `dithrkit export`
+  refuses to write one and names its largest files. It keeps games quick to
+  download and small enough to attach and share.
 - **Something can come before the zip**, as a zip is read from its end. The
   offsets in it count from the start of the file.
 - **A cart can be in a picture.** `dithrkit export --png` writes
