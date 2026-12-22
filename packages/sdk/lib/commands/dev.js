@@ -14,6 +14,7 @@ const {
     reportOutsideInputs,
 } = require("../build-helper.js");
 const { childExitCode, esbuildWatchArgs, onEsbuildBuild } = require("../child-process.js");
+const { readCartJson } = require("../cart-files.js");
 const { devRuntimeArgs, editorBundle } = require("../editor.js");
 const {
     createDevChannel,
@@ -68,6 +69,17 @@ if (!fs.existsSync(cartJson)) {
         "Make sure you are in a dithr project directory, or pass the path as an argument.",
     );
     process.exit(1);
+}
+
+// A project of a newer format would only stop the editor with a line in its log.
+// Any other fault in cart.json is the editor's to show.
+try {
+    readCartJson(resolvedCartDir);
+} catch (error) {
+    if (error.code === "CART_FORMAT") {
+        console.error(error.message);
+        process.exit(1);
+    }
 }
 
 const binary = getBinaryPath(require, { dev: true });

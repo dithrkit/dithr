@@ -107,6 +107,9 @@ my-game/
 
     // --- The cart's own fonts (optional) ---
     "fonts": ["fonts/talk.json"],
+
+    // --- The format of the cart's files (written by dithrkit create and the editor) ---
+    "cartFormat": 2,
 }
 ```
 
@@ -150,7 +153,7 @@ my-game/
 | `maps`                   | array  | `[]`         | Map file paths (see [Maps](#maps))                                       |
 | `startMap`               | string | —            | The file in `maps` the game starts on; the first one by default          |
 | `fonts`                  | array  | `[]`         | Font file paths (see [Fonts](#fonts))                                    |
-| `cartFormat`             | int    | —            | Written by export; a newer format than the player runs is refused        |
+| `cartFormat`             | int    | 0            | The format of the cart's files (see [Cart format](#cart-format))         |
 | `sealed`                 | bool   | —            | Written by an export without its source: it plays, and is never edited   |
 
 ### Limits
@@ -560,6 +563,36 @@ The title and the author are always drawn under the art, so it doesn't need them
 The picture isn't part of the game: exports leave the file out, except those made
 with `--source`.
 
+## Cart format
+
+`cartFormat` in `cart.json` is the format the cart's files are in, a whole
+number: 2 in this version of dithr. A newer dithr may save a file in a form an
+older one can't read. An older one then refuses the whole cart and says to
+update, rather than skip the file, play without it, and lose what was in it
+when its editor saves the file again.
+
+- **Who writes it.** `dithrkit create` puts it in a new project. The editor
+  writes it into `cart.json`, in place, once it has saved a file of the project,
+  or `cart.json` itself. `dithrkit export` gives every export the current one.
+  Opening or playing a project changes nothing.
+- **Who reads it.** The player, `dithr-dev`, the editor and every `dithrkit`
+  command refuse a cart with a newer format than they know, or with one that
+  isn't a whole number of 0 or more, and say which. A cart without one is
+  format 0.
+- **An older format always opens.** The editor writes a file in the newest form
+  when it saves it, and the format with it.
+- **It rises at most once a release**, in a release that saves something an
+  older one can't read. The CHANGELOG says so, under "Migrating".
+
+| Format | Written by                        | Its files                                                             |
+| ------ | --------------------------------- | --------------------------------------------------------------------- |
+| 0      | Nothing: there is no `cartFormat` | Any form up to the version that saved them                            |
+| 1      | Exports from 0.10 to 0.14         | As 0.10 saved them; from 0.13 on, also 16 flags, 128 sounds and waves |
+| 2      | Every project and export since    | 256 sounds and 256 music patterns                                     |
+
+dithr 0.14 and earlier refuse a newer cart file, but not a newer project folder:
+they open a format 2 project, and skip the files they can't read.
+
 ## Cart files (`.dithr`)
 
 A cart file is the whole cart in one file, for sharing and running:
@@ -590,9 +623,10 @@ A cart file is the whole cart in one file, for sharing and running:
   downloads get renamed, and says so when the picture has no cart in it.
 - **Names match exactly**, as on Linux and the web: `Sheet.png` doesn't name
   `sheet.png`.
-- **`cartFormat`** in its `cart.json` is the format version, a whole number. A
-  player refuses a newer one than it knows, and one that isn't a whole number
-  of 0 or more. A cart file whose `cart.json` can't be read is refused too.
+- **`cartFormat`** in its `cart.json` is the [format](#cart-format) of its files.
+  An export always says the current one. A player refuses a newer one than it
+  knows, and one that isn't a whole number of 0 or more. A cart file whose
+  `cart.json` can't be read is refused too.
 - **It is read-only.** `sys.writeFile`, `sys.deleteFile`, `gfx.exportPNG` and
   `synth.exportWav` return `false`. Saves (`cart.save()`) still work: they are
   kept in the save folder, not in the cart.

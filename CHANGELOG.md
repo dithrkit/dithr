@@ -57,6 +57,12 @@ export function _fixedUpdate(_dt: number): void {
 Esc makes a poor pause key on the web, where it also leaves fullscreen, and on the
 editor's GAME tab, where it gives the keyboard back to the editor.
 
+Once this version's editor has saved a file of a project, its `cart.json` says
+`"cartFormat": 2`, and this version's exports say so too. Later versions refuse a project
+or cart file that says a newer format than they know, rather than skip the files they
+can't read. 0.14 and earlier refuse such a cart file but still open such a project
+folder: update everyone who works on a project together.
+
 ### Added
 
 - **Themes of your own.** A theme is a JSON file in the `themes` folder beside the
@@ -248,6 +254,14 @@ editor's GAME tab, where it gives the keyboard back to the editor.
 
 ### Changed
 
+- **Every project says the format of its files**, as `cartFormat` in `cart.json`, which
+  only exports did. An older dithr skipped a file it couldn't read, and its editor could
+  then save the file without what it skipped: with 16 flags, sounds over 63 and waves of
+  your own in 0.13, and 256 sounds now. `dithrkit create` writes `"cartFormat": 2`, the
+  editor writes it once it saves a file of the project, and exports say 2. The player,
+  the editor and `dithrkit build`, `run`, `dev`, `export` and `unpack` refuse a project
+  with a newer format and say to update. Opening or playing a project changes nothing.
+  See [Cart format](docs/cart-format.md#cart-format).
 - **A cart has 256 sounds and 256 music patterns**, where it had 128 of each. A pattern
   plays any of the 256 on each channel. The files are as they were, as each sound and
   pattern is kept with its number, and a cart made before plays as it did. The SFX and

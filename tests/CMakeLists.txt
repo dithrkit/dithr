@@ -196,7 +196,7 @@ if (NOT EMSCRIPTEN)
                 "call_args=CallArgs" "api_page=ApiPage" "outline_text=OutlineText" "object_props=ObjectProps"
                 "asset_rules=AssetRules" "name_rules=NameRules" "music_song=MusicSong" "color_math=ColorMath"
                 "goto_find=GotoFind" "perf_data=PerfData" "uses_rules=UsesRules" "contrast=Contrast"
-                "theme_files=ThemeFiles"
+                "theme_files=ThemeFiles" "cart_format=CartFormat"
                        "uikit/index=Uikit")
             string(REPLACE "=" ";" _parts "${_pair}")
             list(GET _parts 0 _src)
@@ -223,6 +223,9 @@ if (NOT EMSCRIPTEN)
                 list(APPEND _mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/contrast.ts"
                                          "${PROJECT_SOURCE_DIR}/packages/editor/src/themes.ts"
                                          ${_kit_sources})
+            endif()
+            if (_mod STREQUAL "cart_format")
+                list(APPEND _mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/json_edit.ts")
             endif()
             if (_mod STREQUAL "api_page")
                 list(APPEND _mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/api_text.ts")

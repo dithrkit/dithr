@@ -81,9 +81,10 @@ if (cart.sealed) {
             "Its author can share one that unpacks with `dithrkit export --cart --source`.",
     );
 }
-const format = cart.cartFormat ?? 0;
+// As the engine reads it: absent is 0, and null is no format
+const format = cart.cartFormat === undefined ? 0 : cart.cartFormat;
 if (!Number.isInteger(format) || format < 0 || format > CART_FORMAT) {
-    stop(`Cannot unpack ${cartFile}: it needs a newer dithrkit (cartFormat ${format}).`);
+    stop(`Cannot unpack ${cartFile}: it needs a newer dithrkit (cartFormat ${String(format)}).`);
 }
 
 // A cart file never holds dot files, node_modules/ or build/ (the SDK's own

@@ -26,5 +26,6 @@
     "default_mappings": {}
   },
   "code": "dist/main.js",
-  "maps": []
+  "maps": [],
+  "cartFormat": 2
 }

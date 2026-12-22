@@ -44,5 +44,6 @@
       "map": ["KEY_V", "PAD_SELECT"]
     }
   },
-  "code": "dist/main.js"
+  "code": "dist/main.js",
+  "cartFormat": 2
 }

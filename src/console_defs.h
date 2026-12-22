@@ -58,7 +58,7 @@
 #define CONSOLE_MAX_CART_ENTRIES 4096u // Entries in a cart file, folders included
 #endif
 #ifndef CONSOLE_CART_FORMAT
-#define CONSOLE_CART_FORMAT 1 // Newest cartFormat this player runs
+#define CONSOLE_CART_FORMAT 2 // Newest cartFormat this player runs
 #endif
 
 // Sprites
