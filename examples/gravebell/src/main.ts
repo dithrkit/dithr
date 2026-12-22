@@ -21,7 +21,15 @@
 //   - village.json, indoors.json, barrow.json, manor.json, tower.json: the maps, their room size set in MAP SETTINGS
 //   - sfx.json, music.json: the sounds and the tunes, played by their names
 
-import { drawControls, onTouch, pressed, startPressed, tap, updateControls } from './controls';
+import {
+    drawControls,
+    onTouch,
+    pausePressed,
+    pressed,
+    startPressed,
+    tap,
+    updateControls,
+} from './controls';
 import { drawNight, drawWall, printCentred, printShadowed } from './backdrop';
 import {
     bossFallen,
@@ -98,6 +106,7 @@ import {
     COL_PALE,
     COL_PALE_FLAME,
     COL_RED,
+    COL_SLATE,
     COL_SPECTRAL,
     COL_WHITE,
     S_BIG_KEY,
@@ -258,6 +267,8 @@ let dark = 0;
 let toll = 0;
 /** Seconds left of falling, once the last flame is out. */
 let fallen = 0;
+/** Paused, the night stands still: nothing moves and the clock stops. The music plays on. */
+let paused = false;
 /** Whether a door that does not open is being walked against, so that it speaks once. */
 let pushing = false;
 /** Whether what bars the way is being leaned on, so that it speaks once. */
@@ -283,6 +294,11 @@ export function _init(): void {
     initSound();
     const spade = map.object('spade');
     if (spade) spadeHome = { x: spade.x, y: spade.y };
+
+    // Going to another window or tab pauses a game in play
+    evt.on('sys:focus_lost', () => {
+        if (mode === 'play') paused = true;
+    });
 }
 
 function newGame(): void {
@@ -397,6 +413,7 @@ function buriedCount(): number {
 function setMode(next: Mode): void {
     mode = next;
     modeTime = 0;
+    paused = false;
 }
 
 function keepGame(): void {
@@ -428,10 +445,15 @@ function showHour(): void {
 // =====================================================================
 
 export function _update(dt: number): void {
-    modeTime += dt;
-    updateControls(dt, mode === 'play' && !saying() && fallen <= 0, player.hasHammer);
+    if (!paused) modeTime += dt;
+    updateControls(dt, mode === 'play' && !paused && !saying() && fallen <= 0, player.hasHammer);
     if (input.btnp('music')) toggleMusic();
-    if (mode === 'title') updateTitle();
+    if (mode === 'play' && paused) {
+        // P or START again, or a tap anywhere, goes on
+        if (pausePressed() || tap()) paused = false;
+    } else if (mode === 'play' && pausePressed()) {
+        paused = true;
+    } else if (mode === 'title') updateTitle();
     else if (mode === 'intro') updateBefore(dt);
     else if (mode === 'end') updateEnd(dt);
     else updatePlay(dt);
@@ -1065,11 +1087,31 @@ export function _draw(): void {
         return;
     }
     if (dark <= 0) drawWorld();
+    if (paused) dimRoom();
     const graves = CREATURES.map((creature, i) =>
         graveFilled(creature) ? 'filled' : (goods & (1 << i)) !== 0 ? 'held' : 'open',
     );
     drawHud(runTime, graves, namesFound(), namesToFind(), keysHeld(), holdsBigKey());
+    if (paused) drawPaused();
     drawControls();
+}
+
+// Paused, the room is dimmed under the status strip and the line of help, which stay sharp
+function dimRoom(): void {
+    gfx.fillp(0x5a5a);
+    gfx.rectfill(0, HUD_H, SCREEN_W - 1, SCREEN_H - 1, COL_NIGHT);
+    gfx.fillp(0);
+}
+
+// The box that says how to go on, in the hour's colours
+function drawPaused(): void {
+    const w = 140;
+    const left = (SCREEN_W - w) / 2;
+    const top = 80;
+    gfx.rectfill(left, top, left + w - 1, top + 32, COL_NIGHT);
+    gfx.rect(left, top, left + w - 1, top + 32, COL_SLATE);
+    printCentred('PAUSED', top + 8, COL_PALE, 1);
+    printCentred(onTouch() ? 'Tap to go on' : 'Press P to go on', top + 20, COL_GREY_BLUE, 1);
 }
 
 function drawWorld(): void {
@@ -1160,7 +1202,7 @@ function drawTitle(): void {
     if (!hasSave()) {
         const how = onTouch()
             ? 'Drag on the left to walk, Z to swing the spade'
-            : 'Arrows or WASD to walk, Z to swing the spade';
+            : 'Arrows or WASD to walk, Z to swing, P to pause';
         printCentred(how, 144, COL_GREY_BLUE, 1);
         const start = onTouch() ? 'Tap to start' : 'Press Z to start';
         if (math.flr(modeTime * 2) % 2 === 0) printCentred(start, 160, COL_WHITE, 1);

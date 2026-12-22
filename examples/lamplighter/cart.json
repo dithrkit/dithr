@@ -31,7 +31,8 @@
       "right": ["KEY_RIGHT", "KEY_D", "PAD_RIGHT"],
       "up": ["KEY_UP", "KEY_W", "PAD_UP"],
       "down": ["KEY_DOWN", "KEY_S", "PAD_DOWN"],
-      "start": ["KEY_Z", "KEY_SPACE", "KEY_ENTER", "PAD_A", "PAD_START"]
+      "start": ["KEY_Z", "KEY_SPACE", "KEY_ENTER", "PAD_A", "PAD_START"],
+      "pause": ["KEY_P", "PAD_START"]
     }
   },
   "code": "dist/main.js",
