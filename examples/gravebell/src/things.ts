@@ -31,6 +31,7 @@
 //
 // The game looks only at the things of the room in view, read when the room comes into view.
 
+import { held } from './controls';
 import { player, reaches, standsAt } from './player';
 import { roomRect } from './room';
 import {
@@ -188,7 +189,7 @@ export function doorTaken(): DithrMapObject | null {
             if (holds(thing, stands.x, stands.y, 0)) return thing;
         } else if (
             player.dir === 'up' &&
-            input.btn('up') &&
+            held('up') &&
             holds(thing, player.x + 4, player.y + 2, 0)
         ) {
             return thing;
