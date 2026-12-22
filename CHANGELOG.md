@@ -35,6 +35,10 @@ larger cart file and names its largest files: make them smaller, or leave some o
 
 ### Added
 
+- **The Light and High contrast themes.** THEME, in the WINDOW group of the settings'
+  EDITOR page, chooses the editor's colours: DARK, LIGHT for a bright room, or HIGH
+  CONTRAST, white on black. It changes every tab at once and is kept for every project.
+  The text of a chosen row is drawn in the colour made for it, so it can be read in each.
 - **GO TO, in the editor (Ctrl+P).** A pop-up that finds a thing of the project by part of
   its name, and goes there on its tab, from every tab and from the settings: a function, a
   class or a type of the code, a file, a font, a map, an object on a map, a sound or a

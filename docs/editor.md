@@ -491,6 +491,13 @@ shown and the scale of the editor. Beside each setting is whom it is for: you
 in every project, you in this one, or everyone who works on the project.
 [The CLI reference](cli.md#dithrkit-dev-cart-dir) says where they are kept.
 
+**Theme**, under WINDOW, is the editor's colors: DARK, its own; LIGHT, for a
+bright room; and HIGH CONTRAST, white on black with the strongest colors. It
+changes every tab at once, and is kept for every project. Your game and its
+sprites, maps and palette keep their own colors.
+
+![The EDITOR page of the settings in the Light theme](editor/theme-light.png)
+
 **CART** is a form for what `cart.json` says about the game: its title, author,
 version, app id and description; the size of the game and of its window, how
 the game fills a window of another size, and whether it starts fullscreen, Esc

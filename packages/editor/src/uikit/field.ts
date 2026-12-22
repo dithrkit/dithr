@@ -16,7 +16,7 @@ import {
     setFocus,
     sideArrowsGone,
 } from './core.js';
-import { charW, cutText, edge, fill, print, textMid, textW } from './text.js';
+import { charW, cutText, drawingOnOn, edge, fill, print, textMid, textW } from './text.js';
 import { theme } from './theme.js';
 
 /** What a text field takes. */
@@ -169,6 +169,16 @@ export function textField(
     text: string,
     opts: FieldOpts = {},
 ): FieldResult {
+    // A field has a fill of its own, and keeps its colours on a chosen row
+    const was = drawingOnOn(false);
+    try {
+        return drawField(id, rect, text, opts);
+    } finally {
+        drawingOnOn(was);
+    }
+}
+
+function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): FieldResult {
     const res = control(id, rect, opts);
     const adv = charW();
     const warnW = opts.warn ? textW(opts.warn) + PAD : 0;

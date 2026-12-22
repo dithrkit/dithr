@@ -30,11 +30,14 @@ import {
     scaleText,
     scalesUpTo,
     setCodeFont,
+    setThemeSetting,
     setUiScale,
+    themeSetting,
     uiScaleSetting,
 } from './settings.js';
 import { st } from './state.js';
 import { tabAskOpen } from './tab_ask.js';
+import { BUILT_IN, themeById } from './themes.js';
 import * as kit from './uikit/index.js';
 
 /** The file the shared settings are kept in. */
@@ -184,6 +187,15 @@ const GROUPS: Group[] = [
     {
         title: 'WINDOW',
         rows: [
+            oneOf(
+                'Theme',
+                'all',
+                'The colors of the editor. Your game keeps its own',
+                () => BUILT_IN.map((one) => one.id),
+                (id) => themeById(id).name.toUpperCase(),
+                () => themeById(themeSetting()).id,
+                setThemeSetting,
+            ),
             oneOf(
                 'UI scale',
                 'all',
