@@ -173,6 +173,123 @@ static void test_gfx_map_draw_matches_sprites(void)
     DTR_PASS();
 }
 
+// A sheet of 8x8 tiles and a map of them for the shrunk map draws
+static void prv_small_setup(dtr_graphics_t *gfx, uint8_t *sheet)
+{
+    gfx->sheet.pixels = sheet;
+    gfx->sheet.width  = 32;
+    gfx->sheet.height = 32;
+    gfx->sheet.tile_w = 8;
+    gfx->sheet.tile_h = 8;
+    gfx->sheet.cols   = 4;
+    gfx->sheet.rows   = 4;
+    gfx->sheet.count  = 16;
+}
+
+// map_draw_small draws what sspr does, a tile shrunk to its cell per cell
+static void test_gfx_map_draw_small_matches_sspr(void)
+{
+    enum { MAP_W = 40, MAP_H = 12, FB_W = 48, FB_H = 30 };
+    static const int32_t CELLS[][2] = {{1, 1}, {2, 2}, {3, 5}, {4, 4}, {7, 1}, {8, 8}, {5, 8}};
+    static const int32_t CAMS[]     = {0, 3, -9, 50, -300};
+    static const int32_t SRCS[]     = {0, 2, -3, 30};
+    uint8_t              sheet[32 * 32];
+    int32_t              tiles[MAP_W * MAP_H];
+
+    for (int32_t idx = 0; idx < 32 * 32; ++idx) {
+        sheet[idx] = (uint8_t)((idx * 7 + idx / 32 * 3) % 16);
+    }
+    for (int32_t idx = 0; idx < MAP_W * MAP_H; ++idx) {
+        tiles[idx] = (idx % 7 == 0) ? 0 : (idx % 11 == 0 ? 99 : 1 + (idx * 5) % 16);
+    }
+
+    for (size_t cell = 0; cell < sizeof(CELLS) / sizeof(CELLS[0]); ++cell) {
+        for (size_t cam = 0; cam < sizeof(CAMS) / sizeof(CAMS[0]); ++cam) {
+            for (size_t srx = 0; srx < sizeof(SRCS) / sizeof(SRCS[0]); ++srx) {
+                dtr_graphics_t *got  = dtr_gfx_create(FB_W, FB_H);
+                dtr_graphics_t *want = dtr_gfx_create(FB_W, FB_H);
+                dtr_graphics_t *both[2];
+                int32_t         cw   = CELLS[cell][0];
+                int32_t         ch   = CELLS[cell][1];
+                int32_t         src  = SRCS[srx];
+                int32_t         pass = (int32_t)((cell + cam + srx) % 4);
+
+                both[0] = got;
+                both[1] = want;
+                for (int32_t pos = 0; pos < 2; ++pos) {
+                    prv_small_setup(both[pos], sheet);
+                    dtr_gfx_camera(both[pos], CAMS[cam], CAMS[cam] / 3);
+                    if (pass == 1) {
+                        dtr_gfx_clip(both[pos], 5, 3, 21, 17); // a clip that starts inside
+                    } else if (pass == 2) {
+                        dtr_gfx_fillp(both[pos], 0x5A5A);
+                    } else if (pass == 3) {
+                        dtr_gfx_pal(both[pos], 3, 9, false);
+                        dtr_gfx_palt(both[pos], 5, true);
+                    }
+                }
+                dtr_gfx_map_draw_small(got, tiles, MAP_W, MAP_H, src, -1, 60, 14, 2, 1, cw, ch);
+                for (int32_t ty = 0; ty < 14; ++ty) {
+                    for (int32_t tx = 0; tx < 60; ++tx) {
+                        int32_t mx = src + tx;
+                        int32_t my = ty - 1;
+                        int32_t idx;
+
+                        if (mx < 0 || mx >= MAP_W || my < 0 || my >= MAP_H) {
+                            continue;
+                        }
+                        idx = tiles[my * MAP_W + mx] - 1;
+                        if (idx < 0 || idx >= 16) {
+                            continue;
+                        }
+                        dtr_gfx_sspr(want,
+                                     (idx % 4) * 8,
+                                     (idx / 4) * 8,
+                                     8,
+                                     8,
+                                     2 + tx * cw,
+                                     1 + ty * ch,
+                                     cw,
+                                     ch);
+                    }
+                }
+                DTR_ASSERT(memcmp(got->framebuffer, want->framebuffer, FB_W * FB_H) == 0);
+                got->sheet.pixels  = NULL;
+                want->sheet.pixels = NULL;
+                dtr_gfx_destroy(got);
+                dtr_gfx_destroy(want);
+            }
+        }
+    }
+    DTR_PASS();
+}
+
+// A cell size of nothing, or larger than a tile, draws nothing
+static void test_gfx_map_draw_small_refuses_sizes(void)
+{
+    static const int32_t SIZES[][2] = {{0, 4}, {4, 0}, {-1, 2}, {9, 8}, {8, 9}};
+    uint8_t              sheet[32 * 32];
+    int32_t              tiles[4] = {1, 2, 3, 4};
+    dtr_graphics_t      *gfx      = dtr_gfx_create(32, 32);
+
+    memset(sheet, 6, sizeof(sheet));
+    prv_small_setup(gfx, sheet);
+    for (size_t pos = 0; pos < sizeof(SIZES) / sizeof(SIZES[0]); ++pos) {
+        dtr_gfx_cls(gfx, 0);
+        dtr_gfx_map_draw_small(gfx, tiles, 2, 2, 0, 0, 2, 2, 0, 0, SIZES[pos][0], SIZES[pos][1]);
+        for (int32_t px = 0; px < 32 * 32; ++px) {
+            DTR_ASSERT_EQ_INT(gfx->framebuffer[px], 0);
+        }
+    }
+    // The tiles of a 2x2 map at a pixel each
+    dtr_gfx_map_draw_small(gfx, tiles, 2, 2, 0, 0, 2, 2, 0, 0, 1, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 1), 6);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 2, 0), 0);
+    gfx->sheet.pixels = NULL;
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Palt / clip_reset
 // ------------------------------------------------------------------
@@ -739,6 +856,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_flip_to);
     DTR_RUN_TEST(test_gfx_flip_argb_to);
     DTR_RUN_TEST(test_gfx_map_draw_matches_sprites);
+    DTR_RUN_TEST(test_gfx_map_draw_small_matches_sspr);
+    DTR_RUN_TEST(test_gfx_map_draw_small_refuses_sizes);
     DTR_RUN_TEST(test_gfx_palt);
     DTR_RUN_TEST(test_gfx_palt_reset);
     DTR_RUN_TEST(test_gfx_clip_reset);

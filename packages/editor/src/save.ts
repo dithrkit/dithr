@@ -28,6 +28,7 @@ import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import {
     MAP_RECENT_MAX,
     FILES_OPEN_MAX,
+    MAP_ZOOM_LEAST,
     MAP_ZOOM_MAX,
     TAB_CODE,
     TAB_GAME,
@@ -492,12 +493,15 @@ export function loadPrefs(): void {
         if (Number.isInteger(prefs.stripZoom) && prefs.stripZoom >= 0) {
             st.stripZoom = Math.min(prefs.stripZoom, STRIP_MAX_ZOOM);
         }
+        // A whole zoom, or a half, a quarter or an eighth
+        const zoom = prefs.mapZoom;
         if (
-            Number.isInteger(prefs.mapZoom) &&
-            prefs.mapZoom >= 1 &&
-            prefs.mapZoom <= MAP_ZOOM_MAX
+            typeof zoom === 'number' &&
+            zoom >= MAP_ZOOM_LEAST &&
+            zoom <= MAP_ZOOM_MAX &&
+            (Number.isInteger(zoom) || Number.isInteger(Math.log2(zoom)))
         ) {
-            st.mapZoom = prefs.mapZoom;
+            st.mapZoom = zoom;
         }
         if (typeof prefs.mapFit === 'boolean') st.mapFit = prefs.mapFit;
         // Tiles that are no longer on the sheet are left out where the list is shown

@@ -10,7 +10,7 @@
 // dragged up over most of it. What has no room then is left out, from the least used:
 // MAPS, TILE, and the minimap.
 
-import { MAP_ZOOM_MAX, TAB_H, TAB_MAP } from './config.js';
+import { MAP_ZOOM_LEAST, MAP_ZOOM_MAX, TAB_H, TAB_MAP } from './config.js';
 import { foldKey } from './fold.js';
 import { tileH, tileW } from './helpers.js';
 import { bodyRect, footNode, screenLayout } from './layout.js';
@@ -70,10 +70,33 @@ export function holdMinimap(held: boolean): void {
 }
 
 /**
+ * The zooms the view steps through, smallest first: the tile halved down to an
+ * eighth, as far as it is still a pixel or more, then the whole zooms.
+ */
+export function zoomRungs(): number[] {
+    const least = Math.min(tileW(), tileH());
+    const rungs: number[] = [];
+    for (let zoom = MAP_ZOOM_LEAST; zoom < 1; zoom *= 2) {
+        if (least * zoom >= 1) rungs.push(zoom);
+    }
+    for (let zoom = 1; zoom <= MAP_ZOOM_MAX; zoom++) rungs.push(zoom);
+    return rungs;
+}
+
+/** The size of a tile on screen at a zoom: below 1, in whole pixels, at least one. */
+export function zoomTile(zoom: number): { w: number; h: number } {
+    if (zoom >= 1) return { w: tileW() * zoom, h: tileH() * zoom };
+    return {
+        w: Math.max(1, Math.floor(tileW() * zoom)),
+        h: Math.max(1, Math.floor(tileH() * zoom)),
+    };
+}
+
+/**
  * The size of a tile at which the whole map just shows in `view`, in the shape
- * of the cart's tile and no larger than the view's most zoom makes it. null
- * when the map does not fit with a tile at its own size: a smaller one could
- * not be read.
+ * of the cart's tile and no larger than the view's most zoom makes it. Below
+ * the tile's own size its pixels are left out. null when the map does not
+ * fit even with a tile a pixel either way.
  */
 export function fitTile(view: DithrRect): { w: number; h: number } | null {
     const tw = tileW();
@@ -86,15 +109,16 @@ export function fitTile(view: DithrRect): { w: number; h: number } | null {
         Math.floor((view.h * tw) / (rows * th)),
         tw * MAP_ZOOM_MAX,
     );
-    return w < tw ? null : { w, h: Math.max(1, Math.floor((w * th) / tw)) };
+    const h = Math.floor((w * th) / tw);
+    // A tile wider than tall can come to no pixels down before it does across
+    return w < 1 || h < 1 ? null : { w, h };
 }
 
 /** The size of a tile on screen in `view`: at the zoom, or the one that fits the map. */
 export function shownTile(view: DithrRect): { w: number; h: number } {
     const fit = st.mapFit ? fitTile(view) : null;
     // A map that no longer fits is shown at the smallest zoom
-    const zoom = st.mapFit ? 1 : st.mapZoom;
-    return fit ?? { w: tileW() * zoom, h: tileH() * zoom };
+    return fit ?? zoomTile(st.mapFit ? zoomRungs()[0] : st.mapZoom);
 }
 
 /** Whether all of the map shows in the view as it is scrolled. */
@@ -176,7 +200,7 @@ function shellWith(mini: { w: number; h: number }, inset: number): Shell {
         kit.textW('Zoom') +
         2 * kit.size.gap +
         kit.buttonW('FIT') +
-        kit.stepperW(3) +
+        kit.stepperW(4) +
         kit.size.inner +
         2;
     const key = `map:${foldKey(TAB_MAP)}:${widthKey(TAB_MAP)}:${noMaps}:${noTile}:${paneH}:${rail}:${mini.w}x${mini.h}:${inset}:${sheetPaneKey()}`;
