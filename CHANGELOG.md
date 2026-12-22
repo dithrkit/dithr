@@ -31,6 +31,11 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
 
 ### Added
 
+- **GO TO, in the editor (Ctrl+P).** A pop-up that finds a function, a class, a type or
+  a file of the project by part of its name, and goes there, from every tab and from the
+  settings. The whole name comes first, then the names that start with what was typed,
+  then the rest, each with where it is (`player.ts:96`). A number is also a line of the
+  file the code shows.
 - **PROBLEMS checks the maps and the music.** It lists a map's tiles that are not on the
   sprite sheet (one row a layer, with the first cell and how many more there are), an
   object drawn with such a tile, and a pattern that plays a sound with no notes. A row
