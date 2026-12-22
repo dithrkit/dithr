@@ -227,8 +227,12 @@ static void test_sfx_reject(void)
         prv_sfx_entry(json, sizeof(json), 0, "[1,0,7,0]", BAD_EXTRA[idx]);
         DTR_ASSERT(!prv_sfx(json));
     }
-    prv_sfx_entry(json, sizeof(json), 128, "[1,0,7,0]", "");
+    prv_sfx_entry(json, sizeof(json), DTR_SYNTH_MAX_SFX, "[1,0,7,0]", "");
     DTR_ASSERT(!prv_sfx(json));
+    // The last slot there is
+    prv_sfx_entry(json, sizeof(json), DTR_SYNTH_MAX_SFX - 1, "[1,0,7,0]", "");
+    DTR_ASSERT(prv_sfx(json));
+    DTR_ASSERT_EQ_INT(s_defs[DTR_SYNTH_MAX_SFX - 1].notes[0].pitch, 1);
     prv_sfx_entry(json, sizeof(json), -1, "[1,0,7,0]", "");
     DTR_ASSERT(!prv_sfx(json));
     prv_teardown();
@@ -303,10 +307,15 @@ static void test_music_reject(void)
     DTR_ASSERT(!prv_music("{}"));
     DTR_ASSERT(!prv_music("[null]"));
     DTR_ASSERT(!prv_music("[{\"ch\":[0,0,0,0]}]"));
-    DTR_ASSERT(!prv_music("[{\"i\":128,\"ch\":[0,0,0,0]}]"));
+    DTR_ASSERT(!prv_music("[{\"i\":256,\"ch\":[0,0,0,0]}]"));
     DTR_ASSERT(!prv_music("[{\"i\":0}]"));
     DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0]}]"));
-    DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0,128]}]"));
+    DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0,256]}]"));
+    // The last pattern there is, playing the last sound there is: past what a byte holds
+    DTR_ASSERT(prv_music("[{\"i\":255,\"ch\":[255,128,-1,0]}]"));
+    DTR_ASSERT_EQ_INT(s_patterns[255].sfx[0], 255);
+    DTR_ASSERT_EQ_INT(s_patterns[255].sfx[1], 128);
+    DTR_ASSERT_EQ_INT(s_patterns[255].sfx[2], -1);
     DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0,-2]}]"));
     DTR_ASSERT(!prv_music("[{\"i\":0,\"ch\":[0,0,0,0],\"f\":4}]"));
     prv_teardown();

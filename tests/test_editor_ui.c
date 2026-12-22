@@ -4897,7 +4897,7 @@ static void test_play_keeps_the_pop_up(void)
 
 static void test_music_through_engine(void)
 {
-    static const char           MUSIC[] = "[{\"i\": 0, \"ch\": [5, 199, 1.5], \"f\": 7},"
+    static const char           MUSIC[] = "[{\"i\": 0, \"ch\": [5, 299, 1.5], \"f\": 7},"
                                           " {\"i\": 1, \"ch\": \"no\"}]";
     const dtr_console_options_t options = {
         .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
@@ -4919,16 +4919,16 @@ static void test_music_through_engine(void)
 
     // An entry with no number there is would be lost at the next save: the file is left alone
     SDL_Delay(20);
-    prv_save("music.json", "[{\"i\": 200, \"ch\": [2, -1, -1, -1]}]");
-    prv_save("sfx.json", "[{\"i\": 128, \"n\": [], \"s\": 9}]");
+    prv_save("music.json", "[{\"i\": 300, \"ch\": [2, -1, -1, -1]}]");
+    prv_save("sfx.json", "[{\"i\": 256, \"n\": [], \"s\": 9}]");
     prv_host_watch(host);
     DTR_ASSERT_EQ_STR(prv_js(editor, "JSON.stringify(st.musPatterns[0].ch)"), "[5,-1,-1,-1]");
     (void)prv_js(editor, "st.musDirty = st.sfxDirty = true; 0");
     prv_host_frames(host, 1);
     SDL_Delay(600);
     prv_host_frames(host, 1);
-    DTR_ASSERT(strstr(prv_file("music.json"), "200") != NULL);
-    DTR_ASSERT(strstr(prv_file("sfx.json"), "128") != NULL);
+    DTR_ASSERT(strstr(prv_file("music.json"), "300") != NULL);
+    DTR_ASSERT(strstr(prv_file("sfx.json"), "256") != NULL);
     (void)prv_js(editor, "st.musDirty = st.sfxDirty = false; 0");
 
     // A pattern edit reaches the editor's own music player
@@ -8157,7 +8157,7 @@ static void test_reopen_keeps_what_was_chosen(void)
         "\"layers\":[{\"name\":\"ground\",\"type\":\"tilelayer\",\"data\":[1,1]},"
         "{\"name\":\"top\",\"type\":\"tilelayer\",\"data\":[0,2]}]}";
     static const char GONE[] = "{\"tab\":\"MAP\",\"sprite\":99999,\"map\":\"delta\",\"mapLayer\":1,"
-                               "\"sound\":128,\"brush\":[16,2,4],\"pattern\":-1}";
+                               "\"sound\":256,\"brush\":[16,2,4],\"pattern\":-1}";
     static const char ODD[]  = "{\"sprite\":1.5,\"map\":7,\"mapLayer\":\"1\",\"sound\":\"9\","
                                "\"brush\":[3,2],\"pattern\":null}";
     const char       *chosen = "[st.sprSel, map.current(), st.mapLayer, st.sfxSel, st.sfxWave, "
@@ -14636,9 +14636,9 @@ static void test_music_rows_and_names(void)
     DTR_ASSERT_EQ_STR(prv_js(con, both), "-1,verse7");
 
     // Nothing is pushed off the end
-    (void)prv_js(con, "st.musPatterns[127].ch[0] = 1; 0");
+    (void)prv_js(con, "st.musPatterns[255].ch[0] = 1; 0");
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_I);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[musNames[4], st.musPatterns[127].ch[0]].join()"), "verse,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[musNames[4], st.musPatterns[255].ch[0]].join()"), "verse,1");
     DTR_ASSERT(strstr(prv_js(con, "st.msg"), "No room") != NULL);
 
     // Clearing asks first, moves nothing, and shows the pattern again when taken back
@@ -14649,7 +14649,7 @@ static void test_music_rows_and_names(void)
     prv_click_button(con, "tabSure:1");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(
-        prv_js(con, "JSON.stringify([musNames[4], st.musPatterns[4], st.musPatterns[127].ch[0]])"),
+        prv_js(con, "JSON.stringify([musNames[4], st.musPatterns[4], st.musPatterns[255].ch[0]])"),
         "[\"\",{\"ch\":[-1,-1,-1,-1],\"flags\":0},1]");
     prv_tap(con, SDL_SCANCODE_HOME);
     prv_ctrl(con, SDL_SCANCODE_Z);
@@ -17513,11 +17513,11 @@ static void test_music_keys(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "11");
     // Three digits, up to the last sound, which has none after it
     (void)prv_js(con, "st.musPatterns[1].ch[1] = -1; 0");
-    prv_tap(con, SDL_SCANCODE_1);
     prv_tap(con, SDL_SCANCODE_2);
-    prv_tap(con, SDL_SCANCODE_7);
+    prv_tap(con, SDL_SCANCODE_5);
+    prv_tap(con, SDL_SCANCODE_5);
     prv_tap(con, SDL_SCANCODE_EQUALS);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "127");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musPatterns[1].ch[1]"), "255");
     // A number typed over another starts anew, and not after the one that is there
     (void)prv_js(con, "st.musPatterns[1].ch[1] = 1; 0");
     prv_tap(con, SDL_SCANCODE_1);
@@ -17624,10 +17624,10 @@ static void test_music_playing(void)
 
     // Another pattern chosen: the choice stays there
     prv_tap(con, SDL_SCANCODE_END);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musFollow, st.musSel].join()"), "false,127");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.musFollow, st.musSel].join()"), "false,255");
     DTR_ASSERT(prv_until(con, "mus.current() === 1"));
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel"), "127");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel"), "255");
     prv_click_button(con, "musFollow:0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.musSel < 3"), "true");

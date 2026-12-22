@@ -179,7 +179,7 @@ export const st = {
     fontRedoStack: [] as FontStep[], // ... and before each was taken back
 
     // sfx editor state
-    sfxSel: 0, // the sound chosen (0-127)
+    sfxSel: 0, // the sound chosen (0-255)
     sfxNote: 0, // the note the cursor is on (0-31)
     sfxField: 0, // the row it is on: 0=note, 1=octave, 2=wave, 3=volume, 4=effect
     sfxSelStart: -1, // the notes selected, from where the selection began (-1 = none)
@@ -199,8 +199,8 @@ export const st = {
     sfxRedoStack: [] as SfxStep[], // ... and before each was taken back
 
     // music editor state
-    musPatterns: null as Pattern[] | null, // all 128, once they are read (music_data.ts)
-    musSel: 0, // the pattern chosen (0-127)
+    musPatterns: null as Pattern[] | null, // all 256, once they are read (music_data.ts)
+    musSel: 0, // the pattern chosen (0-255)
     musCol: 0, // the channel chosen (0-3)
     musFollow: true, // the pattern that plays is chosen
     /** SONG is folded away. Kept with the editor's settings. */

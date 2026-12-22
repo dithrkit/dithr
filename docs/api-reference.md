@@ -704,7 +704,7 @@ Plays the synth sound effects a cart loads from `audio.sfx` in `cart.json`
 
 | Function  | Parameters         | Returns | Description                                                                                                                                                                                                                                                             |
 | --------- | ------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `play`    | `sound?, channel?` | `int`   | Play a sound effect, by its number (0–127) or its name, and return the channel used, or −1. `channel` −1 (default) picks a channel the music is not using, a silent one if it can. On a channel the music is using, the next pattern or `mus.stop()` cuts the sound off |
+| `play`    | `sound?, channel?` | `int`   | Play a sound effect, by its number (0–255) or its name, and return the channel used, or −1. `channel` −1 (default) picks a channel the music is not using, a silent one if it can. On a channel the music is using, the next pattern or `mus.stop()` cuts the sound off |
 | `stop`    | `channel?`         | —       | Stop a channel. −1 (default) stops every channel the music is not using                                                                                                                                                                                                 |
 | `playing` | `channel?`         | `bool`  | Is the channel playing? −1 (default) checks the channels the music is not using                                                                                                                                                                                         |
 
@@ -750,17 +750,17 @@ that plays next is heard when it starts.
 
 | Function  | Parameters        | Returns  | Description                                                                                                                                       |
 | --------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `play`    | `pattern?`        | `bool`   | Play from a pattern, by its number (0–127) or its name, stopping any music already playing. `false` if that pattern is empty or there is no audio |
+| `play`    | `pattern?`        | `bool`   | Play from a pattern, by its number (0–255) or its name, stopping any music already playing. `false` if that pattern is empty or there is no audio |
 | `stop`    |                   | —        | Stop the music and the channels it was using                                                                                                      |
 | `playing` |                   | `bool`   | Is music playing?                                                                                                                                 |
 | `current` |                   | `int`    | The pattern playing, or −1                                                                                                                        |
-| `set`     | `n, pattern`      | `bool`   | Set pattern `n` (0–127) from `{ sfx, flags }`. `false`, changing nothing, for a bad index or pattern                                              |
+| `set`     | `n, pattern`      | `bool`   | Set pattern `n` (0–255) from `{ sfx, flags }`. `false`, changing nothing, for a bad index or pattern                                              |
 | `get`     | `n`               | `object` | Pattern `n` as `{ sfx, flags }`, or `undefined` for a bad index                                                                                   |
 | `mute`    | `channel, muted?` | —        | Silence one of the four channels of the music (`muted` defaults to `true`), or restore it with `false`                                            |
 
 A pattern is `{ sfx, flags }`:
 
-- `sfx`: up to four SFX numbers (0–127), one per channel, or −1 for a silent
+- `sfx`: up to four SFX numbers (0–255), one per channel, or −1 for a silent
   channel. Channels left out are silent.
 - `flags`: what happens after the pattern. 0 (the default) goes on to the next
   pattern, 1 does too and marks a loop start, 2 jumps back to the nearest loop
@@ -1798,7 +1798,7 @@ function _update(dt) {
 
 Create, edit and play back procedural sound effects at runtime. Each SFX
 slot holds a 32-note pattern with per-note waveform, volume and effect
-settings. Up to 128 SFX slots and 4 simultaneous playback channels are
+settings. Up to 256 SFX slots and 4 simultaneous playback channels are
 supported. The channels are the same ones `sfx` and `mus` play on.
 
 ### Definitions

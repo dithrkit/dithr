@@ -898,7 +898,7 @@ interface DithrEvt {
 interface DithrSfx {
     /**
      * Play a synth sound effect on `channel` (0-3): the one with the number
-     * `sound` (0-127), or the one the editor's SFX tab gives that name. The
+     * `sound` (0-255), or the one the editor's SFX tab gives that name. The
      * default channel, -1, picks one the music is not using, a silent one if
      * it can. On a channel the music is using, the next pattern or
      * `mus.stop()` cuts it off.
@@ -921,7 +921,7 @@ interface DithrSfx {
  * what happens when the pattern ends.
  */
 interface DithrMusPattern {
-    /** The SFX (0-127) for each channel, or -1 for a silent one. Up to four. */
+    /** The SFX (0-255) for each channel, or -1 for a silent one. Up to four. */
     sfx: number[];
     /**
      * After the pattern: 0 goes on to the next, 1 does too and marks a loop
@@ -934,7 +934,7 @@ interface DithrMusPattern {
 interface DithrMus {
     /**
      * Play the cart's music from a pattern on, following each pattern's loop
-     * and stop flags: the one with the number `pattern` (0-127), or the one the
+     * and stop flags: the one with the number `pattern` (0-255), or the one the
      * editor's Music tab gives that name. Any music already playing stops first.
      * @returns false if the pattern has no sound effects or there is no audio,
      *   or, with a warning in the log, if no pattern has the name.
@@ -947,14 +947,14 @@ interface DithrMus {
     /** The pattern playing, or -1. */
     current(): number;
     /**
-     * Set pattern `n` (0-127). Channels left out are silent, and `flags`
+     * Set pattern `n` (0-255). Channels left out are silent, and `flags`
      * defaults to 0. A pattern playing is heard with the change when it next
      * starts.
      * @returns false, changing nothing, for a bad index, an SFX number other
-     *   than -1 to 127, or a flag other than 0 to 3.
+     *   than -1 to 255, or a flag other than 0 to 3.
      */
     set(n: number, pattern: Partial<DithrMusPattern>): boolean;
-    /** Pattern `n` (0-127), or undefined for a bad index. */
+    /** Pattern `n` (0-255), or undefined for a bad index. */
     get(n: number): DithrMusPattern | undefined;
     /**
      * Silence one of the four channels of the music, or with `muted` false,
@@ -1762,7 +1762,7 @@ interface DithrCam {
 // ---------------------------------------------------------------------------
 
 /**
- * Make and change sounds from code. `idx` is the number of a sound on the SFX tab, 0 to 127, and
+ * Make and change sounds from code. `idx` is the number of a sound on the SFX tab, 0 to 255, and
  * `channel` one of the four that `sfx` and `mus` use too.
  */
 interface DithrSynth {
@@ -1785,7 +1785,7 @@ interface DithrSynth {
         envRelease?: number,
     ): boolean;
     /**
-     * A sound as it is set, or undefined for a number that is not 0 to 127. One that is not set has
+     * A sound as it is set, or undefined for a number that is not 0 to 255. One that is not set has
      * a speed of 0 and only silent notes.
      */
     get(idx: number): DithrSynthSfx | undefined;

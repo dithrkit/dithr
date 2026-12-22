@@ -303,7 +303,7 @@ static bool prv_parse_pattern_entry(JSContext *ctx, JSValueConst entry, void *ou
 
         valid = dtr_json_index_int(ctx, channels, ci, &sfx) && sfx >= -1 && sfx < DTR_SYNTH_MAX_SFX;
         if (valid) {
-            pat.sfx[ci] = (int8_t)sfx;
+            pat.sfx[ci] = (int16_t)sfx;
         }
     }
     JS_FreeValue(ctx, channels);

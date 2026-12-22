@@ -27,7 +27,7 @@ extern "C" {
  * \brief           Parse an sfx.json document
  *
  * The whole file is rejected when anything in it is malformed: a slot index
- * outside 0-127, a note list that is not 32 notes of 4 in-range numbers, a
+ * outside 0 to DTR_SYNTH_MAX_SFX - 1, a note list that is not 32 notes of 4 in-range numbers, a
  * speed outside 1-255, loop points outside 0-31, or an envelope that is not 4
  * numbers from 0 to 255. So it is for a wave with another number or other steps.
  *
@@ -50,8 +50,9 @@ bool dtr_synth_json_parse_sfx(JSContext         *ctx,
 /**
  * \brief           Parse a music.json document
  *
- * The whole file is rejected when a pattern index is outside 0-127, a channel
- * list is not 4 SFX indices from -1 to 127, or a flag is not a DTR_MUS_FLAG_*.
+ * The whole file is rejected when a pattern index is outside 0 to
+ * DTR_SYNTH_MAX_PATTERNS - 1, a channel list is not 4 SFX indices from -1 to
+ * DTR_SYNTH_MAX_SFX - 1, or a flag is not a DTR_MUS_FLAG_*.
  *
  * \param[out]      patterns: DTR_SYNTH_MAX_PATTERNS slots, all overwritten;
  *                  only meaningful when the call succeeds

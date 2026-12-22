@@ -360,7 +360,7 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
 
 ![The SFX tab: the sounds, the notes of one, and the brush](editor/sfx.png)
 
-A cart has 128 sounds of 32 notes. `sfx.play(0)` plays sound 0, and with a name
+A cart has 256 sounds of 32 notes. `sfx.play(0)` plays sound 0, and with a name
 given in SOUND, `sfx.play("jump")` plays the one called `jump`. When two have the
 same name, the one with the lowest number plays, and the other is marked in
 SOUNDS.
@@ -388,7 +388,7 @@ SOUNDS.
 ![The Music tab, playing: the song, a lane for each channel, and the sounds](editor/music.png)
 
 Music is made of the sounds you have: a pattern plays up to four of them at the
-same time, one on each channel, and a song is patterns one after another. A cart has 128 patterns.
+same time, one on each channel, and a song is patterns one after another. A cart has 256 patterns.
 `mus.play(0)` plays from pattern 0, and `mus.play("theme")` from the one that
 PATTERN names `theme`. When several have the same name, as the choruses of a song
 may, it plays from the one with the lowest number.

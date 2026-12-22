@@ -2022,15 +2022,16 @@ static void test_synth_music_sequence(void)
 
 static void test_mus_set_get(void)
 {
-    static const char *const bad[] = {
-        "mus.set(128, {sfx: [1]})",
+    static dtr_synth_pattern_t s_bank[DTR_SYNTH_MAX_PATTERNS];
+    static const char *const   bad[] = {
+        "mus.set(256, {sfx: [1]})",
         "mus.set(-1, {sfx: [1]})",
         "mus.set(0)",
         "mus.set(0, 5)",
         "mus.set(0, null)",
         "mus.set(0, {sfx: 3})",
         "mus.set(0, {sfx: [1, 2, 3, 4, 5]})",
-        "mus.set(0, {sfx: [128]})",
+        "mus.set(0, {sfx: [256]})",
         "mus.set(0, {sfx: [-2]})",
         "mus.set(0, {sfx: [1.5]})",
         "mus.set(0, {sfx: ['3']})",
@@ -2040,8 +2041,9 @@ static void test_mus_set_get(void)
         "mus.set(0, {flags: -1})",
         "mus.set(0, {flags: true})",
     };
-    test_ctx_t *tc;
-    dtr_audio_t aud;
+    dtr_synth_pattern_t pat;
+    test_ctx_t         *tc;
+    dtr_audio_t         aud;
 
     SDL_memset(&aud, 0, sizeof(aud));
     tc = prv_setup();
@@ -2061,7 +2063,10 @@ static void test_mus_set_get(void)
         tc, "JSON.stringify(mus.get(8)) === JSON.stringify({sfx: [5, -1, -1, -1], flags: 0})"));
     DTR_ASSERT(prv_eval_bool(tc, "mus.set(8, {})"));
     DTR_ASSERT(prv_eval_bool(tc, "mus.get(8).sfx[0] === -1"));
-    DTR_ASSERT(prv_eval_bool(tc, "mus.get(128) === undefined && mus.get(-1) === undefined"));
+    DTR_ASSERT(prv_eval_bool(tc, "mus.get(256) === undefined && mus.get(-1) === undefined"));
+    // The last pattern, and sounds past what a byte holds
+    DTR_ASSERT(prv_eval_bool(tc, "mus.set(255, {sfx: [255, 128]})"));
+    DTR_ASSERT(prv_eval_bool(tc, "mus.get(255).sfx[0] === 255 && mus.get(255).sfx[1] === 128"));
 
     // What get returns, set takes
     DTR_ASSERT(prv_eval_bool(tc, "mus.set(9, mus.get(7)) && mus.get(9).sfx[2] === 127"));
@@ -2090,6 +2095,26 @@ static void test_mus_set_get(void)
     // C side
     DTR_ASSERT(!dtr_synth_music_set(NULL, 0, NULL));
     DTR_ASSERT(!dtr_synth_music_get(tc->con.synth, 0, NULL));
+    // A channel's SFX past the bank is refused, so that nothing reads past its end
+    SDL_memset(&pat, 0, sizeof(pat));
+    SDL_memset(pat.sfx, -1, sizeof(pat.sfx));
+    pat.sfx[2] = DTR_SYNTH_MAX_SFX;
+    DTR_ASSERT(!dtr_synth_music_set(tc->con.synth, 0, &pat));
+    pat.sfx[2] = DTR_SYNTH_MAX_SFX - 1;
+    DTR_ASSERT(dtr_synth_music_set(tc->con.synth, 0, &pat));
+    // and a bank loaded with one plays nothing on that channel
+    for (int32_t idx = 0; idx < DTR_SYNTH_MAX_PATTERNS; ++idx) {
+        SDL_memset(&s_bank[idx], 0, sizeof(s_bank[idx]));
+        SDL_memset(s_bank[idx].sfx, -1, sizeof(s_bank[idx].sfx));
+    }
+    s_bank[3].sfx[0] = DTR_SYNTH_MAX_SFX - 1;
+    s_bank[3].sfx[1] = 300;
+    s_bank[3].sfx[2] = -7;
+    dtr_synth_api_load_music(tc->con.synth, s_bank, NULL);
+    DTR_ASSERT(dtr_synth_music_get(tc->con.synth, 3, &pat));
+    DTR_ASSERT_EQ_INT(pat.sfx[0], DTR_SYNTH_MAX_SFX - 1);
+    DTR_ASSERT_EQ_INT(pat.sfx[1], -1);
+    DTR_ASSERT_EQ_INT(pat.sfx[2], -1);
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -3597,7 +3622,7 @@ static void test_sfx_mus_play_synth(void)
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1)"), 1);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1, 3)"), 3);
     DTR_ASSERT(prv_eval_bool(tc, "sfx.playing(0) && sfx.playing(3) && sfx.playing()"));
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(128)"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(256)"), -1);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(1, 4)"), -1);
 
     // Music on channel 0; with every channel busy, sfx takes one the music is not using
@@ -3635,11 +3660,14 @@ static void test_sfx_mus_play_synth(void)
     DTR_ASSERT(!prv_eval_bool(tc, "mus.play(5)")); // an empty pattern
 
     // The last sound there is, and the last pattern, which plays it
-    DTR_ASSERT(prv_eval_bool(tc, "synth.set(127, [{pitch: 49, waveform: 0, volume: 7}], 32)"));
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(127, 2)"), 2);
+    DTR_ASSERT(prv_eval_bool(tc, "synth.set(255, [{pitch: 49, waveform: 0, volume: 7}], 32)"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.get(255).notes[0].pitch === 49"));
+    DTR_ASSERT(!prv_eval_bool(tc, "synth.set(256, [{pitch: 49, waveform: 0, volume: 7}], 32)"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.get(256) === undefined"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sfx.play(255, 2)"), 2);
     DTR_ASSERT(prv_eval_bool(tc, "sfx.playing(2)"));
-    DTR_ASSERT(prv_eval_bool(tc, "mus.set(127, {sfx: [127]}) && mus.play(127)"));
-    DTR_ASSERT(prv_eval_bool(tc, "mus.current() === 127 && sfx.playing(0)"));
+    DTR_ASSERT(prv_eval_bool(tc, "mus.set(255, {sfx: [255]}) && mus.play(255)"));
+    DTR_ASSERT(prv_eval_bool(tc, "mus.current() === 255 && sfx.playing(0)"));
     prv_release_synth(tc);
     dtr_audio_destroy(tc->con.audio);
     tc->con.audio = NULL;
