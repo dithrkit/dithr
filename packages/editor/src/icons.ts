@@ -85,8 +85,26 @@ function mirrored(rows: string[]): string[] {
     return rows.map((row) => row.split('').reverse().join(''));
 }
 
+/** Back: an arrow to the left. Forward is the same, the other way round. */
+const BACK = [
+    '............',
+    '............',
+    '.....#......',
+    '....##......',
+    '...###......',
+    '..#########.',
+    '..#########.',
+    '...###......',
+    '....##......',
+    '.....#......',
+    '............',
+    '............',
+];
+
 /** The icons, by what they stand for. */
 export const ICONS = {
+    back: icon(...BACK),
+    forward: icon(...mirrored(BACK)),
     undo: icon(...UNDO),
     redo: icon(...mirrored(UNDO)),
     pen: icon(

@@ -8,10 +8,10 @@
 // console's messages, `consoleFollows` tells whether its list stays at the
 // newest, `consoleRows` gives the rows it drew and `gameErrors` counts the game's errors,
 // `panelFilter` is what the panel's pages list (panel_filter.ts), `perfPage` the PERFORMANCE page (perf_page.ts), `usesPage` the USES page (uses_page.ts), `problems` is the list of what builds and checks found wrong
-// (problems.ts), `game` the GAME tab (game.ts), `filesPane` the code tab's tree of files (files_pane.ts), `outlinePane` the outline under it (outline_pane.ts), `gotoPop` the GO TO pop-up (goto_pop.ts), `conflictOpen` tells whether the editor asks
+// (problems.ts), `game` the GAME tab (game.ts), `filesPane` the code tab's tree of files (files_pane.ts), `outlinePane` the outline under it (outline_pane.ts), `gotoPop` the GO TO pop-up (goto_pop.ts), `wayBack` BACK and FORWARD (way_back.ts), `conflictOpen` tells whether the editor asks
 // about a file changed on disk, and `newColorsOpen` whether it asks about a
 // reloaded PNG sheet's new colours. `settings` is the editor's settings module,
-// `setEditorNumber` its edit of cart.json (`jsonEdit` the module), `cartForm` what the settings' CART page holds (cart_form.ts), `cartPage` the page (cart_page.ts), `cartExport` what its EXPORT pane asks for (cart_export.ts), `cartButtons` the game's buttons on it (cart_buttons.ts), `cartWeb` its web page (cart_web.ts), and `openFile` opens a code file.
+// `setEditorNumber` its edit of cart.json (`jsonEdit` the module), `cartForm` what the settings' CART page holds (cart_form.ts), `cartPage` the page (cart_page.ts), `cartExport` what its EXPORT pane asks for (cart_export.ts), `cartButtons` the game's buttons on it (cart_buttons.ts), `cartWeb` its web page (cart_web.ts), `openFile` opens a code file and `closeFile` closes one.
 // `live` is what tells that an asset was edited (live.ts), for a test that changes one from outside,
 // `sheetStrip` is the sheet of the sprite and map tabs,
 // `hints` the hint line of the status bar. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `fontData`, `fonts`, `fontLayout` and `fontView` are the FONT tab's, `shownNewFont` its pop-up for a new one, `fold` which side columns are folded away (fold.ts), `paneWidth` how wide they are (pane_width.ts), `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
@@ -29,7 +29,7 @@ import { apiShown } from "../../packages/editor/src/api_pane.js";
 import { callHint } from "../../packages/editor/src/call_hint.js";
 import { completion, completionAt } from "../../packages/editor/src/complete_list.js";
 import { codeMarks } from "../../packages/editor/src/code_marks.js";
-import { UNDO_MAX_SLOTS, openFile, textHash } from "../../packages/editor/src/buffer.js";
+import { UNDO_MAX_SLOTS, closeFile, openFile, textHash } from "../../packages/editor/src/buffer.js";
 import * as config from "../../packages/editor/src/config.js";
 import {
     clearConsole,
@@ -72,6 +72,7 @@ import { failedText } from "../../packages/editor/src/save_fail.js";
 import * as filesPane from "../../packages/editor/src/files_pane.js";
 import * as outlinePane from "../../packages/editor/src/outline_pane.js";
 import * as gotoPop from "../../packages/editor/src/goto_pop.js";
+import * as wayBack from "../../packages/editor/src/way_back.js";
 import { codeShell } from "../../packages/editor/src/layout.js";
 import { mapShell } from "../../packages/editor/src/map_layout.js";
 import * as searchPane from "../../packages/editor/src/search_pane.js";
@@ -155,6 +156,7 @@ Object.assign(globalThis, {
     filesPane,
     outlinePane,
     gotoPop,
+    wayBack,
     searchPane,
     codeMarks,
     apiShown,
@@ -177,6 +179,7 @@ Object.assign(globalThis, {
     somethingToSave,
     newColorsOpen,
     openFile,
+    closeFile,
     textHash,
     currentLevelFile,
     startOfShown,

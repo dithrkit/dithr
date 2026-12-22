@@ -24,6 +24,7 @@ import { filesFocused } from './files_pane.js';
 import { clamp, ensureVisible, modKey, resetBlink, snapCol, status } from './helpers.js';
 import { drawLeftOut, filterStamp, lists } from './panel_filter.js';
 import * as kit from './uikit/index.js';
+import { jumpMade } from './way_back.js';
 
 /** The longest place a row shows whole, in characters: longer ones are cut. */
 const PLACE_CHARS = 32;
@@ -122,6 +123,7 @@ export function problemAt(): number {
  */
 export function goToPlace(msg: DevMessage): boolean {
     if (!msg.file) return false;
+    jumpMade();
     // One file has one name, however the message spells it: it is opened once
     const path = normalPath(msg.file);
     if (!fileExists(path)) {
@@ -157,6 +159,7 @@ export function showProblem(at: number): void {
     const msg = all[at];
     if (msg === undefined) return;
     current = msg;
+    jumpMade();
     // One with no place is only named
     if (ofAsset(msg) ? !msg.go() : msg.file && !goToPlace(msg)) return;
     status(`${at + 1} of ${all.length}: ${msg.text.split('\n')[0]}`, 6);

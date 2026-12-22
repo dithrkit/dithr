@@ -78,6 +78,7 @@ import { updateSpriteEditor, drawSpriteEditor, leaveSprites, sheetText } from '.
 import { stepAnim } from './sprite_anim.js';
 import { drawTabAsk, dropTabAsk, tabAskOpen } from './tab_ask.js';
 import { openGoto } from './goto_pop.js';
+import { updateWayKeys, watchWay, wayArrowsTaken } from './way_back.js';
 import { showLoaded } from './map_files.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
 import { listFonts } from './font_data.js';
@@ -443,6 +444,8 @@ function restTab(dt: number): void {
 }
 
 function updateEditor(dt: number): void {
+    // Where the frame starts from: a jump in it leaves a mark here
+    watchWay();
     clearHint();
     updateFolds();
     escTaken = false;
@@ -536,6 +539,8 @@ function updateEditor(dt: number): void {
     if (updatePanelKeys()) return;
     // The next problem and the one before, from every tab (F8, Shift+F8)
     if (updateProblemKeys()) return;
+    // Back and forward, from every tab (Alt+Left, Alt+Right)
+    if (updateWayKeys()) return;
 
     // Tab switching (Ctrl+1 to 7) — handled once here for all tabs
     if (handleTabSwitch()) {
@@ -667,6 +672,8 @@ function drawEditorScreen(): void {
     // A command of the top bar that no update took is dropped: a prompt had the keys
     clearCommand();
     kit.begin();
+    // Alt and an arrow went back or forward: a field with the keys does not move its caret too
+    if (wayArrowsTaken()) kit.takeSideArrows();
     // The settings have the whole window
     if (st.settingsOpen) {
         hideGame();
