@@ -256,8 +256,8 @@
                 {
                     "name": "pallbearer",
                     "type": "enemy",
-                    "x": 416,
-                    "y": 192,
+                    "x": 392,
+                    "y": 352,
                     "w": 8,
                     "h": 8,
                     "gid": 0,
@@ -410,6 +410,16 @@
                     "props": {
                         "flag": 16
                     }
+                },
+                {
+                    "name": "candle",
+                    "type": "candle",
+                    "x": 296,
+                    "y": 456,
+                    "w": 8,
+                    "h": 8,
+                    "gid": 0,
+                    "props": {}
                 },
                 {
                     "name": "grotesque",

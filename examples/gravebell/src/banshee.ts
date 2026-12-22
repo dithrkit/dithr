@@ -57,13 +57,13 @@ const BLOWS_A_HUSH = 2;
 const FIRST_DRIFT = 2.2;
 const DRIFT_TIME = 3;
 /** How fast she drifts, in each hour, and how fast she goes to the middle of the belfry. */
-const DRIFT_WAKING = 20;
-const DRIFT_DEAD = 30;
+const DRIFT_WAKING = 28;
+const DRIFT_DEAD = 38;
 const GATHER_SPEED = 70;
 /** Seconds she draws breath, sings, and is bent once her song is drowned. */
 const DRAW_TIME = 0.9;
 const WAIL_TIME = 3.6;
-const HUSH_TIME = 5;
+const HUSH_TIME = 3.5;
 /** How the wail carries the apprentice: a throw as it starts, then a steady wind. */
 const WAIL_THROW = 0.28;
 const WAIL_PUSH = 30;
@@ -230,11 +230,11 @@ export function updateBanshee(dt: number): void {
     }
 }
 
-/** She gathers herself to sing again. */
+/** She comes for the apprentice again, before she gathers herself to sing. */
 function recover(): void {
     if (!banshee) return;
     banshee.blows = 0;
-    setState('gather');
+    setState('drift');
 }
 
 /**
