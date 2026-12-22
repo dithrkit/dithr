@@ -14,7 +14,8 @@
 // the editor's memory, and hands back the first MOST_CELLS of a layer: the
 // group's count is of all of them, and its last row says how many more there
 // are. The list is made again when what it was made from is another, once a
-// map's changes have rested: not at every tile of a stroke.
+// map's changes have rested: not at every tile of a stroke. A page that was
+// not drawn is made again as soon as it shows.
 
 import { goToCell } from './asset_checks.js';
 import { TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js';
@@ -83,6 +84,8 @@ let summary = '';
 let madeFrom: string | null = null;
 let wanted = '';
 let wantedAt = 0;
+/** The last frame the page was drawn in: a page shown again shows what is so now. */
+let drawnAt = -1;
 /** The groups that are folded, and those that were seen: a group starts folded or not once. */
 let shut = new Set<string>();
 let seen = new Set<string>();
@@ -334,13 +337,16 @@ function look(of: Subject): void {
         of.kind === 'sound' ? st.musPatterns?.map((pattern) => pattern.ch) : 0,
     ]);
 
+    const shownAgain = frame - drawnAt > 1 || frame < drawnAt;
+
+    drawnAt = frame;
     if (from === madeFrom) return;
     if (from !== wanted) {
         wanted = from;
         wantedAt = frame;
     }
-    // The first time at once: the uses were just asked for
-    if (madeFrom === null || frame - wantedAt >= REST || frame < wantedAt) {
+    // At once the first time, when the uses were just asked for, and on a page shown again
+    if (madeFrom === null || shownAgain || frame - wantedAt >= REST || frame < wantedAt) {
         madeFrom = from;
         make(of);
     }

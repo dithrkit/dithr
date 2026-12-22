@@ -13599,14 +13599,20 @@ static void test_uses_page(void)
                                "function _draw(): void {\n"
                                "    gfx.spr(S_MOTH + frame, 0, 0);\n"
                                "    gfx.spr(21, 8, 8);\n"
-                               "    gfx.spr(5, 8, 8);\n"
+                               "    gfx.spr(2, 8, 8);\n"
                                "    sfx.play(HOP);\n"
                                "    sfx.play(2);\n"
                                "    mus.play('cave');\n"
-                               "}\n";
+                               "}\n"
+                               "const S_BAT = 30;\n";
     static const char MORE[] = "function later(): void {\n"
                                "    gfx.spr(S_MOTH, 1, 1);\n"
                                "    sfx.play('hop');\n"
+                               "    gfx.spr(S_BAT, 3, 3);\n"
+                               "}\n";
+    static const char LAST[] = "const S_BAT = 31;\n"
+                               "function last(): void {\n"
+                               "    gfx.spr(S_BAT, 2, 2);\n"
                                "}\n";
     const char       *shown  = "(() => { const u = usesPage.usesShown(); return [u.subject, "
                                "u.summary, ...u.groups.map((g) => [g.kind, g.name, g.count, "
@@ -13620,6 +13626,7 @@ static void test_uses_page(void)
     prv_write_tiled(8, 8, 128, 64);
     prv_save("src/main.ts", CODE);
     prv_save("src/more.ts", MORE);
+    prv_save("src/zlast.ts", LAST);
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/.dithr"));
     con = prv_open_written();
     prv_map_tab(con);
@@ -13748,6 +13755,17 @@ static void test_uses_page(void)
     // ... and is not made again while nothing is another
     prv_frames(con, 60);
     DTR_ASSERT_EQ_STR(prv_js(con, "usesPage.usesShown().made - madeAt"), "2");
+    // ... but at once when it shows again after a change made while it was not shown
+    (void)prv_js(con, "st.panelPage = 0; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "map.set(2, 1, 21, 0); live.pushAsset('map'); st.panelPage = 3; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[usesPage.usesShown().made - madeAt, "
+                             "usesPage.usesShown().groups[0].count].join()"),
+                      "3,4");
+    (void)prv_js(con, "map.set(2, 1, 0, 0); live.pushAsset('map'); 0");
+    prv_frames(con, 25);
 
     // A group of more than 20 rows starts folded; a press on its head opens it
     (void)prv_js(con,
@@ -13765,9 +13783,21 @@ static void test_uses_page(void)
     prv_click(con, rect[0] + 200, rect[1] + 6);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "usesPage.usesShown().groups[0].open"), "true");
-    // ... and with 20 it starts open
-    (void)prv_js(con, "map.set(0, 40, 0, 0); live.pushAsset('map'); 0");
+    // ... and it stays open when the list is made again
+    (void)prv_js(con,
+                 "globalThis.madeAt = usesPage.usesShown().made; map.set(9, 9, 5, 0); "
+                 "live.pushAsset('map'); 0");
+    prv_frames(con, 25);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[usesPage.usesShown().made - madeAt, "
+                             "usesPage.usesShown().groups[0].open].join()"),
+                      "1,true");
+    // ... and with 20 it starts open. Asked for again, the list is at its top
+    (void)prv_js(con, "map.set(0, 40, 0, 0); live.pushAsset('map'); uikit.scrollTo('uses', 36); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('uses')"), "36");
     prv_click_button(con, "sprUses");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('uses')"), "0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "[usesPage.usesShown().groups[0].count, "
@@ -13786,6 +13816,37 @@ static void test_uses_page(void)
                              "return [u.summary, g.count, g.open, g.rows.length, g.rows[0], "
                              "g.rows[499], g.rows[500]].join(); })()"),
                       "600 uses in 1 map layer,600,false,501,0,44|,19,60|,|and 100 more");
+
+    /* A constant of another file counts while it has one value in all the files: S_BAT is 30 in
+     * one and 31 in another, so it tells nothing in a third, and each of the two has its own */
+    (void)prv_js(con, "st.sprSel = 31; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown),
+                      "Sprite 31\n"
+                      "1 use in 1 code file\n"
+                      "CODE/src/zlast.ts/1/open/line 3|gfx.spr(S_BAT, 2, 2);");
+    (void)prv_js(con, "st.sprSel = 30; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "Sprite 30\nNo uses");
+
+    // Of a layer's objects, too, the first 500 are listed
+    (void)prv_js(con,
+                 "map.addObjectLayer('many'); for (let at = 0; at < 503; ++at) "
+                 "map.addObject(2, { name: '', x: 0, y: 0, w: 8, h: 8, gid: 71 }); "
+                 "live.pushAsset('map'); st.sprSel = 70; 0");
+    prv_frames(con, 2);
+    prv_click_button(con, "sprUses");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const g = usesPage.usesShown().groups[0]; return "
+                             "[g.name, g.count, g.rows.length, g.rows[500]].join(); })()"),
+                      "default \xc2\xb7 many,503,501,|and 3 more");
+    (void)prv_js(con, "map.removeLayer(2); live.pushAsset('map'); 0");
+    prv_frames(con, 2);
 
     // The TILE panel of the MAP tab, which a layer of tiles has, asks for the tile it paints with
     (void)prv_js(con,

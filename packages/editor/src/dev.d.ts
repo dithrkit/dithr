@@ -186,7 +186,8 @@ declare const dev: {
     ): { tile: number; x: number; y: number; cells: number } | null;
     /**
      * The cells of a tile layer of the map in a slot (the one in use) that
-     * hold one of the tiles of a list: how many there are, and the first
+     * hold one of the tiles of a list (whole numbers from 1; others are left
+     * out): how many there are, and the first
      * `most` of them (4096 at most, and unless given) row by row, each as
      * three numbers of `found`: x, y and its tile. Null for another layer.
      */
