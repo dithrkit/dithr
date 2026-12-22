@@ -1,0 +1,79 @@
+{
+  "title": "Format One",
+  "author": "dithr tests",
+  "version": "1.0.0",
+  "description": "Every field and file of format 1, in the oldest forms dithr reads",
+  "id": "dev.dithr.format-one",
+  "label": "label.png",
+  "display": {
+    "palette": "palette.hex",
+    "width": 256,
+    "height": 144,
+    "windowWidth": 768,
+    "windowHeight": 432,
+    "scaleMode": "letterbox",
+    "fullscreen": false,
+    "vsync": false
+  },
+  "timing": {
+    "fps": 30,
+    "ups": 120
+  },
+  "sprites": {
+    "sheet": "sprites.hex",
+    "flags": "flags.hex",
+    "flagNames": [
+      "solid",
+      "",
+      "water"
+    ],
+    "tileW": 8,
+    "tileH": 8,
+    "sheetW": 32,
+    "sheetH": 16
+  },
+  "audio": {
+    "channels": 4,
+    "sfx": "sfx.json",
+    "music": "music.json"
+  },
+  "web": {
+    "toolbar": "auto"
+  },
+  "editor": {
+    "indent": 4
+  },
+  "input": {
+    "default_mappings": {
+      "left": [
+        "KEY_LEFT",
+        "KEY_A",
+        "PAD_LEFT",
+        "PAD_AXIS_LX"
+      ],
+      "jump": [
+        "KEY_Z",
+        "KEY_SPACE",
+        "PAD_A"
+      ],
+      "poke": [
+        "MOUSE_LEFT",
+        "TOUCH_0"
+      ]
+    }
+  },
+  "runtime": {
+    "memoryLimitMB": 32,
+    "stackLimitKB": 256
+  },
+  "code": "main.js",
+  "maps": [
+    "title.json",
+    "cave.json"
+  ],
+  "startMap": "cave.json",
+  "fonts": [
+    "fonts/talk.json"
+  ],
+  "cartFormat": 1
+}

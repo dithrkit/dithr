@@ -1841,6 +1841,27 @@ int32_t dtr_synth_api_find(const dtr_synth_store_t *store, const char *name, boo
     return -1;
 }
 
+const dtr_synth_sfx_t *dtr_synth_api_sfx(const dtr_synth_store_t *store, int32_t idx)
+{
+    if (store == NULL || idx < 0 || idx >= DTR_SYNTH_MAX_SFX) {
+        return NULL;
+    }
+    return &store->defs[idx];
+}
+
+const dtr_synth_waves_t *dtr_synth_api_waves(const dtr_synth_store_t *store)
+{
+    return store == NULL ? NULL : &store->waves;
+}
+
+const char *dtr_synth_api_name(const dtr_synth_store_t *store, int32_t idx, bool music)
+{
+    if (store == NULL || idx < 0 || idx >= DTR_SYNTH_MAX_SFX) {
+        return NULL;
+    }
+    return music ? store->mus_names[idx].text : store->sfx_names[idx].text;
+}
+
 /** Say in the log, and in the editor's console, that nothing has a name */
 static void prv_warn_no_name(dtr_console_t *con, const char *name, bool music)
 {

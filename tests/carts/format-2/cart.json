@@ -1,0 +1,86 @@
+{
+    "title": "Format Two",
+    "author": "dithr tests",
+    "version": "2.0.0",
+    "description": "Every field and file of format 2, in the forms this version saves",
+    "id": "dev.dithr.format-two",
+    "label": "art/label.png",
+    "display": {
+        "palette": "palette.hex",
+        "width": 200,
+        "height": 300,
+        "windowWidth": 400,
+        "windowHeight": 600,
+        "scaleMode": "expand",
+        "fullscreen": true,
+        "vsync": true
+    },
+    "timing": {
+        "fps": 60,
+        "ups": 30
+    },
+    "sprites": {
+        "sheet": "art/sprites.png",
+        "flags": "flags.hex",
+        "flagNames": [
+            "solid",
+            "ladder",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "last"
+        ],
+        "tileW": 16,
+        "tileH": 16
+    },
+    "audio": {
+        "enabled": false,
+        "sfx": "sfx.json",
+        "music": "music.json"
+    },
+    "web": {
+        "shell": "shell.html",
+        "toolbar": false
+    },
+    "editor": {
+        "indent": 2
+    },
+    "input": {
+        "mappings": {
+            "right": [
+                "KEY_RIGHT",
+                "KEY_D",
+                "PAD_RIGHT",
+                "PAD_AXIS_LY"
+            ],
+            "fire": [
+                "KEY_X",
+                "PAD_B",
+                "MOUSE_RIGHT"
+            ]
+        }
+    },
+    "runtime": {
+        "memoryLimitMB": 64,
+        "stackLimitKB": 512
+    },
+    "code": "main.js",
+    "maps": [
+        "maps/title.json",
+        "maps/cave.json"
+    ],
+    "fonts": [
+        "fonts/talk.json"
+    ],
+    "cartFormat": 2
+}

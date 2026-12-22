@@ -11,6 +11,7 @@
 
 #include "api/api_common.h"
 #include "cart_fs.h"
+#include "cart_summary.h"
 #include "console.h"
 #include "graphics.h"
 #include "host.h"
@@ -36,6 +37,9 @@
 #endif
 #ifndef EDITOR_UI_EXAMPLE_DIR
 #error "EDITOR_UI_EXAMPLE_DIR must be defined at compile time"
+#endif
+#ifndef DTR_CARTS_DIR
+#error "DTR_CARTS_DIR must be defined at compile time"
 #endif
 
 // The editor bundle's cart.json. The window is as large as the framebuffer,
@@ -8806,6 +8810,87 @@ static void test_start_map(void)
                              ".map(p => [p.line, p.col, p.text].join(':')).join('|')"),
                       "2:13:startMap, z.json, is not in maps: the game starts on the first map");
     prv_close(con);
+    DTR_PASS();
+}
+
+// The fixed project of the oldest format, opened in the editor with every file
+// of it saved: the project says the current format, each file is in the form
+// the editor writes now, and the engine loads from them what it loaded from the
+// old ones (tests/carts, docs/cart-format.md)
+static void test_oldest_format_saved(void)
+{
+    static const char *const FILES[] = {"cart.json",
+                                        "main.js",
+                                        "palette.hex",
+                                        "sprites.hex",
+                                        "flags.hex",
+                                        "sfx.json",
+                                        "music.json",
+                                        "title.json",
+                                        "cave.json",
+                                        "fonts/talk.json",
+                                        "label.png"};
+    char                     from[1024];
+    char                     into[1024];
+    char                    *kept;
+    char                    *format;
+    dtr_console_t           *con;
+    dtr_console_t           *game;
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/src/main.ts"));
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/src"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/fonts"));
+    for (size_t idx = 0; idx < SDL_arraysize(FILES); ++idx) {
+        snprintf(from, sizeof(from), "%s/format-1/%s", DTR_CARTS_DIR, FILES[idx]);
+        snprintf(into, sizeof(into), "%s/%s", EDITOR_UI_CART_DIR, FILES[idx]);
+        DTR_ASSERT(SDL_CopyFile(from, into));
+    }
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.list().join()"), "title,cave");
+    // Every kind of file edited, and each map in turn, then saved
+    for (int map = 0; map < 2; ++map) {
+        snprintf(into, sizeof(into), "mapFiles.showMap(%d); st.mapDirty = true; 0", map);
+        (void)prv_js(con, into);
+        (void)prv_js(con,
+                     "st.palDirty = st.sprDirty = st.flagsDirty = st.sfxDirty = st.musDirty = "
+                     "st.fontDirty = true; 0");
+        prv_click_button(con, "top:saveAll");
+        prv_frames(con, 2);
+        DTR_ASSERT_EQ_STR(prv_js(con,
+                                 "[st.palDirty, st.sprDirty, st.flagsDirty, st.mapDirty, "
+                                 "st.sfxDirty, st.musDirty, st.fontDirty].join()"),
+                          "false,false,false,false,false,false,false");
+    }
+    prv_close(con);
+
+    // The forms of now: the format, the new names, a line for each row of the sheet and
+    // for 16 sprites' flags of four digits, and the editor's layout of the rest
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"cartFormat\": 2") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"mappings\"") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"enabled\": true") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "default_mappings") == NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "channels") == NULL);
+    DTR_ASSERT_EQ_INT((int)strlen(prv_file("sprites.hex")), 16 * (32 * 2 + 1));
+    DTR_ASSERT_EQ_INT((int)strlen(prv_file("flags.hex")), 64 * (16 * 4 + 1));
+    DTR_ASSERT(SDL_strncmp(prv_file("sfx.json"), "[\n", 2) == 0);
+    DTR_ASSERT(SDL_strncmp(prv_file("music.json"), "[\n", 2) == 0);
+    DTR_ASSERT(SDL_strncmp(prv_file("cave.json"), "{\n", 2) == 0);
+    DTR_ASSERT(SDL_strncmp(prv_file("title.json"), "{\n", 2) == 0);
+    DTR_ASSERT(SDL_strncmp(prv_file("fonts/talk.json"), "{\n", 2) == 0);
+
+    // And the game loads them as it loaded the old ones, in the format it says now
+    game = dtr_console_create(EDITOR_UI_CART_DIR "/cart.json");
+    DTR_ASSERT(game != NULL);
+    snprintf(from, sizeof(from), "%s/format-1/summary.txt", DTR_CARTS_DIR);
+    kept = prv_summary_file(from);
+    DTR_ASSERT(kept != NULL);
+    format = strstr(kept, "\nformat 1\n");
+    DTR_ASSERT(format != NULL);
+    format[8] = '2';
+    DTR_ASSERT_EQ_STR(prv_cart_summary(game), kept);
+    SDL_free(kept);
+    dtr_console_destroy(game);
     DTR_PASS();
 }
 
@@ -22459,6 +22544,7 @@ int main(void)
     DTR_RUN_TEST(test_maps_pane);
     DTR_RUN_TEST(test_start_map);
     DTR_RUN_TEST(test_cart_json_strange_keys);
+    DTR_RUN_TEST(test_oldest_format_saved);
     DTR_RUN_TEST(test_start_map_keeps_files);
     DTR_RUN_TEST(test_start_map_after_cart_edit);
     DTR_RUN_TEST(test_cart_json_start_map);
