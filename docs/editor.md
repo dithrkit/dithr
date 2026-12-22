@@ -59,6 +59,16 @@ BACK, or the Right and Left keys, go from part to part, and a click on a
 numbered part goes straight to it. ALL KEYS (K) lists every key of the tab.
 Esc closes the help, and the next time it opens where you left it.
 
+**GO TO** (Ctrl+P, on every tab and over the settings, but not while the game has the
+keys) finds a thing of the project by its name. Type part of a name: the functions,
+classes and types of the game's code and the names of the project's text files are
+listed, the whole name first, then the names that start
+with what you typed, then the rest. Each row says the tab it goes to and where the thing
+is, such as `player.ts:96`. A number is also a line of the file the code shows. Up and
+Down choose a row, and Enter or a click goes there. Esc closes it.
+
+![GO TO with player typed: the type Player first, then the file player.ts, then the functions whose names have player in them, each with its file and line](editor/goto.png)
+
 These work on every tab that has a use for them:
 
 | Key                          | What it does                                                   |
@@ -69,6 +79,7 @@ These work on every tab that has a use for them:
 | F7                           | One frame of the game, while paused                            |
 | F8 or Alt+Down               | Go to the next problem                                         |
 | Shift+F8 or Alt+Up           | Go to the problem before                                       |
+| Ctrl+P                       | Go to a function, a file or a line by its name or number       |
 | F1 or Ctrl+?                 | A tour of the tab, and all its keys                            |
 | Ctrl+Z, Ctrl+Y               | Undo, redo                                                     |
 | F2, or a double-click        | Rename what is chosen                                          |

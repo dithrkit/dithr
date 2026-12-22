@@ -76,6 +76,7 @@ import { cancelFileOp, drawFileOp, fileOpOpen } from './file_ops.js';
 import { updateSpriteEditor, drawSpriteEditor, leaveSprites, sheetText } from './sprite_editor.js';
 import { stepAnim } from './sprite_anim.js';
 import { drawTabAsk, dropTabAsk, tabAskOpen } from './tab_ask.js';
+import { openGoto } from './goto_pop.js';
 import { showLoaded } from './map_files.js';
 import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
 import { listFonts } from './font_data.js';
@@ -514,6 +515,13 @@ function updateEditor(dt: number): void {
         mouse.show();
         st.sprHoverX = -1;
         st.sprHoverY = -1;
+        return;
+    }
+
+    // GO TO, on every tab and over the settings (Ctrl+P)
+    if (modKey() && !key.btn(key.LSHIFT) && !key.btn(key.RSHIFT) && key.btnp(key.P)) {
+        st.helpOverlay = false;
+        openGoto();
         return;
     }
 

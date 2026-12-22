@@ -20,7 +20,7 @@ import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
 /** The files that have an outline: those of code. */
-const CODE_FILE = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/;
+export const CODE_FILE = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/;
 
 /** The least rows each pane shows when the other is there. */
 const FILES_MIN_ROWS = 4;
@@ -150,7 +150,7 @@ export function splitSide(rect: DithrRect): { files: DithrRect; outline: DithrRe
 }
 
 /** Put the caret at the start of a line, with the line in sight near the top of the code. */
-function goTo(line: number): void {
+export function goTo(line: number): void {
     const rows = editRows();
 
     st.cy = clamp(line, 0, st.buf.length - 1);

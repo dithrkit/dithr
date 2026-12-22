@@ -11716,6 +11716,96 @@ static void test_code_outline(void)
     DTR_PASS();
 }
 
+// GO TO (Ctrl+P): a function, a file or a line, by its name or its number, from every tab
+static void test_goto(void)
+{
+    dtr_console_t *con   = prv_open();
+    const char    *shown = "JSON.stringify(gotoPop.shownGoto())";
+    const char    *rows  = "gotoPop.shownGoto().rows.join('|')";
+    const char    *where =
+        "[st.activeTab, st.fname, st.cy, st.settingsOpen, gotoPop.gotoOpen()].join()";
+
+    prv_save("src/more.ts", "// more\n\nexport function scoreBoard() {}\nclass Score {}\n");
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 2);
+
+    // Ctrl+P opens it, empty
+    prv_ctrl(con, SDL_SCANCODE_P);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "{\"text\":\"\",\"rows\":[],\"chosen\":0}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "'goto:list' in areas"), "true");
+    // What is typed is looked for in every file, and does not go into the code: the
+    // whole name first, then its start, then the rest
+    prv_type(con, "score");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows),
+                      "CODE Score · more.ts:4|CODE scoreBoard · more.ts:3|"
+                      "CODE addScore · main.ts:4|CODE resetScore · main.ts:8");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "// score keeper");
+
+    // Down chooses the next row, and Enter goes there: the file opens at its line
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gotoPop.shownGoto().chosen"), "1");
+    // Page Down and Page Up stop at the ends
+    prv_tap(con, SDL_SCANCODE_PAGEDOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gotoPop.shownGoto().chosen"), "3");
+    prv_tap(con, SDL_SCANCODE_PAGEUP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "gotoPop.shownGoto().chosen"), "0");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "0,src/more.ts,2,false,false");
+    // The Enter that went there is not the code's
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.buf.length"), "5");
+
+    // A number is a line of the file shown; there is none past its last
+    prv_ctrl(con, SDL_SCANCODE_P);
+    prv_type(con, "4");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "CODE line 4 · more.ts");
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "9");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "");
+    // A file that comes on disk while it is open is read; a picture is not listed
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_type(con, "fresh");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "");
+    prv_save("src/fresh.ts", "function freshScore() {}\n");
+    prv_save("fresh.png", "not text");
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "CODE freshScore · fresh.ts:1|CODE fresh.ts · src/");
+    // Esc closes it, and nothing moves
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "0,src/more.ts,2,false,false");
+
+    // Ctrl+P does not open over another question
+    prv_ctrl(con, SDL_SCANCODE_G);
+    prv_ctrl(con, SDL_SCANCODE_P);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[gotoPop.gotoOpen(), tabAsk.tabAskOpen()].join()"),
+                      "false,true");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.tabAskOpen()"), "false");
+
+    // From another tab, over the settings: a press on a row goes there, and the settings close
+    (void)prv_js(con, "st.activeTab = 4; 0");
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
+    prv_ctrl(con, SDL_SCANCODE_P);
+    prv_type(con, "main");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "CODE main.ts · src/");
+    for (int gone = 0; gone < 4; ++gone) {
+        prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    }
+    prv_type(con, "reset");
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "CODE resetScore · main.ts:8");
+    prv_click_row(con, "goto:list", 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "0,src/main.ts,7,false,false");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 /*
  * The FILES pane's + NEW and its three dots: a new file and a new name are
  * asked for in a pop-up, a copy is made at once, and a delete always asks.
@@ -20071,6 +20161,7 @@ int main(void)
     DTR_RUN_TEST(test_conflict_is_not_answered_by_typing);
     DTR_RUN_TEST(test_files_pane);
     DTR_RUN_TEST(test_code_outline);
+    DTR_RUN_TEST(test_goto);
     DTR_RUN_TEST(test_files_new_rename_delete);
     DTR_RUN_TEST(test_files_folders);
     DTR_RUN_TEST(test_files_drag);
