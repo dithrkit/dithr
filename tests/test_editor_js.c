@@ -257,6 +257,11 @@ static void test_outline_text(void)
     prv_run_js_test_with("test_outline_text.js", "outline_text");
 }
 
+static void test_goto_find(void)
+{
+    prv_run_js_test_with("test_goto_find.js", "goto_find");
+}
+
 static void test_sprite_frames(void)
 {
     prv_run_js_test_with("test_sprite_frames.js", "sprite_frames");
@@ -297,6 +302,7 @@ int main(void)
     DTR_RUN_TEST(test_asset_rules);
     DTR_RUN_TEST(test_name_rules);
     DTR_RUN_TEST(test_outline_text);
+    DTR_RUN_TEST(test_goto_find);
     DTR_RUN_TEST(test_sprite_frames);
     DTR_RUN_TEST(test_uikit);
 

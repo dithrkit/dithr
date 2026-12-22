@@ -40,6 +40,7 @@ const TAB_KEYS = TAB_NAMES.map((_, at) => `${MOD}+${at + 1}`);
 /** What works on every tab. */
 const EVERY_TAB: KeyLine[] = [
     [`${MOD}+1 to ${TAB_NAMES.length}`, 'Go to a tab'],
+    [`${MOD}+P`, 'Go to a function, a file or a line'],
     [`F5 · ${MOD}+R`, 'Save, and play from the start'],
     [`Shift+F5 · ${MOD}+.`, 'Stop the game'],
     ['F6', 'Pause the game, or go on with it'],
