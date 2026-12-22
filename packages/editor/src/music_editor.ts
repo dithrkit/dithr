@@ -427,7 +427,7 @@ export function updateMusicEditor(): void {
     if (shell.songPane.w > 0) {
         hintOver(songGrid(shell.songPane).cells, 'Drag down: fill  Alt+click: pick up');
     }
-    for (const lane of lanes) hintOver(lane, 'Alt+click: pick the sound up');
+    for (const lane of lanes) hintOver(lane, `${lanesText()}  Alt+click: pick the sound up`);
     hintOver(shell.soundsPane, 'Click: the sound to put in  Double-click: edit');
 
     if (busy) {
@@ -456,7 +456,14 @@ export function updateMusicEditor(): void {
 
 // ─── Draw ────────────────────────────────────────────────────────────────────
 
-/** The status bar: the pattern, the channel and its sound, what the buttons do. */
+/** What the two buttons do on a channel's lane, as a hint. */
+function lanesText(): string {
+    // A run of spaces in the name would part a hint's items
+    const name = shortText(st.sfxSel, sfxNames[st.sfxSel]).replace(/\s+/g, ' ');
+    return `Click: put ${name}  Right-click: clear`;
+}
+
+/** The status bar: the pattern, the channel and its sound. */
 function drawFooter(footer: DithrRect): void {
     const sound = cellSound();
     const text = [
@@ -465,8 +472,7 @@ function drawFooter(footer: DithrRect): void {
         sound < 0 ? 'no sound' : shortText(sound, sfxNames[sound]),
     ].join(' · ');
 
-    const puts = shortText(st.sfxSel, sfxNames[st.sfxSel]);
-    drawFooterText(footer, text, `Left puts ${puts} · Right clears`);
+    drawFooterText(footer, text);
 }
 
 /** Draw SOUNDS, with the button that opens the one chosen on the SFX tab. */

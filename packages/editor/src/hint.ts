@@ -1,13 +1,17 @@
-// ─── The hint line ───────────────────────────────────────────────────────────
+// ─── The status bar ──────────────────────────────────────────────────────────
 //
-// The right end of a tab's status bar says what the pointer can do where it
-// is: which click chooses, which key or wheel does more. A tab's update names
-// the hint of the area under the pointer; the status bar shows it, unless a
-// status message is up, which is news and comes first. A file that could not be
-// saved is said there too, with TRY AGAIN, for as long as that is so.
+// A tab's status bar has three places, the same on every tab. At its left,
+// bright: where you are. After it, dim: what the pointer can do where it is,
+// which a tab's update names as a hint, or the tab's keys when the pointer is on
+// nothing with one. A status message stands there in its place while it is up.
+// At its right: a file that could not be saved, with TRY AGAIN, for as long as
+// that is so; the counts and PANEL after it belong to `panel.ts`.
+//
+// A hint is a few items, two spaces between them: `Click: choose  Tab: whole
+// sheet`. The bar shows as many whole items as fit, with dots between.
 
 import { st } from './state.js';
-import { CW, FOOTBG, FOOTFG, GUTFG, textMid } from './config.js';
+import { CW, FOOTBG, FOOTFG, textMid } from './config.js';
 import { inRect } from './layout.js';
 import { askAgain, failedText } from './save_fail.js';
 import { questionOpen } from './settings_screen.js';
@@ -15,9 +19,6 @@ import * as kit from './uikit/index.js';
 
 /** The hint named this frame, or '' when the pointer is on nothing that has one. */
 let hintText = '';
-
-/** The fewest characters of what the buttons do that are shown. */
-const MIN_BUTTONS = 12;
 
 /** The hint is of something that lies over the tabs' areas: they do not name another. */
 let kept = false;
@@ -49,53 +50,73 @@ export function hintOver(area: DithrRect, what: string): void {
     if (area.w > 0 && area.h > 0 && inRect(area, mouse.x(), mouse.y())) hint(what);
 }
 
-/**
- * Draw the right end of a status bar: the status message in `color`, or the
- * hint when there is none. It lies over what the bar shows at its left when
- * the two do not fit.
- */
-export function drawStatus(footer: DithrRect, color = FOOTFG): void {
-    if (!st.msg && failedText()) {
-        drawFailed(footer);
-        return;
+/** What the status bar showed last: where you are, from `x`, and what came after it. */
+const shown = { where: '', x: 0, middle: '' };
+
+/** What the status bar showed last, for the tests: `middle` is `idle` when the tab drew it. */
+export function shownFooter(): { where: string; x: number; middle: string } {
+    return { ...shown };
+}
+
+/** The items of a hint: `Click: choose`, `Tab: whole sheet`. */
+export function hintItems(text: string): string[] {
+    return text.split(/\s{2,}/).filter((item) => item !== '');
+}
+
+/** As many whole items as fit in `width` pixels, with dots between: never part of one. */
+export function fitItems(items: readonly string[], width: number): string {
+    let line = '';
+    for (const item of items) {
+        const next = line ? `${line} · ${item}` : item;
+        if (kit.textW(next) > width) break;
+        line = next;
     }
-    const shown = st.msg || hintText;
-    if (!shown) return;
-    const width = gfx.textWidth(shown);
-    const left = Math.max(footer.x, footer.x + footer.w - width - CW);
-    gfx.rectfill(
-        Math.max(footer.x, left - CW),
-        footer.y,
-        footer.x + footer.w - 1,
-        footer.y + footer.h - 1,
-        FOOTBG,
-    );
-    gfx.print(shown, left, textMid(footer.y, footer.h), st.msg ? color : GUTFG);
+    return line;
+}
+
+/** What a tab's status bar shows besides where you are. */
+export interface FooterOpts {
+    /** The color of where you are. */
+    col?: number;
+    /** A hint said while the pointer is on nothing with one: the keys of the tab. */
+    idle?: string;
+    /** Draws the middle, given its box, while the pointer is on nothing with a hint. */
+    drawIdle?: (box: DithrRect) => void;
 }
 
 /**
- * Draw a tab's status bar: `text`, what the two mouse buttons do after it,
- * dim, and the status message or the hint at the right end. What the buttons
- * do is cut where that end begins.
+ * Draw a tab's status bar: `text`, where you are, then the status message, the
+ * hint of what the pointer is on, or the tab's own line, and at the right end
+ * what could not be saved.
  */
-export function drawFooterText(footer: DithrRect, text: string, buttons: string): void {
+export function drawFooterText(footer: DithrRect, text: string, opts: FooterOpts = {}): void {
     const textY = textMid(footer.y, footer.h);
-    const left = footer.x + kit.textW(text) + 3 * CW;
-    const retry = !st.msg && failedText() ? kit.buttonW('TRY AGAIN') + 2 * CW : 0;
-    const shown = st.msg || failedText() || hintText;
-    const end = footer.x + footer.w - (shown ? kit.textW(shown) + 2 * CW + retry : 0);
+    const where = kit.cutText(text, footer.w - 2 * CW);
 
     kit.fill(footer, FOOTBG);
-    kit.print(text, footer.x + CW, textY, kit.theme.text);
-    // A word or two of it says nothing
-    if (end - left >= Math.min(kit.textW(buttons), MIN_BUTTONS * CW)) {
-        kit.print(kit.cutText(buttons, end - left), left, textY, FOOTFG);
+    kit.print(where, footer.x + CW, textY, opts.col ?? kit.theme.text);
+    const end = !st.msg && failedText() ? drawFailed(footer) - CW : footer.x + footer.w - CW;
+    const left = footer.x + (where ? kit.textW(where) + 3 * CW : CW);
+    const box = { x: left, y: footer.y, w: Math.max(0, end - left), h: footer.h };
+    let middle: string;
+
+    if (st.msg) {
+        middle = kit.cutText(st.msg, box.w);
+        kit.print(middle, left, textY, kit.theme.text);
+    } else if (hintText || !opts.drawIdle) {
+        middle = fitItems(hintItems(hintText || (opts.idle ?? '')), box.w);
+        kit.print(middle, left, textY, FOOTFG);
+    } else {
+        opts.drawIdle(box);
+        middle = 'idle';
     }
-    drawStatus(footer);
+    shown.where = where;
+    shown.x = footer.x + CW;
+    shown.middle = middle;
 }
 
-/** Draw what could not be saved, and why, with TRY AGAIN after it. */
-function drawFailed(footer: DithrRect): void {
+/** Draw what could not be saved, and why, with TRY AGAIN after it; returns where it starts. */
+function drawFailed(footer: DithrRect): number {
     const wide = kit.buttonW('TRY AGAIN');
     const text = kit.cutText(failedText(), footer.w - wide - 4 * CW);
     const box = {
@@ -116,4 +137,5 @@ function drawFailed(footer: DithrRect): void {
         disabled: questionOpen(),
     });
     if (again.pressed) askAgain();
+    return left - CW;
 }

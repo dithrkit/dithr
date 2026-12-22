@@ -7200,7 +7200,7 @@ static void test_problems(void)
     edge = SDL_atoi(prv_js(con, "areas.dividerPanel.y + 2"));
     prv_move(con, 300, edge);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "hints.currentHint()"), "Drag: resize  Double click: reset");
+    DTR_ASSERT_EQ_STR(prv_js(con, "hints.currentHint()"), "Drag: resize  Double-click: reset");
     prv_button(con, SDL_BUTTON_LEFT, true);
     prv_frames(con, 1);
     prv_button(con, SDL_BUTTON_LEFT, false);
@@ -11131,13 +11131,14 @@ static void test_map_opens_with_larger_tiles(void)
     DTR_PASS();
 }
 
-// The status bar's right end says what the pointer can do where it is
+// The status bar says where you are at its left, then what the pointer can do where it is
 static void test_hint_line(void)
 {
-    dtr_console_t *con  = prv_open_tiled(8, 8, 128, 64);
-    const char    *hint = "hints.currentHint()";
+    dtr_console_t *con    = prv_open_tiled(8, 8, 128, 64);
+    const char    *hint   = "hints.currentHint()";
+    const char    *middle = "hints.shownFooter().middle";
     int            area[4];
-    int            foot[4];
+    int            box[4];
     int            pos_x;
     int            pos_y;
     int            grey;
@@ -11145,40 +11146,63 @@ static void test_hint_line(void)
     prv_ctrl(con, SDL_SCANCODE_3);
     prv_frames(con, 2);
     (void)prv_js(con, "st.msg = ''; 0");
-    grey = SDL_atoi(prv_js(con, "config.GUTFG"));
-    // The right end of the tab's part of the status bar: its last 160 pixels, where no tab
-    // writes, left of the PANEL button
-    foot[0] = SDL_atoi(prv_js(con, "sys.width() - st.statusEndW - 160"));
-    foot[1] = SDL_atoi(prv_js(con, "sys.height() - config.STATUS_H"));
-    foot[2] = 160;
-    foot[3] = SDL_atoi(prv_js(con, "config.STATUS_H"));
+    grey = SDL_atoi(prv_js(con, "config.FOOTFG"));
 
-    // Nothing under the pointer has a hint: nothing is written
+    // Nothing under the pointer has a hint: only where you are is said, from the left edge
     prv_move(con, 100, 320);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, hint), "");
-    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, foot, grey), 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, middle), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, "hints.shownFooter().where"), "Pen \xC2\xB7 sprite 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "hints.shownFooter().x === config.CW"), "true");
 
-    // The palette, the sheet strip, a pixel of the sprite
+    // The palette says what its clicks do, and nothing else does: not what the canvas's do
     prv_area(con, "sprPal", area);
     prv_move(con, area[0] + 3, area[1] + 3);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, hint), "Click: the color on L  Right-click: on R");
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, foot, grey) > 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, middle), "Click: the color on L \xC2\xB7 Right-click: on R");
+    // ... drawn dim, right after where you are
+    box[0] = SDL_atoi(prv_js(con, "config.CW * 4 + uikit.textW(hints.shownFooter().where)"));
+    box[1] = SDL_atoi(prv_js(con, "sys.height() - config.STATUS_H"));
+    box[2] = 60;
+    box[3] = SDL_atoi(prv_js(con, "config.STATUS_H"));
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, box, grey) > 40);
     prv_strip_cell(con, "sprGrid", 3, &pos_x, &pos_y);
     prv_move(con, pos_x, pos_y);
     prv_frames(con, 2);
     DTR_ASSERT(strstr(prv_js(con, hint), "Tab: whole sheet") != NULL);
+
+    // The canvas: what its buttons draw with the colors chosen, then its keys
     prv_area(con, "sprCanvas", area);
     prv_move(con, area[0] + area[2] / 2, area[1] + area[3] / 3);
     prv_frames(con, 2);
-    DTR_ASSERT(strstr(prv_js(con, hint), "Alt+click: pick color") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprCol, st.sprColR].join()"), "7,0");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "hints.shownFooter().middle.startsWith('Click: draw color 7 "
+                             "\xC2\xB7 Right-click: draw color 0 \xC2\xB7 Alt+click: "
+                             "pick color')"),
+                      "true");
+    (void)prv_js(con, "st.sprTool = 2; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_js(con, hint), "Click: fill with color 7  Right-click: fill with") !=
+               NULL);
+    (void)prv_js(con, "st.sprTool = 0; 0");
 
-    // A status message is news: it is shown in the hint's place
+    // Only whole items fit: never a part of one
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "hints.fitItems(['Click: choose', 'Tab: whole sheet'], "
+                             "uikit.textW('Click: choose \xC2\xB7 Tab: whole'))"),
+                      "Click: choose");
+    DTR_ASSERT_EQ_STR(prv_js(con, "hints.fitItems(['Click: choose', 'Tab: whole sheet'], 9999)"),
+                      "Click: choose \xC2\xB7 Tab: whole sheet");
+    DTR_ASSERT_EQ_STR(prv_js(con, "hints.fitItems(['Click: choose'], 10)"), "");
+
+    // A status message is news: it is shown in the hint's place, and where you are stays
     (void)prv_js(con, "st.msg = 'Saved'; st.msgT = 3; 0");
     prv_frames(con, 1);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, foot, grey) > 0);
-    DTR_ASSERT(prv_count_in(con->graphics->overlay, foot, grey) < 80);
+    DTR_ASSERT_EQ_STR(prv_js(con, middle), "Saved");
+    DTR_ASSERT(strstr(prv_js(con, "hints.shownFooter().where"), "Pen") != NULL);
     (void)prv_js(con, "st.msg = ''; 0");
 
     // The sheet view says how it closes
@@ -11195,7 +11219,12 @@ static void test_hint_line(void)
     prv_area(con, "mapView", area);
     prv_move(con, area[0] + area[2] / 2, area[1] + 10);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Alt+click: pick up  Space+drag: pan");
+    DTR_ASSERT_EQ_STR(prv_js(con, "hints.currentHint().startsWith('Click: paint tile ')"), "true");
+    DTR_ASSERT(strstr(prv_js(con, hint), "  Alt+click: pick up  Space+drag: pan") != NULL);
+    (void)prv_js(con, "st.mapTool = 1; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Click: erase  Alt+click: pick up  Space+drag: pan");
+    (void)prv_js(con, "st.mapTool = 0; 0");
     prv_area(con, "mapLayerList", area);
     prv_move(con, area[0] + 4, area[1] + 4);
     prv_frames(con, 2);
@@ -11211,7 +11240,32 @@ static void test_hint_line(void)
     prv_area(con, "dividerPanel", area);
     prv_move(con, area[0] + 40, area[1] + area[3] / 2);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Drag: resize  Double click: reset");
+    DTR_ASSERT_EQ_STR(prv_js(con, hint), "Drag: resize  Double-click: reset");
+    (void)prv_js(con, "st.panelOpen = false; 0");
+
+    // GAME: its state, then its keys while the pointer is on nothing with a hint
+    prv_move(con, 400, 200);
+    prv_ctrl(con, SDL_SCANCODE_7);
+    (void)prv_js(con, "st.msg = ''; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[hints.shownFooter().where, hints.shownFooter().middle]"
+                             ".join('|')"),
+                      "Not playing|F5: play");
+
+    // CODE: the caret's place, from the left edge as on the other tabs
+    prv_ctrl(con, SDL_SCANCODE_1);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "hints.shownFooter().where === `Ln ${st.cy + 1}, Col ${st.cx + "
+                             "1} \xC2\xB7 ${st.buf.length} lines` && "
+                             "hints.shownFooter().x === config.CW"),
+                      "true");
+    // ... then what is wrong at the caret, which the tab draws; a status message comes first
+    DTR_ASSERT_EQ_STR(prv_js(con, middle), "idle");
+    (void)prv_js(con, "st.msg = 'Saved'; st.msgT = 3; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, middle), "Saved");
     prv_close(con);
     DTR_PASS();
 }
@@ -21741,7 +21795,7 @@ static void test_side_edges_drag(void)
     prv_area(con, "divider:left", area);
     prv_move(con, area[0] + 1, area[1] + 100);
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "hints.currentHint()"), "Drag: resize  Double click: reset");
+    DTR_ASSERT_EQ_STR(prv_js(con, "hints.currentHint()"), "Drag: resize  Double-click: reset");
     prv_drag_side(con, "left", 100);
     DTR_ASSERT_EQ_STR(prv_js(con, code), "290,270");
     // Right to left for the other one, to the most it can have

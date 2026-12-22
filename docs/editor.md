@@ -26,8 +26,10 @@ Press **F1**, or HELP, for a tour of the tab you are on.
   edit, then GAME, with **RUN** beside it. A dot on a tab says that something in
   it is not saved. At its right are undo and redo for the tab shown, SAVE ALL,
   HELP and SETTINGS.
-- **The status bar** says where you are and what a click does there. At its
-  right end are the counts of errors and warnings, and PANEL.
+- **The status bar** says where you are at its left. After that it says what the
+  pointer can do where it is, such as "Click: draw color 7 · Right-click: draw
+  color 0", or, for a few seconds, what was just done. At its right end are the
+  counts of errors and warnings, and PANEL.
 - **The panel** (PANEL, or Ctrl+J) opens over the foot of any tab, with the
   problems and the console.
 

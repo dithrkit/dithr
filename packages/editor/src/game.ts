@@ -25,14 +25,14 @@
 // are failures.
 
 import { st } from './state.js';
-import { FIXED_BLACK, FOOTBG, FOOTFG, TAB_GAME, textMid } from './config.js';
+import { FIXED_BLACK, TAB_GAME } from './config.js';
 import { buildDue } from './build_wait.js';
 import { cartPageAsks, cartPageWaits, gameStartsNow, settleCartPage } from './cart_page.js';
 import { saveAllCode } from './buffer.js';
 import { fileExists, normalPath } from './fileio.js';
 import { MOD_NAME, modKey, status } from './helpers.js';
 import { tourOpen } from './help_tour.js';
-import { drawStatus } from './hint.js';
+import { drawFooterText } from './hint.js';
 import { labelAsked, takeLabel } from './label_art.js';
 import { fillRect, tabLayout } from './layout.js';
 import type { Shell } from './layout.js';
@@ -495,8 +495,10 @@ export function drawGameTab(covered: boolean): void {
     const off = covered && !tourOpen();
     let out = dev.popOut();
     let left = bar.x + kit.size.inner;
+    // The status bar: the game's state, and its keys after it
     let said = '';
-    let saidCol = FOOTFG;
+    let saidCol = kit.theme.text;
+    let keys = '';
 
     // ── The bar: Pause, Step, Restart, the scale, then the game's own window ──
     // RUN and STOP are on the top bar, on every tab
@@ -613,6 +615,7 @@ export function drawGameTab(covered: boolean): void {
         }
         said = 'The game stopped on an error';
         saidCol = kit.theme.error;
+        keys = 'F5: play again';
     } else if (playing && covered) {
         hideGame();
         if (st.helpOverlay && !out) drawLines(game, ['The game waits while the help is open']);
@@ -651,12 +654,19 @@ export function drawGameTab(covered: boolean): void {
                 'to bring it back here.',
             ]);
         }
-        if (still) said = `Paused at frame ${stats.frame}: F6 goes on, F7 runs one frame`;
-        else if (out) said = 'The game is in its own window: Esc there goes to the game';
-        else if (dev.gameFocused())
-            said = 'The game has the keyboard: Esc gives it back, Shift+F5 stops';
-        else
-            said = `Click the game to give it the keys. ${MOD_NAME}+1 to ${TAB_GAME}: the other tabs`;
+        if (still) {
+            said = `Paused at frame ${stats.frame}`;
+            keys = 'F6: go on  F7: one frame  Shift+F5: stop';
+        } else if (out) {
+            said = 'Playing in its own window';
+            keys = "Esc there: the game's own key  Shift+F5: stop";
+        } else if (dev.gameFocused()) {
+            said = 'Playing · the game has the keyboard';
+            keys = 'Esc: give it back  Shift+F5: stop';
+        } else {
+            said = 'Playing';
+            keys = `Click the game: give it the keys  ${MOD_NAME}+1 to ${TAB_GAME}: the other tabs`;
+        }
     } else if (state === 'notStarted') {
         // The build's errors stopped the last F5: the first of them, and the way to the rest
         const broken = buildErrors();
@@ -677,7 +687,8 @@ export function drawGameTab(covered: boolean): void {
         ) {
             showProblems();
         }
-        said = `${title}. F8 goes to the next problem`;
+        said = title;
+        keys = 'F8: the next problem';
         saidCol = kit.theme.error;
     } else if (building) {
         said = 'Building the code';
@@ -697,11 +708,10 @@ export function drawGameTab(covered: boolean): void {
             disabled: off,
         });
         if (start.pressed) play();
-        said = 'The game is not playing';
+        said = 'Not playing';
+        keys = 'F5: play';
     }
 
     // ── The status bar ──
-    fillRect(footer, FOOTBG);
-    gfx.print(said, footer.x + kit.size.inner, textMid(footer.y, footer.h), saidCol);
-    drawStatus(footer);
+    drawFooterText(footer, said, { col: saidCol, idle: keys });
 }

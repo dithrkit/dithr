@@ -675,7 +675,7 @@ export function updateFontEditor(): void {
             canvasRect(shell.canvasPane),
             st.fontStyle === ITALIC
                 ? 'Drag a label: where the slant changes'
-                : 'Drag the green edge: the width  Drag a label: its line',
+                : `${buttonsText()}  Drag the green edge: the width  Drag a label: its line`,
         );
     }
     if (!busy) {
@@ -698,21 +698,22 @@ export function updateFontEditor(): void {
 
 // ─── Draw ────────────────────────────────────────────────────────────────────
 
-/** What the two buttons do with the tool chosen. */
+/** What the two buttons do on the regular letters with the tool chosen, as a hint. */
 function buttonsText(): string {
-    if (st.fontStyle === ITALIC) return 'The regular letters, leaning';
-    return st.fontTool === TOOL_ERASER ? 'Left and right erase' : 'Left draws · Right erases';
+    return st.fontTool === TOOL_ERASER ? 'Click: erase' : 'Click: draw  Right-click: erase';
 }
 
-/** The status bar: the font, the letter, the pixel under the pointer, what the buttons do. */
+/** The status bar: the font, the letter, the pixel under the pointer. */
 function drawFooter(footer: DithrRect, font: Font | null, aim: Point | null): void {
     if (!font) {
-        drawFooterText(footer, '', '');
+        drawFooterText(footer, 'No font');
         return;
     }
     const parts = [font.name, charText(st.fontChar)];
+    // The italic letters are not drawn: they are the regular ones, leaning
+    if (st.fontStyle === ITALIC) parts.push('italic, from the regular letters');
     if (aim) parts.push(`${aim.x},${aim.y}`);
-    drawFooterText(footer, parts.join(' · '), buttonsText());
+    drawFooterText(footer, parts.join(' · '));
 }
 
 /** The pixel under the pointer, when it is on the letter. */

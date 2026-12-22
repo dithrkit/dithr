@@ -10,7 +10,6 @@
 // text as it is edited, until the next build or check lists the problems again.
 
 import { normalPath } from './fileio.js';
-import { failedText } from './save_fail.js';
 import { mover, wordAt } from './mark_text.js';
 import type { Span } from './mark_text.js';
 import { problems } from './problems.js';
@@ -143,16 +142,14 @@ export function tipOfMarks(rect: DithrRect, marks: readonly CodeMark[]): void {
 }
 
 /**
- * Say on the status bar, from `left` on, what is wrong where the caret is: on
- * the word it is at, or else first on its line. News of the bar's own comes first.
+ * Say in `box` of the status bar what is wrong where the caret is: on the word
+ * it is at, or else first on its line. The bar asks while it has nothing else to say.
  */
-export function drawCaretMark(footer: DithrRect, left: number): void {
+export function drawCaretMark(box: DithrRect): void {
     const marks = codeMarks().get(st.cy);
-    if (!marks || st.msg || failedText()) return;
+    if (!marks) return;
     const at = marks.find(({ col, len }) => st.cx >= col && st.cx <= col + len) ?? marks[0];
     const { code, text } = partsOf(at.msg);
     const line = `${code ? `${code}: ` : ''}${text.split('\n')[0]}`;
-    const box = { x: left, y: footer.y, w: footer.x + footer.w - left, h: footer.h };
-
     kit.label(box, line, { col: markColor(at) });
 }
