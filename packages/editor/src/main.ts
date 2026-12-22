@@ -49,6 +49,7 @@ import { watchExport } from './cart_export.js';
 import { takeMessages, reportEditorError } from './console_panel.js';
 import { takeReplies } from './dev_ask.js';
 import { drawPanel, drawPanelButton, syncPanel, updatePanelKeys } from './panel.js';
+import { samplePerf } from './perf_page.js';
 import { updateProblemKeys } from './problems.js';
 import { drawTopBar } from './shell.js';
 import * as kit from './uikit/index.js';
@@ -494,6 +495,7 @@ function updateEditor(dt: number): void {
     takeMessages();
     takeReplies();
     watchExport();
+    samplePerf();
     syncPanel();
     syncMusic();
     syncNames();

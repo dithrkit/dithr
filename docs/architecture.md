@@ -383,7 +383,9 @@ reference.
 | `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                                 |
 | `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys (`true` gives it them, in its panel)                        |
 | `dev.pause(on?)`, `dev.step()`       | Make the game stand still or go on, and run one frame of it while it stands still                             |
-| `dev.gameStats()`                    | The game's frames over its last second and in all, and the uncaught error that stopped its code               |
+| `dev.gameStats()`                    | The game's frames over its last second and in all, its rate, and the uncaught error that stopped its code     |
+| `dev.gameFrames(after?)`             | What each of the game's last 64 frames took, after a frame number: update, fixed steps, draw and markers      |
+| `dev.gameMemory()`                   | The memory the game's code holds and the most it may, in bytes                                                |
 | `dev.gameView(x, y, w, h, scale?)`   | Reserve the game's panel; returns where the game is drawn and its zoom                                        |
 | `dev.popOut(out?)`                   | Show the game in its own window or its panel, now and for later games; returns which                          |
 | `dev.gameWindow(rect?)`              | Where the game's window opens, `{ x, y, w, h }` in desktop coordinates, or set it                             |
