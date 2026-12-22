@@ -4,8 +4,9 @@
 // warnings among the console's `build` and `types` messages (console_panel.ts),
 // after the files that cart.json names and that are not there (cart_files.ts).
 // A new build or check replaces the last one's, so the list is always the
-// current state. After them come the problems of the maps and the music
-// (asset_checks.ts), which have a place on a tab and no line of a file. The
+// current state. After them come the names in the code that nothing has, and
+// the problems of the maps and the music, which have a place on a tab and no
+// line of a file (asset_checks.ts). The
 // PROBLEMS page of the panel lists them (panel.ts), the status bar counts
 // them, and F8 and Shift+F8 step through them from any tab: each step goes to
 // the problem's place.

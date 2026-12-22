@@ -17,7 +17,7 @@ import { pushUndo } from './buffer.js';
 import { projectFiles } from './files_pane.js';
 import { clamp, ensureVisible, modKey, resetBlink, wordEnd } from './helpers.js';
 import { codeShell } from './layout.js';
-import { linesOf, textStamp } from './project_text.js';
+import { isGameCode, linesOf, textStamp } from './project_text.js';
 import { st } from './state.js';
 import * as kit from './uikit/index.js';
 
@@ -49,10 +49,6 @@ const NOTE_GAP = 12;
 
 /** The foot's rule, and the room around its text. */
 const FOOT_PAD = 3;
-
-/** Files that have code, and those of them that set up a tool, as `eslint.config.js` does. */
-const CODE_FILE = /\.[cm]?[jt]sx?$/i;
-const TOOL_FILE = /\.config\.[cm]?[jt]s$/i;
 
 let list: List | null = null;
 
@@ -107,7 +103,7 @@ function projectNames(): FileNames[] {
 
     textStamp();
     for (const path of projectFiles()) {
-        if (path === st.fname || !CODE_FILE.test(path) || TOOL_FILE.test(path)) continue;
+        if (path === st.fname || !isGameCode(path)) continue;
         const lines = linesOf(path);
         if (lines === null) continue;
         // An open file's lines are edited where they are

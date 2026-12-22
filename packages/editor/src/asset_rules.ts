@@ -59,12 +59,15 @@ export function silentPlays(
     return found;
 }
 
-/** What a row of a problem says, and where a press on it goes. */
+/** What a problem says and where it is: a place on a tab that a press goes to, or a line of a file. */
 interface Row {
-    kind: string;
-    place: string;
     text: string;
-    go: () => boolean;
+    kind?: string;
+    place?: string;
+    go?: () => boolean;
+    file?: string;
+    line?: number;
+    col?: number;
 }
 
 /**
@@ -74,7 +77,8 @@ interface Row {
  * Null when they are the ones found before, in their order.
  */
 export function carryOver<T extends Row>(was: readonly T[], now: readonly T[]): T[] | null {
-    const keyOf = (msg: T) => `${msg.kind}/${msg.place}/${msg.text}`;
+    const keyOf = (msg: T) =>
+        `${msg.kind ?? ''}/${msg.place ?? `${msg.file}:${msg.line}:${msg.col}`}/${msg.text}`;
     const old = new Map<string, T[]>();
 
     for (const msg of was) {
@@ -86,7 +90,7 @@ export function carryOver<T extends Row>(was: readonly T[], now: readonly T[]): 
         const same = old.get(keyOf(msg))?.shift();
         if (!same) return msg;
         // Where it leads may be another place by now: an object's number in its layer
-        same.go = msg.go;
+        if (msg.go) same.go = msg.go;
         return same;
     });
     return list.length === was.length && list.every((msg, at) => msg === was[at]) ? null : list;

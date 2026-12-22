@@ -12783,6 +12783,183 @@ static void test_asset_problems(void)
     DTR_PASS();
 }
 
+// PROBLEMS lists the names the code asks for that no sound, pattern, map or font has
+static void test_names_nothing_has_are_problems(void)
+{
+    static const char CODE[] = "function _init(): void {\n"
+                               "    sfx.play('hop');\n"
+                               "    sfx.play('hopp');\n"
+                               "    mus.play(\"caves\");\n"
+                               "    map.load('attic');\n"
+                               "    gfx.font('tall');\n"
+                               "    gfx.font('sm');\n"
+                               "    sfx.play(3);\n"
+                               "}\n";
+    const char       *rows   = "problems.problems().map(p => [problems.kindOf(p), "
+                               "problems.placeText(p), p.level, p.text].join('|')).join('\\n')";
+    const char       *marks  = "[...codeMarks().values()].flat().map((mark) => "
+                               "[mark.line, mark.col, mark.len].join(':')).sort().join()";
+    dtr_console_t    *con;
+    int               rect[4];
+
+    prv_write_project(CART_JSON);
+    prv_save("src/main.ts", CODE);
+    con = prv_open_written();
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows),
+                      "CODE|src/main.ts:2:15|warning|No sound is named hop\n"
+                      "CODE|src/main.ts:3:15|warning|No sound is named hopp\n"
+                      "CODE|src/main.ts:4:15|warning|No pattern is named caves\n"
+                      "CODE|src/main.ts:5:15|warning|No map is named attic\n"
+                      "CODE|src/main.ts:6:15|warning|No font is named tall");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[problems.problemCounts().errors, problems.problemCounts().warnings, "
+                             "problems.buildErrors().length].join()"),
+                      "0,5,0");
+
+    // A sound and a pattern get the names: the names near them are offered for the others
+    (void)prv_js(con, "sfxData.sfxNames[2] = 'hop'; musNames[1] = 'cave'; 0");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, rows),
+        "CODE|src/main.ts:3:15|warning|No sound is named hopp: did you mean hop?\n"
+        "CODE|src/main.ts:4:15|warning|No pattern is named caves: did you mean cave?\n"
+        "CODE|src/main.ts:5:15|warning|No map is named attic\n"
+        "CODE|src/main.ts:6:15|warning|No font is named tall");
+
+    // A press on a row goes to the name, which is marked in the code
+    prv_click_button(con, "problemCounts");
+    prv_frames(con, 2);
+    prv_area(con, "problems", rect);
+    prv_click(con, rect[0] + 200, rect[1] + 3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
+                      "0,src/main.ts,2,14");
+    DTR_ASSERT_EQ_STR(prv_js(con, marks), "2:14:4,3:14:5,4:14:5,5:14:4");
+    prv_tap(con, SDL_SCANCODE_F8);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.cy, st.cx, problems.problemAt()].join()"), "3,14,1");
+
+    /* The code is read as it is saved, as the build reads it: a name that is put right is
+     * listed until then, and the row gone to stays the one gone to */
+    (void)prv_js(con,
+                 "st.buf[2] = \"    sfx.play('hop');\"; st.dirty = true; st.invalidateCaches(); 0");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "4");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, rows),
+        "CODE|src/main.ts:4:15|warning|No pattern is named caves: did you mean cave?\n"
+        "CODE|src/main.ts:5:15|warning|No map is named attic\n"
+        "CODE|src/main.ts:6:15|warning|No font is named tall");
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problemAt()"), "0");
+
+    // A file of a tool's settings is not the game's code, and nor is a file that is not code
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[fileio.writeText('eslint.config.js', \"sfx.play('zzz');\"), "
+                             "fileio.writeText('notes.txt', \"sfx.play('zzz');\")].join()"),
+                      "true,true");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "3");
+    // Another file of the game's is read too, in the order of the files
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('src/level.ts', \"\\nmus.play('boss');\\n\")"),
+                      "true");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, rows),
+        "CODE|src/level.ts:2:11|warning|No pattern is named boss\n"
+        "CODE|src/main.ts:4:15|warning|No pattern is named caves: did you mean cave?\n"
+        "CODE|src/main.ts:5:15|warning|No map is named attic\n"
+        "CODE|src/main.ts:6:15|warning|No font is named tall");
+    // The row gone to is still the one gone to, though the list is another
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problemAt()"), "1");
+
+    // A game that makes maps gives them their names: the names of maps are not looked at then
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "fileio.writeText('src/level.ts', \"map.create(8, 8, 'attic');\")"), "true");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, rows),
+        "CODE|src/main.ts:4:15|warning|No pattern is named caves: did you mean cave?\n"
+        "CODE|src/main.ts:6:15|warning|No font is named tall");
+    // A map of the project with the name: nothing is wrong with it either
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('src/level.ts', '')"), "true");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "3");
+    (void)prv_js(con, "map.create(8, 8, 'attic'); 0");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "2");
+    /* Nothing is looked for again while the code and the names are what they were: the files
+     * are read for their calls, and the names gone through for one that is near, when one of
+     * them is another. Counted: the scans of a text for its calls, and the looks for a name
+     * near "caves" */
+    (void)prv_js(con,
+                 "globalThis.scans = []; globalThis.nears = 0; "
+                 "globalThis.keptExec = RegExp.prototype.exec; "
+                 "globalThis.keptLow = String.prototype.toLowerCase; "
+                 "RegExp.prototype.exec = function (text) { "
+                 "  if (this.source.includes('sfx|mus') && this.lastIndex === 0) "
+                 "    scans.push(text.length); "
+                 "  return keptExec.call(this, text); }; "
+                 "String.prototype.toLowerCase = function () { "
+                 "  if (String(this) === 'caves') nears++; "
+                 "  return keptLow.call(this); }; 0");
+    prv_frames(con, 35);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[scans.length, nears].join()"), "0,0");
+    // A file that is not code is written: no code is read for its calls again
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('notes.txt', 'more')"), "true");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[scans.length, nears].join()"), "0,0");
+    // One file of code is written: it alone is read, and the names are gone through once
+    // for a name, however often the code asks for it
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "fileio.writeText('src/level.ts', "
+                             "\"mus.play('caves'); mus.play('caves');\")"),
+                      "true");
+    prv_frames(con, 35);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[scans.join(), nears, problems.problems().length].join('|')"),
+                      "25|1|4");
+    // A name is another: the code is not read again, the names are gone through again
+    (void)prv_js(con, "sfxData.sfxNames[9] = 'drip'; 0");
+    prv_frames(con, 35);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[scans.join(), nears].join('|')"), "25|2");
+    (void)prv_js(con,
+                 "RegExp.prototype.exec = keptExec; String.prototype.toLowerCase = keptLow; 0");
+    // A file that is deleted takes its rows with it
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.removeText('src/level.ts')"), "true");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "2");
+
+    // A name taken from the pattern again is one that nothing has
+    (void)prv_js(con, "musNames[1] = ''; 0");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows),
+                      "CODE|src/main.ts:4:15|warning|No pattern is named caves\n"
+                      "CODE|src/main.ts:6:15|warning|No font is named tall");
+
+    // A font of the cart's own has a name; one near the name asked for is offered
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontData.makeFont('talk')"), "");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows),
+                      "CODE|src/main.ts:4:15|warning|No pattern is named caves\n"
+                      "CODE|src/main.ts:6:15|warning|No font is named tall: did you mean talk?");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontData.makeFont('tall')"), "");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "1");
+    // A font whose file is gone has a name all the same: the fonts' names are not looked at
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[fontData.reloadFont(files.fonts[1], undefined), "
+                             "fontData.fontList().map((entry) => entry.font?.name).join()].join()"),
+                      "true,talk,");
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "1");
+    DTR_ASSERT_EQ_STR(prv_js(con, EDITOR_ERRORS), "");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 // PROBLEMS lists each file that cart.json names and that is not there, at its line
 static void test_missing_files_are_problems(void)
 {
@@ -19901,6 +20078,7 @@ int main(void)
     DTR_RUN_TEST(test_screen_size_is_a_problem);
     DTR_RUN_TEST(test_label_art_is_a_cart_file);
     DTR_RUN_TEST(test_files_edge_cases);
+    DTR_RUN_TEST(test_names_nothing_has_are_problems);
     DTR_RUN_TEST(test_missing_files_are_problems);
     DTR_RUN_TEST(test_asset_problems);
     DTR_RUN_TEST(test_fonts_reload);

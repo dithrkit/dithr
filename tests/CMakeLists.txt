@@ -194,7 +194,7 @@ if (NOT EMSCRIPTEN)
         foreach (_pair "search_text=SearchText" "mark_text=MarkText" "sprite_frames=SpriteFrames" "sfx_notes=SfxNotes"
                 "waves=Waves" "json_text=JsonText" "fonts=Fonts" "complete=Complete" "code_text=CodeText"
                 "call_args=CallArgs" "api_page=ApiPage" "outline_text=OutlineText" "object_props=ObjectProps"
-                "asset_rules=AssetRules" "music_song=MusicSong" "color_math=ColorMath"
+                "asset_rules=AssetRules" "name_rules=NameRules" "music_song=MusicSong" "color_math=ColorMath"
                        "uikit/index=Uikit")
             string(REPLACE "=" ";" _parts "${_pair}")
             list(GET _parts 0 _src)
