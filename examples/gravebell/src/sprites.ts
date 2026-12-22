@@ -17,6 +17,8 @@ export const S_FLAME_OUT = 24;
 export const S_PLAYER_DOWN = 32;
 export const S_PLAYER_UP = 34;
 export const S_PLAYER_SIDE = 36;
+/** The gravekeeper: a tile of the props layer, so he stands in the way like a stone. */
+export const S_KEEPER = 38;
 export const S_NAME_PLATE = 157;
 export const S_KEY = 137;
 export const S_BIG_KEY = 138;

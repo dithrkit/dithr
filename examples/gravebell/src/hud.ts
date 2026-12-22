@@ -31,6 +31,8 @@ const GOODS = [S_FANG, S_RING, S_COMB];
 
 /** The strip's height: the room is drawn under it. */
 export const HUD_H = 20;
+/** How many candles fit at their full spacing before the box of what is in hand. */
+const CANDLES_AT_FULL_STEP = 8;
 
 const SCREEN_W = 320;
 const SCREEN_H = 180;
@@ -113,8 +115,10 @@ export function drawHud(
     gfx.line(0, HUD_H - 1, SCREEN_W - 1, HUD_H - 1, COL_NAVY);
 
     // Health: a candle for each, lit or burnt out
+    // A candle every 9 pixels, closer when there are more than 8 of them, to keep clear of the hands
+    const step = player.healthMax > CANDLES_AT_FULL_STEP ? 8 : 9;
     for (let i = 0; i < player.healthMax; i++) {
-        gfx.spr(i < player.health ? S_FLAME : S_FLAME_OUT, 4 + i * 9, 6);
+        gfx.spr(i < player.health ? S_FLAME : S_FLAME_OUT, 4 + i * step, 6);
     }
 
     // What is in each hand, and the lantern, which is carried lit and has no button

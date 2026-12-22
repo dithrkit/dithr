@@ -202,6 +202,19 @@
                     }
                 },
                 {
+                    "name": "keeper-home",
+                    "type": "keeper",
+                    "x": 176,
+                    "y": 56,
+                    "w": 8,
+                    "h": 8,
+                    "gid": 0,
+                    "props": {
+                        "flag": 54,
+                        "text": "The keeper pokes up the fire and lights your candles from it. \"Go on. I will keep it burning.\""
+                    }
+                },
+                {
                     "name": "cot-mat",
                     "type": "door",
                     "x": 440,

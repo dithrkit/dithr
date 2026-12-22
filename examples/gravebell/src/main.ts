@@ -77,7 +77,16 @@ import {
     walkPlayer,
 } from './player';
 import { drawLayer, leaveRoom, showRoomAt, SLIDE_STEP, sliding, updateView, view } from './room';
-import { clearSave, hasSave, keepBest, readBest, readSave, writeSave } from './save';
+import {
+    clearSave,
+    hasSave,
+    keepBest,
+    keepKeeperFound,
+    readBest,
+    readKeeperFound,
+    readSave,
+    writeSave,
+} from './save';
 import { initSound, musicIsOn, play, setTune, toggleMusic, Tune } from './sound';
 import {
     COL_AMBER,
@@ -111,7 +120,9 @@ import {
     graveAt,
     graveFilled,
     holdsBigKey,
+    isHome,
     isLit,
+    keeperFreed,
     keptHere,
     keysHeld,
     lightSconce,
@@ -123,6 +134,7 @@ import {
     restoreFlags,
     roomThings,
     sconcesHere,
+    setFlagEverywhere,
     settleRoom,
     takeKept,
     textOf,
@@ -368,9 +380,13 @@ function light(): void {
     setLights([own, ...sconceLights(), ...sconcesBefore]);
 }
 
-/** The candles the apprentice has: three, one for each flame kept, one for each early burial. */
+/**
+ * The candles the apprentice has: three, one for each flame kept, one for each early burial,
+ * and the keeper's own once he is freed.
+ */
 function healthMax(): number {
-    return HEALTH_AT_START + flamesTaken() + Math.min(buriedCount(), BURIALS_THAT_LIGHT);
+    const keeper = keeperFreed() ? 1 : 0;
+    return HEALTH_AT_START + flamesTaken() + Math.min(buriedCount(), BURIALS_THAT_LIGHT) + keeper;
 }
 
 /** How many of the three graves are filled. */
@@ -628,6 +644,9 @@ function pressZ(): void {
         case 'chest':
             openChest(thing);
             break;
+        case 'keeper':
+            meetKeeper(thing);
+            break;
         case 'sconce':
             holdTo(thing);
             break;
@@ -648,6 +667,21 @@ function pressZ(): void {
 }
 
 /** What is in a chest is the apprentice's from now on. */
+/** Free the keeper from his cell, or, at home, have him light the candles again. */
+function meetKeeper(keeper: DithrMapObject): void {
+    say(textOf(keeper, 'text'));
+    if (!isHome(keeper)) {
+        setFlagEverywhere(typeof keeper.props.flag === 'number' ? keeper.props.flag : -1);
+        keepKeeperFound();
+        throwBits(keeper.x + 4, keeper.y + 4, 10, [COL_WHITE, COL_PALE, COL_LIGHT_SLATE]);
+        player.healthMax = healthMax();
+    }
+    if (player.health < player.healthMax) play('candle');
+    else play('read');
+    player.health = player.healthMax;
+    keepGame();
+}
+
 function openChest(chest: DithrMapObject): void {
     finish(chest);
     if (textOf(chest, 'gives') === 'hammer') player.hasHammer = true;
@@ -1116,7 +1150,10 @@ function drawTitle(): void {
     printCentred('GRAVEBELL', 58, COL_PALE, 3);
     printCentred('The night will not end', 88, COL_LIGHT_SLATE, 1);
     const best = readBest();
-    if (best > 0) printCentred(`Best night ${formatTime(best)}`, 104, COL_GREY_BLUE, 1);
+    if (best > 0) {
+        const found = readKeeperFound() ? ', keeper found' : '';
+        printCentred(`Best night ${formatTime(best)}${found}`, 104, COL_GREY_BLUE, 1);
+    }
     const music = `${onTouch() ? 'Music' : 'M: music'} ${musicIsOn() ? 'on' : 'off'}`;
     gfx.print(music, 4, SCREEN_H - 10, COL_GREY_BLUE);
 
@@ -1162,6 +1199,7 @@ function drawEnd(): void {
     printShadowed(`Your time ${formatTime(runTime)}`, 60, 1);
     printShadowed(bestYet ? 'A new best night' : `Best night ${formatTime(readBest())}`, 72, 1);
     printShadowed(`Lost names found: ${namesFound()} of ${namesToFind()}`, 84, 1);
+    printShadowed(keeperFreed() ? 'The keeper is home' : 'The keeper is still missing', 96, 1);
     if (since > 1.5 && math.flr(modeTime * 2) % 2 === 0) {
         printCentred(onTouch() ? 'Tap' : 'Press Z', 160, COL_WHITE, 1);
     }

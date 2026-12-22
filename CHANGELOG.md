@@ -126,7 +126,10 @@ game draws from a large sheet with `gfx.sspr` has to fit the smaller one too.
   asked of the player and the keys, drawn from the sprite sheet at two and three times its
   size with `gfx.sspr`; X passes them over. On a touch screen a drag on the left half walks, with
   Lamplighter's stick, Z and X are buttons at the right, and a tap turns a page, closes what
-  is read and chooses a line of the title.
+  is read and chooses a line of the title. The missing gravekeeper is held in a cell in the manor's
+  cellar, behind cracked stone that a stain leads to. Freeing him gives a candle more, he
+  lights the candles again when he is met at home in the hut, and the dawn and the title say
+  whether he was found.
 - **A tiled view and onion skin on the Sprites tab.** Two new switches on the rail. The
   tiled view (T) shows the sprite with copies of itself at every side, to see how a tile
   meets itself; you draw on the one in the middle. Onion skin (Shift+O) shows the frame

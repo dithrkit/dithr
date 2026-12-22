@@ -31,6 +31,8 @@ const KEY_WORLD = 'world';
 const KEY_CLOCK = 'clock';
 const KEY_BEST = 'best';
 const KEY_MUSIC = 'music';
+/** Kept across games, as the best time is: whether the keeper has ever been freed. */
+const KEY_KEEPER = 'keeper';
 
 const HOURS = ['waking', 'dead'];
 
@@ -85,6 +87,15 @@ export function keepBest(seconds: number): boolean {
     if (best > 0 && seconds >= best) return false;
     cart.save(KEY_BEST, seconds.toFixed(1));
     return true;
+}
+
+/** Whether the keeper has been freed in any game. */
+export function readKeeperFound(): boolean {
+    return cart.load(KEY_KEEPER) === 'found';
+}
+
+export function keepKeeperFound(): void {
+    cart.save(KEY_KEEPER, 'found');
 }
 
 /** Whether the music plays: it does until it is turned off. */
