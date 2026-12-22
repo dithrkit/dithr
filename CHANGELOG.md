@@ -74,6 +74,11 @@ folder: update everyone who works on a project together.
 
 ### Added
 
+- **Sprite cells the engine doesn't draw.** A sprite sheet can have more cells than the
+  1024 sprites the engine draws, as a 1024×1024 sheet of 8×8 tiles does. The sheet in
+  the SPRITES and MAP tabs shades the cells past the limit, and the box over one says
+  it is not drawn. The LIMITS page's Sprites row says how many cells there are and how
+  many are drawn, such as `1280 cells, 1024 drawn`.
 - **The cart format's promise.** `docs/cart-format.md` says what 1.0 will hold to: a
   cart made with any 1.x version runs, and opens in the editor, in every later one, and
   an older version refuses a newer cart instead of losing what it can't read. It says
