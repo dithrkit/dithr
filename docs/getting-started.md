@@ -177,9 +177,9 @@ Edit `cart.json` to change display settings, audio, and input bindings:
         "scaleMode": "expand"
     },
     "timing": { "fps": 60 },
-    "audio": { "channels": 4 },
+    "audio": { "enabled": true },
     "input": {
-        "default_mappings": {
+        "mappings": {
             "left": ["KEY_LEFT", "KEY_A", "PAD_LEFT"],
             "right": ["KEY_RIGHT", "KEY_D", "PAD_RIGHT"],
             "jump": ["KEY_Z", "KEY_SPACE", "PAD_A"]

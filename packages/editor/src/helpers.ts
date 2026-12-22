@@ -357,12 +357,12 @@ export function getIndent(line: number) {
 
 /** A cart's sprite tile width in pixels, from `sprites.tileW`; 8 when the engine gives none. */
 export function tileW(): number {
-    const v = sys.config('sprites.tile_w');
+    const v = sys.config('sprites.tileW');
     return typeof v === 'number' && v > 0 ? v : 8;
 }
 
 /** A cart's sprite tile height in pixels, from `sprites.tileH`; 8 when the engine gives none. */
 export function tileH(): number {
-    const v = sys.config('sprites.tile_h');
+    const v = sys.config('sprites.tileH');
     return typeof v === 'number' && v > 0 ? v : 8;
 }

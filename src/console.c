@@ -548,7 +548,7 @@ static bool prv_apply_editor(dtr_console_t *con, const char *editor_dir)
                  cart->meta.title[0] != '\0' ? cart->meta.title : "Untitled");
     cart->timing              = bundle->timing;
     cart->runtime             = bundle->runtime;
-    cart->audio.channels      = bundle->audio.channels;
+    cart->audio.enabled       = bundle->audio.enabled;
     cart->input.mapping_count = 0;
     SDL_strlcpy(cart->code_path, bundle->code_path, sizeof(cart->code_path));
     SDL_snprintf(cart->code_dir, sizeof(cart->code_dir), "%s/", editor_dir);
@@ -769,7 +769,7 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
     }
 
     // --- Audio subsystem ---
-    if (con->cart->audio.channels > 0) {
+    if (con->cart->audio.enabled) {
         con->audio = dtr_audio_create();
         if (con->audio == NULL) {
             SDL_Log("Warning: audio subsystem failed to initialise — audio disabled");

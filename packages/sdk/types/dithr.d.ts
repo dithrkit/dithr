@@ -1244,9 +1244,9 @@ interface DithrSys {
 
     // Configuration
     /**
-     * A setting of cart.json, by a path such as `"display.width"`, or all of them with no argument.
-     * It knows `display.width`, `display.height`, `display.windowWidth`, `display.windowHeight`,
-     * `timing.fps`, `sprites.tile_w`, `sprites.tile_h` and `audio.channels`.
+     * A setting of cart.json, by its path there such as `"display.width"`, or all of them with no
+     * argument. It knows `display.width`, `display.height`, `display.windowWidth`,
+     * `display.windowHeight`, `timing.fps`, `sprites.tileW`, `sprites.tileH` and `audio.enabled`.
      */
     config(path?: string): unknown;
     /**

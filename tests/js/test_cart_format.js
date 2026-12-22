@@ -2,7 +2,7 @@
 // The real packages/editor/src/cart_format.ts, bundled into the global CartFormat
 
 (function () {
-    const { CART_FORMAT, withFormat } = CartFormat;
+    const { CART_FORMAT, OLD_NAMES, withFormat, withNewNames } = CartFormat;
 
     function eq(got, want, msg) {
         const a = JSON.stringify(got);
@@ -41,4 +41,46 @@
 
     // Saying it again changes nothing
     eq(withFormat(withFormat(none)), withFormat(none), "once");
+
+    // The renamed members get their new names where they are, and mean the same
+    eq(
+        OLD_NAMES.map((one) => `${one.section}.${one.was}>${one.now}`),
+        ["input.default_mappings>mappings", "audio.channels>enabled"],
+        "what was renamed",
+    );
+    const old =
+        '{\n  "audio": { "channels": 4, "sfx": "sfx.json" },\n' +
+        '  "input": {\n    "default_mappings": { "jump": ["KEY_Z"] }\n  }\n}\n';
+    eq(
+        withNewNames(old),
+        '{\n  "audio": { "enabled": true, "sfx": "sfx.json" },\n' +
+            '  "input": {\n    "mappings": { "jump": ["KEY_Z"] }\n  }\n}\n',
+        "both, in place",
+    );
+    eq(withNewNames(withNewNames(old)), withNewNames(old), "once");
+    // The number of channels as the engine read it: 0 was off, anything else on
+    const sound = (channels) => withNewNames(`{"audio":{"channels":${channels}}}`);
+    eq(sound("0"), '{"audio":{"enabled":false}}', "0 is off");
+    eq(sound("-10"), '{"audio":{"enabled":true}}', "below 0 is on");
+    eq(sound("0.5"), '{"audio":{"enabled":false}}', "as a whole number");
+    eq(sound('"4"'), '{"audio":{"enabled":true}}', "a text of a number");
+    eq(sound('"x"'), '{"audio":{"enabled":false}}', "a text of none is 0");
+    eq(sound("null"), '{"audio":{"enabled":true}}', "null is none, so on");
+    eq(
+        sound('{"valueOf": 1, "toString": 1}'),
+        '{"audio":{"enabled":true}}',
+        "no number at all is the default, on",
+    );
+
+    // Left: a section with the new name already (the engine reads that), and what is no object
+    for (const text of [
+        '{"input":{"default_mappings":{},"mappings":{"a":[]}}}',
+        '{"audio":{"channels":0,"enabled":true}}',
+        '{"input":4,"audio":[1]}',
+        '{"title":"default_mappings"}',
+        "[1]",
+        "{ not json",
+    ]) {
+        eq(withNewNames(text), text, `left: ${text}`);
+    }
 })();

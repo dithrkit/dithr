@@ -50,7 +50,7 @@ static void test_cart_defaults(void)
     assert(cart->display.window_width == 0);
     assert(cart->display.window_height == 0);
     assert(cart->timing.fps == CONSOLE_FPS);
-    assert(cart->audio.channels == CONSOLE_AUDIO_CHANNELS);
+    assert(cart->audio.enabled);
     assert(cart->sprites.tile_w == CONSOLE_TILE_W);
     assert(cart->sprites.sheet_w == 128);
     assert(cart->sprites.sheet_h == 128);
@@ -178,7 +178,7 @@ static void test_cart_parse_input(void)
     bool        ok;
     const char *json = "{"
                        "  \"input\": {"
-                       "    \"default_mappings\": {"
+                       "    \"mappings\": {"
                        "      \"jump\": [\"KEY_Z\", \"PAD_A\"],"
                        "      \"fire\": [\"KEY_X\"]"
                        "    }"
@@ -210,6 +210,31 @@ static void test_cart_parse_input(void)
     printf("  PASS test_cart_parse_input\n");
 }
 
+// input.mappings was input.default_mappings: that is still read, and the new name wins
+static void test_cart_parse_input_old_name(void)
+{
+    dtr_cart_t *cart;
+    const char *old  = "{\"input\":{\"default_mappings\":{\"jump\":[\"KEY_Z\"]}}}";
+    const char *both = "{\"input\":{\"default_mappings\":{\"old\":[\"KEY_Z\"]},"
+                       "\"mappings\":{\"new\":[\"KEY_X\"]}}}";
+
+    prv_setup();
+    cart = dtr_cart_create();
+    DTR_ASSERT(dtr_cart_parse(cart, s_ctx, old, SDL_strlen(old)));
+    DTR_ASSERT_EQ_INT(cart->input.mapping_count, 1);
+    DTR_ASSERT_EQ_STR(cart->input.mappings[0].action, "jump");
+    DTR_ASSERT_EQ_STR(cart->input.mappings[0].bindings[0], "KEY_Z");
+    dtr_cart_destroy(cart);
+
+    cart = dtr_cart_create();
+    DTR_ASSERT(dtr_cart_parse(cart, s_ctx, both, SDL_strlen(both)));
+    DTR_ASSERT_EQ_INT(cart->input.mapping_count, 1);
+    DTR_ASSERT_EQ_STR(cart->input.mappings[0].action, "new");
+    dtr_cart_destroy(cart);
+    prv_teardown();
+    DTR_PASS();
+}
+
 static void test_cart_parse_input_most_actions(void)
 {
     dtr_cart_t *cart;
@@ -217,7 +242,7 @@ static void test_cart_parse_input_most_actions(void)
     size_t      pos;
 
     // One action more than is read: the first 32 are kept
-    pos = (size_t)SDL_snprintf(json, sizeof(json), "{\"input\":{\"default_mappings\":{");
+    pos = (size_t)SDL_snprintf(json, sizeof(json), "{\"input\":{\"mappings\":{");
     for (int32_t i = 0; i <= DTR_CART_MAX_INPUT_ACTIONS; ++i) {
         pos += (size_t)SDL_snprintf(
             json + pos, sizeof(json) - pos, "%s\"act%d\":[\"KEY_Z\"]", i > 0 ? "," : "", (int)i);
@@ -585,20 +610,40 @@ static void test_cart_parse_audio(void)
     bool        ok;
     const char *json = "{"
                        "  \"audio\": {"
-                       "    \"channels\": 4,"
+                       "    \"enabled\": false,"
                        "    \"frequency\": 22050,"
                        "    \"bufferSize\": 512"
                        "  }"
                        "}";
+    // audio.enabled was audio.channels, 0 being off: that is still read, and the new name wins
+    struct {
+        const char *json;
+        bool        enabled;
+    } const cases[] = {
+        {"{\"audio\":{}}", true},
+        {"{\"audio\":{\"enabled\":true}}", true},
+        {"{\"audio\":{\"enabled\":\"no\"}}", true},
+        {"{\"audio\":{\"channels\":4}}", true},
+        {"{\"audio\":{\"channels\":-10}}", true},
+        {"{\"audio\":{\"channels\":0}}", false},
+        {"{\"audio\":{\"channels\":0,\"enabled\":true}}", true},
+        {"{\"audio\":{\"channels\":4,\"enabled\":false}}", false},
+    };
 
     cart = dtr_cart_create();
     prv_setup();
     ok = dtr_cart_parse(cart, s_ctx, json, strlen(json));
     DTR_ASSERT(ok);
     // frequency and bufferSize were removed; older carts that set them still load
-    DTR_ASSERT_EQ_INT(cart->audio.channels, 4);
-    prv_teardown();
+    DTR_ASSERT(!cart->audio.enabled);
     dtr_cart_destroy(cart);
+    for (size_t idx = 0; idx < SDL_arraysize(cases); ++idx) {
+        cart = dtr_cart_create();
+        DTR_ASSERT(dtr_cart_parse(cart, s_ctx, cases[idx].json, SDL_strlen(cases[idx].json)));
+        DTR_ASSERT_EQ_INT(cart->audio.enabled, cases[idx].enabled);
+        dtr_cart_destroy(cart);
+    }
+    prv_teardown();
     DTR_PASS();
 }
 
@@ -723,32 +768,6 @@ static void test_cart_validate_clamp_ups_upper(void)
     cart->timing.ups = 999;
     dtr_cart_validate(cart);
     DTR_ASSERT_EQ_INT(cart->timing.ups, 240);
-
-    dtr_cart_destroy(cart);
-    DTR_PASS();
-}
-
-// ------------------------------------------------------------------
-// Validate — audio channels
-// ------------------------------------------------------------------
-
-static void test_cart_validate_clamp_audio_channels(void)
-{
-    dtr_cart_t *cart;
-
-    cart                 = dtr_cart_create();
-    cart->audio.channels = -1;
-    dtr_cart_validate(cart);
-    DTR_ASSERT_EQ_INT(cart->audio.channels, CONSOLE_AUDIO_CHANNELS);
-
-    cart->audio.channels = 0;
-    dtr_cart_validate(cart);
-    DTR_ASSERT_EQ_INT(cart->audio.channels, 0);
-
-    // Any positive value just turns audio on: the synth always has 4 voices
-    cart->audio.channels = 999;
-    dtr_cart_validate(cart);
-    DTR_ASSERT_EQ_INT(cart->audio.channels, 999);
 
     dtr_cart_destroy(cart);
     DTR_PASS();
@@ -1007,7 +1026,7 @@ static void test_cart_parse_negative_values(void)
     DTR_ASSERT(cart->display.width >= 64);
     DTR_ASSERT(cart->display.height >= 64);
     DTR_ASSERT(cart->timing.fps >= 15);
-    DTR_ASSERT(cart->audio.channels >= 0);
+    DTR_ASSERT(cart->audio.enabled);
     prv_teardown();
     dtr_cart_destroy(cart);
     DTR_PASS();
@@ -1767,6 +1786,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_parse_scale_mode);
     DTR_RUN_TEST(test_cart_parse_meta);
     DTR_RUN_TEST(test_cart_parse_input);
+    DTR_RUN_TEST(test_cart_parse_input_old_name);
     DTR_RUN_TEST(test_cart_parse_input_most_actions);
     DTR_RUN_TEST(test_cart_parse_invalid_json);
     DTR_RUN_TEST(test_cart_validate_defaults);
@@ -1789,7 +1809,6 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_cart_validate_clamp_fps_upper);
     DTR_RUN_TEST(test_cart_validate_clamp_ups_lower);
     DTR_RUN_TEST(test_cart_validate_clamp_ups_upper);
-    DTR_RUN_TEST(test_cart_validate_clamp_audio_channels);
     DTR_RUN_TEST(test_cart_validate_clamp_runtime);
     DTR_RUN_TEST(test_cart_parse_runtime);
     DTR_RUN_TEST(test_cart_parse_sfx_music);

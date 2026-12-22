@@ -318,7 +318,7 @@ static void prv_save_font(const char *path, const char *name, int height, const 
 
 static void test_console_fonts(void)
 {
-    static const char cart[] = "{\"code\":\"main.js\",\"audio\":{\"channels\":0},\"fonts\":["
+    static const char cart[] = "{\"code\":\"main.js\",\"audio\":{\"enabled\":false},\"fonts\":["
                                "\"talk.json\",\"gone.json\",\"again.json\",\"bad.json\",5,"
                                "\"big.json\"]}";
     static const char code[] = "globalThis.n = 1;";
@@ -873,7 +873,7 @@ static void test_console_runs_editor_on_project(void)
                                           "\"code\":\"main.js\"}";
     const char *const           project = "{\"title\":\"Moon\",\"display\":{\"width\":64,"
                                           "\"height\":64,\"palette\":\"palette.hex\"},"
-                                          "\"input\":{\"default_mappings\":{\"jump\":[\"KEY_Z\"]}},"
+                                          "\"input\":{\"mappings\":{\"jump\":[\"KEY_Z\"]}},"
                                           "\"code\":\"dist/main.js\"}";
     const char *const           editor  = "globalThis.__who = 1;";
     const char *const           game    = "globalThis.__who = 2;";

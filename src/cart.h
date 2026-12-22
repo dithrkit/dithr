@@ -139,7 +139,7 @@ typedef struct dtr_cart_runtime {
 // ------------------------------------------------------------------------
 
 typedef struct dtr_cart_audio {
-    int32_t channels;
+    bool enabled; // audio.enabled in cart.json, or audio.channels (0 is off) as it was
 } dtr_cart_audio_t;
 
 // ------------------------------------------------------------------------

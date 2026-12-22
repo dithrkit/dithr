@@ -47,7 +47,7 @@ test("formatJson matches Prettier for nested cart-like data", async () => {
     const value = {
         title: "game",
         display: { width: 320, height: 180 },
-        input: { default_mappings: { left: ["KEY_LEFT", "KEY_A"], jump: ["KEY_Z"] } },
+        input: { mappings: { left: ["KEY_LEFT", "KEY_A"], jump: ["KEY_Z"] } },
         empty: {},
         list: [1, true, null, "x"],
         nested: [["a"], ["b"]],

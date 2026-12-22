@@ -38,6 +38,10 @@ for (const [label, args] of [
         assert.equal(cart.code, "dist/main.js");
         // The format it is made in, so an older dithr refuses it rather than lose its files
         assert.equal(cart.cartFormat, 2);
+        // Under the names the members have now
+        assert.deepEqual(cart.input.mappings.jump, ["KEY_Z", "KEY_SPACE", "PAD_A"]);
+        assert.equal(cart.input.default_mappings, undefined);
+        assert.deepEqual(cart.audio, { enabled: true });
 
         // A 16-colour starter palette, starting black, ending peach
         assert.equal(cart.display.palette, "palette.hex");

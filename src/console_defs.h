@@ -115,9 +115,6 @@
 #ifndef CONSOLE_TILE_H
 #define CONSOLE_TILE_H 8
 #endif
-#ifndef CONSOLE_AUDIO_CHANNELS
-#define CONSOLE_AUDIO_CHANNELS 4 // audio.channels default: any value above 0 turns audio on
-#endif
 #ifndef CONSOLE_MAP_SLOTS
 #define CONSOLE_MAP_SLOTS CONSOLE_MAX_MAPS
 #endif

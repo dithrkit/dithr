@@ -412,12 +412,12 @@ static JSValue js_sys_config(JSContext *ctx, JSValueConst this_val, int argc, JS
                 result = JS_NewInt32(ctx, con->cart->display.window_height);
             } else if (SDL_strcmp(path, "timing.fps") == 0) {
                 result = JS_NewInt32(ctx, con->cart->timing.fps);
-            } else if (SDL_strcmp(path, "sprites.tile_w") == 0) {
+            } else if (SDL_strcmp(path, "sprites.tileW") == 0) {
                 result = JS_NewInt32(ctx, con->cart->sprites.tile_w);
-            } else if (SDL_strcmp(path, "sprites.tile_h") == 0) {
+            } else if (SDL_strcmp(path, "sprites.tileH") == 0) {
                 result = JS_NewInt32(ctx, con->cart->sprites.tile_h);
-            } else if (SDL_strcmp(path, "audio.channels") == 0) {
-                result = JS_NewInt32(ctx, con->cart->audio.channels);
+            } else if (SDL_strcmp(path, "audio.enabled") == 0) {
+                result = JS_NewBool(ctx, con->cart->audio.enabled);
             }
             JS_FreeCString(ctx, path);
         }
@@ -447,12 +447,12 @@ static JSValue js_sys_config(JSContext *ctx, JSValueConst this_val, int argc, JS
         JS_SetPropertyStr(ctx, obj, "timing", tim);
 
         spr = JS_NewObject(ctx);
-        JS_SetPropertyStr(ctx, spr, "tile_w", JS_NewInt32(ctx, con->cart->sprites.tile_w));
-        JS_SetPropertyStr(ctx, spr, "tile_h", JS_NewInt32(ctx, con->cart->sprites.tile_h));
+        JS_SetPropertyStr(ctx, spr, "tileW", JS_NewInt32(ctx, con->cart->sprites.tile_w));
+        JS_SetPropertyStr(ctx, spr, "tileH", JS_NewInt32(ctx, con->cart->sprites.tile_h));
         JS_SetPropertyStr(ctx, obj, "sprites", spr);
 
         aud = JS_NewObject(ctx);
-        JS_SetPropertyStr(ctx, aud, "channels", JS_NewInt32(ctx, con->cart->audio.channels));
+        JS_SetPropertyStr(ctx, aud, "enabled", JS_NewBool(ctx, con->cart->audio.enabled));
         JS_SetPropertyStr(ctx, obj, "audio", aud);
 
         return obj;

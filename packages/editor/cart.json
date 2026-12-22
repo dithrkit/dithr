@@ -14,7 +14,7 @@
     "fps": 60
   },
   "audio": {
-    "channels": 4
+    "enabled": true
   },
   "code": "dist/main.js"
 }

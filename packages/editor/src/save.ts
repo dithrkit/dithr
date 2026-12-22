@@ -23,7 +23,7 @@ import { jsonText } from './json_text.js';
 import { st } from './state.js';
 import { CartFile, cartFilesChanged, cartFilesIn } from './cart_files.js';
 import { setPath } from './json_edit.js';
-import { withFormat } from './cart_format.js';
+import { withFormat, withNewNames } from './cart_format.js';
 import { filesChanged } from './files_pane.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import {
@@ -945,10 +945,12 @@ export function rewriteFile(path: string, edit: (text: string) => string | null)
         status(`${path} has edits that are not saved: save it first`);
         return false;
     }
+    const cart = normalPath(path) === 'cart.json';
     const text = readText(path);
-    let changed = text === undefined ? null : edit(text);
+    // cart.json is changed under the names its members have now: see OLD_NAMES
+    let changed = text === undefined ? null : edit(cart ? withNewNames(text) : text);
     // What the editor writes may be new to an older dithr: see sayFormat
-    if (changed !== null && normalPath(path) === 'cart.json') changed = withFormat(changed);
+    if (changed !== null && cart) changed = withFormat(withNewNames(changed));
     if (changed === null) {
         status(`Could not read ${path}`);
         return false;
