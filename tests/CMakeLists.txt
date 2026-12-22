@@ -161,6 +161,9 @@ if (NOT EMSCRIPTEN)
     dtr_add_test(test_console test_console.c)
     target_compile_definitions(test_console PRIVATE DTR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     dtr_add_test(test_limits test_limits.c)
+    # The fixed projects of each cart format still load as they did
+    dtr_add_test(test_cart_formats test_cart_formats.c)
+    target_compile_definitions(test_cart_formats PRIVATE DTR_CARTS_DIR="${PROJECT_SOURCE_DIR}/tests/carts")
     dtr_add_test(test_host test_host.c)
     dtr_add_test(test_dev_msg test_dev_msg.c)
     dtr_add_test(test_dev_watch test_dev_watch.c)
@@ -322,6 +325,7 @@ if (NOT EMSCRIPTEN)
                 EDITOR_UI_EDITOR_DIR="${_part_dir}/editor"
                 EDITOR_UI_CART_DIR="${_part_dir}/cart"
                 EDITOR_UI_EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples/lamplighter"
+                DTR_CARTS_DIR="${PROJECT_SOURCE_DIR}/tests/carts"
                 EDITOR_UI_SETTINGS_DIR="${_part_dir}/settings"
             )
         endforeach()
@@ -341,7 +345,8 @@ set(DTR_TEST_TARGETS
 )
 if (NOT EMSCRIPTEN)
     list(APPEND DTR_TEST_TARGETS
-        test_cart test_event test_runtime test_cart_import test_cart_fs test_inflate test_cart_zip test_console test_limits test_host test_dev_msg
+        test_cart test_event test_runtime test_cart_import test_cart_fs test_inflate test_cart_zip test_console test_limits test_cart_formats test_host
+        test_dev_msg
         test_dev_watch
         test_api_bridge test_api_bridge_gfx test_api_bridge_map test_editor_js
     )

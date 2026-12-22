@@ -269,6 +269,24 @@ void dtr_synth_api_set_names(dtr_synth_store_t *store, const dtr_synth_name_t *n
 int32_t dtr_synth_api_find(const dtr_synth_store_t *store, const char *name, bool music);
 
 /**
+ * \brief           An SFX slot as it is set
+ * \return          The slot, or NULL for a number that is not 0 to DTR_SYNTH_MAX_SFX - 1
+ */
+const dtr_synth_sfx_t *dtr_synth_api_sfx(const dtr_synth_store_t *store, int32_t idx);
+
+/**
+ * \brief           The cart's own waves as they are set
+ * \return          The waves, or NULL without a synth
+ */
+const dtr_synth_waves_t *dtr_synth_api_waves(const dtr_synth_store_t *store);
+
+/**
+ * \brief           The name of an SFX, or with \p music of a music pattern
+ * \return          The name, "" for none, or NULL for a number that is not a slot
+ */
+const char *dtr_synth_api_name(const dtr_synth_store_t *store, int32_t idx, bool music);
+
+/**
  * \brief           Read the first argument of sfx.play, or with \p music of
  *                  mus.play: a slot's number (0 if absent), or its name
  *

@@ -44,7 +44,9 @@ This is not a schedule. One item is agreed at a time, before it is begun.
 - **A cart format that has settled, and then 1.0.** `1.0` comes once the cart
   file format has settled through real use. From then on a cart made for one
   version must open in the next. [Settling the cart format](cart-format-design.md)
-  has the plan.
+  was the plan, and it is built: what remains is real use, a release or two in
+  which the format doesn't have to change. [The promise](cart-format.md#the-promise)
+  says what 1.0 will hold to.
 
 ## What stays
 

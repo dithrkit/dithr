@@ -112,6 +112,15 @@ The C suites above are not all there is. Each of these runs on its own:
 | Published-package test | `tests/npm-published-e2e.js`  | `node tests/npm-published-e2e.js <version>`: the same, from the packages on npm (CI runs it after a release)     |
 | Benchmarks             | `tests/perf/`                 | `-DDTR_BUILD_PERF=ON`, then `ctest -L perf` (see the [performance guide](performance-guide.md))                  |
 
+**Cart formats.** `test_cart_formats` loads each fixed project in `tests/carts/`,
+one for each cart format, and compares what the engine loaded with the
+`summary.txt` beside it (`tests/cart_summary.h` writes the summary).
+`test_editor_ui` opens format 1's project, saves every file of it, and compares
+again. Never edit a fixed project or its summary: a test that fails there means
+that a change reads an older cart differently, which [the promise](cart-format.md#the-promise)
+rules out. When the format rises, add the new format's project; the test prints
+the summary of a project that has none yet, for its `summary.txt`.
+
 One SDK test tries the names a cart file may hold on the disk it runs on:
 `fs-names.test.js` makes a file for every name of one shape and fails when the
 disk reads two of them as one file that the SDK calls two names. It takes some

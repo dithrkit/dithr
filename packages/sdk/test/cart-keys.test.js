@@ -347,3 +347,18 @@ test("the schema marks what dithr refuses or doesn't read", (t) => {
         assert.ok(!valid(cart), JSON.stringify(cart));
     }
 });
+
+test("the fixed project of each cart format has only keys dithr knows, and the schema takes it", (t) => {
+    const { readCartJson } = require("../lib/cart-files.js");
+    const valid = schemaCheck(t);
+    const dirs = fs
+        .readdirSync(path.join(ROOT, "tests", "carts"))
+        .filter((name) => name.startsWith("format-"));
+    assert.ok(dirs.length >= 2);
+    for (const dir of dirs) {
+        const cart = readCartJson(path.join(ROOT, "tests", "carts", dir));
+        assert.equal(cart.cartFormat, Number(dir.slice("format-".length)), dir);
+        assert.deepEqual(strangeKeys(cart), [], dir);
+        if (valid) assert.ok(valid(cart), `${dir}: ${JSON.stringify(valid.errors)}`);
+    }
+});

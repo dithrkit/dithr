@@ -74,6 +74,12 @@ folder: update everyone who works on a project together.
 
 ### Added
 
+- **The cart format's promise.** `docs/cart-format.md` says what 1.0 will hold to: a
+  cart made with any 1.x version runs, and opens in the editor, in every later one, and
+  an older version refuses a newer cart instead of losing what it can't read. It says
+  too when the format number rises. Tests hold dithr to it for formats 1 and 2: a fixed
+  project of each, in the forms of its time, must load as it did, and format 1's must
+  load the same after the editor has saved every file of it.
 - **The cart file's size.** The LIMITS page has a Cart file row: the cart as export packs
   it, as a cartridge picture (the largest file it makes), of the 4 MiB the player opens.
   `dithrkit dev` counts it when the project opens and a second after the editor saves a

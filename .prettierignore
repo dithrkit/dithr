@@ -23,3 +23,5 @@ examples/gravebell/music.json
 examples/gravebell/sfx.json
 # The editor bundle, written by dithrkit dev and the Run Editor task in a checkout
 packages/sdk/editor/
+# The fixed projects of each cart format, in the forms of their time: never changed
+tests/carts/

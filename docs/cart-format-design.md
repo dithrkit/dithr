@@ -1,7 +1,8 @@
 # Settling the cart format: design and order of work
 
-Status: **in progress.** Agreed in December 2026. Sections 2 and 3 are built. It is the roadmap's "a cart format
-that has settled, and then 1.0".
+Status: **built.** Agreed in December 2026, and all four parts are done. It is the roadmap's "a cart format
+that has settled, and then 1.0": what remains is real use. [The promise](cart-format.md#the-promise) is
+in the format's docs.
 
 The aim is a promise that can be kept from 1.0 on:
 
@@ -121,7 +122,9 @@ One PR each, each opened after the one before is merged:
    `export` warn too, and so does a key that dithr no longer reads.
 4. **The fixed projects, their tests and the promise** (section 5). Format 1
    and 2 projects are made here; 1 is the oldest form the current loaders still
-   read.
+   read. Done: format 1's project has the forms of 0.10 (a sheet on one line, two
+   digits of flags, the old names) with what 0.13 added, and format 2's a PNG
+   sheet and slots past 128.
 
 After these the roadmap's 1.0 waits only on real use: a release or two in which
 the format doesn't have to change.

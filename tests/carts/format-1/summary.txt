@@ -1,0 +1,39 @@
+cart "Format One" by "dithr tests" version "1.0.0" id "dev.dithr.format-one"
+format 1
+display 256x144 window 768x432 scale 1 fullscreen 0 vsync 0
+timing fps 30 ups 120
+tiles 8x8
+audio 1
+runtime 33554432 262144
+button left KEY_LEFT KEY_A PAD_LEFT PAD_AXIS_LX
+button jump KEY_Z KEY_SPACE PAD_A
+button poke MOUSE_LEFT TOUCH_0
+palette 16 101018ff 2a2440ff 4a3060ff 7a3f6eff a85a5aff d88a4aff f0c060ff f8f0d0ff 90d070ff 40a060ff 207070ff 204870ff 4878c0ff 78b0e0ff c0c0c8ff 686878ff
+sheet 32x16 6ad1b5e5
+flags 0 0001
+flags 1 0003
+flags 5 0080
+flags 7 00ff
+flags 1023 0004
+sfx 0 "lamp" speed 6 loop 0-0 env 0 0 0 0 notes 0:36.0.7.0 1:41.1.6.1 2:46.2.5.2 3:51.3.4.3 4:56.4.3.4 5:37.5.2.5
+sfx 1 "hum" speed 12 loop 2-5 env 0 0 0 0 notes 0:48.2.7.0 1:53.2.6.1 2:58.2.5.2 3:63.2.4.3 4:68.2.3.4 5:49.2.2.5 6:54.2.1.6 7:59.2.0.7
+sfx 5 "buzz" speed 3 loop 0-0 env 20 60 128 90 notes 0:24.15.7.0 1:29.8.6.1 2:34.15.5.2 3:39.8.4.3
+sfx 63 "" speed 32 loop 0-31 env 0 0 0 0 notes 0:60.7.7.3 1:65.7.6.4 2:70.7.5.5 3:75.7.4.6 4:80.7.3.7 5:61.7.2.0 6:66.7.1.1 7:71.7.0.2 8:76.7.7.3 9:81.7.6.4 10:62.7.5.5 11:67.7.4.6 12:72.7.3.7 13:77.7.2.0 14:82.7.1.1 15:63.7.0.2 16:68.7.7.3 17:73.7.6.4 18:78.7.5.5 19:83.7.4.6 20:64.7.3.7 21:69.7.2.0 22:74.7.1.1 23:79.7.0.2 24:60.7.7.3 25:65.7.6.4 26:70.7.5.5 27:75.7.4.6 28:80.7.3.7 29:61.7.2.0 30:66.7.1.1 31:71.7.0.2
+sfx 127 "low" speed 8 loop 0-0 env 0 0 0 0 notes 0:12.1.7.0 1:17.1.6.1 2:22.1.5.2
+wave 8 -127,-106,-85,-64,-43,-22,-1,20,41,62,83,104,125,-109,-88,-67,-46,-25,-4,17,38,59,80,101,122,-112,-91,-70,-49,-28,-7,14,35,56,77,98,119,-115,-94,-73,-52,-31,-10,11,32,53,74,95,116,-118,-97,-76,-55,-34,-13,8,29,50,71,92,113,-121,-100,-79
+wave 15 -127,-50,27,104,-74,3,80,-98,-21,56,-122,-45,32,109,-69,8,85,-93,-16,61,-117,-40,37,114,-64,13,90,-88,-11,66,-112,-35,42,119,-59,18,95,-83,-6,71,-107,-30,47,124,-54,23,100,-78,-1,76,-102,-25,52,-126,-49,28,105,-73,4,81,-97,-20,57,-121
+pattern 0 "a" 0 1 -1 -1 flags 1
+pattern 1 "b" 5 1 63 -1 flags 0
+pattern 2 "" 0 -1 -1 127 flags 2
+pattern 127 "end" 63 63 63 63 flags 3
+map 0 "title" 8x4 tiles 8x8 rooms 0x0
+  layer "Base" 8x4 64cd98a1
+map 1 "cave" 16x8 tiles 8x8 rooms 8x4
+  layer "ground" 16x8 eedd8960
+  layer "deco" 16x8 31461cc6
+  objects "things" 3
+    "start" "spawn" 16 32 8 8 gid 0 {}
+    "lamp 1" "lamp" 76 24 8 16 gid 4 {"lit":true,"oil":0.75,"says":"Who's there?","steps":[1,2,3]}
+    "" "" 0 0 0 0 gid 0 {"room":{"x":1,"y":0}}
+current map 1
+font "talk" height 7 gap 1 bold 1 italic 1 2-5 letters 0b3fb52a
