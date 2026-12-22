@@ -94,7 +94,7 @@ static bool prv_js_to_pattern(JSContext *ctx, JSValueConst obj, dtr_synth_patter
             num   = -1;
             valid = prv_int_prop(ctx, elem, -1.0, (double)(DTR_SYNTH_MAX_SFX - 1), &num);
             JS_FreeValue(ctx, elem);
-            pat->sfx[ci] = (int8_t)num;
+            pat->sfx[ci] = (int16_t)num;
         }
     }
     JS_FreeValue(ctx, sfx);

@@ -1855,7 +1855,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['sound?: number | string', 'channel?: number'],
                                 gives: 'number',
-                                text: "Play a synth sound effect on `channel` (0-3): the one with the number `sound` (0-127), or the one the editor's SFX tab gives that name. The default channel, -1, picks one the music is not using, a silent one if it can. On a channel the music is using, the next pattern or `mus.stop()` cuts it off. Returns the channel used, or -1 if nothing was played. A name no sound has plays nothing, with a warning in the log.",
+                                text: "Play a synth sound effect on `channel` (0-3): the one with the number `sound` (0-255), or the one the editor's SFX tab gives that name. The default channel, -1, picks one the music is not using, a silent one if it can. On a channel the music is using, the next pattern or `mus.stop()` cuts it off. Returns the channel used, or -1 if nothing was played. A name no sound has plays nothing, with a warning in the log.",
                             },
                         ],
                         text: '',
@@ -1898,7 +1898,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['pattern?: number | string'],
                                 gives: 'boolean',
-                                text: "Play the cart's music from a pattern on, following each pattern's loop and stop flags: the one with the number `pattern` (0-127), or the one the editor's Music tab gives that name. Any music already playing stops first. Returns false if the pattern has no sound effects or there is no audio, or, with a warning in the log, if no pattern has the name.",
+                                text: "Play the cart's music from a pattern on, following each pattern's loop and stop flags: the one with the number `pattern` (0-255), or the one the editor's Music tab gives that name. Any music already playing stops first. Returns false if the pattern has no sound effects or there is no audio, or, with a warning in the log, if no pattern has the name.",
                             },
                         ],
                         text: '',
@@ -1930,7 +1930,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['n: number', 'pattern: Partial<DithrMusPattern>'],
                                 gives: 'boolean',
-                                text: 'Set pattern `n` (0-127). Channels left out are silent, and `flags` defaults to 0. A pattern playing is heard with the change when it next starts. Returns false, changing nothing, for a bad index, an SFX number other than -1 to 127, or a flag other than 0 to 3.',
+                                text: 'Set pattern `n` (0-255). Channels left out are silent, and `flags` defaults to 0. A pattern playing is heard with the change when it next starts. Returns false, changing nothing, for a bad index, an SFX number other than -1 to 255, or a flag other than 0 to 3.',
                             },
                         ],
                         text: '',
@@ -1941,7 +1941,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['n: number'],
                                 gives: 'DithrMusPattern | undefined',
-                                text: 'Pattern `n` (0-127), or undefined for a bad index.',
+                                text: 'Pattern `n` (0-255), or undefined for a bad index.',
                             },
                         ],
                         text: '',
@@ -3534,7 +3534,7 @@ export const API_TEXT: Record<string, ApiPart> = {
         ],
     },
     synth: {
-        text: 'Make and change sounds from code. `idx` is the number of a sound on the SFX tab, 0 to 127, and `channel` one of the four that `sfx` and `mus` use too.',
+        text: 'Make and change sounds from code. `idx` is the number of a sound on the SFX tab, 0 to 255, and `channel` one of the four that `sfx` and `mus` use too.',
         groups: [
             {
                 title: 'Definitions',
@@ -3566,7 +3566,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['idx: number'],
                                 gives: 'DithrSynthSfx | undefined',
-                                text: 'A sound as it is set, or undefined for a number that is not 0 to 127. One that is not set has a speed of 0 and only silent notes.',
+                                text: 'A sound as it is set, or undefined for a number that is not 0 to 255. One that is not set has a speed of 0 and only silent notes.',
                             },
                         ],
                         text: '',
@@ -4040,7 +4040,7 @@ export const API_TYPES: Record<string, ApiType> = {
         fields: [
             {
                 field: 'sfx: number[]',
-                text: 'The SFX (0-127) for each channel, or -1 for a silent one. Up to four.',
+                text: 'The SFX (0-255) for each channel, or -1 for a silent one. Up to four.',
             },
             {
                 field: 'flags: number',

@@ -1773,6 +1773,17 @@ void dtr_synth_api_load_music(dtr_synth_store_t         *store,
 {
     if (store != NULL && patterns != NULL) {
         SDL_memcpy(store->patterns, patterns, sizeof(store->patterns));
+        // A channel with no SFX there is plays nothing, as one with -1 does: no pattern
+        // reads past the bank, whatever it was given
+        for (int32_t idx = 0; idx < DTR_SYNTH_MAX_PATTERNS; ++idx) {
+            for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+                int16_t *sfx = &store->patterns[idx].sfx[ci];
+
+                if (*sfx < -1 || *sfx >= DTR_SYNTH_MAX_SFX) {
+                    *sfx = -1;
+                }
+            }
+        }
         dtr_synth_api_set_names(store, names, true);
         prv_music_ready_next(store); // the next pattern comes from the new ones
     }
@@ -2054,7 +2065,7 @@ static void prv_music_ready_next(dtr_synth_store_t *store)
     store->mus_next_pat = pat;
     for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
         dtr_synth_voice_t *voice;
-        int8_t             sfx;
+        int16_t            sfx;
 
         voice = &store->play[ci];
         sfx   = -1;
@@ -2184,8 +2195,8 @@ bool dtr_synth_music_set(dtr_synth_store_t *store, int32_t idx, const dtr_synth_
         return false;
     }
     for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
-        // No int8_t is past the last SFX: synth.h asserts it
-        if (pat->sfx[ci] < -1) {
+        // A pattern's SFX index reads the bank: one past it would read past its end
+        if (pat->sfx[ci] < -1 || pat->sfx[ci] >= DTR_SYNTH_MAX_SFX) {
             return false;
         }
     }

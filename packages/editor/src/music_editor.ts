@@ -1,6 +1,6 @@
 // ─── Music Editor ────────────────────────────────────────────────────────────
 //
-// The song: 128 patterns, each with a sound for every one of the four
+// The song: 256 patterns, each with a sound for every one of the four
 // channels and what comes after it. This module has the keys, the presses on
 // SONG's cells and on the lanes, and does what the panes ask for. The panes
 // are music_panes.ts, the lanes music_view.ts, the patterns and their history

@@ -174,7 +174,7 @@ cart sounds, so they are better done before a release than after it.
 - SFX and Music
     - A loop plays what is before it once, then goes round. _Cart. Built._
     - `sfx.play` and `mus.play` take a name. _Cart. Built._
-    - 128 sounds and 128 patterns. _Cart. Built._
+    - 128 sounds and 128 patterns. _Cart. Built._ (256 of each since the version after 0.14.)
     - The note envelope. _Cart. Built._
     - Waves of your own. _Cart. Built._
 - Settings

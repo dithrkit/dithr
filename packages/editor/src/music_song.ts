@@ -7,7 +7,7 @@
 import { NUM_NOTES, NUM_SFX, hasLoop } from './sfx_notes.js';
 import type { SfxData } from './sfx_notes.js';
 
-export const NUM_PATTERNS = 128;
+export const NUM_PATTERNS = 256;
 export const NUM_CHANNELS = 4;
 
 /** What a pattern does when it ends, as the engine's flags have it. */
@@ -80,7 +80,7 @@ export function freePattern(song: Song, at: number): number {
 
 /**
  * The sound a digit makes of one: typed one after the other, 1, 2 and 3 are
- * 123. With no such sound the first digits go: 4 after 12 gives 124, then 5 gives 45.
+ * 123. With no such sound the first digits go: 6 after 25 gives 256, so 56.
  */
 export function typeSound(now: number, digit: number): number {
     const next = Math.max(now, 0) * 10 + digit;

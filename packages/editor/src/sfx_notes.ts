@@ -46,7 +46,7 @@ export interface SfxData extends SfxEnv {
 }
 
 /** How many sounds a project has. */
-export const NUM_SFX = 128;
+export const NUM_SFX = 256;
 
 export const NUM_NOTES = 32;
 export const SPEED_MAX = 32;
