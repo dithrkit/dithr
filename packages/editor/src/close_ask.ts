@@ -7,7 +7,7 @@
 import { closeFile, keptName, saveOpenFile } from './buffer.js';
 import { removeText } from './fileio.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** Whether the question about closing a file is open. */
 export function closeAskOpen(): boolean {

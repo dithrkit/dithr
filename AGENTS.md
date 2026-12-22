@@ -34,6 +34,7 @@ lists as removed, not planned or deferred.
 | `examples/<name>/`    | Example carts (TS in `src/`, bundled to `dist/main.js`)             |
 | `packages/editor/`    | The editor (TS), bundled into the SDK; `dithr-dev --editor` runs it |
 | `packages/sdk/`       | `dithrkit` CLI, templates, `types/dithr.d.ts`, node tests           |
+| `packages/sdk/uikit/` | The control kit: the editor's, and games' as `@dithrkit/sdk/uikit`  |
 | `packages/*`          | npm wrapper packages for runtimes / wasm / `create`                 |
 | `tools/`              | Node scripts: cart staging, WASM dev server, Pages index, etc.      |
 | `docs/`               | Architecture, API reference, building, testing, style guides        |

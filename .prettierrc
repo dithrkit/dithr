@@ -13,7 +13,11 @@
             "options": { "tabWidth": 2 }
         },
         {
-            "files": ["packages/sdk/templates/blank.*", "packages/sdk/templates/platformer.*"],
+            "files": [
+                "packages/sdk/templates/blank.*",
+                "packages/sdk/templates/platformer.*",
+                "packages/sdk/uikit/*.ts"
+            ],
             "options": { "singleQuote": true }
         },
         {

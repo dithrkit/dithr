@@ -48,7 +48,7 @@ import { buildErrors, goToPlace } from './problems.js';
 import { placeOf } from './console_panel.js';
 import { saveAssets } from './save.js';
 import { tabAskOpen } from './tab_ask.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** Scales the tab offers: 0 fits the tab, n shows n physical pixels per game pixel. */
 export const GAME_SCALES = [0, 1, 2, 3, 4];

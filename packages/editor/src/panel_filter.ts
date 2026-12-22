@@ -8,7 +8,7 @@
 // leaves something out. Nothing of it is kept: the editor starts with every
 // line ticked, so that no error is missed for a choice made days before.
 
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The pages that have a funnel. */
 export type FilterPage = 'problems' | 'console';

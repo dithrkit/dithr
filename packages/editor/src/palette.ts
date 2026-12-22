@@ -17,7 +17,7 @@ import { pushAsset } from './live.js';
 import { status, statusError } from './helpers.js';
 import { assetSaved } from './save.js';
 import { refuseSave } from './unloaded.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The most colours a palette holds. */
 export const MAX_COLORS = 256;

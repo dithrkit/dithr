@@ -118,7 +118,7 @@ import * as settings from "../../packages/editor/src/settings.js";
 import * as sheetStrip from "../../packages/editor/src/sheet_strip.js";
 import { palGrid } from "../../packages/editor/src/sprite_layout.js";
 import { st } from "../../packages/editor/src/state.js";
-import * as uikit from "../../packages/editor/src/uikit/index.js";
+import * as uikit from "../../packages/sdk/uikit/index.js";
 import { _draw as editorDraw, _update as editorUpdate } from "../../packages/editor/src/main.js";
 import { drawKitScene, kitScene } from "./kit_scene.js";
 

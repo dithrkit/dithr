@@ -5,7 +5,7 @@
 // same) to 21 (black and white). Text asks for 4.5. Only text is checked:
 // a mark, a state or a disabled control's text may be fainter.
 
-import type { Role } from './uikit/index.js';
+import type { Role } from '../../sdk/uikit/index.js';
 import type { ThemeColours } from './themes.js';
 
 /** The contrast text asks for. */

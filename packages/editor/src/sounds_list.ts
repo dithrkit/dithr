@@ -11,7 +11,7 @@ import { NUM_NOTES, NUM_SFX } from './sfx_notes.js';
 import { heardSound } from './sfx_play.js';
 import { nameClash } from './sound_names.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** A note of music, at the sounds that the music uses: six wide. */
 export const MUSIC_MARK: kit.Icon = [

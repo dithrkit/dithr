@@ -24,7 +24,7 @@ import { paneRow } from './pane_layout.js';
 import { files } from './project.js';
 import { sheetCols, sheetRows } from './sheet_strip.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { usesOf } from './uses_page.js';
 
 /** The room for the mark at the left of a row: the arrow of the map shown, a layer's dot. */

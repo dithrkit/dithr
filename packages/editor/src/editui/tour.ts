@@ -9,7 +9,7 @@
 // It is drawn over what it explains, so call it after that, and cover what it
 // lies on (kit.cover): only the tour's own buttons are to take a press.
 
-import * as kit from '../uikit/index.js';
+import * as kit from '../../../sdk/uikit/index.js';
 
 /** A part of the screen, and its card. */
 export interface TourStep {

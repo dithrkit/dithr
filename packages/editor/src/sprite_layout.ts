@@ -20,7 +20,7 @@ import { columnW, defineColumns, widthKey } from './pane_width.js';
 import { railW } from './rail.js';
 import { sheetCols, sheetNode, sheetColumn, sheetPaneKey, sheetRows } from './sheet_strip.js';
 import type { SheetBlocks } from './sprite_frames.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The PALETTE pane's width: four of its largest swatches, the bar and the margins. */
 const PALETTE_W = 171;

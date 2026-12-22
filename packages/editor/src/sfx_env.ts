@@ -9,7 +9,7 @@ import { paneRow } from './pane_layout.js';
 import { envCorners, envPercent, hasEnv } from './sfx_notes.js';
 import type { EnvPart, SfxData } from './sfx_notes.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** What a press on the envelope asks for. */
 export interface EnvAsk {

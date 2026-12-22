@@ -54,7 +54,7 @@ import { drawPanel, drawPanelButton, syncPanel, updatePanelKeys } from './panel.
 import { samplePerf } from './perf_page.js';
 import { updateProblemKeys } from './problems.js';
 import { drawTopBar } from './shell.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import {
     autosave,
     checkFiles,

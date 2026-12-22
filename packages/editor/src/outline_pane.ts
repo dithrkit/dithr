@@ -17,7 +17,7 @@ import { clamp, ensureVisible, resetBlink } from './helpers.js';
 import { editRows } from './layout.js';
 import { OutlineEntry, OutlineKind, entryAt, outlineOf } from './outline_text.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { jumpMade } from './way_back.js';
 
 /** The files that have an outline: those of code. */

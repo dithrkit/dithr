@@ -6,7 +6,7 @@
 import { SIDE_SHUT_W } from './config.js';
 import { isShut } from './fold.js';
 import type { Side } from './fold.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** Between two panes, and around them all. */
 export const GAP = 4;

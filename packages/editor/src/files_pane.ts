@@ -41,7 +41,7 @@ import {
 } from './file_ops.js';
 import { SIDE_FILES, showSide, sideHead } from './side.js';
 import { tourOpen } from './help_tour.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** A row of the tree: a folder or a file, `depth` folders down. */
 export interface FileRow {

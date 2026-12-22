@@ -19,7 +19,7 @@ import { setShut } from './fold.js';
 import { UNFOLD_ICON, drawFolded } from './fold_pane.js';
 import { wordEnd } from './helpers.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The field that looks through the API. */
 const FIELD = 'api:search';

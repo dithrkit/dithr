@@ -21,7 +21,7 @@ import {
 } from './limit_rules.js';
 import { gameLimits, projectLimits } from './limits.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The panel's page number of LIMITS. */
 export const PAGE_LIMITS = 3;

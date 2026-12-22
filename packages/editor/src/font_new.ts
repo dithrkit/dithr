@@ -10,7 +10,7 @@ import type { BuiltIn } from './font_data.js';
 import { FONT_NAME_MAX } from './fonts.js';
 import { st } from './state.js';
 import { askWith } from './tab_ask.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 const POP_W = 380;
 const LABEL_W = 48;

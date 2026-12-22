@@ -21,7 +21,7 @@ import {
 } from './config.js';
 import { IS_MAC, MOD_NAME } from './helpers.js';
 import { bodyRect } from './layout.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** A key, or what the mouse does, and what it is for. */
 type KeyLine = [keys: string, what: string];

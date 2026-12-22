@@ -26,7 +26,7 @@ import { columnPane, foldW } from './fold_pane.js';
 import type { Column } from './fold_pane.js';
 import { paneRow, titleRight } from './pane_layout.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { isUnloaded } from './unloaded.js';
 
 /** The styles as the switches of the tab name them. */

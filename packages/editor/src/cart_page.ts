@@ -111,7 +111,7 @@ import { goToPlace } from './problems.js';
 import { cartIn } from './project.js';
 import { rewriteFile, unsavedCode } from './save.js';
 import { SHELL_HTML } from './shell_text.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 const CART_FILE = 'cart.json';
 

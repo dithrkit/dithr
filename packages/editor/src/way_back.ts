@@ -37,7 +37,7 @@ import { musNames } from './music_data.js';
 import { sfxNames, sfxNumber } from './sfx_data.js';
 import { showTab } from './shell.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** Where you were on a tab. */
 export type Mark =
