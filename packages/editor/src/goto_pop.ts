@@ -11,7 +11,9 @@
 // The objects of one name on one map are one row, with how many there are: it
 // opens, with Right or a press on its +, to a row for each, and shuts with
 // Left. Up and Down choose a row, Enter or a press goes there (to the first of
-// a group), and Esc closes. How names match is goto_find.ts.
+// a group), and Esc closes. With nothing typed, it lists the places gone to
+// with it lately, the last first, as they are now: one that is gone is left
+// out. How names match is goto_find.ts.
 
 import { goToCell, goToMap } from './asset_checks.js';
 import { openFile } from './buffer.js';
@@ -45,10 +47,17 @@ import { st } from './state.js';
 import { askWith } from './tab_ask.js';
 import * as kit from './uikit/index.js';
 
-/** A thing GO TO can go to: its tab, its name, where it is, and how to go there. */
+/**
+ * A thing GO TO can go to: its tab, its name, where it is, and how to go
+ * there. `id` says which thing it is, whatever its name or line is now; `long`
+ * is where it is when it is listed away from its group.
+ */
 export interface Place extends Grouped {
+    id: string;
     where: string;
-    go: () => void;
+    long?: string;
+    /** Go there: false when it could not, and the bar says why. */
+    go: () => boolean;
     group?: Place[];
 }
 
@@ -77,6 +86,9 @@ const MARK_W = 10;
 /** The most rows listed: the count says how many there are. */
 const MOST_ROWS = 200;
 
+/** How many places gone to are kept. */
+const MOST_LATELY = 8;
+
 /** What is typed, what it finds, the groups that are open, and the row chosen. */
 let text = '';
 let found: Place[] = [];
@@ -89,6 +101,9 @@ const opened = new Set<string>();
 let stamp = -1;
 /** Everything there is a name for, found again when the files change. */
 let named: Place[] | null = null;
+
+/** The places gone to with GO TO, by their id, the last first: for as long as the editor runs. */
+const lately: string[] = [];
 
 /** The outline of each file read from disk, by its lines: those change when the file does. */
 const outlines = new WeakMap<readonly string[], OutlineEntry[]>();
@@ -104,35 +119,49 @@ function folderOf(path: string): string {
 // ─── Going there ─────────────────────────────────────────────────────────────
 
 /** Show a file in the code, at a line, or as it was with -1. */
-function goCode(path: string, line: number): void {
+function goCode(path: string, line: number): boolean {
     showTab(TAB_CODE);
     if (path !== st.fname) openFile(path);
     // A file that could not be read is said so on the bar
-    if (st.fname === path && line >= 0) goTo(line);
+    if (st.fname !== path) return false;
+    if (line >= 0) goTo(line);
+    return true;
 }
 
-function goSound(slot: number): void {
+function goSound(slot: number): boolean {
     showTab(TAB_SFX);
-    if (slot === st.sfxSel) return;
+    if (slot === st.sfxSel) return true;
     settleSfx();
     stopSfx();
     chooseSfx(slot);
+    return true;
 }
 
-function goPattern(at: number): void {
+function goPattern(at: number): boolean {
     showTab(TAB_MUSIC);
     choosePattern(at);
+    return true;
 }
 
-function goSprite(index: number): void {
+function goSprite(index: number): boolean {
     showTab(TAB_SPRITES);
     // As big a block as the tab has chosen
     showSprite(index, st.sprSizeW, st.sprSizeH);
+    return true;
 }
 
-function goFont(path: string): void {
+function goFont(path: string): boolean {
     // A font with changes that could not be saved stays shown, and says why
-    if (chooseFont(path)) showTab(TAB_FONT);
+    if (!chooseFont(path)) return false;
+    showTab(TAB_FONT);
+    return true;
+}
+
+/** An id, and how many before it had it: the second of a name is another place. */
+function nthId(id: string, seen: Map<string, number>): string {
+    const before = seen.get(id) ?? 0;
+    seen.set(id, before + 1);
+    return `${id}:${before}`;
 }
 
 // ─── What there is ───────────────────────────────────────────────────────────
@@ -154,8 +183,10 @@ function codePlaces(): Place[] {
             list = outlineOf(lines);
             if (!edited) outlines.set(lines, list);
         }
+        const seen = new Map<string, number>();
         for (const entry of list) {
             places.push({
+                id: nthId(`code:${path}:${entry.name}`, seen),
                 tab: TAB_CODE,
                 name: entry.name,
                 where: `${fileName(path)}:${entry.line + 1}`,
@@ -166,6 +197,7 @@ function codePlaces(): Place[] {
     for (const path of files) {
         if (NOT_TEXT.test(path)) continue;
         places.push({
+            id: `file:${path}`,
             tab: TAB_CODE,
             name: fileName(path),
             where: folderOf(path),
@@ -177,6 +209,7 @@ function codePlaces(): Place[] {
 
 function fontPlaces(): Place[] {
     return fontList().map((entry) => ({
+        id: `font:${entry.path}`,
         tab: TAB_FONT,
         name: entry.font?.name ?? fileName(entry.path),
         where: fileName(entry.path),
@@ -192,8 +225,16 @@ function mapPlaces(): Place[] {
 
     map.list().forEach((name, slot) => {
         if (!name) return;
-        places.push({ tab: TAB_MAP, name, where: 'map', go: () => goToMap(slot, name) });
+        places.push({
+            // By its name: the maps after one taken away move up a slot
+            id: `map:${name}`,
+            tab: TAB_MAP,
+            name,
+            where: 'map',
+            go: () => goToMap(slot, name),
+        });
         const byName = new Map<string, Place[]>();
+        const seen = new Map<string, number>();
         map.layers(slot).forEach((_, layer) => {
             if (map.layerType(layer, slot) !== 'objectgroup') return;
             map.layerObjects(layer, slot).forEach((obj, idx) => {
@@ -201,9 +242,12 @@ function mapPlaces(): Place[] {
                 const x = Math.floor(obj.x / wide);
                 const y = Math.floor(obj.y / tall);
                 const one: Place = {
+                    // Objects have no ids: one moved, or renamed, is another place
+                    id: nthId(`object:${name}:${x}:${y}:${obj.name}`, seen),
                     tab: TAB_MAP,
                     name: obj.name,
                     where: `tile ${x}, ${y}`,
+                    long: `${name}, tile ${x}, ${y}`,
                     go: () => goToCell(slot, name, layer, x, y, idx),
                 };
                 const same = byName.get(obj.name);
@@ -214,10 +258,11 @@ function mapPlaces(): Place[] {
         byName.forEach((list, objName) => {
             const first = list[0];
             if (list.length === 1) {
-                places.push({ ...first, where: `${name}, ${first.where}` });
+                places.push({ ...first, where: first.long ?? first.where });
                 return;
             }
             places.push({
+                id: `group:${slot}:${name}:${objName}`,
                 tab: TAB_MAP,
                 name: objName,
                 where: `${list.length} in ${name}`,
@@ -233,69 +278,103 @@ function mapPlaces(): Place[] {
 function soundPlaces(): Place[] {
     const places: Place[] = [];
     sfxNames.forEach((name, slot) => {
-        if (name) {
-            places.push({
-                tab: TAB_SFX,
-                name,
-                where: `sound ${sfxNumber(slot)}`,
-                go: () => goSound(slot),
-            });
-        }
+        if (name) places.push(soundPlace(slot));
     });
     musNames.forEach((name, at) => {
-        if (name) {
-            places.push({
-                tab: TAB_MUSIC,
-                name,
-                where: `pattern ${sfxNumber(at)}`,
-                go: () => goPattern(at),
-            });
-        }
+        if (name) places.push(patternPlace(at));
     });
     return places;
+}
+
+/** Line n of a file, from 1, while the file has it. */
+function linePlace(path: string, number: number): Place | null {
+    const lines = path ? linesOf(path) : null;
+    if (!lines || number < 1 || number > lines.length) return null;
+    return {
+        id: `line:${path}:${number}`,
+        tab: TAB_CODE,
+        name: `line ${number}`,
+        where: fileName(path),
+        go: () => goCode(path, number - 1),
+    };
+}
+
+function spritePlace(number: number): Place | null {
+    if (number >= sheetTileCount()) return null;
+    return {
+        id: `sprite:${number}`,
+        tab: TAB_SPRITES,
+        name: `sprite ${number}`,
+        where: '',
+        go: () => goSprite(number),
+    };
+}
+
+/** A sound, by its name if it has one. */
+function soundPlace(slot: number): Place {
+    const name = sfxNames[slot];
+    return {
+        id: `sound:${slot}`,
+        tab: TAB_SFX,
+        name: name || `sound ${sfxNumber(slot)}`,
+        where: name ? `sound ${sfxNumber(slot)}` : '',
+        go: () => goSound(slot),
+    };
+}
+
+/** A pattern, by its name if it has one. */
+function patternPlace(at: number): Place {
+    const name = musNames[at];
+    return {
+        id: `pattern:${at}`,
+        tab: TAB_MUSIC,
+        name: name || `pattern ${sfxNumber(at)}`,
+        where: name ? `pattern ${sfxNumber(at)}` : '',
+        go: () => goPattern(at),
+    };
 }
 
 /** What a number is: a line of the file the code shows, a sprite, a sound, a pattern. */
 function numberPlaces(): Place[] {
     const number = numberIn(text);
-    const places: Place[] = [];
+    const places: (Place | null)[] = [];
 
-    if (number === null) return places;
-    const lines = st.fname ? linesOf(st.fname) : null;
-    const path = st.fname;
-    if (lines && number >= 1 && number <= lines.length) {
-        places.push({
-            tab: TAB_CODE,
-            name: `line ${number}`,
-            where: fileName(path),
-            go: () => goCode(path, number - 1),
-        });
+    if (number === null) return [];
+    places.push(linePlace(st.fname, number), spritePlace(number));
+    if (number < NUM_SFX) places.push(soundPlace(number));
+    if (number < NUM_PATTERNS) places.push(patternPlace(number));
+    return places.filter((place): place is Place => place !== null);
+}
+
+/** A thing by its id, as it is now; null when it is gone. */
+function placeOf(id: string, byId: ReadonlyMap<string, Place>): Place | null {
+    const known = byId.get(id);
+    if (known) return { ...known, where: known.long ?? known.where };
+    const [kind, ...rest] = id.split(':');
+    const number = Number(rest[rest.length - 1]);
+    if (kind === 'line') return linePlace(rest.slice(0, -1).join(':'), number);
+    if (kind === 'sprite') return spritePlace(number);
+    if (kind === 'sound' && number < NUM_SFX) return soundPlace(number);
+    if (kind === 'pattern' && number < NUM_PATTERNS) return patternPlace(number);
+    return null;
+}
+
+/** The places gone to lately, as they are now, the last first. */
+function latelyPlaces(things: readonly Place[]): Place[] {
+    const byId = new Map<string, Place>();
+    for (const thing of [...things, ...things.flatMap((one) => one.group ?? [])]) {
+        if (!byId.has(thing.id)) byId.set(thing.id, thing);
     }
-    if (number < sheetTileCount()) {
-        places.push({
-            tab: TAB_SPRITES,
-            name: `sprite ${number}`,
-            where: '',
-            go: () => goSprite(number),
-        });
-    }
-    if (number < NUM_SFX) {
-        places.push({
-            tab: TAB_SFX,
-            name: sfxNames[number] || `sound ${sfxNumber(number)}`,
-            where: sfxNames[number] ? `sound ${sfxNumber(number)}` : '',
-            go: () => goSound(number),
-        });
-    }
-    if (number < NUM_PATTERNS) {
-        places.push({
-            tab: TAB_MUSIC,
-            name: musNames[number] || `pattern ${sfxNumber(number)}`,
-            where: musNames[number] ? `pattern ${sfxNumber(number)}` : '',
-            go: () => goPattern(number),
-        });
-    }
-    return places;
+    return lately.map((id) => placeOf(id, byId)).filter((place): place is Place => place !== null);
+}
+
+/** Keep a place gone to, first: a group's is its first thing's. */
+function remember(place: Place): void {
+    const id = (place.group?.[0] ?? place).id;
+    const at = lately.indexOf(id);
+    if (at >= 0) lately.splice(at, 1);
+    lately.unshift(id);
+    lately.length = Math.min(lately.length, MOST_LATELY);
 }
 
 /** The rows again, from the things found and the groups open; the row chosen stays in them. */
@@ -315,7 +394,8 @@ function find(keep = false): void {
         named = [...codePlaces(), ...fontPlaces(), ...mapPlaces(), ...soundPlaces()];
         stamp = textStamp();
     }
-    found = [...numberPlaces(), ...findNamed(named, text)];
+    found =
+        text.trim() === '' ? latelyPlaces(named) : [...numberPlaces(), ...findNamed(named, text)];
     if (!keep) {
         chosen = 0;
         kit.scrollTo(LIST_ID, 0);
@@ -328,7 +408,7 @@ function goToPlace(place: Named): void {
     open = false;
     if (st.settingsOpen) toggleSettings();
     st.helpOverlay = false;
-    (place as Place).go();
+    if ((place as Place).go()) remember(place as Place);
 }
 
 /** Open the group of a row, or shut it; the row chosen is the group's. */
@@ -443,14 +523,16 @@ function draw(): boolean {
         if (typed.text !== text) {
             text = typed.text;
             find();
-        } else if (text.trim() !== '' && textStamp() !== stamp) {
+        } else if (textStamp() !== stamp) {
             // A file changed on disk, or was read again, while the pop-up is open
             find(true);
         }
         chooseWithKeys(Math.max(1, Math.floor(box.h / line) - 1));
 
         let head = 'Code, files, fonts, maps, objects, sounds and patterns, by name';
-        if (text.trim() !== '') {
+        if (text.trim() === '' && found.length > 0) {
+            head = 'Gone to lately';
+        } else if (text.trim() !== '') {
             const count = countOf(found);
             head = count > 0 ? `${count} found` : 'Nothing found';
         }
@@ -496,6 +578,7 @@ export function openGoto(): void {
     stamp = -1;
     named = null;
     opened.clear();
+    find();
     open = true;
     askWith(draw, () => {
         open = false;
