@@ -4,9 +4,14 @@
 // Keys: a letter chooses an item, the arrows move up and down, Enter or Space uses it
 // (drinks, reads, zaps, wields or wears), Tab throws a potion, Backspace drops it and
 // Escape closes the pack.
+// On a pad Right goes from the list to the buttons.
 // The mouse and a finger choose a row and press the buttons; a finger drags a list
 // too long to show whole.
+//
+// The list and the buttons are the SDK's own controls, `uikit`. They are called where
+// drawing is done, so what they give is kept until the next update.
 
+import * as uikit from '@dithrkit/sdk/uikit';
 import * as C from './colours';
 import { game } from './game';
 import { canEnchant, Item, itemAbout, itemName, PACK_SIZE, unknown } from './items';
@@ -27,9 +32,10 @@ export type PackAction =
 export interface Pack {
     purpose: Purpose;
     sel: number;
-    scroll: number;
-    /** A finger on the list: where it went down, and how far it has dragged. */
-    drag: { id: number; moved: number } | null;
+    /** What the list or a button gave as it was drawn, for the next update. */
+    asked: PackAction;
+    /** A finger on the list: which one, how far it has dragged, and where that scrolls to. */
+    drag: { id: number; moved: number; pos: number } | null;
 }
 
 interface Parts {
@@ -41,11 +47,15 @@ interface Parts {
 }
 
 const HEADER_H = 13;
+/** The id of the list among the controls. */
+const LIST = 'pack';
 
 export function openPack(purpose: Purpose): Pack {
-    const p: Pack = { purpose, sel: 0, scroll: 0, drag: null };
+    const p: Pack = { purpose, sel: 0, asked: { kind: 'none' }, drag: null };
     const first = game.pack.findIndex((it) => eligible(p, it));
     p.sel = Math.max(0, first);
+    uikit.scrollTo(LIST, 0);
+    uikit.setFocus(LIST);
     return p;
 }
 
@@ -56,6 +66,9 @@ function eligible(p: Pack, it: Item): boolean {
     // A key is used by walking into its door, and the Ember only carried
     return it.kind.category !== 'key' && it.kind.category !== 'relic';
 }
+
+const canThrow = (it: Item): boolean => it.kind.category === 'potion';
+const canDrop = (it: Item): boolean => it.kind.category !== 'relic';
 
 function useLabel(p: Pack, it: Item): string {
     if (p.purpose.kind !== 'browse') return p.purpose.kind === 'enchant' ? 'ENCHANT' : 'IDENTIFY';
@@ -86,15 +99,15 @@ function layoutPack(r: DithrRect, p: Pack, touching: boolean): Parts {
         ? ui.rect(r.x + r.w - detailW, r.y + HEADER_H, detailW, detailH)
         : ui.rect(r.x, r.y + r.h - detailH, r.w, detailH);
     // Buttons along the foot of the detail
-    const bh = touching ? 22 : 13;
+    const bh = touching ? 22 : 14;
     const gap = 4;
     const item = game.pack[p.sel];
     const ids: Parts['buttons'] = [];
     if (item !== undefined && eligible(p, item))
         ids.push({ id: 'use', label: useLabel(p, item), rect: ui.rect(0, 0, 0, 0) });
-    if (item !== undefined && p.purpose.kind === 'browse' && item.kind.category === 'potion')
+    if (item !== undefined && p.purpose.kind === 'browse' && canThrow(item))
         ids.push({ id: 'throw', label: 'THROW', rect: ui.rect(0, 0, 0, 0) });
-    if (item !== undefined && p.purpose.kind === 'browse' && item.kind.category !== 'relic')
+    if (item !== undefined && p.purpose.kind === 'browse' && canDrop(item))
         ids.push({ id: 'drop', label: 'DROP', rect: ui.rect(0, 0, 0, 0) });
     ids.push({
         id: 'close',
@@ -111,95 +124,51 @@ function layoutPack(r: DithrRect, p: Pack, touching: boolean): Parts {
 
 /** Take the pack's input for a frame, and say what the player chose to do. */
 export function updatePack(p: Pack, r: DithrRect, touching: boolean): PackAction {
-    const parts = layoutPack(r, p, touching);
     const items = game.pack;
-    const sel = items[p.sel];
+    const asked = p.asked;
+    p.asked = { kind: 'none' };
+    if (asked.kind !== 'none') return asked;
 
-    // Keys
-    if (input.btnp('cancel')) return { kind: 'close' };
+    // The keys that are the pack's own: the list and the buttons have the others
+    const { list, rowH } = layoutPack(r, p, touching);
     const letters = letterKeys();
     for (let n = 0; n < Math.min(items.length, letters.length); n++) {
-        if (key.btnp(letters[n])) select(p, parts, n);
+        if (!key.btnp(letters[n])) continue;
+        p.sel = n;
+        uikit.setFocus(LIST);
+        showRow(n, rowH, list.h - 2);
     }
-    if (key.btnr(key.UP)) select(p, parts, Math.max(0, p.sel - 1));
-    if (key.btnr(key.DOWN)) select(p, parts, Math.min(items.length - 1, p.sel + 1));
-    if (sel !== undefined && (key.btnp(key.ENTER) || key.btnp(key.SPACE))) {
-        if (eligible(p, sel)) return use(p, sel);
-    }
-    if (sel !== undefined && p.purpose.kind === 'browse' && key.btnp(key.BACKSPACE))
-        return { kind: 'drop', item: sel };
-    if (sel?.kind.category === 'potion' && p.purpose.kind === 'browse' && key.btnp(key.TAB))
-        return { kind: 'throw', item: sel };
-
-    // The mouse wheel, and a mouse click on a row
-    const content = items.length * parts.rowH;
-    const s = ui.scroll('pack', parts.list, p.scroll, { size: parts.list.h - 2, content });
-    p.scroll = s.pos;
-    if (!touching && mouse.btnp(mouse.LEFT)) {
-        const n = rowAt(p, parts, mouse.x(), mouse.y());
-        if (n >= 0) p.sel = n;
-    }
-
-    // Buttons, by mouse or finger
-    for (const b of parts.buttons) {
-        if (ui.press(`pack-${b.id}`, b.rect).clicked || tapped(b.rect)) {
-            const item = game.pack[p.sel];
-            if (b.id === 'close') return { kind: 'close' };
-            if (item === undefined) continue;
-            if (b.id === 'use') return use(p, item);
-            if (b.id === 'throw') return { kind: 'throw', item };
-            return { kind: 'drop', item };
-        }
+    const sel = items[p.sel];
+    // After a press of the mouse the first key only shows the focus, but here the row shows
+    if (sel !== undefined && input.btnp('confirm') && !uikit.focusShown() && eligible(p, sel))
+        return use(p, sel);
+    if (sel !== undefined && p.purpose.kind === 'browse') {
+        if (key.btnp(key.BACKSPACE) && canDrop(sel)) return { kind: 'drop', item: sel };
+        if (key.btnp(key.TAB) && canThrow(sel)) return { kind: 'throw', item: sel };
     }
 
     // A finger on the list: a tap chooses a row, a drag scrolls
+    const most = Math.max(0, items.length * rowH - (list.h - 2));
     for (let i = 0; i < touch.MAX_FINGERS; i++) {
-        if (touch.pressed(i) && hit(parts.list, touch.x(i), touch.y(i)))
-            p.drag = { id: i, moved: 0 };
-        if (p.drag === null || p.drag.id !== i) continue;
-        if (touch.active(i)) {
-            p.drag.moved += Math.abs(touch.dy(i));
-            p.scroll = math.clamp(
-                p.scroll - touch.dy(i),
-                0,
-                Math.max(0, content - parts.list.h + 2),
-            );
-        }
-        if (touch.released(i)) {
-            if (p.drag.moved < 4) {
-                const n = rowAt(p, parts, touch.x(i), touch.y(i));
-                if (n >= 0) p.sel = n;
-            }
-            p.drag = null;
-        }
+        if (touch.pressed(i) && hit(list, touch.x(i), touch.y(i)))
+            p.drag = { id: i, moved: 0, pos: uikit.scrollPos(LIST) };
+        if (p.drag === null || p.drag.id !== i || !touch.active(i)) continue;
+        p.drag.moved += Math.abs(touch.dy(i));
+        // Kept here with its fraction, which a slow drag is made of
+        p.drag.pos = math.clamp(p.drag.pos - touch.dy(i), 0, most);
+        uikit.scrollTo(LIST, p.drag.pos);
     }
     return { kind: 'none' };
 }
 
+/** Scroll the list so that a row shows, in a view `h` tall. */
+function showRow(n: number, rowH: number, h: number): void {
+    const pos = uikit.scrollPos(LIST);
+    uikit.scrollTo(LIST, math.clamp(pos, (n + 1) * rowH - h, n * rowH));
+}
+
 function use(p: Pack, item: Item): PackAction {
     return p.purpose.kind === 'browse' ? { kind: 'use', item } : { kind: 'choose', item };
-}
-
-function tapped(r: DithrRect): boolean {
-    for (let i = 0; i < touch.MAX_FINGERS; i++)
-        if (touch.released(i) && hit(r, touch.x(i), touch.y(i))) return true;
-    return false;
-}
-
-function rowAt(p: Pack, parts: Parts, x: number, y: number): number {
-    if (!hit(parts.list, x, y)) return -1;
-    const n = math.flr((y - parts.list.y - 1 + p.scroll) / parts.rowH);
-    return n >= 0 && n < game.pack.length ? n : -1;
-}
-
-/** Choose a row, and scroll it into view. */
-function select(p: Pack, parts: Parts, n: number): void {
-    if (n < 0 || n >= game.pack.length) return;
-    p.sel = n;
-    const top = n * parts.rowH;
-    const view = parts.list.h - 2;
-    if (top < p.scroll) p.scroll = top;
-    if (top + parts.rowH > p.scroll + view) p.scroll = top + parts.rowH - view;
 }
 
 /** The keys a to t, one for each place in the pack. */
@@ -230,6 +199,7 @@ const letterKeys = (): number[] => [
 // Drawing
 // ---------------------------------------------------------------------
 
+/** Draw the pack, and keep what its list and its buttons gave for the next update. */
 export function drawPack(p: Pack, r: DithrRect, touching: boolean): void {
     const parts = layoutPack(r, p, touching);
     gfx.rectfill(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, C.BLACK);
@@ -252,28 +222,9 @@ export function drawPack(p: Pack, r: DithrRect, touching: boolean): void {
     }
 
     // The list
-    const l = parts.list;
-    gfx.clip(l.x + 1, l.y + 1, l.w - 2, l.h - 2);
-    game.pack.forEach((it, n) => {
-        const y = l.y + 1 + n * parts.rowH - p.scroll;
-        if (y + parts.rowH < l.y || y > l.y + l.h) return;
-        const ok = eligible(p, it);
-        if (n === p.sel) gfx.rectfill(l.x + 1, y, l.x + l.w - 2, y + parts.rowH - 1, C.DARK_SLATE);
-        const ty = y + math.flr((parts.rowH - 6) / 2);
-        const sy = y + math.flr((parts.rowH - 16) / 2);
-        gfx.print(`${String.fromCharCode(97 + n)})`, l.x + 4, ty, ok ? C.STONE : C.DARK_SLATE);
-        drawItemSprite(it, l.x + 16, sy);
-        const worn = it === game.weapon ? ' (in hand)' : it === game.armour ? ' (worn)' : '';
-        gfx.print(`${itemName(it)}${worn}`, l.x + 36, ty, ok ? C.PALE : C.SLATE);
-    });
-    gfx.clip();
-    if (game.pack.length * parts.rowH > l.h) {
-        // A thin bar says how far down the list is scrolled
-        const total = game.pack.length * parts.rowH;
-        const barH = Math.max(6, math.flr((l.h * l.h) / total));
-        const barY = l.y + math.flr(((l.h - barH) * p.scroll) / Math.max(1, total - l.h));
-        gfx.rectfill(l.x + l.w - 3, barY, l.x + l.w - 2, barY + barH - 1, C.SLATE);
-    }
+    uikit.begin({ nav: true });
+    if (uikit.back()) p.asked = { kind: 'close' };
+    drawList(p, ui.inset(parts.list, 1), parts.rowH, touching);
 
     // The chosen item
     const d = parts.detail;
@@ -296,13 +247,34 @@ export function drawPack(p: Pack, r: DithrRect, touching: boolean): void {
         gfx.clip();
     }
     for (const b of parts.buttons) {
-        const q = b.rect;
-        const hot = !touching && ui.press(`pack-${b.id}-hover`, q).hover;
-        gfx.rectfill(q.x, q.y, q.x + q.w - 1, q.y + q.h - 1, hot ? C.ORANGE_RED : C.DARK_RED);
-        gfx.rect(q.x, q.y, q.x + q.w - 1, q.y + q.h - 1, C.ORANGE);
-        const tx = math.flr(q.x + q.w / 2 - gfx.textWidth(b.label) / 2);
-        gfx.print(b.label, tx, math.flr(q.y + q.h / 2 - 3), C.PALE_YELLOW);
+        const kind = b.id === 'use' ? { kind: 'accent' as const } : {};
+        if (!uikit.button(`pack-${b.id}`, b.rect, b.label, kind).pressed) continue;
+        if (b.id === 'close') p.asked = { kind: 'close' };
+        else if (b.id === 'use') p.asked = use(p, it);
+        else p.asked = { kind: b.id, item: it };
     }
+    uikit.end();
+}
+
+function drawList(p: Pack, box: DithrRect, rowH: number, touching: boolean): void {
+    const drawRow = (n: number, row: DithrRect): void => {
+        const it = game.pack[n];
+        const ok = eligible(p, it);
+        const ty = row.y + math.flr((rowH - 6) / 2);
+        gfx.print(`${String.fromCharCode(97 + n)})`, row.x + 3, ty, ok ? C.STONE : C.SLATE);
+        drawItemSprite(it, row.x + 15, row.y + math.flr((rowH - 16) / 2));
+        const worn = it === game.weapon ? ' (in hand)' : it === game.armour ? ' (worn)' : '';
+        gfx.print(`${itemName(it)}${worn}`, row.x + 35, ty, ok ? C.PALE : C.SLATE);
+    };
+    const res = uikit.list(LIST, box, game.pack.length, p.sel, drawRow, { rowH });
+
+    // A finger chooses as it is lifted, unless it has scrolled
+    if (res.pressed === null) p.sel = res.chosen;
+    else if (!touching) p.sel = res.pressed;
+    if (touching && res.clicked !== null && (p.drag?.moved ?? 0) < 4) p.sel = res.clicked;
+
+    const it = game.pack[p.sel];
+    if (it !== undefined && res.opened && !touching && eligible(p, it)) p.asked = use(p, it);
 }
 
 /** An item's sprite: a potion's liquid and a staff's orb drawn in their own colour. */

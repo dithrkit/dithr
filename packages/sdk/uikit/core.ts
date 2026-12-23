@@ -126,6 +126,8 @@ export interface BeginOpts {
 
 /** Whether this frame moves the focus with the keys and a gamepad. */
 let navOn = false;
+/** Whether this is the first frame of a menu: what opened it is still pressed, and does nothing in it. */
+let opening = false;
 /** What is left of this frame's keys and buttons. */
 let turn: NavTurn = { dx: 0, dy: 0, confirm: false, back: false };
 /** The places the focus can be, in the order they were drawn. */
@@ -205,6 +207,7 @@ function beginNav(): void {
     const wasTyping = typing();
 
     navFrame = now;
+    opening = first;
     if (first) {
         // The menu was not on screen: it opens as new
         if (!focusAsked) focusId = null;
@@ -213,6 +216,8 @@ function beginNav(): void {
         navLayer = 0;
         shownId = null;
         soughtId = null;
+        // The focus shows, unless the mouse or a finger opened the menu
+        ringOn = !mouse.btn(mouse.LEFT);
         blockLayer = 0;
         lastLive = new Set();
     }
@@ -264,6 +269,7 @@ export function begin(opts: BeginOpts = {}): void {
     keyedUnder = false;
     while (clips.length > 0) clipPop();
     navOn = opts.nav === true;
+    opening = false;
     stops = [];
     inParts = false;
     area = null;
@@ -395,7 +401,7 @@ export function stop(
             turn.confirm = false;
         }
     }
-    keyed = { id, rect, title: tipTitle(opts.name ?? label, keyText(opts)), body: opts.tip ?? '' };
+    keyed = tipOf(id, rect, opts, label);
     return disabled || focusNew || focusText ? null : turn;
 }
 
@@ -541,6 +547,18 @@ function tipTitle(name: string, key: string): string {
     return name ? `${name} · ${key}` : key;
 }
 
+/**
+ * What the tip of a control is made from. In a menu that is worked with a pad or
+ * the keys the focus rests on every control, so there one that has nothing to add
+ * to its label has no tip.
+ */
+function tipOf(id: string, rect: DithrRect, opts: ControlOpts, label: string): TipSource {
+    const key = keyText(opts);
+    const body = opts.tip ?? '';
+    const adds = !navOn || !label || key || body || opts.name;
+    return { id, rect, title: adds ? tipTitle(opts.name ?? label, key) : '', body };
+}
+
 /** The key, or the two keys, of a control or of a line of a menu, as text. */
 function keyText(opts: Pick<ControlOpts, 'key' | 'key2'>): string {
     return [opts.key, opts.key2].filter(Boolean).join(' · ');
@@ -566,7 +584,7 @@ export function control(
 ): DithrUiPress {
     const name = opts.name ?? label;
     const itsKeys = keyText(opts);
-    const source = { id, rect, title: tipTitle(name, itsKeys), body: opts.tip ?? '' };
+    const source = tipOf(id, rect, opts, label);
     declareKey(opts.does ?? name, itsKeys);
     const given = stop(id, rect, opts, label);
     if (blocked()) {
@@ -576,6 +594,7 @@ export function control(
         }
         return nothing(rect);
     }
+    if (opening) return nothing(rect);
     const res = ui.press(id, rect);
     if (navOn && !pointing) res.hover = false;
     // One with no tip, as a list, leaves the tip of text on it: a name cut in a row

@@ -6,7 +6,7 @@
 // step for step, with the bell's notes in the waking hour and one long thin voice in the
 // dead hour. When the hour bell tolls, the tune goes on from the same step of the other.
 
-import { keepMusic, readMusic } from './save';
+import { keepMusic, keepVolume, readMusic, readVolume } from './save';
 
 /** The names of the sounds in sfx.json. */
 export type Sound =
@@ -75,8 +75,26 @@ let tune: Tune | null = null;
 let deadHour = false;
 let musicOn = true;
 
+/** The loudest the game can be set to: it is that until it is changed. */
+export const VOLUME_MOST = 6;
+let level = VOLUME_MOST;
+
 export function initSound(): void {
     musicOn = readMusic();
+    level = readVolume(VOLUME_MOST);
+    sys.volume(level / VOLUME_MOST);
+}
+
+/** How loud the sounds and the music are, from 0 to VOLUME_MOST. */
+export function volume(): number {
+    return level;
+}
+
+/** Set how loud the game is, and keep the choice. */
+export function setVolume(next: number): void {
+    level = next;
+    sys.volume(level / VOLUME_MOST);
+    keepVolume(level);
 }
 
 /**

@@ -145,23 +145,29 @@ mouse in one of them, the kit reads `touch` itself; the engine stays as it is.
 ## 6. In the examples
 
 - **Gravebell**: the title's lines become a row of buttons, and the pause box
-  gets RESUME, MUSIC, SOUND, CONTROLS and QUIT TO TITLE.
+  gets RESUME, MUSIC, VOLUME, CONTROLS and QUIT TO TITLE.
 - **Cinderdeep**: the title (seed field, START, MUSIC) and the pack, which
   becomes the kit's list.
 - **Lamplighter** stays as it is: "Press Z" and PAUSED are all it needs.
 
 ![Gravebell's pause menu drawn by the kit](uikit-design/pause.png)
 
-_Gravebell paused, with the kit, at 320×180 and the kit's sizes as they are.
-RESUME has focus. MUSIC is a choice and SOUND a slider of pips; left and right
-change them._
+_Gravebell paused, at 320×180 and the kit's sizes as they are. RESUME has focus.
+MUSIC is a choice and VOLUME a slider of pips; left and right change them._
+
+![Gravebell's page of its controls](uikit-design/controls.png)
+
+_What CONTROLS shows. On a touch screen it says where the fingers go instead._
 
 ![Gravebell's title drawn by the kit](uikit-design/title.png)
 
 _The title, with its lines as a row of buttons: left and right move between them._
 
-Both pictures are the real kit drawn in a copy of Gravebell. Focus is drawn by
-hand in them, since nothing moves it yet.
+![Cinderdeep's title](uikit-design/cinderdeep-title.png)
+
+![Cinderdeep's pack](uikit-design/cinderdeep-pack.png)
+
+_Cinderdeep's title, and its pack: a list with the game's own rows, and buttons._
 
 ## 7. Not in this plan
 
@@ -227,7 +233,20 @@ One PR each, each opened after the one before is merged:
     - A question takes `shade: false` too.
 4. **The examples** (section 6), with lint and type checks, and pictures in the
    PR. Gravebell's waiting playtest fixes go in before it, since both change
-   its `main.ts`.
+   its `main.ts`. Done. Decided on the way:
+    - Gravebell has VOLUME where the plan had SOUND: the engine has one volume,
+      for the sounds and the music together.
+    - An example in this repository finds `@dithrkit/sdk/uikit` through `paths` in
+      its `tsconfig.json`, so it needs no copy of the SDK. A project made with
+      `npm create @dithrkit` has the SDK installed and needs no such line.
+    - With `nav`, a control whose tip would only repeat its label has none: the
+      focus rests on every button, and the tip covered what was under it.
+    - The kit's list doesn't scroll with a finger dragged over it. Cinderdeep does
+      that itself, with `uikit.scrollTo`.
+    - The mouse press or the tap that opens a menu presses nothing in it, as a key
+      does not. A menu opened with a key shows the focus from the start.
+    - On a touch screen both games make the controls taller. They change size only
+      while nothing is pressed, so a press meets a button where it was drawn.
 5. **The docs**: `docs/uikit.md`, with a pause menu to copy, a line in the
    README and in `docs/getting-started.md`, and the roadmap. The `create`
    template stays as it is: a menu in it would be code every new game deletes.

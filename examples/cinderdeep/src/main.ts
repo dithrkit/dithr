@@ -17,7 +17,7 @@
 //   monsters.ts  the creatures, fights, captives and allies, and the Warden
 //   items.ts   potions, scrolls, weapons, armour and staffs, and what they do
 //   terrain.ts fire, gas and water, and what they do to whoever is in them
-//   pack.ts    the list of what the player carries
+//   pack.ts    the list of what the player carries, made of the SDK's uikit as the title is
 //   fx.ts      what a fight looks like
 //   sound.ts   the sounds and the music, from sfx.json and music.json
 //   view.ts    the layout, and drawing the floor, the sidebar and the log
@@ -27,6 +27,7 @@
 // what is under it, larger, above the finger, with the route; lifting it travels there,
 // and sliding it off the floor does not.
 
+import * as uikit from '@dithrkit/sdk/uikit';
 import * as C from './colours';
 import { clearFx, initFx, updateFx } from './fx';
 import { endTurn, floor, game, monstersInView, newGame, rest, say, step } from './game';
@@ -135,10 +136,14 @@ let overview = false;
 let pack: Pack | null = null;
 let aim: { item: Item; how: 'zap' | 'throw'; target: Point } | null = null;
 
-// The title screen's seed field
+// The title screen: the seed, whether it is being typed, and whether BEGIN was pressed
+// as it was drawn
 let seedText = '';
-let seedCaret = 0;
-let seedFocus = false;
+let seedTyped = false;
+let begins = false;
+// Whether the title is laid out for a finger. It changes only while nothing is pressed, so
+// that a press meets the buttons as they were drawn
+let largeTitle = false;
 let titleTime = 0;
 
 // Monsters slide from their last cells in each turn, as the player does
@@ -155,6 +160,7 @@ export function _init(): void {
     readTileFlags();
     initFx();
     initSound();
+    initMenus();
     deepestEver = Number(cart.load(BEST_KEY)) || 0;
     wins = Number(cart.load(WINS_KEY)) || 0;
     map.create(50, 28, 'floor');
@@ -168,8 +174,7 @@ export function _init(): void {
 
 function startRun(): void {
     const seed = seedText !== '' ? seedText : String(100000 + math.rndInt(900000));
-    seedFocus = false;
-    sys.textInput(false);
+    typeSeed(false);
     clearFx();
     resetCamera();
     overview = false;
@@ -206,14 +211,16 @@ function sceneTune(): Tune | null {
 export function _update(dt: number): void {
     tween.tick(dt);
     updateWarmth(dt);
-    if (key.btnp(key.M) && !seedFocus) toggleMusic();
+    // M is a letter in the pack, and typed in the seed's field does nothing
+    if (key.btnp(key.M) && !seedTyped && pack === null) toggleMusic();
     setScene(sceneTune());
     noteInputKind();
     screenW = sys.width();
     screenH = sys.height();
     if (mode === 'title') {
         titleTime += dt;
-        updateTitle();
+        if (begins) startRun();
+        begins = false;
         // A run that starts now is laid out for its first frame, and takes input from the next
         if (playing()) lay = layout(screenW, screenH, playerPx(), touching);
         return;
@@ -873,46 +880,54 @@ function drawDeath(): void {
 // Title
 // =====================================================================
 
-function updateTitle(): void {
-    const field = seedFieldRect();
-    const fieldPress = ui.press('seed', field);
-    const startPress = ui.press('start', startRect());
-    if (fieldPress.pressed && !seedFocus) {
-        seedFocus = true;
-        seedCaret = seedText.length;
-        sys.textInput(true);
-    }
-    if (seedFocus) {
-        const r = ui.textField(seedText, { caret: seedCaret, max: 9, allow: '0123456789' });
-        seedText = r.text;
-        seedCaret = r.caret;
-        if (r.cancelled) {
-            seedFocus = false;
-            sys.textInput(false);
-        }
-        if (r.submitted) startRun();
-        if (mouse.btnp(mouse.LEFT) && !fieldPress.pressed && !startPress.pressed) {
-            seedFocus = false;
-            sys.textInput(false);
-        }
-    } else if (input.btnp('stairs') || input.btnp('rest')) {
-        startRun();
-    }
-    const musicPress = ui.press('music', musicRect());
-    if (musicPress.clicked) toggleMusic();
-    if (startPress.clicked || (touch.pressed(0) && !musicPress.hover)) startRun();
+/** Give the kit's controls, which the title and the pack are made of, the game's colours. */
+function initMenus(): void {
+    uikit.setTheme({
+        back: C.BLACK,
+        panel: C.NIGHT,
+        raised: C.NAVY,
+        over: C.DARK_SLATE,
+        held: C.SLATE,
+        text: C.PALE,
+        textDim: C.STONE,
+        textOff: C.SLATE,
+        edgeStrong: C.SLATE,
+        on: C.DARK_SLATE,
+        onText: C.PALE_YELLOW,
+        focus: C.YELLOW,
+        ok: C.ORANGE,
+        error: C.RED,
+    });
+    // Not the kit's own keys for these: Z, X and Backspace do other things in this game
+    uikit.navInput({ confirm: 'confirm', back: 'cancel' });
 }
 
-function startRect(): DithrRect {
-    return ui.rect(math.flr(screenW / 2 - 50), math.flr(screenH / 2 + 30), 100, 16);
+/** Have the engine take text, and a phone show its keyboard, while the seed is typed. */
+function typeSeed(on: boolean): void {
+    if (on !== seedTyped) sys.textInput(on);
+    seedTyped = on;
 }
 
-function musicRect(): DithrRect {
-    return ui.rect(math.flr(screenW / 2 - 50), math.flr(screenH / 2 + 84), 100, 11);
-}
+/** The buttons of the title and the seed's field, from `y` down. */
+function drawTitleMenu(y: number): number {
+    if (!mouse.btn(mouse.LEFT)) largeTitle = touching;
+    // For a finger they are as tall as the screen has room for: a phone shows them small
+    const h = largeTitle ? math.clamp(math.flr(screenH / 16), 20, 32) : 14;
+    const w = largeTitle ? 220 : 150;
+    const x = math.flr((screenW - w) / 2);
+    const row = (at: number): DithrRect => ({ x, y: y + at * (h + 6), w, h });
 
-function seedFieldRect(): DithrRect {
-    return ui.rect(math.flr(screenW / 2 - 50), math.flr(screenH / 2 + 54), 100, 13);
+    uikit.begin({ nav: true });
+    if (uikit.button('begin', row(0), 'BEGIN', { kind: 'accent' }).pressed) begins = true;
+    const box = uikit.formRow(row(1), 'SEED', 50);
+    const seed = uikit.textField('seed', box, seedText, { hint: 'random', max: 9, numeric: true });
+    seedText = seed.text;
+    if (seed.entered) begins = true;
+    const music = uikit.formRow(row(2), 'MUSIC', 50);
+    if (uikit.choice('music', music, ['ON', 'OFF'], musicIsOn() ? 0 : 1).changed) toggleMusic();
+    uikit.end();
+    typeSeed(uikit.typing());
+    return row(3).y;
 }
 
 function drawTitle(): void {
@@ -937,44 +952,8 @@ function drawTitle(): void {
     centre('Bring the Eternal Ember up from the eighth floor.', cy + 48, C.PALE);
     gfx.font('xs');
 
-    const start = startRect();
-    const hot = ui.press('start-hover', start).hover;
-    gfx.rectfill(
-        start.x,
-        start.y,
-        start.x + start.w - 1,
-        start.y + start.h - 1,
-        hot ? C.ORANGE_RED : C.DARK_RED,
-    );
-    gfx.rect(start.x, start.y, start.x + start.w - 1, start.y + start.h - 1, C.ORANGE);
-    centre('BEGIN', start.y + 5, C.PALE_YELLOW);
-
-    const field = seedFieldRect();
-    gfx.print('Seed', field.x - 22, field.y + 4, C.STONE);
-    gfx.rectfill(field.x, field.y, field.x + field.w - 1, field.y + field.h - 1, C.NIGHT);
-    gfx.rect(
-        field.x,
-        field.y,
-        field.x + field.w - 1,
-        field.y + field.h - 1,
-        seedFocus ? C.YELLOW : C.SLATE,
-    );
-    const shown = seedText !== '' || seedFocus ? seedText : 'random';
-    gfx.print(shown, field.x + 4, field.y + 4, seedText !== '' ? C.PALE : C.SLATE);
-    if (seedFocus && math.flr(titleTime * 2) % 2 === 0) {
-        const caretX = field.x + 4 + gfx.textWidth(seedText.slice(0, seedCaret));
-        gfx.line(caretX, field.y + 3, caretX, field.y + 9, C.YELLOW);
-    }
-
-    const music = musicRect();
-    const musicHot = ui.press('music-hover', music).hover;
-    centre(
-        `Music: ${musicIsOn() ? 'on' : 'off'} (M)`,
-        music.y + 3,
-        musicHot ? C.PALE_YELLOW : C.SLATE,
-    );
-    if (deepestEver > 0) centre(`Deepest so far: depth ${deepestEver}`, music.y + 16, C.ORANGE);
-    centre('Enter or Space to begin. Click the seed to type one.', screenH - 24, C.SLATE);
+    const foot = drawTitleMenu(math.flr(screenH / 2) + 30);
+    if (deepestEver > 0) centre(`Deepest so far: depth ${deepestEver}`, foot + 4, C.ORANGE);
     centre(
         'Arrows or WASD move, QEZC diagonals, X explores, I opens your pack.',
         screenH - 14,

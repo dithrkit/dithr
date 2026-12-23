@@ -183,7 +183,7 @@ export function choice(
     options.forEach((option, at) => {
         const part = { x: left, y: rect.y, w: optionW(option), h: rect.h };
         const partOpts = { ...opts, tip: opts.tips?.[at] ?? opts.tip, on: at === index };
-        const res = control(`${id}:${at}`, part, { ...partOpts, name: opts.name ?? option });
+        const res = control(`${id}:${at}`, part, partOpts, option);
         drawButton(`${id}:${at}`, part, option, partOpts, res.hover || res.held, res.held);
         if (res.pressed) value = at;
         left += part.w + 1;

@@ -4,8 +4,8 @@
 // Two buttons stand at the right, Z and X as the keys are, and a finger that goes down on
 // the right half presses the nearer of them, wherever it is. Where the game fills the
 // screen with bars beside it, as in fullscreen, a finger in a bar counts as well: it has a
-// place past the screen's edge. Until the bell hammer is found there is only Z. Out of
-// play any tap is the start key.
+// place past the screen's edge. Until the bell hammer is found there is only Z. On
+// the pages before a game and at its end any tap is the start key, and menus.ts has its own.
 //
 // A finger on the right half of the status strip pauses the game instead, where a pause
 // button is drawn. P and a pad's START are the `pause` action of cart.json.

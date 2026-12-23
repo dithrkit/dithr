@@ -3481,3 +3481,63 @@ function printAt(text) {
 (function testWrapNothing() {
     assertEq(kit.wrapText("ab", 0).join(), "a,b", "a line has a character at least");
 })();
+
+(function testNavTips() {
+    // The focus rests on every control: a tip that only repeats the label is not shown
+    var rest = function (scene) {
+        away();
+        for (var at = 0; at < 60; at++) navFrame(scene);
+        return kit.tipShown() && kit.tipShown().lines.join("/");
+    };
+    var box = { x: 10, y: 10, w: 60, h: 14 };
+    var tipFor = function (label, opts) {
+        return rest(function () {
+            kit.button("tipped", box, label, opts);
+        });
+    };
+    assertEq(tipFor("PLAY"), null);
+    assertEq(tipFor("PLAY", { tip: "From the start" }), "PLAY/From the start");
+    assertEq(tipFor("PLAY", { key: "F5" }), "PLAY · F5");
+    assertEq(tipFor("", { name: "Play" }), "Play");
+
+    // Nor under a mouse, in such a menu
+    var scene = function () {
+        kit.choice("pick", box, ["ON", "OFF"], 0);
+    };
+    away();
+    navFrame(scene);
+    point(14, 14, false);
+    for (var at = 0; at < 60; at++) navFrame(scene);
+    assertEq(kit.tipShown(), null);
+    away();
+    kit.setFocus(null);
+})();
+
+(function testNavOpenedByMouse() {
+    // The press that opened a menu presses nothing in it, however long it is held
+    var presses = 0;
+    var scene = function () {
+        if (kit.button("only", { x: 10, y: 10, w: 60, h: 14 }, "ONLY").pressed) presses++;
+    };
+    var tapAt = function () {
+        point(20, 15, true);
+        navFrame(scene);
+        navFrame(scene);
+        point(20, 15, false);
+        navFrame(scene);
+    };
+    away();
+    tapAt();
+    assertEq(presses, 0);
+    tapAt();
+    assertEq(presses, 1, "the next one does");
+
+    // The focus is hidden after it, and shows again in the next menu, where confirm presses at once
+    assert(!kit.focusShown());
+    away();
+    navFrame(scene);
+    assert(kit.focusShown());
+    padTap(pad.A, scene);
+    assertEq(presses, 2);
+    away();
+})();

@@ -1,6 +1,7 @@
 // The game kept between plays, in four of the cart's 64 names, with the best time in a
-// fifth and whether the music is off in a sixth. The game is written each time the
-// apprentice comes into a room, so CONTINUE starts at the door of the last one.
+// fifth, whether the music is off in a sixth and how loud the game is in a seventh. The game
+// is written each time the apprentice comes into a room, so CONTINUE starts at the door of
+// the last one.
 
 export interface Saved {
     /** Where the apprentice stands: a map, and a pixel of it. */
@@ -31,6 +32,7 @@ const KEY_WORLD = 'world';
 const KEY_CLOCK = 'clock';
 const KEY_BEST = 'best';
 const KEY_MUSIC = 'music';
+const KEY_VOLUME = 'volume';
 /** Kept across games, as the best time is: whether the keeper has ever been freed. */
 const KEY_KEEPER = 'keeper';
 
@@ -105,4 +107,14 @@ export function readMusic(): boolean {
 
 export function keepMusic(on: boolean): void {
     cart.save(KEY_MUSIC, on ? 'on' : 'off');
+}
+
+/** How loud the game was left, from 0 to `most`, which it is until it is changed. */
+export function readVolume(most: number): number {
+    const kept = Number(cart.load(KEY_VOLUME) ?? most);
+    return Number.isInteger(kept) ? math.clamp(kept, 0, most) : most;
+}
+
+export function keepVolume(level: number): void {
+    cart.save(KEY_VOLUME, String(level));
 }
