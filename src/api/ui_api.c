@@ -32,12 +32,13 @@ static dtr_ui_rect_t prv_js_to_rect(JSContext *ctx, JSValueConst val)
     dtr_ui_rect_t rect;
     JSValue       prop;
 
-    prop = JS_GetPropertyStr(ctx, val, "x");
-    JS_ToInt32(ctx, &rect.pos_x, prop);
+    // Its place is rounded down, as where gfx draws it is
+    prop       = JS_GetPropertyStr(ctx, val, "x");
+    rect.pos_x = dtr_api_opt_pixel(ctx, 1, &prop, 0, 0);
     JS_FreeValue(ctx, prop);
 
-    prop = JS_GetPropertyStr(ctx, val, "y");
-    JS_ToInt32(ctx, &rect.pos_y, prop);
+    prop       = JS_GetPropertyStr(ctx, val, "y");
+    rect.pos_y = dtr_api_opt_pixel(ctx, 1, &prop, 0, 0);
     JS_FreeValue(ctx, prop);
 
     prop = JS_GetPropertyStr(ctx, val, "w");
@@ -59,8 +60,8 @@ static JSValue js_ui_rect(JSContext *ctx, JSValueConst this_val, int argc, JSVal
 {
     (void)this_val;
     return prv_rect_to_js(ctx,
-                          dtr_ui_rect(dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                                      dtr_api_opt_int(ctx, argc, argv, 1, 0),
+                          dtr_ui_rect(dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                                      dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
                                       dtr_api_opt_int(ctx, argc, argv, 2, 0),
                                       dtr_api_opt_int(ctx, argc, argv, 3, 0)));
 }
@@ -1112,8 +1113,8 @@ static void prv_pointer_input(const dtr_console_t *con, dtr_ui_pointer_input_t *
     if (con->mouse == NULL) {
         return;
     }
-    inp->pos_x = (int32_t)con->mouse->x;
-    inp->pos_y = (int32_t)con->mouse->y;
+    inp->pos_x = dtr_gfx_pixel((double)con->mouse->x);
+    inp->pos_y = dtr_gfx_pixel((double)con->mouse->y);
     for (idx = 0; idx < DTR_UI_POINTER_BUTTONS && idx < (int32_t)DTR_MOUSE_BTN_COUNT; ++idx) {
         inp->down[idx]    = con->mouse->btn_current[idx];
         inp->pressed[idx] = con->mouse->btn_pressed[idx];
@@ -1471,8 +1472,8 @@ static JSValue js_ui_cell(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     has_point[0] = con->mouse != NULL;
     has_point[1] = con->mouse != NULL;
     if (con->mouse != NULL) {
-        point[0] = (int32_t)con->mouse->x;
-        point[1] = (int32_t)con->mouse->y;
+        point[0] = dtr_gfx_pixel((double)con->mouse->x);
+        point[1] = dtr_gfx_pixel((double)con->mouse->y);
     }
     if (JS_IsObject(opts) && !prv_cell_opts(ctx, opts, &spec, point, has_point)) {
         return JS_EXCEPTION;

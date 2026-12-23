@@ -74,6 +74,12 @@ pixel now overlap: where only whole pixels should count, give them `math.flr` of
 places. `col.circ`, `col.pointCirc` and `col.circRect` say `false` for shapes that only touch,
 and so for two points at the same place.
 
+Places are rounded down to a pixel, where they were rounded toward 0: what is drawn at -0.5
+is at -1 now, not at 0. A game that took that into account, by adding 1 left of 0 or above
+it, leaves that out. One that rounds places itself, with `math.flr` or `math.round`, draws
+what it drew. For `gfx.sprBatch`, use `math.flr` on what goes into its `Int32Array`, which
+rounds toward 0 itself.
+
 Two members of `cart.json` have new names: `input.default_mappings` is `input.mappings`,
 and `audio.channels` is `audio.enabled`, `true` or `false`. The old names still load,
 and the editor writes the new ones the next time it changes `cart.json` itself (the CART
@@ -465,6 +471,12 @@ folder: update everyone who works on a project together.
   touch don't overlap, where circles that touched did. A place or a size that is `NaN` is in
   nothing, where `col.circRect` could say it was, and `col.pointRect` is right for a rectangle
   that ends past 2147483647.
+- **What moves past 0 keeps its pace.** A place between two pixels was rounded toward 0, so
+  everything from -0.9 to 0.9 was drawn at 0: a sprite, a camera or a particle that crossed the
+  left or the top edge of the world stood still for twice as long there, and one that moved
+  with the camera shook by a pixel. **Breaking:** `gfx`, `cam`, `mouse`, particles and the
+  rectangles of `ui` round down everywhere. A place too far out for 32 bits is off the
+  screen, where it could come round to the middle of it.
 - **`cam.follow` in a game with a HUD.** It went on from wherever the camera was, so putting
   the camera back at 0, 0 to draw a score started it again in every frame, and it never got
   further than the first step. It keeps its own place now. **Breaking:** `gfx.camera` and

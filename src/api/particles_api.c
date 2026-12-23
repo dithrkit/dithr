@@ -236,9 +236,9 @@ static JSValue js_p_draw(JSContext *ctx, JSValueConst this_val, int argc, JSValu
 
         t   = pt->max_life > 0.0f ? (1.0f - pt->life / pt->max_life) : 0.0f;
         col = dtr_particles_lerp_color(pt->color0, pt->color1, t);
-        // Far off screen is as invisible as farther: keep the cast and the sums below defined
-        px = (int32_t)(pt->x > 1.0e8f ? 1.0e8f : (pt->x < -1.0e8f ? -1.0e8f : pt->x));
-        py = (int32_t)(pt->y > 1.0e8f ? 1.0e8f : (pt->y < -1.0e8f ? -1.0e8f : pt->y));
+        // Far off screen is as invisible as farther: keep the sums below defined
+        px = dtr_gfx_pixel((double)fminf(fmaxf(pt->x, -1.0e8f), 1.0e8f));
+        py = dtr_gfx_pixel((double)fminf(fmaxf(pt->y, -1.0e8f), 1.0e8f));
         sz = pt->size;
 
         switch (pt->kind) {

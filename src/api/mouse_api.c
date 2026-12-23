@@ -13,7 +13,7 @@ static JSValue js_mouse_x(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     (void)this_val;
     (void)argc;
     (void)argv;
-    return JS_NewInt32(ctx, (int32_t)MOUSE(ctx)->x);
+    return JS_NewInt32(ctx, dtr_gfx_pixel((double)MOUSE(ctx)->x));
 }
 
 static JSValue js_mouse_y(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -21,7 +21,7 @@ static JSValue js_mouse_y(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     (void)this_val;
     (void)argc;
     (void)argv;
-    return JS_NewInt32(ctx, (int32_t)MOUSE(ctx)->y);
+    return JS_NewInt32(ctx, dtr_gfx_pixel((double)MOUSE(ctx)->y));
 }
 
 static JSValue js_mouse_dx(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)

@@ -128,7 +128,7 @@ interface DithrPerfResult {
 
 /**
  * Drawing: shapes, text, sprites and the palette. Colors are places in the palette, and one that
- * is left out is the drawing color of `gfx.color`.
+ * is left out is the drawing color of `gfx.color`. A place between two pixels is rounded down.
  */
 interface DithrGfx {
     // Drawing primitives
@@ -253,7 +253,8 @@ interface DithrGfx {
     /**
      * Draw many sprites in one call, which is faster than a `spr` for each. `data` has five numbers
      * for a sprite: `idx, x, y, flip_x, flip_y`. `count` is how many sprites to draw, all of them
-     * unless given.
+     * unless given. An `Int32Array` itself rounds what is put in it toward 0: put in
+     * `math.flr(x)` where x can be less than 0.
      */
     sprBatch(data: Int32Array, count?: number): void;
     /**

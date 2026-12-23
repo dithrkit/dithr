@@ -116,6 +116,29 @@ dtr_api_opt_int(JSContext *ctx, int argc, JSValueConst *argv, int idx, int32_t d
 }
 
 /**
+ * \brief           Read an optional place, in pixels, that something is drawn at
+ *
+ * Rounded down, unlike dtr_api_opt_int, for what has a place on both sides of 0.
+ */
+static inline int32_t
+dtr_api_opt_pixel(JSContext *ctx, int argc, JSValueConst *argv, int idx, int32_t dflt)
+{
+    double val;
+
+    if (!dtr_api_has_arg(argc, argv, idx)) {
+        return dflt;
+    }
+    if (JS_VALUE_GET_TAG(argv[idx]) == JS_TAG_INT) {
+        return JS_VALUE_GET_INT(argv[idx]);
+    }
+    if (JS_ToFloat64(ctx, &val, argv[idx]) != 0) {
+        dtr_api_drop_exception(ctx);
+        return dflt;
+    }
+    return dtr_gfx_pixel(val);
+}
+
+/**
  * \brief           Read an optional int32 argument for a binding that throws what
  *                  the conversion threw
  * \return          false with the exception pending: return JS_EXCEPTION

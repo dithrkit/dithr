@@ -721,6 +721,26 @@ void dtr_gfx_pal_sync(dtr_graphics_t *gfx);
 // State
 // ------------------------------------------------------------------------
 
+/**
+ * \brief           The pixel or cell a place between them is in: the place rounded down
+ *
+ * A cast goes toward 0 instead, which makes one pixel of all from -0.9 to 0.9: what moves over
+ * 0 stands still there for twice as long. A place too far out for 32 bits is the furthest
+ * there is, and one that is not a number is 0.
+ */
+static inline int32_t dtr_gfx_pixel(double place)
+{
+    if (place >= (double)INT32_MAX) {
+        return INT32_MAX;
+    }
+    if (place > (double)INT32_MIN) {
+        int32_t whole = (int32_t)place;
+
+        return (double)whole > place ? whole - 1 : whole;
+    }
+    return place <= (double)INT32_MIN ? INT32_MIN : 0;
+}
+
 /** \brief           Move the view; dtr_gfx_camera_follow doesn't take it for a move of its own */
 void dtr_gfx_camera(dtr_graphics_t *gfx, int32_t x, int32_t y);
 

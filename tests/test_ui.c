@@ -573,6 +573,13 @@ static void test_extreme_values_saturate(void)
     DTR_ASSERT_EQ_INT(left.width, 0);
 
     // An anchor so large the product leaves int32
+    // Larger than what it is in, by an odd number: half a pixel off is a whole one
+    out = dtr_ui_anchor(0.5, 0.5, 321, 183, 320, 180);
+    DTR_ASSERT_EQ_INT(out.pos_x, -1);
+    DTR_ASSERT_EQ_INT(out.pos_y, -2);
+    out = dtr_ui_place(dtr_ui_rect(5, 0, 10, 10), 0.5, 0.5, 11, 13);
+    DTR_ASSERT_EQ_INT(out.pos_x, 4);
+    DTR_ASSERT_EQ_INT(out.pos_y, -2);
     out = dtr_ui_anchor(1e12, 0.0, 10, 10, 320, 180);
     DTR_ASSERT_EQ_INT(out.pos_x, INT32_MAX);
     out = dtr_ui_anchor(NAN, NAN, 10, 10, 320, 180);

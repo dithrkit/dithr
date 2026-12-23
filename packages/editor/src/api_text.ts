@@ -41,7 +41,7 @@ export interface ApiType {
 /** Each part of the API, in the order of the types. The functions of a cart that the engine calls are the part `''`. */
 export const API_TEXT: Record<string, ApiPart> = {
     gfx: {
-        text: 'Drawing: shapes, text, sprites and the palette. Colors are places in the palette, and one that is left out is the drawing color of `gfx.color`.',
+        text: 'Drawing: shapes, text, sprites and the palette. Colors are places in the palette, and one that is left out is the drawing color of `gfx.color`. A place between two pixels is rounded down.',
         groups: [
             {
                 title: 'Drawing primitives',
@@ -349,7 +349,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['data: Int32Array', 'count?: number'],
                                 gives: 'void',
-                                text: 'Draw many sprites in one call, which is faster than a `spr` for each. `data` has five numbers for a sprite: `idx, x, y, flip_x, flip_y`. `count` is how many sprites to draw, all of them unless given.',
+                                text: 'Draw many sprites in one call, which is faster than a `spr` for each. `data` has five numbers for a sprite: `idx, x, y, flip_x, flip_y`. `count` is how many sprites to draw, all of them unless given. An `Int32Array` itself rounds what is put in it toward 0: put in `math.flr(x)` where x can be less than 0.',
                             },
                         ],
                         text: '',
