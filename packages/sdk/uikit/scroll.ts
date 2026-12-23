@@ -93,10 +93,13 @@ export function scrollArea(
     const was = inArea({
         id,
         show: (part) => {
-            if (part.y < view.y || part.h > view.h) scrollTo(id, pos + part.y - view.y);
-            else if (part.y + part.h > view.y + view.h) {
-                scrollTo(id, pos + part.y + part.h - view.y - view.h);
-            }
+            const below = part.y + part.h - view.y - view.h;
+            let by = 0;
+            if (part.y < view.y || part.h > view.h) by = part.y - view.y;
+            else if (below > 0) by = below;
+            if (by !== 0) scrollTo(id, pos + by);
+            // An area around this one brings it into its own view
+            was?.show({ ...part, y: part.y - by });
         },
     });
     clipPush(view);

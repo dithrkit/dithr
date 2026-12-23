@@ -66,7 +66,8 @@ function pips(id: string, rect: DithrRect, value: number, opts: SliderOpts): Cha
         else edge(pip, res.hover && !opts.disabled ? theme.textDim : theme.held);
     }
     asParts(was);
-    ringAround(id, whole);
+    // A pixel off the squares, which may be lit in its colour
+    ringAround(id, { x: whole.x - 1, y: whole.y - 1, w: whole.w + 2, h: whole.h + 2 });
     return { changed: next !== lit, value: opts.min + next * step };
 }
 

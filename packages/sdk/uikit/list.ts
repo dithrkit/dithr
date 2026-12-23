@@ -21,6 +21,7 @@ import {
     asParts,
     focusLit,
     navigating,
+    pointerRests,
     stop,
 } from './core.js';
 import { scrollBar, scrollPos, scrollTo } from './scroll.js';
@@ -158,8 +159,8 @@ export function list(
     }
 
     fill(rect, theme.back);
-    const over =
-        pointerIn(view) && !opts.disabled ? Math.floor((mouse.y() - view.y + pos) / rowH) : -1;
+    const lights = pointerIn(view) && !pointerRests() && !opts.disabled;
+    const over = lights ? Math.floor((mouse.y() - view.y + pos) / rowH) : -1;
     clipPush(view);
     for (let row = Math.floor(pos / rowH); row < count && row * rowH - pos < view.h; row++) {
         const box = { x: view.x, y: view.y + row * rowH - pos, w: view.w, h: rowH };

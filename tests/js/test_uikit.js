@@ -2325,6 +2325,7 @@ var pad = {
     RIGHT: 4,
     A: 5,
     B: 6,
+    START: 7,
     LX: 0,
     LY: 1,
     connected: function (index) {
@@ -2868,4 +2869,360 @@ function away() {
     away();
     frame(function () {});
     frame(function () {});
+})();
+
+(function testNavUnsafeAfterMenu() {
+    var asking = false;
+    var popped = false;
+    var answer = null;
+    var scene = function () {
+        if (
+            kit.menuButton("more", { x: 10, y: 10, w: 40, h: 14 }, "M", [{ label: "DELETE" }])
+                .picked === 0
+        ) {
+            asking = true;
+        }
+        if (kit.button("pops", { x: 10, y: 30, w: 40, h: 14 }, "P").pressed) popped = true;
+        if (popped) {
+            kit.popup("pop", "POP", 200, 100, function (body) {
+                if (kit.button("del", { x: body.x, y: body.y, w: 60, h: 14 }, "D").pressed) {
+                    popped = false;
+                    asking = true;
+                }
+            });
+        }
+        if (asking) {
+            answer = kit.ask("sure", "Sure?", ["YES", "NO"], { unsafe: true });
+            if (answer !== null) asking = false;
+        }
+    };
+    var check = function (from) {
+        navFrame(scene);
+        assert(asking);
+        assertEq(kit.focus(), null, "no answer has the focus after " + from);
+        padTap(pad.A, scene);
+        assertEq(answer, null);
+        padTap(pad.RIGHT, scene);
+        padHit[pad.A] = true;
+        navFrame(scene);
+        assertEq(answer, 0);
+        answer = null;
+        navFrame(scene);
+        navFrame(scene);
+    };
+    away();
+    navFrame(scene);
+    padTap(pad.A, scene);
+    padTap(pad.A, scene);
+    check("a menu");
+    padTap(pad.DOWN, scene);
+    padTap(pad.A, scene);
+    assertEq(kit.focus(), "del");
+    padTap(pad.A, scene);
+    check("a pop-up");
+})();
+
+(function testNavMouseAction() {
+    var presses = [];
+    var scene = function () {
+        if (kit.button("one", { x: 10, y: 10, w: 60, h: 14 }, "ONE").pressed) presses.push("one");
+        if (kit.button("two", { x: 10, y: 30, w: 60, h: 14 }, "TWO").pressed) presses.push("two");
+    };
+    away();
+    kit.navInput({ confirm: "swing" });
+    navFrame(scene);
+    navFrame(scene);
+    acts.swing = true; // the left button is bound to it
+    point(20, 35, true);
+    navFrame(scene);
+    assertEq(presses.join(), "two", "a click presses what it is on, and no more");
+    point(20, 35, false);
+    navFrame(scene);
+})();
+
+(function testNavFieldGiven() {
+    var text = "ab";
+    var num = 5;
+    var entered = 0;
+    var to = "f";
+    var scene = function () {
+        if (kit.button("rename", { x: 10, y: 10, w: 60, h: 14 }, "R").pressed) {
+            kit.setFocus(to, true);
+        }
+        var res = kit.textField("f", { x: 10, y: 30, w: 80, h: 14 }, text);
+        text = res.text;
+        if (res.entered) entered++;
+        num = kit.stepper("n", { x: 10, y: 50, w: 80, h: 14 }, num, { min: 0, max: 99 }).value;
+    };
+    away();
+    navFrame(scene);
+    padTap(pad.UP, scene); // the last test ended with the mouse: this shows the focus
+    keysHit[key.ENTER] = true;
+    typing.push({ enter: true });
+    navFrame(scene);
+    typing = [];
+    navFrame(scene);
+    assert(kit.typing(), "the Enter that gave it the keys does not end the typing");
+    assertEq(entered, 0);
+    typing.push({ enter: true });
+    navFrame(scene);
+    assertEq(entered, 1);
+    navFrame(scene);
+    padTap(pad.UP, scene);
+    to = "n:value";
+    keysHit[key.ENTER] = true;
+    typing.push({ enter: true });
+    navFrame(scene);
+    typing = [];
+    navFrame(scene);
+    assert(kit.typing(), "nor in a stepper");
+    padTap(pad.START, scene);
+    assert(!kit.typing(), "any button of a gamepad ends it");
+    assertEq(kit.focus(), "n");
+})();
+
+(function testNavStepper() {
+    var sizes = [8, 16, 32];
+    var val = 16;
+    var num = 20;
+    var live = 5;
+    var scene = function () {
+        kit.button("top", { x: 10, y: 10, w: 60, h: 14 }, "T");
+        val = kit.stepper("s", { x: 10, y: 30, w: 80, h: 14 }, val, {
+            min: 8,
+            max: 32,
+            move: function (from, steps) {
+                return sizes[sizes.indexOf(from) + steps];
+            },
+        }).value;
+        num = kit.stepper("n", { x: 10, y: 50, w: 80, h: 14 }, num, { min: 0, max: 99 }).value;
+        live = kit.stepper("l", { x: 10, y: 70, w: 80, h: 14 }, live, {
+            min: 0,
+            max: 99,
+            live: true,
+        }).value;
+    };
+    away();
+    navFrame(scene);
+    padTap(pad.DOWN, scene);
+    padTap(pad.RIGHT, scene);
+    padTap(pad.RIGHT, scene);
+    assertEq(val, 32, "it does not go past its limit");
+    padTap(pad.DOWN, scene);
+    keysDown[key.LSHIFT] = true;
+    keyTap(key.RIGHT, scene);
+    keysDown = {};
+    assertEq(num, 30, "ten steps with Shift");
+
+    point(50, 75, true);
+    navFrame(scene);
+    point(50, 75, false);
+    navFrame(scene);
+    assert(kit.typing());
+    point(400, 300, true);
+    navFrame(scene);
+    point(400, 300, false);
+    navFrame(scene);
+    navFrame(scene);
+    assert(!kit.typing());
+    assertEq(kit.focus(), "l", "a press elsewhere leaves the focus on a live stepper");
+})();
+
+(function testNavScrolledAway() {
+    var presses = 0;
+    var scene = function () {
+        kit.scrollArea("outer", { x: 10, y: 10, w: 120, h: 60 }, 300, function (out) {
+            var rect = { x: out.x, y: out.y + 100, w: 110, h: 40 };
+            kit.scrollArea("inner", rect, 200, function (inner) {
+                for (var at = 0; at < 10; at++) {
+                    var box = { x: inner.x, y: inner.y + at * 20, w: 60, h: 14 };
+                    if (kit.button("i" + at, box, "I").pressed) presses++;
+                }
+            });
+        });
+    };
+    kit.scrollTo("outer", 0);
+    kit.scrollTo("inner", 0);
+    away();
+    navFrame(scene);
+    navFrame(scene);
+    assertEq(kit.focus(), "i0");
+    assertEq(kit.scrollPos("outer"), 54, "the area around an area scrolls too");
+    kit.scrollTo("inner", 160);
+    navFrame(scene);
+    padTap(pad.A, scene);
+    assertEq(presses, 0, "one scrolled out of view is not pressed");
+    assertEq(kit.scrollPos("inner"), 0, "but brought back");
+    padTap(pad.A, scene);
+    assertEq(presses, 1);
+
+    // After the mouse, the first key shows it again
+    point(400, 300, true);
+    navFrame(scene);
+    point(400, 300, false);
+    kit.scrollTo("inner", 160);
+    navFrame(scene);
+    padTap(pad.DOWN, scene);
+    assertEq(kit.focus(), "i0");
+    assertEq(kit.scrollPos("inner"), 0);
+})();
+
+(function testNavStick() {
+    var vol = 2;
+    var scene = function () {
+        vol = kit.slider("v", { x: 10, y: 10, w: 60, h: 14 }, vol, { min: 0, max: 9 }).value;
+        for (var at = 0; at < 5; at++) {
+            kit.button("b" + at, { x: 10, y: 30 + at * 20, w: 60, h: 14 }, "B");
+        }
+    };
+    away();
+    navFrame(scene);
+    stick = { x: 0.85, y: 0.52 };
+    navFrame(scene);
+    assertEq(vol, 3, "a stick goes the way it is pushed furthest");
+    assertEq(kit.focus(), "v");
+    stick = { x: 0, y: 0 };
+    navFrame(scene);
+    for (var at = 0; at < 6; at++) {
+        stick.y = at % 2 ? 0.49 : 0.51;
+        navFrame(scene);
+    }
+    assertEq(kit.focus(), "b0", "one that trembles at the edge is pushed once");
+    stick = { x: 0, y: 0 };
+    navFrame(scene);
+})();
+
+(function testNavHeldOver() {
+    var text = "ab";
+    var open = false;
+    var count;
+    var scene = function () {
+        text = kit.textField("f", { x: 10, y: 10, w: 80, h: 14 }, text).text;
+        kit.button("side", { x: 200, y: 10, w: 60, h: 14 }, "S");
+        if (kit.button("open", { x: 10, y: 30, w: 60, h: 14 }, "O").pressed) open = true;
+        if (open) {
+            var res = kit.popup("pop", "POP", 200, 100, function (body) {
+                for (var at = 0; at < 4; at++) {
+                    kit.button("p" + at, { x: body.x, y: body.y + at * 16, w: 60, h: 14 }, "P");
+                }
+            });
+            if (res.closed) open = false;
+        }
+    };
+    away();
+    navFrame(scene);
+    padTap(pad.A, scene);
+    keysDown[key.RIGHT] = true;
+    navFrame(scene);
+    typing.push({ enter: true });
+    navFrame(scene);
+    typing = [];
+    assert(!kit.typing());
+    for (count = 0; count < 40; count++) navFrame(scene);
+    assertEq(kit.focus(), "f", "an arrow held from the typing does not move the focus");
+    keysDown = {};
+    navFrame(scene);
+
+    padDown[pad.DOWN] = true;
+    navFrame(scene);
+    assertEq(kit.focus(), "open");
+    padHit[pad.A] = true;
+    for (count = 0; count < 60; count++) navFrame(scene);
+    assert(open);
+    assertEq(kit.focus(), "p0", "nor does one held as a pop-up opened");
+    padDown = {};
+    navFrame(scene);
+    padTap(pad.DOWN, scene);
+    assertEq(kit.focus(), "p1");
+    padTap(pad.B, scene);
+})();
+
+(function testNavAsked() {
+    var scene = function () {
+        kit.button("one", { x: 10, y: 10, w: 60, h: 14 }, "ONE");
+        kit.button("two", { x: 10, y: 30, w: 60, h: 14 }, "TWO");
+    };
+    away();
+    navFrame(scene);
+    padHit[pad.DOWN] = true;
+    navFrame(scene);
+    assert(kit.focusMoved());
+    assert(kit.hasKeys());
+    // The menu is gone, and the game goes on
+    frames++;
+    assert(!kit.focusMoved(), "the move is not told of again");
+    frames++;
+    assert(!kit.hasKeys(), "a menu that is gone has no keys");
+    assertEq(kit.focus(), null);
+    kit.setFocus("two");
+    assertEq(kit.focus(), "two", "one named for the next menu is told");
+    away();
+    navFrame(scene);
+    assertEq(kit.focus(), "two");
+})();
+
+(function testNavTypingGone() {
+    var open = false;
+    var text = "";
+    var scene = function () {
+        kit.button("first", { x: 10, y: 10, w: 60, h: 14 }, "F");
+        if (kit.button("open", { x: 10, y: 30, w: 60, h: 14 }, "O").pressed) {
+            open = true;
+            kit.setFocus("f", true);
+        }
+        if (open) {
+            kit.popup("pop", "POP", 200, 100, function (body) {
+                var rect = { x: body.x, y: body.y, w: 60, h: 14 };
+                text = kit.textField("f", rect, text).text;
+            });
+        }
+    };
+    away();
+    navFrame(scene);
+    padTap(pad.DOWN, scene);
+    padTap(pad.A, scene);
+    assert(kit.typing());
+    open = false;
+    navFrame(scene);
+    navFrame(scene);
+    assertEq(kit.focus(), "open", "the focus goes back though the typing had not ended");
+})();
+
+(function testNavCover() {
+    var over = false;
+    var pick = 0;
+    var scene = function () {
+        if (over) kit.cover(true);
+        kit.button("first", { x: 10, y: 10, w: 60, h: 14 }, "F");
+        pick = kit.choice("pick", { x: 10, y: 30, w: 90, h: 14 }, ["A", "B"], pick).value;
+        kit.cover(false);
+    };
+    away();
+    navFrame(scene);
+    padTap(pad.DOWN, scene);
+    assertEq(kit.focus(), "pick");
+    over = true;
+    navFrame(scene);
+    navFrame(scene);
+    over = false;
+    navFrame(scene);
+    navFrame(scene);
+    assertEq(kit.focus(), "pick", "a control of several parts keeps it under a cover");
+})();
+
+(function testNavListHover() {
+    var lit = -1;
+    var scene = function () {
+        kit.list("rows", { x: 10, y: 10, w: 80, h: 36 }, 3, 0, function (row, box, state) {
+            if (state.hover) lit = row;
+        });
+    };
+    away();
+    point(20, 35, false);
+    navFrame(scene);
+    assertEq(lit, 2);
+    padTap(pad.A, scene);
+    lit = -1;
+    navFrame(scene);
+    assertEq(lit, -1, "a pointer that rests lights no row");
 })();

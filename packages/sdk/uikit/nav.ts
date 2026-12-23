@@ -46,8 +46,12 @@ export interface NavArea {
 const WAIT = 24;
 const EVERY = 6;
 
-/** How far a stick is pushed before it is a direction. */
+/** How far a stick is pushed before it is a direction, and how far back until it is none. */
 const PUSHED = 0.5;
+const KEPT = 0.35;
+
+/** How much further it goes up or down than sideways, or the other way, before it turns. */
+const TURNS = 0.1;
 
 /** How many gamepads there can be. */
 const PADS = 4;
@@ -59,6 +63,11 @@ let heldX = 0;
 let heldY = 0;
 let heldFor = 0;
 let stale = false;
+
+/** The direction the stick has, and whether the last frame's keys were typing. */
+let stickX = 0;
+let stickY = 0;
+let wasPadOnly = false;
 
 /**
  * Use the game's own actions in its menus, in place of the kit's keys and
@@ -77,23 +86,43 @@ function anyPad(test: (index: number) => boolean): boolean {
     return false;
 }
 
-/** Whether a direction is held. */
+/** Whether a direction is held, on the keys or a gamepad's buttons. */
 function wayHeld(
     action: string | undefined,
     code: number,
     button: number,
-    axis: number,
-    sign: number,
     padOnly: boolean,
 ): boolean {
     if (action !== undefined && !padOnly) return input.btn(action) || input.btnp(action);
     if (!padOnly && (key.btn(code) || key.btnp(code))) return true;
-    return anyPad(
-        (index) =>
-            pad.btn(button, index) ||
-            pad.btnp(button, index) ||
-            pad.axis(axis, index) * sign > PUSHED,
-    );
+    return anyPad((index) => pad.btn(button, index) || pad.btnp(button, index));
+}
+
+/** Read the direction of the sticks: the way that one is pushed furthest, up or down when even. */
+function readStick(): void {
+    let nextX = 0;
+    let nextY = 0;
+    anyPad((index) => {
+        const x = pad.axis(pad.LX, index);
+        const y = pad.axis(pad.LY, index);
+        const wayX = Math.sign(x);
+        const wayY = Math.sign(y);
+        const isX = Math.abs(x) > (stickX !== 0 && wayX === stickX ? KEPT : PUSHED);
+        const isY = Math.abs(y) > (stickY !== 0 && wayY === stickY ? KEPT : PUSHED);
+        // One held near a slant keeps the way it has
+        const lean = stickX !== 0 ? TURNS : stickY !== 0 ? -TURNS : 0;
+        const sideways = isX && (!isY || Math.abs(x) + lean > Math.abs(y));
+        if (sideways) nextX = wayX;
+        else if (isY) nextY = wayY;
+        return isX || isY;
+    });
+    stickX = nextX;
+    stickY = nextY;
+}
+
+/** What is held now does nothing more until it is let go: a pop-up or a menu opened or closed. */
+export function dropHeld(): void {
+    stale = heldX !== 0 || heldY !== 0;
 }
 
 /** Whether a button was pressed this frame. */
@@ -110,26 +139,35 @@ function hit(
 
 /**
  * Read this frame's keys and buttons. With `padOnly` the keys are typing and
- * only the gamepads are read. `first` is the first frame of a menu: what
+ * only the gamepads are read, for any of their buttons. `first` is the first frame of a menu: what
  * opened it is still pressed then, and does nothing in it.
  */
 export function readNav(first: boolean, padOnly: boolean): NavTurn {
-    const axisX = pad.LX;
-    const axisY = pad.LY;
-    const lt = wayHeld(actions.left, key.LEFT, pad.LEFT, axisX, -1, padOnly);
-    const rt = wayHeld(actions.right, key.RIGHT, pad.RIGHT, axisX, 1, padOnly);
-    const up = wayHeld(actions.up, key.UP, pad.UP, axisY, -1, padOnly);
-    const dn = wayHeld(actions.down, key.DOWN, pad.DOWN, axisY, 1, padOnly);
-    const dy = Number(dn) - Number(up);
-    // A slanted push goes up or down
-    const dx = dy === 0 ? Number(rt) - Number(lt) : 0;
+    const lt = wayHeld(actions.left, key.LEFT, pad.LEFT, padOnly);
+    const rt = wayHeld(actions.right, key.RIGHT, pad.RIGHT, padOnly);
+    const up = wayHeld(actions.up, key.UP, pad.UP, padOnly);
+    const dn = wayHeld(actions.down, key.DOWN, pad.DOWN, padOnly);
+    let dy = Number(dn) - Number(up);
+    // Two held at once go up or down
+    let dx = dy === 0 ? Number(rt) - Number(lt) : 0;
     const turn: NavTurn = { dx: 0, dy: 0, confirm: false, back: false };
+    const typed = wasPadOnly && !padOnly;
 
-    if (first) {
+    wasPadOnly = padOnly;
+    readStick();
+    if (dx === 0 && dy === 0) {
+        // A way that the game has an action for is not the stick's
+        const sideOf = stickX < 0 ? actions.left : actions.right;
+        const wayOf = stickY < 0 ? actions.up : actions.down;
+        if (padOnly || sideOf === undefined) dx = stickX;
+        if (padOnly || wayOf === undefined) dy = stickY;
+    }
+    // What was held as a menu opened, or as the typing in a field ended, waits to be let go
+    if (first || typed) {
         stale = dx !== 0 || dy !== 0;
         heldX = dx;
         heldY = dy;
-        return turn;
+        if (first) return turn;
     }
     if (dx !== heldX || dy !== heldY) {
         heldX = dx;
@@ -147,6 +185,10 @@ export function readNav(first: boolean, padOnly: boolean): NavTurn {
     }
     turn.confirm = hit(actions.confirm, [key.ENTER, key.SPACE, key.Z], pad.A, padOnly);
     turn.back = hit(actions.back, [key.ESCAPE, key.BACKSPACE, key.X], pad.B, padOnly);
+    if (padOnly && !turn.confirm) {
+        const others = [pad.X, pad.Y, pad.L1, pad.R1, pad.L2, pad.R2, pad.START, pad.SELECT];
+        turn.confirm = others.some((button) => anyPad((index) => pad.btnp(button, index)));
+    }
     return turn;
 }
 

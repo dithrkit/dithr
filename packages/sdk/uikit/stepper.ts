@@ -16,6 +16,7 @@ import {
     setFocus,
     asParts,
     endTyping,
+    justGiven,
     navigating,
     ringAround,
     stop,
@@ -201,7 +202,7 @@ export function stepper(
     let steps = -big * stepButton(`${id}:minus`, minus, MINUS, opts, value <= opts.min);
     steps += big * stepButton(`${id}:plus`, plus, PLUS, opts, value >= opts.max);
     if (turn !== null) {
-        steps += turn.dx;
+        if (turn.dx < 0 ? value > opts.min : value < opts.max) steps += big * turn.dx;
         turn.dx = 0;
     }
     const stepped = (from: number): number => {
@@ -247,7 +248,7 @@ export function stepper(
     }
     // Something lies over it now: the keys are no longer its own
     if ((opts.disabled || covered()) && focus() === valueId) endTyping(id);
-    if (takesText(valueId) && typingId === valueId) {
+    if (takesText(valueId) && typingId === valueId && !justGiven(valueId)) {
         const edit = typeKeys(opts.min, opts.max);
         if (edit.submitted || edit.cancelled) {
             endTyping(id);
@@ -256,6 +257,11 @@ export function stepper(
             else if (opts.live) next = typedFrom;
         } else if (opts.live) {
             if (edit.changed) next = typedNumber(typed, next);
+            if (navigating() && mouse.btnp(mouse.LEFT) && !res.hover) {
+                // A press elsewhere ends the typing here too, and the focus stays on the stepper
+                endTyping(id);
+                typingId = '';
+            }
         } else if (mouse.btnp(mouse.LEFT) && !res.hover) {
             // A press elsewhere ends the typing. What is pressed may use the number, as the
             // button of a pop-up does, so it is given back now and not in the next frame
@@ -263,7 +269,7 @@ export function stepper(
             typingId = '';
             next = stepped(settle(typedNumber(typed, value), opts));
         }
-    } else if (typingId === valueId) {
+    } else if (typingId === valueId && !takesText(valueId)) {
         // The keys went elsewhere: what was typed is kept, or has been given back
         typingId = '';
         if (!opts.live) next = typedNumber(typed, next);

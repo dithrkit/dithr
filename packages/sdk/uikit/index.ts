@@ -21,7 +21,49 @@
 
 export * from './theme.js';
 export * from './text.js';
-export * from './core.js';
+// Not all of core.ts: what only the kit's own controls use to have the focus is left out
+export {
+    type BeginOpts,
+    type ControlOpts,
+    type KeyEntry,
+    type TipShown,
+    TIP_FRAMES,
+    appeared,
+    arrowsGone,
+    back,
+    begin,
+    blocked,
+    clipPop,
+    clipPush,
+    control,
+    cover,
+    covered,
+    declareKey,
+    drawLater,
+    end,
+    enterLayer,
+    focus,
+    focusLit,
+    focusMoved,
+    focusShown,
+    hasKeys,
+    hovered,
+    keys,
+    keysSoFar,
+    leaveLayer,
+    overlayOpen,
+    pointerIn,
+    setFocus,
+    sideArrowsGone,
+    takeArrows,
+    takeSideArrows,
+    tipAvoid,
+    tipOver,
+    tipShown,
+    typing,
+    unclipped,
+    visible,
+} from './core.js';
 export { navInput, type NavActions } from './nav.js';
 export * from './button.js';
 export * from './stepper.js';

@@ -17,6 +17,7 @@ import {
     asParts,
     endTyping,
     focusLit,
+    justGiven,
     stop,
     takesText,
 } from './core.js';
@@ -187,9 +188,7 @@ function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): 
     const parts = asParts(true);
     const res = control(id, rect, opts);
     asParts(parts);
-    // Pressed by a key or a button it is typed into from the next frame: that key is not text
-    const begun = turn !== null && turn.confirm;
-    if (begun) {
+    if (turn !== null && turn.confirm) {
         turn.confirm = false;
         setFocus(id, true);
     }
@@ -238,7 +237,8 @@ function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): 
     if (takesText(id) && editId === id && !blocked()) {
         caret = Math.min(caret, text.length);
         anchor = Math.min(anchor, text.length);
-        if (!res.held && !begun) {
+        // Given the keys by a key or a button, it is typed into from the next frame
+        if (!res.held && !justGiven(id)) {
             const edit = editKeys(text, opts);
             text = edit.text;
             entered = edit.entered;

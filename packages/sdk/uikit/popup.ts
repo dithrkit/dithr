@@ -207,6 +207,8 @@ export function ask(
     lines.forEach((line, row) => {
         print(line, box.x + ASK_PAD, box.y + ASK_PAD + row * size.line, theme.text);
     });
+    // Also in its first frame under a menu that has just closed
+    if (opts.unsafe) startUnfocused();
     if (!blocked()) {
         if (at < 0) {
             // The safe answer has the keys; a press beside the answers leaves them where they were
@@ -215,7 +217,6 @@ export function ask(
             // ... and what had them before the question gives them up
             setFocus(at < 0 ? null : (ids[at] ?? null));
         }
-        if (opts.unsafe) startUnfocused();
         if (!fresh) {
             answers.forEach((answer, place) => {
                 if (typeof answer === 'string' || answer.code === undefined) return;
