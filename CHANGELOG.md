@@ -1,8 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
 
 ### Migrating from 0.14
+
+Update a project with `npm install --save-dev @dithrkit/sdk@latest`. This version changes
+the API more than the last ones did, so most games need an edit or two: run
+`npm run typecheck`, which finds most of them. It can't find the ones that only mean
+something else now. Search for those: angles given to `math.sin`, `math.cos`, `math.tan`
+and `math.atan2`, and calls of `pad.rumble` and `pad.deadzone`. Each is below.
 
 A game that calls `sys.stat` no longer runs: use the function that has the value by
 name.
