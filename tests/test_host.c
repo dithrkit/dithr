@@ -2265,6 +2265,33 @@ static void test_host_watch_project(void)
                         "!dev.setLayerTiles(1, new Int32Array(2), 1)"));
     DTR_ASSERT(prv_true(main_con, "map.removeLayer(1) && map.resize(8, 1)"));
     DTR_ASSERT(prv_true(main_con, "dev.setLayerTiles(0, new Int32Array(8), 8)"));
+    // Results are made without calling a setter, which could change the map they are read from
+    DTR_ASSERT(prv_true(main_con,
+                        "(() => { let ran = 0; const set = () => { ++ran; }, list = [5]; "
+                        "const on = [[Object.prototype, ['w', 'h', 'tile', 'x', 'y', 'cells']], "
+                        "[Array.prototype, ['0', '1', '2']]]; "
+                        "dev.setLayerTiles(0, new Int32Array([0, 5]), 2); dev.setRoomSize(2, 1); "
+                        "for (const [proto, keys] of on) for (const key of keys) "
+                        "Object.defineProperty(proto, key, { set, configurable: true }); "
+                        "const size = dev.roomSize(), over = dev.tilesOver(0, 4); "
+                        "const cells = dev.tilesWith(0, list).found; "
+                        "for (const [proto, keys] of on) for (const key of keys) "
+                        "delete proto[key]; "
+                        "dev.setRoomSize(0, 0); "
+                        "return ran === 0 && size.w === 2 && size.h === 1 && over.tile === 5 && "
+                        "over.x === 1 && cells.join() === '1,0,5'; })()"));
+    // The map in use is the one that is so once the numbers are read
+    DTR_ASSERT(prv_true(main_con,
+                        "(() => { const first = map.current(), slot = map.list().length; "
+                        "const load = (num, name) => "
+                        "({ valueOf: () => (map.load(name), num) }); "
+                        "const made = map.create(2, 1, 'second') && map.load(first) && "
+                        "dev.setRoomSize(load(2, 'second'), 1) && map.current() === 'second' && "
+                        "dev.roomSize(slot).w === 2 && dev.roomSize(0).w === 0 && "
+                        "map.load(first) && "
+                        "dev.setLayerTiles(0, new Int32Array([6, 7]), load(2, 'second')) && "
+                        "map.get(1, 0, 0, slot) === 7 && map.get(1, 0, 0, 0) !== 7; "
+                        "return dev.removeMap(slot) && map.load(first) && made; })()"));
 
     // dev.moveLayer: the layers between move over, each with its tiles
     DTR_ASSERT(prv_true(main_con,

@@ -455,6 +455,20 @@ static dtr_map_level_t *prv_level_at(const dtr_cart_t *cart, int32_t slot)
 }
 
 /*
+ * Write a number into a new result object, or into a result list. Defined, not set: a
+ * setter on Object.prototype or Array.prototype would run JS, which can change the maps
+ */
+static void prv_def_int(JSContext *ctx, JSValueConst obj, const char *key, int32_t num)
+{
+    JS_DefinePropertyValueStr(ctx, obj, key, JS_NewInt32(ctx, num), JS_PROP_C_W_E);
+}
+
+static void prv_def_cell(JSContext *ctx, JSValueConst arr, uint32_t idx, int32_t num)
+{
+    JS_DefinePropertyValueUint32(ctx, arr, idx, JS_NewInt32(ctx, num), JS_PROP_C_W_E);
+}
+
+/*
  * dev.roomSize(slot?) — the room size of the map in a slot (the one in use) as { w, h }, zeroes
  * for a map with no rooms and for no map
  */
@@ -463,12 +477,16 @@ static JSValue js_dev_room_size(JSContext *ctx, JSValueConst this_val, int argc,
     const dtr_cart_t      *cart  = dtr_api_get_console(ctx)->cart;
     int32_t                slot  = dtr_api_opt_int(ctx, argc, argv, 0, cart->current_map);
     const dtr_map_level_t *level = prv_level_at(cart, slot);
+    int32_t                wid   = level != NULL ? level->room_w : 0;
+    int32_t                hgt   = level != NULL ? level->room_h : 0;
     JSValue                size;
 
     (void)this_val;
     size = JS_NewObject(ctx);
-    JS_SetPropertyStr(ctx, size, "w", JS_NewInt32(ctx, level != NULL ? level->room_w : 0));
-    JS_SetPropertyStr(ctx, size, "h", JS_NewInt32(ctx, level != NULL ? level->room_h : 0));
+    if (!JS_IsException(size)) {
+        prv_def_int(ctx, size, "w", wid);
+        prv_def_int(ctx, size, "h", hgt);
+    }
     return size;
 }
 
@@ -476,15 +494,15 @@ static JSValue js_dev_room_size(JSContext *ctx, JSValueConst this_val, int argc,
 static JSValue
 js_dev_set_room_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    const dtr_cart_t *cart  = dtr_api_get_console(ctx)->cart;
-    dtr_map_level_t  *level = prv_level_at(cart, cart->current_map);
+    const dtr_cart_t *cart = dtr_api_get_console(ctx)->cart;
+    // The numbers first: reading them may run JS that changes the maps
+    int32_t          wid = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    int32_t          hgt = dtr_api_opt_int(ctx, argc, argv, 1, -1);
+    dtr_map_level_t *level;
 
     (void)this_val;
-    return JS_NewBool(ctx,
-                      level != NULL &&
-                          dtr_map_level_set_rooms(level,
-                                                  dtr_api_opt_int(ctx, argc, argv, 0, -1),
-                                                  dtr_api_opt_int(ctx, argc, argv, 1, -1)));
+    level = prv_level_at(cart, cart->current_map);
+    return JS_NewBool(ctx, level != NULL && dtr_map_level_set_rooms(level, wid, hgt));
 }
 
 /*
@@ -527,7 +545,9 @@ static JSValue js_dev_save_map(JSContext *ctx, JSValueConst this_val, int argc, 
     if (doc == NULL) {
         return JS_EXCEPTION;
     }
-    text = dtr_map_json_write(doc, len, level, &text_len);
+    // Again: making the document may run JS that changes the maps. No text comes of no level
+    level = prv_level_at(cart, slot);
+    text  = dtr_map_json_write(doc, len, level, &text_len);
     JS_FreeCString(ctx, doc);
     if (text == NULL) {
         return JS_FALSE;
@@ -705,10 +725,12 @@ js_dev_tiles_over(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_NULL;
     }
     res = JS_NewObject(ctx);
-    JS_SetPropertyStr(ctx, res, "tile", JS_NewInt32(ctx, layer->tiles[first]));
-    JS_SetPropertyStr(ctx, res, "x", JS_NewInt32(ctx, (int32_t)(first % (size_t)layer->width)));
-    JS_SetPropertyStr(ctx, res, "y", JS_NewInt32(ctx, (int32_t)(first / (size_t)layer->width)));
-    JS_SetPropertyStr(ctx, res, "cells", JS_NewInt32(ctx, cells));
+    if (!JS_IsException(res)) {
+        prv_def_int(ctx, res, "tile", layer->tiles[first]);
+        prv_def_int(ctx, res, "x", (int32_t)(first % (size_t)layer->width));
+        prv_def_int(ctx, res, "y", (int32_t)(first / (size_t)layer->width));
+        prv_def_int(ctx, res, "cells", cells);
+    }
     return res;
 }
 
@@ -825,6 +847,10 @@ js_dev_tiles_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     cells = 0;
     put   = 0;
     found = JS_NewArray(ctx);
+    if (JS_IsException(found)) {
+        DTR_FREE(wanted);
+        return JS_EXCEPTION;
+    }
     for (size_t pos = 0; pos < count; ++pos) {
         int32_t tile = layer->tiles[pos];
 
@@ -832,18 +858,20 @@ js_dev_tiles_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
             continue;
         }
         if (cells < most) {
-            JS_SetPropertyUint32(
-                ctx, found, put++, JS_NewInt32(ctx, (int32_t)(pos % (size_t)layer->width)));
-            JS_SetPropertyUint32(
-                ctx, found, put++, JS_NewInt32(ctx, (int32_t)(pos / (size_t)layer->width)));
-            JS_SetPropertyUint32(ctx, found, put++, JS_NewInt32(ctx, tile));
+            prv_def_cell(ctx, found, put++, (int32_t)(pos % (size_t)layer->width));
+            prv_def_cell(ctx, found, put++, (int32_t)(pos / (size_t)layer->width));
+            prv_def_cell(ctx, found, put++, tile);
         }
         ++cells;
     }
     DTR_FREE(wanted);
     res = JS_NewObject(ctx);
-    JS_SetPropertyStr(ctx, res, "cells", JS_NewInt32(ctx, cells));
-    JS_SetPropertyStr(ctx, res, "found", found);
+    if (JS_IsException(res)) {
+        JS_FreeValue(ctx, found);
+        return JS_EXCEPTION;
+    }
+    prv_def_int(ctx, res, "cells", cells);
+    JS_DefinePropertyValueStr(ctx, res, "found", found, JS_PROP_C_W_E);
     return res;
 }
 
@@ -854,8 +882,8 @@ js_dev_tiles_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 static JSValue
 js_dev_set_layer_tiles(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    dtr_map_layer_t *layer = prv_tile_layer(ctx, argc, argv);
-    int32_t          wid   = dtr_api_opt_int(ctx, argc, argv, 2, 0);
+    int32_t          wid = dtr_api_opt_int(ctx, argc, argv, 2, 0);
+    dtr_map_layer_t *layer;
     JSValue          buf;
     const uint8_t   *bytes;
     size_t           off;
@@ -863,6 +891,8 @@ js_dev_set_layer_tiles(JSContext *ctx, JSValueConst this_val, int argc, JSValueC
     size_t           buf_len;
 
     (void)this_val;
+    // The layer is looked up last: reading a number may run JS that changes the maps
+    layer = prv_tile_layer(ctx, argc, argv);
     if (layer == NULL || wid <= 0 || JS_GetTypedArrayType(argv[1]) != JS_TYPED_ARRAY_INT32) {
         return JS_FALSE;
     }

@@ -1476,6 +1476,7 @@ typedef struct {
 typedef struct {
     JSContext       *src;
     JSContext       *dst;
+    JSClassID        plain; // The class of a plain object of src
     int32_t          nodes; // Items read so far
     int32_t          depth; // Frames in use
     prv_copy_frame_t stack[DTR_PROPS_MAX_DEPTH];
@@ -1494,6 +1495,35 @@ static void prv_copy_clear(JSContext *ctx)
     if (JS_HasException(ctx)) {
         JS_FreeValue(ctx, JS_GetException(ctx));
     }
+}
+
+/**
+ * \brief           Whether an object is the namespace of a module (import * as ns)
+ *
+ * Reading an export of one that has no value yet throws, and making that error calls
+ * Error.prepareStackTrace, which is the cart's. QuickJS has no question for it, but it
+ * is of a class of its own that has the name of a plain object's, "Object". So is what
+ * JSON.rawJSON makes, which is no plain data either.
+ */
+static bool prv_copy_is_module(const prv_copy_t *cpy, JSValueConst val)
+{
+    JSRuntime *rtm;
+    JSClassID  cls;
+    JSAtom     name;
+    JSAtom     plain;
+    bool       same;
+
+    cls = JS_GetClassID(val);
+    if (cls == cpy->plain) {
+        return false;
+    }
+    rtm   = JS_GetRuntime(cpy->src);
+    name  = JS_GetClassName(rtm, cls);
+    plain = JS_GetClassName(rtm, cpy->plain);
+    same  = name == plain;
+    JS_FreeAtomRT(rtm, name);
+    JS_FreeAtomRT(rtm, plain);
+    return same;
 }
 
 /**
@@ -1539,7 +1569,8 @@ static prv_copy_kind_t prv_copy_leaf(prv_copy_t *cpy, JSValueConst val, JSValue 
         return PRV_COPY_LEAF;
     }
     // A Proxy answers every question with code; a function is no data
-    if (!JS_IsObject(val) || JS_IsProxy(val) || JS_IsFunction(cpy->src, val)) {
+    if (!JS_IsObject(val) || JS_IsProxy(val) || JS_IsFunction(cpy->src, val) ||
+        prv_copy_is_module(cpy, val)) {
         return PRV_COPY_LEAF;
     }
     return PRV_COPY_NEST;
@@ -1724,13 +1755,21 @@ JSValue dtr_cart_copy_json_value(JSContext *src, JSContext *dst, JSValueConst va
     prv_copy_t      cpy;
     prv_copy_kind_t kind;
     JSValue         copy;
+    JSValue         plain;
     bool            done;
 
+    plain = JS_NewObject(src);
+    if (JS_IsException(plain)) {
+        prv_copy_clear(src);
+        return JS_UNDEFINED;
+    }
     cpy.src   = src;
     cpy.dst   = dst;
+    cpy.plain = JS_GetClassID(plain);
     cpy.nodes = 0;
     cpy.depth = 0;
-    kind      = prv_copy_leaf(&cpy, val, &copy);
+    JS_FreeValue(src, plain);
+    kind = prv_copy_leaf(&cpy, val, &copy);
     if (kind != PRV_COPY_NEST) {
         return copy;
     }
