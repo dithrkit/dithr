@@ -3627,23 +3627,20 @@ static void test_console_copies_error(void)
     SDL_free(text);
     dtr_key_set(con->keys, DTR_KEY_C, false);
 
-    // With it, the error, which says where it is
-    ev.key.mod               = SDL_KMOD_LCTRL;
-    con->runtime->error_line = 0;
-    dtr_console_event(con, &ev);
-    text = SDL_GetClipboardText();
-    DTR_ASSERT_EQ_STR(text, con->runtime->error_msg);
-    DTR_ASSERT(SDL_strstr(text, "out of cheese") != NULL);
-    DTR_ASSERT(SDL_strstr(text, "main.js:2") != NULL);
-    SDL_free(text);
-    DTR_ASSERT(!dtr_key_btn(con->keys, DTR_KEY_C));
-
-    // An error with a line of its own has it in front
-    con->runtime->error_line = 2;
+    // With it, the error and the line it is on
+    ev.key.mod = SDL_KMOD_LCTRL;
     dtr_console_event(con, &ev);
     text = SDL_GetClipboardText();
     DTR_ASSERT_NOT_NULL(text);
     DTR_ASSERT(SDL_strncmp(text, "line 2: Error: out of cheese", 28) == 0);
+    SDL_free(text);
+    DTR_ASSERT(!dtr_key_btn(con->keys, DTR_KEY_C));
+
+    // Without a line, the error alone
+    con->runtime->error_line = 0;
+    dtr_console_event(con, &ev);
+    text = SDL_GetClipboardText();
+    DTR_ASSERT_EQ_STR(text, con->runtime->error_msg);
     SDL_free(text);
 
     dtr_console_destroy(con);

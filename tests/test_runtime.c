@@ -206,6 +206,44 @@ static void test_call_blocked_after_error(void)
 }
 
 // ------------------------------------------------------------------
+// The line an error is on
+// ------------------------------------------------------------------
+
+static void test_error_line(void)
+{
+    static const struct {
+        const char *code;
+        int32_t     line;
+    } CARTS[] = {
+        {"\n\nthrow new Error('here');", 3},
+        // Where it is thrown, not where that is called from
+        {"function hit() {\n  null.hp = 1;\n}\n\nhit();", 2},
+        // Through a function of the engine's, which has no line
+        {"\n[1].map(\n  () => { throw new TypeError('here'); });", 3},
+        {"\n'x'.repeat(-1);", 2},
+        // Code that does not compile
+        {"let a = 1;\nlet b = ;", 2},
+        // What is thrown need not be an error, and its stack need not be one
+        {"\nthrow 'text';", 0},
+        {"throw { stack: 5 };", 0},
+        {"throw { stack: 'at 12:5) nothing\\n:\\n)\\n' };", 0},
+        {"throw { stack: 'at :7:' };", 0},
+        {"throw { stack: 'odd\\nat here (a b.js:41:2)' };", 41},
+    };
+    dtr_runtime_t *rt;
+
+    for (size_t idx = 0; idx < sizeof(CARTS) / sizeof(CARTS[0]); ++idx) {
+        rt             = prv_make_rt();
+        rt->error_line = 99; // left by an error before it
+        DTR_ASSERT(!dtr_runtime_eval(rt, CARTS[idx].code, strlen(CARTS[idx].code), "main.js"));
+        DTR_ASSERT(rt->error_active);
+        DTR_ASSERT_EQ_INT(rt->error_line, CARTS[idx].line);
+        dtr_runtime_destroy(rt);
+    }
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Clear error tests
 // ------------------------------------------------------------------
 
@@ -847,6 +885,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_call_blocked_after_error);
 
     // Error management
+    DTR_RUN_TEST(test_error_line);
     DTR_RUN_TEST(test_clear_error);
 
     // JSON
