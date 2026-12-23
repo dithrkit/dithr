@@ -3,6 +3,7 @@
   "author": "dithr",
   "version": "0.1.0",
   "description": "Go down eight floors for the Eternal Ember, then climb back out with it.",
+  "label": "cover.png",
   "display": {
     "palette": "palette.hex",
     "width": 640,
