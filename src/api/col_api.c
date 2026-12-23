@@ -5,7 +5,34 @@
 
 #include "api_common.h"
 
-#include <math.h>
+/*
+ * Two shapes overlap when they have some area in common: those that only touch, as two tiles
+ * side by side do, don't. All of it is in doubles, fractions and all, and a place that is no
+ * number is in nothing.
+ */
+
+/** Read \p count numbers from the start of the arguments */
+static void prv_read(JSContext *ctx, int argc, JSValueConst *argv, double *out, int count)
+{
+    for (int idx = 0; idx < count; ++idx) {
+        out[idx] = dtr_api_opt_float(ctx, argc, argv, idx, 0.0);
+    }
+}
+
+/** Whether a point is in a rectangle, whose left and top edges are its own */
+static bool prv_point_in_rect(double px, double py, const double *rect)
+{
+    return px >= rect[0] && px < rect[0] + rect[2] && py >= rect[1] && py < rect[1] + rect[3];
+}
+
+/** How far a place is outside a side of a rectangle, 0 for one that is not */
+static double prv_outside(double at, double start, double size)
+{
+    if (at >= start && at <= start + size) {
+        return 0.0;
+    }
+    return at < start ? start - at : at - (start + size);
+}
 
 // ------------------------------------------------------------------
 // Rect vs rect (AABB)
@@ -13,35 +40,18 @@
 
 static JSValue js_col_rect(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    int32_t x1;
-    int32_t y1;
-    int32_t w1;
-    int32_t h1;
-    int32_t x2;
-    int32_t y2;
-    int32_t w2;
-    int32_t h2;
+    double        box[8];
+    const double *one = box;
+    const double *two = box + 4;
 
     (void)this_val;
-    x1 = dtr_api_opt_int(ctx, argc, argv, 0, 0);
-    y1 = dtr_api_opt_int(ctx, argc, argv, 1, 0);
-    w1 = dtr_api_opt_int(ctx, argc, argv, 2, 0);
-    h1 = dtr_api_opt_int(ctx, argc, argv, 3, 0);
-    x2 = dtr_api_opt_int(ctx, argc, argv, 4, 0);
-    y2 = dtr_api_opt_int(ctx, argc, argv, 5, 0);
-    w2 = dtr_api_opt_int(ctx, argc, argv, 6, 0);
-    h2 = dtr_api_opt_int(ctx, argc, argv, 7, 0);
-
-    if (w1 <= 0 || h1 <= 0 || w2 <= 0 || h2 <= 0) {
+    prv_read(ctx, argc, argv, box, 8);
+    if (one[2] <= 0.0 || one[3] <= 0.0 || two[2] <= 0.0 || two[3] <= 0.0) {
         return JS_FALSE;
     }
-
-    // In 64 bits: a box at the edge of int32 must not wrap round
-    if ((int64_t)x1 < (int64_t)x2 + w2 && (int64_t)x1 + w1 > x2 && (int64_t)y1 < (int64_t)y2 + h2 &&
-        (int64_t)y1 + h1 > y2) {
-        return JS_TRUE;
-    }
-    return JS_FALSE;
+    return JS_NewBool(ctx,
+                      one[0] < two[0] + two[2] && one[0] + one[2] > two[0] &&
+                          one[1] < two[1] + two[3] && one[1] + one[3] > two[1]);
 }
 
 // ------------------------------------------------------------------
@@ -50,38 +60,20 @@ static JSValue js_col_rect(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 
 static JSValue js_col_circ(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    double x1;
-    double y1;
-    double r1;
-    double x2;
-    double y2;
-    double r2;
+    double arg[6]; // x1, y1, r1, x2, y2, r2
     double dx;
     double dy;
-    double dist_sq;
-    double rad_sum;
+    double reach;
 
     (void)this_val;
-    x1 = dtr_api_opt_float(ctx, argc, argv, 0, 0.0);
-    y1 = dtr_api_opt_float(ctx, argc, argv, 1, 0.0);
-    r1 = dtr_api_opt_float(ctx, argc, argv, 2, 0.0);
-    x2 = dtr_api_opt_float(ctx, argc, argv, 3, 0.0);
-    y2 = dtr_api_opt_float(ctx, argc, argv, 4, 0.0);
-    r2 = dtr_api_opt_float(ctx, argc, argv, 5, 0.0);
-
-    if (r1 < 0.0 || r2 < 0.0) {
+    prv_read(ctx, argc, argv, arg, 6);
+    if (arg[2] < 0.0 || arg[5] < 0.0) {
         return JS_FALSE;
     }
-
-    dx      = x2 - x1;
-    dy      = y2 - y1;
-    dist_sq = dx * dx + dy * dy;
-    rad_sum = r1 + r2;
-
-    if (dist_sq <= rad_sum * rad_sum) {
-        return JS_TRUE;
-    }
-    return JS_FALSE;
+    dx    = arg[3] - arg[0];
+    dy    = arg[4] - arg[1];
+    reach = arg[2] + arg[5];
+    return JS_NewBool(ctx, dx * dx + dy * dy < reach * reach);
 }
 
 // ------------------------------------------------------------------
@@ -91,29 +83,11 @@ static JSValue js_col_circ(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 static JSValue
 js_col_point_rect(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    int32_t px;
-    int32_t py;
-    int32_t rx;
-    int32_t ry;
-    int32_t rw;
-    int32_t rh;
+    double arg[6]; // px, py, rx, ry, rw, rh
 
     (void)this_val;
-    px = dtr_api_opt_int(ctx, argc, argv, 0, 0);
-    py = dtr_api_opt_int(ctx, argc, argv, 1, 0);
-    rx = dtr_api_opt_int(ctx, argc, argv, 2, 0);
-    ry = dtr_api_opt_int(ctx, argc, argv, 3, 0);
-    rw = dtr_api_opt_int(ctx, argc, argv, 4, 0);
-    rh = dtr_api_opt_int(ctx, argc, argv, 5, 0);
-
-    if (rw <= 0 || rh <= 0) {
-        return JS_FALSE;
-    }
-
-    if (px >= rx && px < rx + rw && py >= ry && py < ry + rh) {
-        return JS_TRUE;
-    }
-    return JS_FALSE;
+    prv_read(ctx, argc, argv, arg, 6);
+    return JS_NewBool(ctx, prv_point_in_rect(arg[0], arg[1], arg + 2));
 }
 
 // ------------------------------------------------------------------
@@ -123,31 +97,18 @@ js_col_point_rect(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 static JSValue
 js_col_point_circ(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    double px;
-    double py;
-    double cx;
-    double cy;
-    double r;
+    double arg[5]; // px, py, cx, cy, r
     double dx;
     double dy;
 
     (void)this_val;
-    px = dtr_api_opt_float(ctx, argc, argv, 0, 0.0);
-    py = dtr_api_opt_float(ctx, argc, argv, 1, 0.0);
-    cx = dtr_api_opt_float(ctx, argc, argv, 2, 0.0);
-    cy = dtr_api_opt_float(ctx, argc, argv, 3, 0.0);
-    r  = dtr_api_opt_float(ctx, argc, argv, 4, 0.0);
-
-    if (r < 0.0) {
+    prv_read(ctx, argc, argv, arg, 5);
+    if (arg[4] < 0.0) {
         return JS_FALSE;
     }
-
-    dx = px - cx;
-    dy = py - cy;
-    if (dx * dx + dy * dy <= r * r) {
-        return JS_TRUE;
-    }
-    return JS_FALSE;
+    dx = arg[0] - arg[2];
+    dy = arg[1] - arg[3];
+    return JS_NewBool(ctx, dx * dx + dy * dy < arg[4] * arg[4]);
 }
 
 // ------------------------------------------------------------------
@@ -156,53 +117,25 @@ js_col_point_circ(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 
 static JSValue js_col_circ_rect(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    double cx;
-    double cy;
-    double cr;
-    double rx;
-    double ry;
-    double rw;
-    double rh;
-    double nearest_x;
-    double nearest_y;
-    double dx;
-    double dy;
+    double        arg[7]; // cx, cy, cr, rx, ry, rw, rh
+    const double *rect = arg + 3;
+    double        dx;
+    double        dy;
 
     (void)this_val;
-    cx = dtr_api_opt_float(ctx, argc, argv, 0, 0.0);
-    cy = dtr_api_opt_float(ctx, argc, argv, 1, 0.0);
-    cr = dtr_api_opt_float(ctx, argc, argv, 2, 0.0);
-    rx = dtr_api_opt_float(ctx, argc, argv, 3, 0.0);
-    ry = dtr_api_opt_float(ctx, argc, argv, 4, 0.0);
-    rw = dtr_api_opt_float(ctx, argc, argv, 5, 0.0);
-    rh = dtr_api_opt_float(ctx, argc, argv, 6, 0.0);
-
-    if (cr < 0.0 || rw <= 0.0 || rh <= 0.0) {
+    prv_read(ctx, argc, argv, arg, 7);
+    // Not "<= 0", which a size that is no number is not either
+    if (arg[2] < 0.0 || !(rect[2] > 0.0) || !(rect[3] > 0.0)) {
         return JS_FALSE;
     }
-
-    // Clamp circle center to rect to find nearest point
-    nearest_x = cx;
-    if (nearest_x < rx) {
-        nearest_x = rx;
+    // A circle with no radius is the point at its center
+    if (arg[2] == 0.0) {
+        return JS_NewBool(ctx, prv_point_in_rect(arg[0], arg[1], rect));
     }
-    if (nearest_x > rx + rw) {
-        nearest_x = rx + rw;
-    }
-    nearest_y = cy;
-    if (nearest_y < ry) {
-        nearest_y = ry;
-    }
-    if (nearest_y > ry + rh) {
-        nearest_y = ry + rh;
-    }
-
-    dx = cx - nearest_x;
-    dy = cy - nearest_y;
-    if (dx * dx + dy * dy <= cr * cr) {
-        return JS_TRUE;
-    }
-    return JS_FALSE;
+    // From its center to the nearest point of the rectangle
+    dx = prv_outside(arg[0], rect[0], rect[2]);
+    dy = prv_outside(arg[1], rect[1], rect[3]);
+    return JS_NewBool(ctx, dx * dx + dy * dy < arg[2] * arg[2]);
 }
 
 // ---- Function list ----------------------------------------------------

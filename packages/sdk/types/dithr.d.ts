@@ -1303,11 +1303,11 @@ interface DithrSys {
 // col — Collision Helpers
 // ---------------------------------------------------------------------------
 
-/** Whether two shapes touch. Each gives true or false. */
+/** Whether two shapes overlap. Each gives true or false. */
 interface DithrCol {
     /**
-     * Whether two rectangles overlap, each with its top-left corner, its width and its height. Only
-     * whole pixels count: what is after the point is left off.
+     * Whether two rectangles overlap, each with its top-left corner, its width and its height. Two
+     * that only touch, side by side, do not, and that goes for circles too.
      */
     rect(
         x1: number,
@@ -1322,8 +1322,8 @@ interface DithrCol {
     /** Whether two circles overlap, each with its center and its radius. */
     circ(x1: number, y1: number, r1: number, x2: number, y2: number, r2: number): boolean;
     /**
-     * Whether the point px, py is in a rectangle. Only whole pixels count: what is after the point
-     * is left off.
+     * Whether the point px, py is in a rectangle. Its left and top edges are in it, its right and
+     * bottom ones are not: they are in the next one.
      */
     pointRect(px: number, py: number, rx: number, ry: number, rw: number, rh: number): boolean;
     /** Whether the point px, py is in a circle with its center at cx, cy. */
