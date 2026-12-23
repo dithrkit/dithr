@@ -4,13 +4,17 @@
 
 ### Changed
 
-- **Cinderdeep has new art.** Seven of its creatures are redrawn (the rat, jackal, kobold,
-  goblin, cave ooze, ogre and monkey), and so are its floor, pebbles, rubble and rock. The
-  floor is laid in slabs, which makes its squares easy to count, and now and then a slab is
-  cracked, chipped or split.
+- **Cinderdeep has new art.** The knight, every creature, every item but the Ember, the
+  bones, floor, pebbles, rubble and rock are redrawn. The art now shows what the game says:
+  the ogre has its club, the Warden is a knight, and the cultist holds the blue light of the
+  blades it calls. Potions and staffs are shaded in their own colour, where the shade was
+  always dark red. The floor is laid in slabs, which makes its squares easy to count, and
+  now and then a slab is cracked, chipped or split.
 
 ### Fixed
 
+- **Cinderdeep's magnifier shows the colours of potions and staffs.** Held under a finger,
+  every potion and every staff's orb was red.
 - **`pad.btnp` works for the triggers.** `pad.btnp(pad.L2)` and `pad.btnp(pad.R2)` were
   never true, though `pad.btn` was. A trigger is also held from the frame it is pulled in,
   where it was a frame late. It goes down past half way and up below 0.4, so one held near

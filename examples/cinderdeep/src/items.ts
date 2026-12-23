@@ -353,7 +353,7 @@ export const KINDS: Record<string, ItemKind> = {
         name: 'vault key',
         sprite: 58,
         weight: 0,
-        about: 'An iron key. It opens the vault on its floor.',
+        about: 'A brass key. It opens the vault on its floor.',
     }),
     ember: K({
         id: 'ember',
