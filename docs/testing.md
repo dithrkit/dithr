@@ -222,12 +222,10 @@ DTR_EDITOR_PERF=1 ctest --test-dir build/release -R test_editor_ui -V | grep PER
 
 ## Coverage
 
-CI enforces a minimum line-coverage threshold of **65 %**. The threshold
+CI enforces a minimum line-coverage threshold of **85 %**. The threshold
 is set deliberately below 100 % to account for code paths that are not
 practical to exercise from unit tests:
 
-- **`#if DEV_BUILD` blocks** (hot reload, file watching) — only compiled
-  in dev builds and exercised manually with running carts.
 - **Defensive error branches** — `SDL_LoadFile` / `js_malloc` failure
   paths and similar OOM/I/O guards.
 - **Platform-specific code paths** — e.g. macOS-only Cocoa shims, Windows
@@ -236,21 +234,23 @@ practical to exercise from unit tests:
   during CI (which uses a baseline x86-64 toolchain), so the SIMD bodies
   themselves often show as uncovered.
 
+The `coverage` preset is a dev build (`DTR_DEV_BUILD`), so hot reload and file
+watching count, and so do their tests, which are empty in other builds. The
+editor's suites count too: they reach much of the host, the input code and the
+JS API.
+
 Raising the gate is welcome — open a PR adding tests for an underserved
 module first, then bump the number in `.github/workflows/ci.yml`.
 
-To collect coverage locally:
+To collect coverage locally, as CI does:
 
 ```bash
-cmake -B build/coverage -G Ninja \
-  -DCMAKE_BUILD_TYPE=Debug \
-  -DDTR_ENABLE_COVERAGE=ON \
-  -DBUILD_SHARED_LIBS=OFF
-
+npm ci --ignore-scripts --prefix packages/editor   # without it the editor's suites are left out
+cmake --preset coverage -G Ninja -DDTR_REQUIRE_EDITOR_UI_TESTS=ON
 cmake --build build/coverage
 
 cd build/coverage
-ctest --output-on-failure
+ctest --output-on-failure --parallel 8
 
 # Collect and view
 lcov --capture --directory . --include '*/src/*' \

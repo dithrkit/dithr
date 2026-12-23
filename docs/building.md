@@ -47,7 +47,7 @@ Every pull request is built and tested on these, in one workflow
 | Linux    | GCC (ASan/UBSan)       | Address + UB sanitizers                    |
 | Linux    | GCC (Scalar)           | SIMD off: scalar fallbacks                 |
 | Linux    | Clang (Debug)          | Ninja, shared libs off                     |
-| Linux    | GCC + lcov             | Line coverage ≥ 65 %                       |
+| Linux    | GCC + lcov             | Line coverage ≥ 85 %                       |
 | macOS    | AppleClang (Universal) | arm64 + x86_64; x86_64 tests under Rosetta |
 | WASM     | Emscripten 5.0.6       | + Playwright browser smoke test            |
 | —        | clang-format-22        | C/H formatting check                       |
@@ -167,11 +167,12 @@ OpenCppCoverage @inputs --export_type html:build/coverage-report
 The report is generated in `build/coverage-report/`. Open `index.html` to view
 it.
 
-On **Linux / macOS**, use the `DTR_ENABLE_COVERAGE` CMake option (requires
-`lcov` and `genhtml`):
+On **Linux / macOS**, use the `coverage` preset (requires `lcov` and
+`genhtml`; `npm ci` is for the editor's suites):
 
 ```bash
-cmake -B build/coverage -G Ninja -DCMAKE_BUILD_TYPE=Debug -DDTR_ENABLE_COVERAGE=ON
+npm ci --ignore-scripts --prefix packages/editor
+cmake --preset coverage -G Ninja
 cmake --build build/coverage
 ctest --test-dir build/coverage --output-on-failure
 lcov --capture --directory build/coverage --include '*/src/*' \
