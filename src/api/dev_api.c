@@ -1664,7 +1664,7 @@ js_dev_game_memory(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
 // ------------------------------------------------------------------
 
 /*
- * What sys.usage gives the game, for every name at once: { max_draw_cmds:
+ * What sys.usage gives the game, for every name at once: { maxDrawCmds:
  * { now, most, limit }, ... }, or null when no game is playing. Measures the
  * game's memory too, so it is not for every frame.
  */

@@ -19,11 +19,11 @@ Use `sys.perf()` to inspect per-frame timings:
 
 ```js
 const p = sys.perf();
-// p.fixed_update_ms — time in _fixedUpdate (sum of all ticks)
-// p.update_ms       — time in _update
-// p.draw_ms         — time in _draw
-// p.cpu             — 0.0–1.0 total budget usage
-// p.markers         — custom perfBegin/perfEnd sections
+// p.fixedUpdateMs — time in _fixedUpdate (sum of all ticks)
+// p.updateMs      — time in _update
+// p.drawMs        — time in _draw
+// p.cpu           — 0.0–1.0 total budget usage
+// p.markers       — custom perfBegin/perfEnd sections
 ```
 
 ## Fixed vs Variable Update

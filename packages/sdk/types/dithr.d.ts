@@ -109,11 +109,11 @@ interface DithrPerfResult {
      */
     cpu: number;
     /** The milliseconds in `_fixedUpdate`. */
-    fixed_update_ms: number;
+    fixedUpdateMs: number;
     /** The milliseconds in `_update`. */
-    update_ms: number;
+    updateMs: number;
     /** The milliseconds in `_draw`. */
-    draw_ms: number;
+    drawMs: number;
     /** The frames in a second. */
     fps: number;
     /** How many frames the game has run. */
@@ -229,8 +229,8 @@ interface DithrGfx {
     font(
         sx?: number,
         sy?: number,
-        char_w?: number,
-        char_h?: number,
+        charW?: number,
+        charH?: number,
         first?: number,
         count?: number,
     ): void;
@@ -239,7 +239,7 @@ interface DithrGfx {
     /**
      * Draw sprite `idx` with its top-left corner at x, y. Sprites are counted from 0, along each
      * row of the sheet. `w` and `h` draw a block of that many sprites, 1 by 1 unless given.
-     * `flip_x` mirrors it left to right, and `flip_y` upside down.
+     * `flipX` mirrors it left to right, and `flipY` upside down.
      */
     spr(
         idx?: number,
@@ -247,12 +247,12 @@ interface DithrGfx {
         y?: number,
         w?: number,
         h?: number,
-        flip_x?: boolean,
-        flip_y?: boolean,
+        flipX?: boolean,
+        flipY?: boolean,
     ): void;
     /**
      * Draw many sprites in one call, which is faster than a `spr` for each. `data` has five numbers
-     * for a sprite: `idx, x, y, flip_x, flip_y`. `count` is how many sprites to draw, all of them
+     * for a sprite: `idx, x, y, flipX, flipY`. `count` is how many sprites to draw, all of them
      * unless given. An `Int32Array` itself rounds what is put in it toward 0: put in
      * `math.flr(x)` where x can be less than 0.
      */
@@ -289,19 +289,19 @@ interface DithrGfx {
      */
     sprRot(idx?: number, x?: number, y?: number, angle?: number, cx?: number, cy?: number): void;
     /**
-     * Draw sprite `idx` turned and scaled. `rot_x, rot_y` is where one pixel to the right in the
+     * Draw sprite `idx` turned and scaled. `rotX, rotY` is where one pixel to the right in the
      * sprite goes: 1, 0 draws it as it is, 2, 0 twice as large, and 0, 1 turned a quarter
-     * clockwise. `origin_x, origin_y` is the point of the sprite that goes to x, y, its top-left
+     * clockwise. `originX, originY` is the point of the sprite that goes to x, y, its top-left
      * corner unless given.
      */
     sprAffine(
         idx?: number,
         x?: number,
         y?: number,
-        origin_x?: number,
-        origin_y?: number,
-        rot_x?: number,
-        rot_y?: number,
+        originX?: number,
+        originY?: number,
+        rotX?: number,
+        rotY?: number,
     ): void;
 
     // Indexed tilemap
@@ -441,8 +441,8 @@ interface DithrGfx {
         y: number,
         w?: number,
         h?: number,
-        flip_x?: boolean,
-        flip_y?: boolean,
+        flipX?: boolean,
+        flipY?: boolean,
     ): void;
     /** Put a part of the sprite sheet in the list, as `sspr` draws it. */
     dlSspr(
@@ -485,10 +485,10 @@ interface DithrGfx {
         idx: number,
         x: number,
         y: number,
-        origin_x?: number,
-        origin_y?: number,
-        rot_x?: number,
-        rot_y?: number,
+        originX?: number,
+        originY?: number,
+        rotX?: number,
+        rotY?: number,
     ): void;
 }
 
@@ -599,7 +599,7 @@ interface DithrMap {
     layerObjects(idx: number, slot?: number): DithrMapObject[];
     /**
      * Add an object to a layer of objects. Returns its index in the layer, or -1 if it could not,
-     * as when the layer holds 2048 already (`sys.limit("max_map_objects")`). It does not check that
+     * as when the layer holds 2048 already (`sys.limit("maxMapObjects")`). It does not check that
      * the layer is one of objects.
      */
     addObject(layerIdx: number, obj: Partial<DithrMapObject>, slot?: number): number;
@@ -809,13 +809,16 @@ interface DithrPad {
     count(): number;
     /** The name of the gamepad, as the system gives it. */
     name(index?: number): string;
-    /** How far a stick moves before it counts, 0.15 at the start. With `value` it is set first. */
-    deadzone(value?: number, index?: number): number;
+    /** How far a stick moves before it counts, 0.15 at the start. */
+    deadzone(index?: number): number;
+    /** Set how far a stick moves before it counts, 0 to 1. */
+    setDeadzone(value: number, index?: number): void;
     /**
-     * Shake the gamepad. `lo` and `hi` are how strong its slow and its fast motor turn, 0 to 65535,
-     * which is what they are unless given. `duration` is in milliseconds, 200 unless given.
+     * Shake the gamepad. `lo` and `hi` are how strong its slow and its fast motor turn, 0 to 1, and 1
+     * unless given. `seconds` is 0.2 unless given. With more than 60 it only warns, as those are
+     * likely milliseconds.
      */
-    rumble(index?: number, lo?: number, hi?: number, duration?: number): void;
+    rumble(lo?: number, hi?: number, seconds?: number, index?: number): void;
 
     // Button constants
     readonly UP: number;
@@ -952,10 +955,11 @@ interface DithrSfx {
     /** Whether `channel` is playing; -1 (default) checks the channels the music is not using. */
     playing(channel?: number): boolean;
     /**
-     * How loud the sounds are, 0 to 1: everything but the music, also what `synth` plays. With
-     * `vol` it is set first. `sys.volume` makes all of it quieter.
+     * How loud the sounds are, 0 to 1: everything but the music, also what `synth` plays.
      */
-    volume(vol?: number): number;
+    volume(): number;
+    /** Set how loud the sounds are, 0 to 1. `sys.setVolume` is for the music too. */
+    setVolume(vol: number): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -1009,11 +1013,13 @@ interface DithrMus {
      * channel the music is not using are not muted.
      */
     mute(channel: number, muted?: boolean): void;
+    /** How loud the music is, 0 to 1. */
+    volume(): number;
     /**
-     * How loud the music is, 0 to 1. With `vol` it is set first. At 0 it plays on silently.
-     * `sys.volume` makes it quieter together with the sounds.
+     * Set how loud the music is, 0 to 1. At 0 it plays on silently. `sys.setVolume` is for the
+     * sounds too.
      */
-    volume(vol?: number): number;
+    setVolume(vol: number): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -1200,11 +1206,13 @@ interface DithrSys {
     setTargetUps(ups: number): void;
 
     // Audio
+    /** How loud everything is, 0 to 1. */
+    volume(): number;
     /**
-     * How loud everything is, 0 to 1. With `vol` it is set first. `sfx.volume` and `mus.volume`
-     * are for the sounds and the music alone.
+     * Set how loud everything is, 0 to 1. `sfx.setVolume` and `mus.setVolume` are for the sounds and
+     * the music alone.
      */
-    volume(vol?: number): number;
+    setVolume(vol: number): void;
 
     // Display
     /** Framebuffer width; with display.scaleMode "expand" it follows the window (sys:resize). */
@@ -1217,7 +1225,7 @@ interface DithrSys {
      */
     windowSize(): { width: number; height: number };
     /** Change the size of the window. Returns false if it could not, as on the web. */
-    windowSize(width: number, height: number): boolean;
+    setWindowSize(width: number, height: number): boolean;
 
     // Identity
     /** The version of dithr. */
@@ -1238,20 +1246,17 @@ interface DithrSys {
     quit(): void;
     /** Start the game from the beginning. */
     restart(): void;
-    /**
-     * Whether the game has the whole screen. With `enabled` it is set first, but not on the web.
-     */
-    fullscreen(enabled?: boolean): boolean;
+    /** Whether the game has the whole screen. */
+    fullscreen(): boolean;
     /**
      * Give the game the whole screen, or put it back in its window. On the web it does nothing.
      */
     setFullscreen(enabled: boolean): void;
     /**
-     * Whether the window waits for the display's refresh before showing a
-     * frame, after setting it when `enabled` is given. Starts from
+     * Whether the window waits for the display's refresh before showing a frame. Starts from
      * `display.vsync` in cart.json. Always true on the web.
      */
-    vsync(enabled?: boolean): boolean;
+    vsync(): boolean;
     /** Ask for the window to wait for the display's refresh, or not. */
     setVsync(enabled: boolean): void;
 
@@ -1307,21 +1312,21 @@ interface DithrSys {
      */
     config(path?: string): unknown;
     /**
-     * One of dithr's limits, such as `"max_sprites"`, `"max_maps"`, `"max_map_size"`,
-     * `"max_map_layers"`, `"max_map_objects"`, `"max_fonts"`, `"palette_size"`, or one that
-     * `usage` counts: `"max_draw_cmds"`, `"max_tweens"`, `"max_particles"`, `"max_save_keys"` or
-     * `"max_save_value"`.
+     * One of dithr's limits, such as `"maxSprites"`, `"maxMaps"`, `"maxMapSize"`,
+     * `"maxMapLayers"`, `"maxMapObjects"`, `"maxFonts"`, `"paletteSize"`, or one that
+     * `usage` counts: `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"` or
+     * `"maxSaveValue"`.
      */
     limit(key: DithrLimit): number;
     /**
-     * How much of a limit the game uses while it runs, and the most it has: `"max_draw_cmds"`
-     * (sprites in one `dlBegin` to `dlEnd` list), `"max_tweens"` (running at once),
-     * `"max_particles"` (alive at once), `"max_save_keys"` (names `cart.save` keeps),
-     * `"max_save_value"` (bytes of the longest value it keeps) or `"js_heap_mb"` (the memory the
+     * How much of a limit the game uses while it runs, and the most it has: `"maxDrawCmds"`
+     * (sprites in one `dlBegin` to `dlEnd` list), `"maxTweens"` (running at once),
+     * `"maxParticles"` (alive at once), `"maxSaveKeys"` (names `cart.save` keeps),
+     * `"maxSaveValue"` (bytes of the longest value it keeps) or `"jsHeapMB"` (the memory the
      * game's code holds, in MiB, of cart.json's `runtime.memoryLimitMB`: measured on the call,
-     * so not for every frame). Undefined for any other name.
+     * so not for every frame).
      */
-    usage(key: string): DithrUsage | undefined;
+    usage(key: DithrUsageKey): DithrUsage;
 
     // Profiling
     /** How long the last frame took, part by part, and the times of your own from `perfBegin`. */
@@ -1406,10 +1411,15 @@ type DithrFontStyle = "regular" | "bold" | "italic" | "bold italic";
 /** The name of one of dithr's limits, for `sys.limit`. */
 // prettier-ignore
 type DithrLimit =
-    | "fb_width" | "fb_height" | "palette_size" | "max_sprites" | "max_maps" | "max_map_size"
-    | "max_map_layers" | "max_map_objects" | "max_fonts" | "max_font_size" | "max_channels"
-    | "max_draw_cmds" | "max_tweens" | "max_particles" | "max_save_keys" | "max_save_value"
-    | "js_heap_mb" | "js_stack_kb" | "targetFps";
+    | "fbWidth" | "fbHeight" | "paletteSize" | "maxSprites" | "maxMaps" | "maxMapSize"
+    | "maxMapLayers" | "maxMapObjects" | "maxFonts" | "maxFontSize" | "maxChannels"
+    | "maxDrawCmds" | "maxTweens" | "maxParticles" | "maxSaveKeys" | "maxSaveValue"
+    | "jsHeapMB" | "jsStackKB";
+
+/** The name of a limit that the game can come near as it runs, for `sys.usage`. */
+// prettier-ignore
+type DithrUsageKey =
+    | "maxDrawCmds" | "maxTweens" | "maxParticles" | "maxSaveKeys" | "maxSaveValue" | "jsHeapMB";
 
 /** Direction a `ui.layout` node lays its children out in. */
 // prettier-ignore
@@ -1759,7 +1769,7 @@ interface DithrTweenStepConfig {
 }
 
 /**
- * Numbers that go from one value to another over time. Call `tween.tick(dt)` once in each
+ * Numbers that go from one value to another over time. Call `tween.update()` once in each
  * `_update`. There are 256 at once, and 16 sequences and parallels. One past that does not start:
  * its id is -1, and it counts as done at once.
  */
@@ -1770,25 +1780,25 @@ interface DithrTween {
      * what it returns is a Promise for its end.
      */
     start(from: number, to: number, dur: number, ease?: string, delay?: number): DithrTweenHandle;
-    /** Move every tween on by `dt` seconds. Call it once in each `_update`. */
-    tick(dt: number): void;
+    /** Move every tween on by `dt` seconds, `sys.delta()` unless given. Call it in each `_update`. */
+    update(dt?: number): void;
     /**
      * The number a tween is at now, or the step that a sequence is at. For a parallel, use `vals`.
      * `defaultVal`, 0 unless given, is for a tween that is no more.
      */
-    val(handle_or_id: DithrTweenHandle | number, defaultVal?: number): number;
+    val(handle: DithrTweenHandle | number, defaultVal?: number): number;
     /**
      * The numbers that all the steps of a parallel or a sequence are at, in the order they were
      * given: `const [x, y] = tween.vals(move)`. An empty list for one that is no more.
      */
-    vals(handle_or_id: DithrTweenHandle | number): number[];
+    vals(handle: DithrTweenHandle | number): number[];
     /**
      * Whether a tween has reached its end, or was canceled. A sequence and a parallel have when all
      * their steps have.
      */
-    done(handle_or_id: DithrTweenHandle | number): boolean;
+    done(handle: DithrTweenHandle | number): boolean;
     /** Stop a tween, a sequence or a parallel. Its Promise is rejected. */
-    cancel(handle_or_id: DithrTweenHandle | number): void;
+    cancel(handle: DithrTweenHandle | number): void;
     /** Stop every tween. */
     cancelAll(): void;
     /**
@@ -1801,12 +1811,6 @@ interface DithrTween {
     sequence(steps: DithrTweenStepConfig[]): DithrTweenHandle;
     /** Run up to 8 tweens at the same time. Read the numbers with `vals`. */
     parallel(steps: DithrTweenStepConfig[]): DithrTweenHandle;
-    /** The same as `val`, which takes a sequence too. */
-    seqVal(handle_or_id: DithrTweenHandle | number): number;
-    /** The same as `done`, which takes a sequence too. */
-    seqDone(handle_or_id: DithrTweenHandle | number): boolean;
-    /** The same as `cancel`, which takes a sequence too. */
-    seqCancel(handle_or_id: DithrTweenHandle | number): void;
 }
 
 // ---------------------------------------------------------------------------

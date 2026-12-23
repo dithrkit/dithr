@@ -43,21 +43,33 @@ static JSValue js_sfx_playing(JSContext *ctx, JSValueConst this_val, int argc, J
     return JS_NewBool(ctx, dtr_synth_sfx_playing(SYNTH(ctx), prv_channel_arg(ctx, argc, argv, 0)));
 }
 
-// sfx.volume(vol?) → how loud the sounds are, 0 to 1
+// sfx.volume() → how loud the sounds are, 0 to 1
 static JSValue js_sfx_volume(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    if (dtr_api_has_arg(argc, argv, 0)) {
+        dtr_api_warn_old(ctx, DTR_OLD_SFX_VOLUME);
+    }
+    return JS_NewFloat64(ctx, (double)dtr_synth_volume(SYNTH(ctx), false));
+}
+
+// sfx.setVolume(vol)
+static JSValue
+js_sfx_set_volume(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
     if (dtr_api_has_arg(argc, argv, 0)) {
         dtr_synth_set_volume(SYNTH(ctx), false, (float)dtr_api_opt_float(ctx, argc, argv, 0, 1.0));
     }
-    return JS_NewFloat64(ctx, (double)dtr_synth_volume(SYNTH(ctx), false));
+    return JS_UNDEFINED;
 }
 
 static const JSCFunctionListEntry js_sfx_funcs[] = {
     JS_CFUNC_DEF("play", 2, js_sfx_play),
     JS_CFUNC_DEF("stop", 1, js_sfx_stop),
     JS_CFUNC_DEF("playing", 1, js_sfx_playing),
-    JS_CFUNC_DEF("volume", 1, js_sfx_volume),
+    JS_CFUNC_DEF("volume", 0, js_sfx_volume),
+    JS_CFUNC_DEF("setVolume", 1, js_sfx_set_volume),
 };
 
 void dtr_sfx_api_register(JSContext *ctx, JSValue global)

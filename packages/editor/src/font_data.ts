@@ -84,7 +84,7 @@ export function nameWrong(name: string): string {
 
 /** The most fonts a cart has. */
 export function fontsMax(): number {
-    return sys.limit('max_fonts');
+    return sys.limit('maxFonts');
 }
 
 // ─── The engine ──────────────────────────────────────────────────────────────

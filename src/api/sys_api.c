@@ -285,24 +285,12 @@ static JSValue
 js_sys_fullscreen(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t *con;
-#ifndef __EMSCRIPTEN__
-    bool fs;
-#endif
 
     (void)this_val;
-    con = dtr_api_get_console(ctx);
-
-#ifdef __EMSCRIPTEN__
-    (void)argc;
-    (void)argv;
-#else
     if (dtr_api_has_arg(argc, argv, 0)) {
-        fs = JS_ToBool(ctx, argv[0]);
-        if (!dtr_host_set_fullscreen(con->host, con, fs) && prv_owns_window(con)) {
-            SDL_Log("Failed to change fullscreen mode: %s", SDL_GetError());
-        }
+        dtr_api_warn_old(ctx, DTR_OLD_FULLSCREEN);
     }
-#endif
+    con = dtr_api_get_console(ctx);
     return JS_NewBool(ctx, dtr_host_fullscreen(con->host, con));
 }
 
@@ -334,10 +322,10 @@ static JSValue js_sys_vsync(JSContext *ctx, JSValueConst this_val, int argc, JSV
     dtr_console_t *con;
 
     (void)this_val;
-    con = dtr_api_get_console(ctx);
-    if (argc >= 1 && !JS_IsUndefined(argv[0])) {
-        dtr_host_set_vsync(con->host, con, JS_ToBool(ctx, argv[0]) != 0);
+    if (dtr_api_has_arg(argc, argv, 0)) {
+        dtr_api_warn_old(ctx, DTR_OLD_VSYNC);
     }
+    con = dtr_api_get_console(ctx);
     return JS_NewBool(ctx, dtr_host_vsync(con->host, con));
 }
 
@@ -355,27 +343,35 @@ static JSValue
 js_sys_window_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_console_t *con;
+    JSValue        size;
+    int32_t        width;
+    int32_t        height;
+
+    (void)this_val;
+    if (dtr_api_arg_count(argc, argv) > 0) {
+        dtr_api_warn_old(ctx, DTR_OLD_WINDOW_SIZE);
+    }
+
+    // Without a window, the size cart.json asks for
+    con    = dtr_api_get_console(ctx);
+    width  = con->cart->display.window_width;
+    height = con->cart->display.window_height;
+    if (con->host != NULL) {
+        dtr_host_window_size(con->host, con, &width, &height);
+    }
+    size = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, size, "width", JS_NewInt32(ctx, width));
+    JS_SetPropertyStr(ctx, size, "height", JS_NewInt32(ctx, height));
+    return size;
+}
+
+static JSValue
+js_sys_set_window_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t *con;
 
     (void)this_val;
     con = dtr_api_get_console(ctx);
-
-    if (dtr_api_arg_count(argc, argv) == 0) {
-        JSValue size;
-        int32_t width;
-        int32_t height;
-
-        // Without a window, the size cart.json asks for
-        width  = con->cart->display.window_width;
-        height = con->cart->display.window_height;
-        if (con->host != NULL) {
-            dtr_host_window_size(con->host, con, &width, &height);
-        }
-        size = JS_NewObject(ctx);
-        JS_SetPropertyStr(ctx, size, "width", JS_NewInt32(ctx, width));
-        JS_SetPropertyStr(ctx, size, "height", JS_NewInt32(ctx, height));
-        return size;
-    }
-
     return JS_NewBool(ctx,
                       dtr_host_set_window_size(con->host,
                                                con,
@@ -475,39 +471,37 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
     usage  = dtr_usage_find(key);
 
     if (key != NULL) {
-        if (SDL_strcmp(key, "fb_width") == 0) {
+        if (SDL_strcmp(key, "fbWidth") == 0) {
             result = JS_NewInt32(ctx, dtr_api_get_console(ctx)->fb_width);
-        } else if (SDL_strcmp(key, "fb_height") == 0) {
+        } else if (SDL_strcmp(key, "fbHeight") == 0) {
             result = JS_NewInt32(ctx, dtr_api_get_console(ctx)->fb_height);
-        } else if (SDL_strcmp(key, "palette_size") == 0) {
+        } else if (SDL_strcmp(key, "paletteSize") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_PALETTE_SIZE);
-        } else if (SDL_strcmp(key, "max_sprites") == 0) { // NOLINT(bugprone-branch-clone)
+        } else if (SDL_strcmp(key, "maxSprites") == 0) { // NOLINT(bugprone-branch-clone)
             result = JS_NewInt32(ctx, CONSOLE_MAX_SPRITES);
-        } else if (SDL_strcmp(key, "max_maps") == 0) { // NOLINT(bugprone-branch-clone)
+        } else if (SDL_strcmp(key, "maxMaps") == 0) { // NOLINT(bugprone-branch-clone)
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAPS);
-        } else if (SDL_strcmp(key, "max_map_size") == 0) {
+        } else if (SDL_strcmp(key, "maxMapSize") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAP_SIZE);
-        } else if (SDL_strcmp(key, "max_map_layers") == 0) {
+        } else if (SDL_strcmp(key, "maxMapLayers") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAP_LAYERS);
-        } else if (SDL_strcmp(key, "max_map_objects") == 0) { // NOLINT(bugprone-branch-clone)
+        } else if (SDL_strcmp(key, "maxMapObjects") == 0) { // NOLINT(bugprone-branch-clone)
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAP_OBJECTS);
-        } else if (SDL_strcmp(key, "max_fonts") == 0) {
+        } else if (SDL_strcmp(key, "maxFonts") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_MAX_FONTS);
-        } else if (SDL_strcmp(key, "max_font_size") == 0) {
+        } else if (SDL_strcmp(key, "maxFontSize") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_MAX_FONT_SIZE);
-        } else if (SDL_strcmp(key, "max_channels") == 0) {
+        } else if (SDL_strcmp(key, "maxChannels") == 0) {
             result = JS_NewInt32(ctx, DTR_SYNTH_CHANNELS);
         } else if (usage >= 0 && usage != DTR_USAGE_HEAP) {
             // The pools sys.usage counts: draw commands, tweens, particles, saved names, bytes
             result = JS_NewInt32(
                 ctx,
                 (int32_t)dtr_console_usage_limit(dtr_api_get_console(ctx), (dtr_usage_key_t)usage));
-        } else if (SDL_strcmp(key, "js_heap_mb") == 0) {
+        } else if (SDL_strcmp(key, "jsHeapMB") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_JS_HEAP_MB);
-        } else if (SDL_strcmp(key, "js_stack_kb") == 0) {
+        } else if (SDL_strcmp(key, "jsStackKB") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_JS_STACK_KB);
-        } else if (SDL_strcmp(key, "targetFps") == 0) {
-            result = JS_NewInt32(ctx, CONSOLE_TARGET_FPS);
         }
         JS_FreeCString(ctx, key);
     }
@@ -516,10 +510,10 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
 
 /*
  * sys.usage(key): { now, most, limit } for a limit the game uses while it runs,
- * by the name sys.limit takes for it, or undefined. The limit of "js_heap_mb" is
+ * by the name sys.limit takes for it, or undefined. The limit of "jsHeapMB" is
  * the cart's own, where sys.limit gives the engine's default. `most` is the most since the
  * game started, or since its code was last reloaded; past `limit` when
- * something was refused or dropped. Memory ("js_heap_mb", in MiB, of the
+ * something was refused or dropped. Memory ("jsHeapMB", in MiB, of the
  * cart's runtime.memoryLimitMB) is measured on the call, which walks all the
  * game holds: not a call for every frame.
  */
@@ -563,16 +557,22 @@ static JSValue js_sys_usage(JSContext *ctx, JSValueConst this_val, int argc, JSV
 
 static JSValue js_sys_volume(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    dtr_console_t *con;
-
     (void)this_val;
-    con = dtr_api_get_console(ctx);
-
     if (dtr_api_has_arg(argc, argv, 0)) {
-        float vol = (float)dtr_api_opt_float(ctx, argc, argv, 0, 1.0);
-        dtr_audio_set_master_volume(con->audio, vol);
+        dtr_api_warn_old(ctx, DTR_OLD_SYS_VOLUME);
     }
-    return JS_NewFloat64(ctx, (double)dtr_audio_get_master_volume(con->audio));
+    return JS_NewFloat64(ctx, (double)dtr_audio_get_master_volume(dtr_api_get_console(ctx)->audio));
+}
+
+static JSValue
+js_sys_set_volume(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    if (dtr_api_has_arg(argc, argv, 0)) {
+        dtr_audio_set_master_volume(dtr_api_get_console(ctx)->audio,
+                                    (float)dtr_api_opt_float(ctx, argc, argv, 0, 1.0));
+    }
+    return JS_UNDEFINED;
 }
 
 // ---- Function list ----------------------------------------------------
@@ -591,10 +591,9 @@ static JSValue js_sys_perf(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     obj = JS_NewObject(ctx);
     JS_SetPropertyStr(
         ctx, obj, "cpu", JS_NewFloat64(ctx, (double)(con->delta * (float)con->target_fps)));
-    JS_SetPropertyStr(
-        ctx, obj, "fixed_update_ms", JS_NewFloat64(ctx, (double)con->fixed_update_ms));
-    JS_SetPropertyStr(ctx, obj, "update_ms", JS_NewFloat64(ctx, (double)con->update_ms));
-    JS_SetPropertyStr(ctx, obj, "draw_ms", JS_NewFloat64(ctx, (double)con->draw_ms));
+    JS_SetPropertyStr(ctx, obj, "fixedUpdateMs", JS_NewFloat64(ctx, (double)con->fixed_update_ms));
+    JS_SetPropertyStr(ctx, obj, "updateMs", JS_NewFloat64(ctx, (double)con->update_ms));
+    JS_SetPropertyStr(ctx, obj, "drawMs", JS_NewFloat64(ctx, (double)con->draw_ms));
     JS_SetPropertyStr(
         ctx, obj, "fps", JS_NewFloat64(ctx, 1.0 / (con->delta > 0.0f ? con->delta : 0.016f)));
     JS_SetPropertyStr(ctx, obj, "frame", JS_NewFloat64(ctx, (double)con->frame_count));
@@ -1278,11 +1277,12 @@ static const JSCFunctionListEntry js_sys_funcs[] = {
     JS_CFUNC_DEF("error", 1, js_sys_error),
     JS_CFUNC_DEF("quit", 0, js_sys_quit),
     JS_CFUNC_DEF("restart", 0, js_sys_restart),
-    JS_CFUNC_DEF("fullscreen", 1, js_sys_fullscreen),
+    JS_CFUNC_DEF("fullscreen", 0, js_sys_fullscreen),
     JS_CFUNC_DEF("setFullscreen", 1, js_sys_set_fullscreen),
-    JS_CFUNC_DEF("vsync", 1, js_sys_vsync),
+    JS_CFUNC_DEF("vsync", 0, js_sys_vsync),
     JS_CFUNC_DEF("setVsync", 1, js_sys_set_vsync),
-    JS_CFUNC_DEF("windowSize", 2, js_sys_window_size),
+    JS_CFUNC_DEF("windowSize", 0, js_sys_window_size),
+    JS_CFUNC_DEF("setWindowSize", 2, js_sys_set_window_size),
     JS_CFUNC_DEF("config", 1, js_sys_config),
     JS_CFUNC_DEF("limit", 1, js_sys_limit),
     JS_CFUNC_DEF("usage", 1, js_sys_usage),
@@ -1290,7 +1290,8 @@ static const JSCFunctionListEntry js_sys_funcs[] = {
     JS_CFUNC_DEF("perfBegin", 1, js_sys_perf_begin),
     JS_CFUNC_DEF("perfEnd", 1, js_sys_perf_end),
     JS_CFUNC_DEF("textInput", 1, js_sys_text_input),
-    JS_CFUNC_DEF("volume", 1, js_sys_volume),
+    JS_CFUNC_DEF("volume", 0, js_sys_volume),
+    JS_CFUNC_DEF("setVolume", 1, js_sys_set_volume),
     JS_CFUNC_DEF("clipboardGet", 0, js_sys_clipboard_get),
     JS_CFUNC_DEF("clipboardSet", 1, js_sys_clipboard_set),
     JS_CFUNC_DEF("readFile", 1, js_sys_read_file),

@@ -213,6 +213,36 @@ dtr_api_save_file(JSContext *ctx, const char *what, const char *rel, const char 
 void dtr_api_warn(JSContext *ctx, SDL_PRINTF_FORMAT_STRING const char *fmt, ...)
     SDL_PRINTF_VARARG_FUNC(2);
 
+/** What pad.rumble asks of a gamepad, as SDL takes it */
+typedef struct dtr_pad_rumble {
+    int32_t  index;
+    uint16_t low;
+    uint16_t high;
+    uint32_t duration_ms;
+} dtr_pad_rumble_t;
+
+/**
+ * \brief           Read the arguments of pad.rumble
+ * \return          false for a call made as 0.14 took it, which is warned of
+ */
+bool dtr_pad_rumble_args(JSContext *ctx, int argc, JSValueConst *argv, dtr_pad_rumble_t *out);
+
+/** The calls that dithr 0.14 took in another way, which would now do nothing without a word */
+typedef enum dtr_api_old_call {
+    DTR_OLD_SYS_VOLUME,
+    DTR_OLD_SFX_VOLUME,
+    DTR_OLD_MUS_VOLUME,
+    DTR_OLD_FULLSCREEN,
+    DTR_OLD_VSYNC,
+    DTR_OLD_WINDOW_SIZE,
+    DTR_OLD_DEADZONE,
+    DTR_OLD_RUMBLE,
+    DTR_OLD_CALL_COUNT
+} dtr_api_old_call_t;
+
+/** \brief Say, once a run, what to write in place of a call made the old way */
+void dtr_api_warn_old(JSContext *ctx, dtr_api_old_call_t call);
+
 // Per-namespace registration functions
 void dtr_gfx_api_register(JSContext *ctx, JSValue global);
 void dtr_map_api_register(JSContext *ctx, JSValue global);

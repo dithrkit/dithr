@@ -93,8 +93,9 @@ typedef struct dtr_console {
     dtr_tween_t           tween;
     dtr_tween_promises_t *tween_promises; // Promise callbacks of the tweens (tween_api.c)
     dtr_particles_t      *particles;
-    dtr_usage_t           usage;    // How much of each limit the game uses (sys.usage)
-    uint32_t              usage_kv; // The cart's kv_edits the save counts were made from
+    dtr_usage_t           usage;     // How much of each limit the game uses (sys.usage)
+    uint32_t              usage_kv;  // The cart's kv_edits the save counts were made from
+    uint32_t              old_calls; // Which old calls it was told of, a bit each
     dtr_ui_t             *ui;
     dtr_ui_pointer_t      ui_pointer;         /**< Which rect holds each mouse button (ui.press) */
     char   text_typed[DTR_UI_TEXT_TYPED_MAX]; /**< UTF-8 text typed this frame (ui.textField) */

@@ -77,12 +77,12 @@ export const LIMIT_NAMES: Record<LimitKind, string> = {
 
 /** What the game reaches of each, by the name sys.usage gives it. */
 export const GAME_LIMITS: readonly (readonly [DevUsageName, GameLimitKind])[] = [
-    ['max_draw_cmds', 'drawList'],
-    ['max_tweens', 'tweens'],
-    ['max_particles', 'particles'],
-    ['max_save_keys', 'saveKeys'],
-    ['max_save_value', 'saveValue'],
-    ['js_heap_mb', 'memory'],
+    ['maxDrawCmds', 'drawList'],
+    ['maxTweens', 'tweens'],
+    ['maxParticles', 'particles'],
+    ['maxSaveKeys', 'saveKeys'],
+    ['maxSaveValue', 'saveValue'],
+    ['jsHeapMB', 'memory'],
 ];
 
 /** How a limit is. */

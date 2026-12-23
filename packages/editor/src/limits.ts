@@ -78,9 +78,9 @@ let gameAt = -GAME_EVERY;
 
 /** Count the maps: how many, and the largest, the most layers and the fullest object layer. */
 function countMaps(): MapCounts {
-    const size: LimitCount = { kind: 'mapSize', used: 0, most: sys.limit('max_map_size') };
-    const layers: LimitCount = { kind: 'layers', used: 0, most: sys.limit('max_map_layers') };
-    const objects: LimitCount = { kind: 'objects', used: 0, most: sys.limit('max_map_objects') };
+    const size: LimitCount = { kind: 'mapSize', used: 0, most: sys.limit('maxMapSize') };
+    const layers: LimitCount = { kind: 'layers', used: 0, most: sys.limit('maxMapLayers') };
+    const objects: LimitCount = { kind: 'objects', used: 0, most: sys.limit('maxMapObjects') };
     const slots = { mapSize: -1, layers: -1, objects: -1 };
     let maps = 0;
 
@@ -137,7 +137,7 @@ function countRest(): LimitCount[] {
     return [
         { kind: 'sounds', used: sounds, most: NUM_SFX },
         { kind: 'patterns', used: patterns().filter(hasSound).length, most: NUM_PATTERNS },
-        { kind: 'fonts', used: fontList().length, most: sys.limit('max_fonts') },
+        { kind: 'fonts', used: fontList().length, most: sys.limit('maxFonts') },
         { kind: 'buttons', used: buttons, most: MAX_BUTTONS },
     ];
 }
@@ -215,7 +215,7 @@ function count(frame: number): void {
     const sprites: LimitCount = {
         kind: 'sprites',
         used: sheetTileCount(),
-        most: sys.limit('max_sprites'),
+        most: sys.limit('maxSprites'),
     };
     if (
         changed ||
@@ -227,7 +227,7 @@ function count(frame: number): void {
         const maps = ofMaps;
         counts = [
             sprites,
-            { kind: 'maps', used: maps?.maps ?? 0, most: sys.limit('max_maps') },
+            { kind: 'maps', used: maps?.maps ?? 0, most: sys.limit('maxMaps') },
             ...(maps ? [maps.size, maps.layers, maps.objects] : []),
             ...rest,
             size,

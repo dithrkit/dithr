@@ -82,7 +82,7 @@ let level = VOLUME_MOST;
 export function initSound(): void {
     musicOn = readMusic();
     level = readVolume(VOLUME_MOST);
-    sys.volume(level / VOLUME_MOST);
+    sys.setVolume(level / VOLUME_MOST);
 }
 
 /** How loud the sounds and the music are, from 0 to VOLUME_MOST. */
@@ -93,7 +93,7 @@ export function volume(): number {
 /** Set how loud the game is, and keep the choice. */
 export function setVolume(next: number): void {
     level = next;
-    sys.volume(level / VOLUME_MOST);
+    sys.setVolume(level / VOLUME_MOST);
     keepVolume(level);
 }
 

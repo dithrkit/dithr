@@ -175,16 +175,16 @@ gfx.print("HP: 100", 2, 5, 7);
 
 ### Text
 
-| Function         | Parameters                                   | Returns | Description                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ---------------- | -------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `print`          | `text, x?, y?, col?, scale?`                 | —       | Print a string. Where `x` or `y` is omitted, it is the text cursor's. After printing, the cursor sits at the end of the text, and each `\n` in the text moves it down one line. A call without `\n` does not move to the next line. `scale` (1 to 16, default 1) draws each font pixel as a `scale`×`scale` block; any other value throws a `RangeError`                                                         |
-| `textWidth`      | `text`                                       | `int`   | Pixel width of a string (widest line if multi-line), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                                                                                                           |
-| `textHeight`     | `text`                                       | `int`   | Pixel height of a string (all lines), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                                                                                                                          |
-| `printWrapped`   | `text, x, y, max_w, col?`                    | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                                                                                                                                 |
-| `textWrapHeight` | `text, max_w`                                | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                                                                                                                                       |
-| `font`           | `size, family?, style?`                      | —       | Use the built-in font at a size: `'xs'`, `'sm'`, `'md'`, `'lg'` or `'xl'` (see below). `family` is `'mavee mono'` (the default) or `'mavee'`, which has no `'xs'`. `style` is `'regular'` (the default), `'bold'`, `'italic'` or `'bold italic'`; `'xs'` has only `'regular'`. Any other size, family or style throws a `RangeError` (a `TypeError` if the family or style is not a string), and changes nothing |
-| `font`           | `name, style?`                               | —       | Use one of the cart's own fonts (see [Your own fonts](#your-own-fonts)). A name that no font of the cart has, or a style the font does not have, throws a `RangeError` and changes nothing                                                                                                                                                                                                                       |
-| `font`           | `sx?, sy?, char_w?, char_h?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / char_w` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in font at `xs`                                                                                                           |
+| Function         | Parameters                                 | Returns | Description                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | ------------------------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `print`          | `text, x?, y?, col?, scale?`               | —       | Print a string. Where `x` or `y` is omitted, it is the text cursor's. After printing, the cursor sits at the end of the text, and each `\n` in the text moves it down one line. A call without `\n` does not move to the next line. `scale` (1 to 16, default 1) draws each font pixel as a `scale`×`scale` block; any other value throws a `RangeError`                                                         |
+| `textWidth`      | `text`                                     | `int`   | Pixel width of a string (widest line if multi-line), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                                                                                                           |
+| `textHeight`     | `text`                                     | `int`   | Pixel height of a string (all lines), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                                                                                                                          |
+| `printWrapped`   | `text, x, y, max_w, col?`                  | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                                                                                                                                 |
+| `textWrapHeight` | `text, max_w`                              | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                                                                                                                                       |
+| `font`           | `size, family?, style?`                    | —       | Use the built-in font at a size: `'xs'`, `'sm'`, `'md'`, `'lg'` or `'xl'` (see below). `family` is `'mavee mono'` (the default) or `'mavee'`, which has no `'xs'`. `style` is `'regular'` (the default), `'bold'`, `'italic'` or `'bold italic'`; `'xs'` has only `'regular'`. Any other size, family or style throws a `RangeError` (a `TypeError` if the family or style is not a string), and changes nothing |
+| `font`           | `name, style?`                             | —       | Use one of the cart's own fonts (see [Your own fonts](#your-own-fonts)). A name that no font of the cart has, or a style the font does not have, throws a `RangeError` and changes nothing                                                                                                                                                                                                                       |
+| `font`           | `sx?, sy?, charW?, charH?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / charW` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in font at `xs`                                                                                                            |
 
 ```js
 // Center a label on screen
@@ -271,14 +271,14 @@ gfx.font("xs");
 
 ### Sprites
 
-| Function    | Parameters                                           | Returns | Description                                                                                                                                                                                                                    |
-| ----------- | ---------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `spr`       | `idx?, x?, y?, w?, h?, flip_x?, flip_y?`             | —       | Draw sprite. `w` and `h` are in tiles (default 1). `flip_x`/`flip_y` mirror the sprite                                                                                                                                         |
-| `sprBatch`  | `data, count?`                                       | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`. An `Int32Array` rounds what is put in it toward 0, so put in `math.flr(x)` where `x` can be less than 0. Draws what `spr` draws for each |
-| `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?`             | —       | Stretch-blit a region of the spritesheet. `sw`/`sh` default to 8                                                                                                                                                               |
-| `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`            | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched                                                                            |
-| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`), a point of the sprite. The default is its center                                                                                                           |
-| `sprAffine` | `idx?, x?, y?, origin_x?, origin_y?, rot_x?, rot_y?` | —       | Draw sprite with 2×2 affine transform. `rot_x`/`rot_y` = basis vectors (default identity)                                                                                                                                      |
+| Function    | Parameters                                       | Returns | Description                                                                                                                                                                                                                    |
+| ----------- | ------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `spr`       | `idx?, x?, y?, w?, h?, flipX?, flipY?`           | —       | Draw sprite. `w` and `h` are in tiles (default 1). `flipX`/`flipY` mirror the sprite                                                                                                                                           |
+| `sprBatch`  | `data, count?`                                   | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`. An `Int32Array` rounds what is put in it toward 0, so put in `math.flr(x)` where `x` can be less than 0. Draws what `spr` draws for each |
+| `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?`         | —       | Stretch-blit a region of the spritesheet. `sw`/`sh` default to 8                                                                                                                                                               |
+| `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`        | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched                                                                            |
+| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                 | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`), a point of the sprite. The default is its center                                                                                                           |
+| `sprAffine` | `idx?, x?, y?, originX?, originY?, rotX?, rotY?` | —       | Draw sprite with 2×2 affine transform. `rotX`/`rotY` = basis vectors (default identity)                                                                                                                                        |
 
 ```js
 // Draw a 2×1 tile sprite, flipped horizontally
@@ -397,15 +397,15 @@ games).
 > the objects an object layer holds. Commands beyond this limit are not drawn,
 > and `dlEnd` says so once in the log and in the editor's console.
 
-| Function      | Parameters                                               | Returns | Description                               |
-| ------------- | -------------------------------------------------------- | ------- | ----------------------------------------- |
-| `dlBegin`     |                                                          | —       | Start recording draw commands             |
-| `dlEnd`       |                                                          | —       | Sort by layer, flush all draws, and clear |
-| `dlSpr`       | `layer, idx, x, y, w?, h?, flip_x?, flip_y?`             | —       | Queue a sprite draw at the given layer    |
-| `dlSspr`      | `layer, sx, sy, sw, sh, dx, dy, dw, dh`                  | —       | Queue a stretch-blit at the given layer   |
-| `dlNineSlice` | `layer, sx, sy, sw, sh, dx, dy, dw, dh, border?`         | —       | Queue a nine-slice draw (see `nineSlice`) |
-| `dlSprRot`    | `layer, idx, x, y, angle?, cx?, cy?`                     | —       | Queue a rotated sprite draw               |
-| `dlSprAffine` | `layer, idx, x, y, origin_x?, origin_y?, rot_x?, rot_y?` | —       | Queue an affine sprite draw               |
+| Function      | Parameters                                           | Returns | Description                               |
+| ------------- | ---------------------------------------------------- | ------- | ----------------------------------------- |
+| `dlBegin`     |                                                      | —       | Start recording draw commands             |
+| `dlEnd`       |                                                      | —       | Sort by layer, flush all draws, and clear |
+| `dlSpr`       | `layer, idx, x, y, w?, h?, flipX?, flipY?`           | —       | Queue a sprite draw at the given layer    |
+| `dlSspr`      | `layer, sx, sy, sw, sh, dx, dy, dw, dh`              | —       | Queue a stretch-blit at the given layer   |
+| `dlNineSlice` | `layer, sx, sy, sw, sh, dx, dy, dw, dh, border?`     | —       | Queue a nine-slice draw (see `nineSlice`) |
+| `dlSprRot`    | `layer, idx, x, y, angle?, cx?, cy?`                 | —       | Queue a rotated sprite draw               |
+| `dlSprAffine` | `layer, idx, x, y, originX?, originY?, rotX?, rotY?` | —       | Queue an affine sprite draw               |
 
 ---
 
@@ -436,7 +436,7 @@ games).
 | `layerType`      | `idx, slot?`                              | `string`                | Layer type: `"tilelayer"` or `"objectgroup"`                                                                                                                                                                                                                               |
 | `addObjectLayer` | `name?, slot?`                            | `int`                   | Add an object layer, returns index (-1 on error)                                                                                                                                                                                                                           |
 | `layerObjects`   | `idx, slot?`                              | `object[]`              | All objects in a specific layer                                                                                                                                                                                                                                            |
-| `addObject`      | `layerIdx, obj, slot?`                    | `int`                   | Add an object to a layer, returns object index (-1 on error, or when the layer holds 2048, `sys.limit("max_map_objects")`); `props` (an object) is kept                                                                                                                    |
+| `addObject`      | `layerIdx, obj, slot?`                    | `int`                   | Add an object to a layer, returns object index (-1 on error, or when the layer holds 2048, `sys.limit("maxMapObjects")`); `props` (an object) is kept                                                                                                                      |
 | `removeObject`   | `layerIdx, objIdx, slot?`                 | `bool`                  | Remove an object from a layer (shifts remaining objects)                                                                                                                                                                                                                   |
 | `setObject`      | `layerIdx, objIdx, fields, slot?`         | `bool`                  | Update object fields (name, type, x, y, w, h, gid, props); new `props` (an object) replace all the old ones                                                                                                                                                                |
 | `data`           | `slot?`                                   | `object` or `null`      | Full map data for serialization: `name`, `width`, `height`, `tileW`, `tileH` and `layers`. A tile layer carries its tiles in `data`, with `width` and `height`; an object layer carries `objects`. A map with rooms also has `roomW` and `roomH`, the size of one in tiles |
@@ -634,16 +634,17 @@ if (touch.pressed(0)) {
 Up to 4 gamepads are supported. The `index` parameter (default 0) selects
 which pad to query.
 
-| Function    | Parameters                    | Returns  | Description                                                                      |
-| ----------- | ----------------------------- | -------- | -------------------------------------------------------------------------------- |
-| `btn`       | `button?, index?`             | `bool`   | Is button held?                                                                  |
-| `btnp`      | `button?, index?`             | `bool`   | Was button just pressed?                                                         |
-| `axis`      | `axis?, index?`               | `float`  | Axis value from −1.0 to 1.0                                                      |
-| `connected` | `index?`                      | `bool`   | Is a gamepad connected at this index?                                            |
-| `count`     |                               | `int`    | Number of connected gamepads                                                     |
-| `name`      | `index?`                      | `string` | Controller name                                                                  |
-| `deadzone`  | `value?, index?`              | `float`  | Get or set the deadzone. If `value` is given, sets it. Returns the current value |
-| `rumble`    | `index?, lo?, hi?, duration?` | —        | Trigger rumble. `lo`/`hi` 0–65535, `duration` in ms (default 200)                |
+| Function      | Parameters                   | Returns  | Description                                                                                                                                                                                          |
+| ------------- | ---------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `btn`         | `button?, index?`            | `bool`   | Is button held?                                                                                                                                                                                      |
+| `btnp`        | `button?, index?`            | `bool`   | Was button just pressed?                                                                                                                                                                             |
+| `axis`        | `axis?, index?`              | `float`  | Axis value from −1.0 to 1.0                                                                                                                                                                          |
+| `connected`   | `index?`                     | `bool`   | Is a gamepad connected at this index?                                                                                                                                                                |
+| `count`       |                              | `int`    | Number of connected gamepads                                                                                                                                                                         |
+| `name`        | `index?`                     | `string` | Controller name                                                                                                                                                                                      |
+| `deadzone`    | `index?`                     | `float`  | How far a stick moves before it counts (0.15 at the start)                                                                                                                                           |
+| `setDeadzone` | `value, index?`              | —        | Set the deadzone, 0 to 1                                                                                                                                                                             |
+| `rumble`      | `lo?, hi?, seconds?, index?` | —        | Shake the gamepad. `lo` and `hi` are how strong its slow and its fast motor turn, 0 to 1 (default 1), for `seconds` (default 0.2). With more than 60 it only warns, as those are likely milliseconds |
 
 ### Button constants
 
@@ -666,7 +667,7 @@ player.y += ly * speed;
 if (pad.btnp(pad.A)) player.vy = -4;
 
 // Rumble on hit
-pad.rumble(0, 30000, 60000, 150);
+pad.rumble(0.5, 1, 0.15);
 ```
 
 ---
@@ -784,12 +785,13 @@ Plays the synth sound effects a cart loads from `audio.sfx` in `cart.json`
 (see [Cart Format](cart-format.md#sound-and-music)), or defines with
 `synth.set`. There are four channels, shared with `mus` and `synth`.
 
-| Function  | Parameters         | Returns | Description                                                                                                                                                                                                                                                             |
-| --------- | ------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `play`    | `sound?, channel?` | `int`   | Play a sound effect, by its number (0–255) or its name, and return the channel used, or −1. `channel` −1 (default) picks a channel the music is not using, a silent one if it can. On a channel the music is using, the next pattern or `mus.stop()` cuts the sound off |
-| `stop`    | `channel?`         | —       | Stop a channel. −1 (default) stops every channel the music is not using                                                                                                                                                                                                 |
-| `playing` | `channel?`         | `bool`  | Is the channel playing? −1 (default) checks the channels the music is not using                                                                                                                                                                                         |
-| `volume`  | `vol?`             | `float` | Get or set how loud the sounds are, 0 to 1 (see [Volume](#volume))                                                                                                                                                                                                      |
+| Function    | Parameters         | Returns | Description                                                                                                                                                                                                                                                             |
+| ----------- | ------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `play`      | `sound?, channel?` | `int`   | Play a sound effect, by its number (0–255) or its name, and return the channel used, or −1. `channel` −1 (default) picks a channel the music is not using, a silent one if it can. On a channel the music is using, the next pattern or `mus.stop()` cuts the sound off |
+| `stop`      | `channel?`         | —       | Stop a channel. −1 (default) stops every channel the music is not using                                                                                                                                                                                                 |
+| `playing`   | `channel?`         | `bool`  | Is the channel playing? −1 (default) checks the channels the music is not using                                                                                                                                                                                         |
+| `volume`    |                    | `float` | How loud the sounds are, 0 to 1 (see [Volume](#volume))                                                                                                                                                                                                                 |
+| `setVolume` | `vol`              | —       | Set how loud the sounds are, 0 to 1                                                                                                                                                                                                                                     |
 
 ```js
 // Play the sound named "jump" on any free channel
@@ -831,16 +833,17 @@ the music keeps its tempo whatever the frame rate. `mus.current()` reports
 the new pattern from the frame after it starts. A `mus.set` on the pattern
 that plays next is heard when it starts.
 
-| Function  | Parameters        | Returns  | Description                                                                                                                                       |
-| --------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `play`    | `pattern?`        | `bool`   | Play from a pattern, by its number (0–255) or its name, stopping any music already playing. `false` if that pattern is empty or there is no audio |
-| `stop`    |                   | —        | Stop the music and the channels it was using                                                                                                      |
-| `playing` |                   | `bool`   | Is music playing?                                                                                                                                 |
-| `current` |                   | `int`    | The pattern playing, or −1                                                                                                                        |
-| `set`     | `n, pattern`      | `bool`   | Set pattern `n` (0–255) from `{ sfx, flags }`. `false`, changing nothing, for a bad index or pattern                                              |
-| `get`     | `n`               | `object` | Pattern `n` as `{ sfx, flags }`, or `undefined` for a bad index                                                                                   |
-| `mute`    | `channel, muted?` | —        | Silence one of the four channels of the music (`muted` defaults to `true`), or restore it with `false`                                            |
-| `volume`  | `vol?`            | `float`  | Get or set how loud the music is, 0 to 1 (see [Volume](#volume))                                                                                  |
+| Function    | Parameters        | Returns  | Description                                                                                                                                       |
+| ----------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `play`      | `pattern?`        | `bool`   | Play from a pattern, by its number (0–255) or its name, stopping any music already playing. `false` if that pattern is empty or there is no audio |
+| `stop`      |                   | —        | Stop the music and the channels it was using                                                                                                      |
+| `playing`   |                   | `bool`   | Is music playing?                                                                                                                                 |
+| `current`   |                   | `int`    | The pattern playing, or −1                                                                                                                        |
+| `set`       | `n, pattern`      | `bool`   | Set pattern `n` (0–255) from `{ sfx, flags }`. `false`, changing nothing, for a bad index or pattern                                              |
+| `get`       | `n`               | `object` | Pattern `n` as `{ sfx, flags }`, or `undefined` for a bad index                                                                                   |
+| `mute`      | `channel, muted?` | —        | Silence one of the four channels of the music (`muted` defaults to `true`), or restore it with `false`                                            |
+| `volume`    |                   | `float`  | How loud the music is, 0 to 1 (see [Volume](#volume))                                                                                             |
+| `setVolume` | `vol`             | —        | Set how loud the music is, 0 to 1                                                                                                                 |
 
 A pattern is `{ sfx, flags }`:
 
@@ -877,10 +880,12 @@ mus.mute(1, false);
 
 There are three volumes, each from 0 to 1 and 1 at the start:
 
-- `sys.volume` is for everything.
-- `sfx.volume` is for the sounds: everything but the music, also what
+- `sys.setVolume` is for everything.
+- `sfx.setVolume` is for the sounds: everything but the music, also what
   `synth.play` and `synth.playNote` play.
-- `mus.volume` is for the music.
+- `mus.setVolume` is for the music.
+
+`sys.volume()`, `sfx.volume()` and `mus.volume()` give what they are.
 
 A sound is as loud as `sys.volume` times `sfx.volume`, and the music as loud as
 `sys.volume` times `mus.volume`. A change is heard at once, also in what is playing.
@@ -891,12 +896,12 @@ Each lasts until it is changed. To have a player's choice the next time, keep it
 
 ```js
 function _init() {
-    sfx.volume(Number(cart.load("sound") ?? 1));
-    mus.volume(Number(cart.load("music") ?? 1));
+    sfx.setVolume(Number(cart.load("sound") ?? 1));
+    mus.setVolume(Number(cart.load("music") ?? 1));
 }
 
 function setMusic(vol) {
-    mus.volume(vol);
+    mus.setVolume(vol);
     cart.save("music", String(vol));
 }
 ```
@@ -1082,17 +1087,19 @@ slower frame, or one far from a whole number of frames, is given as measured.
 
 ### Audio
 
-| Function | Parameters | Returns | Description                                                         |
-| -------- | ---------- | ------- | ------------------------------------------------------------------- |
-| `volume` | `vol?`     | `float` | Get or set the volume of everything, 0 to 1 (see [Volume](#volume)) |
+| Function    | Parameters | Returns | Description                                            |
+| ----------- | ---------- | ------- | ------------------------------------------------------ |
+| `volume`    |            | `float` | How loud everything is, 0 to 1 (see [Volume](#volume)) |
+| `setVolume` | `vol`      | —       | Set how loud everything is, 0 to 1                     |
 
 ### Display
 
-| Function     | Parameters        | Returns                   | Description                                                                                  |
-| ------------ | ----------------- | ------------------------- | -------------------------------------------------------------------------------------------- |
-| `width`      |                   | `int`                     | Framebuffer width; changes with the window in expand mode                                    |
-| `height`     |                   | `int`                     | Framebuffer height; changes with the window in expand mode                                   |
-| `windowSize` | `width?, height?` | `{width, height} \| bool` | Get the current window size, or resize the native window; `false` on the web or when invalid |
+| Function        | Parameters      | Returns           | Description                                                  |
+| --------------- | --------------- | ----------------- | ------------------------------------------------------------ |
+| `width`         |                 | `int`             | Framebuffer width; changes with the window in expand mode    |
+| `height`        |                 | `int`             | Framebuffer height; changes with the window in expand mode   |
+| `windowSize`    |                 | `{width, height}` | The size of the window                                       |
+| `setWindowSize` | `width, height` | `bool`            | Resize the native window; `false` on the web or when invalid |
 
 `sys.config()` reports the cart's configured `display.windowWidth` and
 `display.windowHeight`; `sys.windowSize()` reports the window's current size,
@@ -1115,14 +1122,14 @@ which changes when the player resizes it.
 
 ### Lifecycle
 
-| Function        | Parameters | Returns | Description                                  |
-| --------------- | ---------- | ------- | -------------------------------------------- |
-| `quit`          |            | —       | Exit the engine                              |
-| `restart`       |            | —       | Restart the cart                             |
-| `fullscreen`    | `enabled?` | `bool`  | Get or set fullscreen. Returns current state |
-| `setFullscreen` | `enabled`  | —       | Set fullscreen mode                          |
-| `vsync`         | `enabled?` | `bool`  | Get or set vsync. Returns whether it is on   |
-| `setVsync`      | `enabled`  | —       | Set vsync                                    |
+| Function        | Parameters | Returns | Description                                                                      |
+| --------------- | ---------- | ------- | -------------------------------------------------------------------------------- |
+| `quit`          |            | —       | Exit the engine                                                                  |
+| `restart`       |            | —       | Restart the cart                                                                 |
+| `fullscreen`    |            | `bool`  | Whether the game has the whole screen                                            |
+| `setFullscreen` | `enabled`  | —       | Give the game the whole screen, or put it back in its window. Nothing on the web |
+| `vsync`         |            | `bool`  | Whether vsync is on                                                              |
+| `setVsync`      | `enabled`  | —       | Set vsync                                                                        |
 
 With vsync on (the default, from `display.vsync` in cart.json) the window
 shows each frame on the display's refresh, so frames arrive evenly and
@@ -1226,17 +1233,17 @@ entries.
 
 ### Configuration
 
-| Function | Parameters | Returns                 | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| -------- | ---------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config` | `path?`    | `any`                   | Read cart config. Dot-separated path (e.g. `"display.width"`). Only eight paths are known, as `cart.json` names them: `display.width`, `display.height`, `display.windowWidth`, `display.windowHeight`, `timing.fps`, `sprites.tileW`, `sprites.tileH` and `audio.enabled`. Any other path returns `undefined`. No argument returns an object with those values                                                                                                                                                                                                                                                                          |
-| `limit`  | `key`      | `int`                   | Compile-time limit. Keys: `"fb_width"`, `"fb_height"`, `"palette_size"`, `"max_sprites"`, `"max_maps"`, `"max_map_size"`, `"max_map_layers"`, `"max_map_objects"`, `"max_fonts"`, `"max_font_size"`, `"max_channels"`, `"max_draw_cmds"`, `"max_tweens"`, `"max_particles"`, `"max_save_keys"`, `"max_save_value"`, `"js_heap_mb"`, `"js_stack_kb"`, `"targetFps"`. `undefined` for any other key, which the types refuse                                                                                                                                                                                                                |
-| `usage`  | `key`      | `object` or `undefined` | How much of a limit the game uses while it runs: `{now, most, limit}`. `now` is what it uses at the end of the last frame (the draw list: the last list), `most` the most since the game started or its code was last reloaded, and `limit` the most there can be. `most` past `limit` means something was refused or dropped: it counts what was asked for. Keys: `"max_draw_cmds"`, `"max_tweens"`, `"max_particles"`, `"max_save_keys"`, `"max_save_value"` (bytes) and `"js_heap_mb"` (MiB, of `runtime.memoryLimitMB`; measured on the call, which walks all the game holds, so not for every frame). `undefined` for any other key |
+| Function | Parameters | Returns                 | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------- | ---------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `config` | `path?`    | `any`                   | Read cart config. Dot-separated path (e.g. `"display.width"`). Only eight paths are known, as `cart.json` names them: `display.width`, `display.height`, `display.windowWidth`, `display.windowHeight`, `timing.fps`, `sprites.tileW`, `sprites.tileH` and `audio.enabled`. Any other path returns `undefined`. No argument returns an object with those values                                                                                                                                                                                                                                                                |
+| `limit`  | `key`      | `int`                   | Compile-time limit. Keys: `"fbWidth"`, `"fbHeight"`, `"paletteSize"`, `"maxSprites"`, `"maxMaps"`, `"maxMapSize"`, `"maxMapLayers"`, `"maxMapObjects"`, `"maxFonts"`, `"maxFontSize"`, `"maxChannels"`, `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"`, `"maxSaveValue"`, `"jsHeapMB"`, `"jsStackKB"`. `undefined` for any other key, which the types refuse                                                                                                                                                                                                                                                |
+| `usage`  | `key`      | `object` or `undefined` | How much of a limit the game uses while it runs: `{now, most, limit}`. `now` is what it uses at the end of the last frame (the draw list: the last list), `most` the most since the game started or its code was last reloaded, and `limit` the most there can be. `most` past `limit` means something was refused or dropped: it counts what was asked for. Keys: `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"`, `"maxSaveValue"` (bytes) and `"jsHeapMB"` (MiB, of `runtime.memoryLimitMB`; measured on the call, which walks all the game holds, so not for every frame). `undefined` for any other key |
 
 ### Profiling
 
 | Function    | Parameters | Returns                | Description                                                                                                                                                                                   |
 | ----------- | ---------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `perf`      |            | `object`               | Returns `{cpu, fixed_update_ms, update_ms, draw_ms, fps, frame, markers}`. `fixed_update_ms` is the time spent in `_fixedUpdate` last frame. `markers` is a label→ms map of user perf markers |
+| `perf`      |            | `object`               | Returns `{cpu, fixedUpdateMs, updateMs, drawMs, fps, frame, markers}`. `fixedUpdateMs` is the time spent in `_fixedUpdate` last frame. `markers` is a label→ms map of user perf markers       |
 | `perfBegin` | `label`    | —                      | Start timing a named section (up to 16 markers per frame)                                                                                                                                     |
 | `perfEnd`   | `label`    | `float` or `undefined` | Stop timing, returns elapsed ms. Appears in `perf().markers`                                                                                                                                  |
 | `drawFps`   |            | —                      | Draw a color-coded FPS counter with graph in the top-right corner, on top of the frame in the editor's colors whatever the cart's palette and camera. Green ≥ 90 %, orange ≥ 50 %, red < 50 % |
@@ -1253,14 +1260,14 @@ sys.perfEnd("physics");
 
 sys.perfBegin("ai");
 updateEnemies();
-const ai_ms = sys.perfEnd("ai");
+const aiMs = sys.perfEnd("ai");
 
 // Read all markers
 const m = sys.perf().markers;
 sys.log("physics=" + m.physics + " ai=" + m.ai);
 
 // Toggle fullscreen
-if (key.btnp(key.F)) sys.fullscreen(!sys.fullscreen());
+if (key.btnp(key.F)) sys.setFullscreen(!sys.fullscreen());
 
 // Save and load files
 sys.writeFile("save.json", JSON.stringify(state));
@@ -1845,7 +1852,7 @@ function _draw() {
 ## `tween` — Tweening Engine
 
 Managed value interpolation with easing functions and Promise-based
-completion. Call `tween.tick(dt)` once per frame in `_update()` to advance
+completion. Call `tween.update()` once per frame in `_update()` to advance
 all active tweens.
 
 ### Managed tweens
@@ -1853,17 +1860,14 @@ all active tweens.
 | Function    | Parameters                     | Returns                    | Description                                                                                                       |
 | ----------- | ------------------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `start`     | `from, to, dur, ease?, delay?` | `{id: int, done: Promise}` | Start a tween. Returns a handle with `id` and a `done` Promise                                                    |
-| `tick`      | `dt`                           | —                          | Advance all tweens by `dt` seconds. Resolves finished Promises                                                    |
+| `update`    | `dt?`                          | —                          | Advance all tweens by `dt` seconds, `sys.delta()` unless given. Resolves finished Promises                        |
 | `sequence`  | `steps[]`                      | `{id: int, done: Promise}` | Run up to 8 tweens, each `{from, to, dur, ease?}`, one after the other                                            |
 | `parallel`  | `steps[]`                      | `{id: int, done: Promise}` | Run up to 8 tweens at the same time                                                                               |
-| `val`       | `handle_or_id, default?`       | `float`                    | Current interpolated value, or `default` (0) if the tween is inactive. For a sequence, that of the step it is at  |
-| `vals`      | `handle_or_id`                 | `float[]`                  | The current value of every step of a parallel or a sequence, in the order they were given. `[]` if it is inactive |
-| `done`      | `handle_or_id`                 | `bool`                     | `true` if the tween, or every step of the sequence or parallel, has finished                                      |
-| `cancel`    | `handle_or_id`                 | —                          | Cancel a tween, a sequence or a parallel. Rejects its Promise with `"tween cancelled"`                            |
+| `val`       | `handle, default?`             | `float`                    | Current interpolated value, or `default` (0) if the tween is inactive. For a sequence, that of the step it is at  |
+| `vals`      | `handle`                       | `float[]`                  | The current value of every step of a parallel or a sequence, in the order they were given. `[]` if it is inactive |
+| `done`      | `handle`                       | `bool`                     | `true` if the tween, or every step of the sequence or parallel, has finished                                      |
+| `cancel`    | `handle`                       | —                          | Cancel a tween, a sequence or a parallel. Rejects its Promise with `"tween cancelled"`                            |
 | `cancelAll` |                                | —                          | Cancel all active tweens                                                                                          |
-| `seqVal`    | `handle_or_id`                 | `float`                    | The same as `val`                                                                                                 |
-| `seqDone`   | `handle_or_id`                 | `bool`                     | The same as `done`                                                                                                |
-| `seqCancel` | `handle_or_id`                 | —                          | The same as `cancel`                                                                                              |
 
 ```js
 // Slide a menu in, both ways at once
@@ -1907,7 +1911,7 @@ function _init() {
 }
 
 function _update(dt) {
-    tween.tick(dt);
+    tween.update(dt);
 }
 
 function _draw() {

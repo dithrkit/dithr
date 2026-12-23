@@ -56,12 +56,7 @@ interface DevGameMemory {
 
 /** The names of the limits `sys.usage` counts, which `dev.gameUsage` gives all of. */
 type DevUsageName =
-    | 'max_draw_cmds'
-    | 'max_tweens'
-    | 'max_particles'
-    | 'max_save_keys'
-    | 'max_save_value'
-    | 'js_heap_mb';
+    'maxDrawCmds' | 'maxTweens' | 'maxParticles' | 'maxSaveKeys' | 'maxSaveValue' | 'jsHeapMB';
 
 /** A rectangle in whole desktop coordinates. */
 interface DevRect {

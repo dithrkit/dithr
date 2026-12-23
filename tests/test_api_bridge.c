@@ -1298,6 +1298,19 @@ static void test_pad_name(void)
     DTR_PASS();
 }
 
+static char s_log_seen[1024];
+
+static void SDLCALL prv_keep_log(void           *userdata,
+                                 int             category,
+                                 SDL_LogPriority prio,
+                                 const char     *msg)
+{
+    (void)userdata;
+    (void)category;
+    (void)prio;
+    SDL_strlcat(s_log_seen, msg, sizeof(s_log_seen));
+}
+
 static void test_pad_deadzone(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -1307,11 +1320,123 @@ static void test_pad_deadzone(void)
     double dz = prv_eval_f64(tc, "pad.deadzone()");
     DTR_ASSERT(dz >= 0.0 && dz <= 1.0);
 
-    // Set deadzone
-    prv_eval_f64(tc, "pad.deadzone(0.25)");
+    // One pad's is not another's
+    prv_eval_void(tc, "pad.setDeadzone(0.25); pad.setDeadzone(0.5, 1)");
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "pad.deadzone()"), 0.25, 0.01);
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "pad.deadzone(1)"), 0.5, 0.01);
+    prv_eval_void(tc, "pad.setDeadzone(undefined); pad.setDeadzone()");
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "pad.deadzone(0)"), 0.25, 0.01);
 
     prv_teardown(tc);
+    DTR_PASS();
+}
+
+/** What pad.rumble would ask of a gamepad with these arguments, as text, or "nothing" */
+static JSValue js_asks(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_pad_rumble_t rumble;
+    char             text[64];
+
+    (void)this_val;
+    if (!dtr_pad_rumble_args(ctx, argc, argv, &rumble)) {
+        return JS_NewString(ctx, "nothing");
+    }
+    SDL_snprintf(text,
+                 sizeof(text),
+                 "%d,%d,%d,%u",
+                 (int)rumble.index,
+                 (int)rumble.low,
+                 (int)rumble.high,
+                 (unsigned)rumble.duration_ms);
+    return JS_NewString(ctx, text);
+}
+
+/** The strengths go from 0 to 1, the time is in seconds and the gamepad's index is last */
+static void test_pad_rumble_args(void)
+{
+    static const struct {
+        const char *args;
+        const char *asks; // the index, the strengths and the milliseconds
+    } CASES[] = {
+        {"", "0,65535,65535,200"},
+        {"0.5, 0.25", "0,32767,16383,200"},
+        {"0.5, 0.25, 1.5", "0,32767,16383,1500"},
+        {"1, 0, 0.1, 2", "2,65535,0,100"},
+        {"undefined, 0, undefined, 1", "1,65535,0,200"},
+        {"1.0000001, -1, 60", "0,65535,0,60000"},
+        {"NaN, 1, NaN", "0,0,65535,0"},
+        {"0, 0, -1", "0,0,0,0"},
+        // As 0.14 took it
+        {"0, 30000, 60000, 150", "nothing"},
+        {"1, 0xFFFF, 0, 200", "nothing"},
+        {"2, 0, 0, 100", "nothing"},
+        {"0, 0, 65535, 200", "nothing"},
+        {"1, 0, 40000", "nothing"},
+        {"1, 1, Infinity", "nothing"},
+    };
+    test_ctx_t *tc = prv_setup();
+    JSValue     global;
+
+    global = JS_GetGlobalObject(tc->rt->ctx);
+    JS_SetPropertyStr(
+        tc->rt->ctx, global, "asks", JS_NewCFunction(tc->rt->ctx, js_asks, "asks", 0));
+    JS_FreeValue(tc->rt->ctx, global);
+    for (size_t idx = 0; idx < sizeof(CASES) / sizeof(CASES[0]); ++idx) {
+        char code[96];
+
+        SDL_snprintf(code, sizeof(code), "asks(%s) === '%s'", CASES[idx].args, CASES[idx].asks);
+        DTR_ASSERT(prv_eval_bool(tc, code));
+    }
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+/** A call that set something in 0.14 reads now, and says once what to write instead */
+static void test_old_calls_warn(void)
+{
+    static const struct {
+        const char *old;  // a call as 0.14 took it
+        const char *now;  // calls that say nothing
+        const char *said; // what the warning names
+    } CASES[] = {
+        {"sys.volume(0.5)", "sys.volume(); sys.volume(undefined)", "sys.setVolume"},
+        {"sfx.volume(0.5)", "sfx.volume()", "sfx.setVolume"},
+        {"mus.volume(0.5)", "mus.volume()", "mus.setVolume"},
+        {"sys.fullscreen(true)", "sys.fullscreen()", "sys.setFullscreen"},
+        {"sys.vsync(true)", "sys.vsync()", "sys.setVsync"},
+        {"sys.windowSize(640, 360)", "sys.windowSize()", "sys.setWindowSize"},
+        {"pad.deadzone(0.2)", "pad.deadzone(); pad.deadzone(1)", "pad.setDeadzone"},
+        {"pad.deadzone(undefined, 1)", "pad.deadzone(undefined)", "pad.setDeadzone"},
+        {"pad.rumble(0, 30000, 60000, 150)", "pad.rumble(); pad.rumble(1, 1, 60)", "pad.rumble"},
+    };
+    SDL_LogOutputFunction old_fn;
+    void                 *old_data;
+
+    SDL_GetLogOutputFunction(&old_fn, &old_data);
+    for (size_t idx = 0; idx < sizeof(CASES) / sizeof(CASES[0]); ++idx) {
+        test_ctx_t *tc = prv_setup();
+
+        prv_register(tc, dtr_sys_api_register);
+        prv_register(tc, dtr_sfx_api_register);
+        prv_register(tc, dtr_mus_api_register);
+        prv_register(tc, dtr_pad_api_register);
+        tc->con.vsync = false;
+        s_log_seen[0] = '\0';
+        SDL_SetLogOutputFunction(prv_keep_log, NULL);
+        prv_eval_void(tc, CASES[idx].now);
+        DTR_ASSERT(s_log_seen[0] == '\0');
+        prv_eval_void(tc, CASES[idx].old);
+        DTR_ASSERT(SDL_strstr(s_log_seen, CASES[idx].said) != NULL);
+
+        // Once, and nothing is set
+        s_log_seen[0] = '\0';
+        prv_eval_void(tc, CASES[idx].old);
+        SDL_SetLogOutputFunction(old_fn, old_data);
+        DTR_ASSERT(s_log_seen[0] == '\0');
+        DTR_ASSERT(prv_eval_bool(tc, "sfx.volume() === 1 && mus.volume() === 1"));
+        DTR_ASSERT(!tc->con.vsync);
+        prv_teardown(tc);
+    }
     DTR_PASS();
 }
 
@@ -1321,7 +1446,7 @@ static void test_pad_rumble(void)
 
     prv_register(tc, dtr_pad_api_register);
     // Rumble on disconnected pad should not crash
-    prv_eval_void(tc, "pad.rumble(0, 0xFFFF, 0xFFFF, 200)");
+    prv_eval_void(tc, "pad.rumble(1, 1, 0.2, 0); pad.rumble(1, 1, 0.2, -1)");
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -1525,8 +1650,8 @@ static void test_tween_seq_cancel_out_of_range(void)
 
     prv_register(tc, dtr_tween_api_register);
     DTR_ASSERT(prv_eval_bool(tc,
-                             "tween.seqCancel(64); tween.seqCancel(65536);"
-                             "tween.seqCancel(2147483647); true"));
+                             "tween.cancel(64); tween.cancel(65536);"
+                             "tween.cancel(2147483647); true"));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -1557,7 +1682,7 @@ static void test_tween_sequential_never_runs_out(void)
                       "  for (var i = 0; i < 200; i++) {"
                       "    var h = tween.start(0, 10, 0.1);"
                       "    if (h.id < 0 || h.done === undefined) return false;"
-                      "    tween.tick(0.2);"
+                      "    tween.update(0.2);"
                       "    if (tween.val(h) !== 10) return false;"
                       "    ok++;"
                       "  }"
@@ -1566,11 +1691,26 @@ static void test_tween_sequential_never_runs_out(void)
                       "    if (s.id >= 0 || s.done === undefined) return false;"
                       "    var p = tween.parallel([{from:0,to:1,dur:0.1},{from:1,to:2,dur:0.2}]);"
                       "    if (p.done === undefined) return false;"
-                      "    tween.tick(0.5);"
+                      "    tween.update(0.5);"
                       "  }"
                       "  return ok === 200;"
                       "})()"));
     dtr_runtime_drain_jobs(tc->rt);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+// With no time given, a tween moves on by the frame's
+static void test_tween_update_default(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_tween_api_register);
+    tc->con.delta = 0.25f;
+    prv_eval_void(tc, "var _t = tween.start(0, 8, 1); _t.done.catch(() => {}); tween.update();");
+    DTR_ASSERT(prv_eval_bool(tc, "tween.val(_t) === 2"));
+    prv_eval_void(tc, "tween.update(undefined); tween.update(0.125);");
+    DTR_ASSERT(prv_eval_bool(tc, "tween.val(_t) === 5"));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -1587,7 +1727,7 @@ static void test_tween_finished_promise_resolves_before_reuse(void)
                  "globalThis.n = 0;"
                  "var first = tween.start(0, 1, 0.1); first.done.then(function(v){ n++; "
                  "globalThis.pv = v === first.id; });"
-                 "tween.tick(0.2);"
+                 "tween.update(0.2);"
                  "for (var i = 1; i < %d; i++) tween.start(0, 1, 100).done.catch(function(){});"
                  "var again = tween.start(0, 1, 1);"
                  "globalThis.reused = again.id & 255; globalThis.stale = first.id === again.id;"
@@ -1603,19 +1743,6 @@ static void test_tween_finished_promise_resolves_before_reuse(void)
     dtr_runtime_drain_jobs(tc->rt);
     prv_teardown(tc);
     DTR_PASS();
-}
-
-static char s_log_seen[1024];
-
-static void SDLCALL prv_keep_log(void           *userdata,
-                                 int             category,
-                                 SDL_LogPriority prio,
-                                 const char     *msg)
-{
-    (void)userdata;
-    (void)category;
-    (void)prio;
-    SDL_strlcat(s_log_seen, msg, sizeof(s_log_seen));
 }
 
 /** A tween with no room has a Promise too, resolved already: a game that waits for it goes on */
@@ -1637,7 +1764,7 @@ static void test_tween_refused_has_a_promise(void)
                                                             "function finishedSteps(count) {"
                                                             "  fill(count, () => "
                                                             "tween.sequence(eight));"
-                                                            "  tween.tick(1);"
+                                                            "  tween.update(1);"
                                                             "}";
     static const char NO_TWEEN[] = "no room among the " PRV_XSTR(CONSOLE_MAX_TWEENS) " tweens";
     static const char NO_SEQ[] =
@@ -1721,13 +1848,13 @@ static void test_tween_functions_take_a_sequence(void)
                   "var ends = [];"
                   "var s = tween.sequence([{from:0,to:10,dur:1},{from:10,to:50,dur:1}]);"
                   "s.done.then(() => ends.push('done'), () => ends.push('cancelled'));"
-                  "tween.tick(0.5)");
+                  "tween.update(0.5)");
     DTR_ASSERT(prv_eval_bool(tc, "!tween.done(s) && tween.val(s, -1) === 5"));
     // By its number too, as a tween
     DTR_ASSERT(prv_eval_bool(tc, "!tween.done(s.id) && tween.val(s.id, -1) === 5"));
-    prv_eval_void(tc, "tween.tick(1)");
+    prv_eval_void(tc, "tween.update(1)");
     DTR_ASSERT(prv_eval_bool(tc, "!tween.done(s) && tween.val(s, -1) === 30"));
-    prv_eval_void(tc, "tween.tick(1)");
+    prv_eval_void(tc, "tween.update(1)");
     DTR_ASSERT(prv_eval_bool(tc, "tween.done(s) && tween.val(s, -1) === 50"));
     dtr_runtime_drain_jobs(tc->rt);
     DTR_ASSERT(prv_eval_bool(tc, "ends.join() === 'done'"));
@@ -1738,7 +1865,7 @@ static void test_tween_functions_take_a_sequence(void)
                   "var other = tween.start(3, 4, 100); other.done.catch(() => {});"
                   "s = tween.sequence([{from:0,to:10,dur:1},{from:10,to:50,dur:1}]);"
                   "s.done.then(() => ends.push('done'), () => ends.push('cancelled'));"
-                  "tween.tick(0.5); tween.cancel(s); tween.cancel(s)");
+                  "tween.update(0.5); tween.cancel(s); tween.cancel(s)");
     dtr_runtime_drain_jobs(tc->rt);
     DTR_ASSERT(prv_eval_bool(tc, "ends.join() === 'cancelled'"));
     DTR_ASSERT(prv_eval_bool(tc, "tween.done(s) && tween.val(s, -1) === -1"));
@@ -1763,14 +1890,14 @@ static void test_tween_vals(void)
                   "var s = tween.sequence([{from:0,to:10,dur:1},{from:10,to:50,dur:1}]);"
                   "s.done.catch(() => {});"
                   "var t = tween.start(0, 8, 1); t.done.catch(() => {});"
-                  "tween.tick(0.5)");
+                  "tween.update(0.5)");
     DTR_ASSERT(prv_eval_bool(tc, "tween.vals(p).join() === '5,25,5'"));
     DTR_ASSERT(prv_eval_bool(tc, "tween.vals(s).join() === '5,10'"));
     DTR_ASSERT(prv_eval_bool(tc, "tween.vals(t).join() === '4'"));
-    prv_eval_void(tc, "tween.tick(1)");
+    prv_eval_void(tc, "tween.update(1)");
     // The first is at its end, and stays there while the others go on
     DTR_ASSERT(prv_eval_bool(tc, "tween.vals(p).join() === '10,75,5' && !tween.done(p)"));
-    prv_eval_void(tc, "tween.tick(10)");
+    prv_eval_void(tc, "tween.update(10)");
     DTR_ASSERT(prv_eval_bool(tc, "tween.vals(p).join() === '10,100,5' && tween.done(p)"));
     prv_eval_void(tc, "tween.cancel(p)");
     DTR_ASSERT(prv_eval_bool(tc, "tween.vals(p).length === 0"));
@@ -1811,11 +1938,11 @@ static void test_tween_stale_handle_is_not_the_new_tween(void)
         prv_eval_bool(tc,
                       "(function(){"
                       "  var old = tween.start(0, 255, 0.1);"
-                      "  tween.tick(1);"
+                      "  tween.update(1);"
                       "  if (tween.val(old, -1) !== 255) return false;"
                       "  for (var i = 1; i < " PRV_XSTR(
                           CONSOLE_MAX_TWEENS) "; i++) tween.start(0, 1, 0.1);"
-                                              "  tween.tick(1);"
+                                              "  tween.update(1);"
                                               "  var fresh = tween.start(1000, 2000, 10);"
                                               "  if (fresh.id === old.id) return false;"
                                               "  if (tween.val(fresh, -1) !== 1000) return false;"
@@ -1826,9 +1953,9 @@ static void test_tween_stale_handle_is_not_the_new_tween(void)
                                               "  tween.cancel(old);"
                                               "  if (tween.done(fresh)) return false;"
                                               "  if (tween.val(fresh, -1) !== 1000) return false;"
-                                              "  if (tween.seqVal(old) !== 0 || "
-                                              "!tween.seqDone(old)) return false;"
-                                              "  tween.seqCancel(old);"
+                                              "  if (tween.val(old) !== 0 || "
+                                              "!tween.done(old)) return false;"
+                                              "  tween.cancel(old);"
                                               "  if (tween.done(fresh)) return false;"
                                               "  tween.cancelAll();"
                                               "  return true;"
@@ -1848,14 +1975,14 @@ static void test_tween_stale_sequence_handle(void)
                       "(function(){"
                       "  var steps = [{from:0,to:1,dur:0.1}];"
                       "  var old = tween.sequence(steps);"
-                      "  tween.tick(1);"
+                      "  tween.update(1);"
                       "  for (var i = 0; i < 15; i++) tween.sequence(steps);"
-                      "  tween.tick(1);"
+                      "  tween.update(1);"
                       "  var live = tween.sequence([{from:0,to:1,dur:5},{from:1,to:2,dur:5}]);"
                       "  if (live.id === old.id) return false;"
-                      "  tween.seqCancel(old);"
-                      "  if (tween.seqDone(live)) return false;"
-                      "  if (tween.seqVal(old) !== 0 || !tween.seqDone(old)) return false;"
+                      "  tween.cancel(old);"
+                      "  if (tween.done(live)) return false;"
+                      "  if (tween.val(old) !== 0 || !tween.done(old)) return false;"
                       "  tween.cancelAll();"
                       "  return true;"
                       "})()"));
@@ -1876,7 +2003,7 @@ static void test_tween_sequence_basic(void)
                       "  var h = tween.sequence([{from:0,to:100,dur:1},{from:100,to:200,dur:1}]);"
                       "  var ok = h.done !== undefined;"
                       "  if (ok) h.done.catch(function(){});"
-                      "  tween.seqCancel(h);"
+                      "  tween.cancel(h);"
                       "  return ok;"
                       "})()"));
     prv_teardown(tc);
@@ -1910,7 +2037,7 @@ static void test_tween_parallel_basic(void)
                       "  var h = tween.parallel([{from:0,to:100,dur:1},{from:0,to:50,dur:0.5}]);"
                       "  var ok = h.done !== undefined;"
                       "  if (ok) h.done.catch(function(){});"
-                      "  tween.seqCancel(h);"
+                      "  tween.cancel(h);"
                       "  return ok;"
                       "})()"));
     prv_teardown(tc);
@@ -1937,13 +2064,13 @@ static void test_tween_seq_val(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_tween_api_register);
-    // seqVal on a live sequence returns a number
+    // val on a live sequence returns a number
     DTR_ASSERT(prv_eval_bool(tc,
                              "(function(){"
                              "  var h = tween.sequence([{from:0,to:100,dur:1}]);"
                              "  h.done.catch(function(){});"
-                             "  var ok = typeof tween.seqVal(h) === 'number';"
-                             "  tween.seqCancel(h);"
+                             "  var ok = typeof tween.val(h) === 'number';"
+                             "  tween.cancel(h);"
                              "  return ok;"
                              "})()"));
     prv_teardown(tc);
@@ -1955,14 +2082,14 @@ static void test_tween_seq_done_cancel(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_tween_api_register);
-    // seqDone is false before cancel, true after
+    // done is false before cancel, true after
     DTR_ASSERT(prv_eval_bool(tc,
                              "(function(){"
                              "  var h = tween.sequence([{from:0,to:100,dur:1}]);"
                              "  h.done.catch(function(){});"
-                             "  var before = tween.seqDone(h);"
-                             "  tween.seqCancel(h);"
-                             "  var after = tween.seqDone(h);"
+                             "  var before = tween.done(h);"
+                             "  tween.cancel(h);"
+                             "  var after = tween.done(h);"
                              "  return !before && after;"
                              "})()"));
     prv_teardown(tc);
@@ -2946,15 +3073,18 @@ static void test_volume_values(void)
 
         SDL_snprintf(code,
                      sizeof(code),
-                     "var v = %s.volume;"
-                     "v() === 1 && v(0.25) === 0.25 && v() === 0.25 && v(undefined) === 0.25 &&"
-                     "v(7) === 1 && v(-1) === 0 && v(0.5) === 0.5 && v(NaN) === 0 && v(0.75)"
-                     "=== 0.75",
+                     "var set = (vol) => { %s.setVolume(vol); return %s.volume(); };"
+                     "%s.volume() === 1 && set(0.25) === 0.25 && set(undefined) === 0.25 &&"
+                     "set(7) === 1 && set(-1) === 0 && set(0.5) === 0.5 && set(NaN) === 0 &&"
+                     "set(0.75) === 0.75",
+                     NAMES[idx],
+                     NAMES[idx],
                      NAMES[idx]);
         DTR_ASSERT(prv_eval_bool(tc, code));
     }
     // Each has its own, and so has the next console
-    DTR_ASSERT(prv_eval_bool(tc, "sfx.volume(0.5) === 0.5 && mus.volume() === 0.75"));
+    DTR_ASSERT(
+        prv_eval_bool(tc, "sfx.setVolume(0.5); sfx.volume() === 0.5 && mus.volume() === 0.75"));
     prv_teardown(tc);
 
     tc = prv_setup();
@@ -2962,7 +3092,7 @@ static void test_volume_values(void)
     DTR_ASSERT(prv_eval_bool(tc, "sfx.volume() === 1"));
     prv_release_synth(tc);
     dtr_synth_set_volume(NULL, true, 0.5f);
-    DTR_ASSERT(prv_eval_bool(tc, "sfx.volume(0.5) === 0"));
+    DTR_ASSERT(prv_eval_bool(tc, "sfx.setVolume(0.5); sfx.volume() === 0"));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -3007,46 +3137,47 @@ static void test_volume_heard(void)
     // A sound follows the sounds' volume alone, however it is played
     full = prv_peak_after(tc, "sfx.play(1, 3)", 3);
     DTR_ASSERT(full > 10000);
-    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "mus.volume(0); sfx.play(1, 3)", 3), full);
-    DTR_ASSERT_NEAR(prv_peak_after(tc, "sfx.volume(0.5); sfx.play(1, 3)", 3), full / 2, SLACK);
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "mus.setVolume(0); sfx.play(1, 3)", 3), full);
+    DTR_ASSERT_NEAR(prv_peak_after(tc, "sfx.setVolume(0.5); sfx.play(1, 3)", 3), full / 2, SLACK);
     DTR_ASSERT_NEAR(prv_peak_after(tc, "synth.play(1, 3)", 3), full / 2, SLACK);
 
     // The note of playNote too, set before its first or after. It starts at the volume at once ...
     DTR_ASSERT_EQ_INT(
-        prv_peak_after(tc, "sfx.volume(0); synth.playNote(49, 0, 7, 0, 32)", DTR_SYNTH_CHANNELS),
+        prv_peak_after(tc, "sfx.setVolume(0); synth.playNote(49, 0, 7, 0, 32)", DTR_SYNTH_CHANNELS),
         0);
     // ... and one that is silent is not heard as it stops
-    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "synth.stop(); sfx.volume(0.5)", DTR_SYNTH_CHANNELS), 0);
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "synth.stop(); sfx.setVolume(0.5)", DTR_SYNTH_CHANNELS),
+                      0);
     full = prv_peak_after(tc, "synth.playNote(49, 0, 7, 0, 32)", DTR_SYNTH_CHANNELS);
     DTR_ASSERT_NEAR(
-        prv_peak_after(tc, "sfx.volume(1); synth.playNote(49, 0, 7, 0, 32)", DTR_SYNTH_CHANNELS),
+        prv_peak_after(tc, "sfx.setVolume(1); synth.playNote(49, 0, 7, 0, 32)", DTR_SYNTH_CHANNELS),
         2 * full,
         SLACK);
     dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE / 4);
     last = s_pcm[(NOTE / 4) - 1];
-    prv_eval_void(tc, "sfx.volume(0)");
+    prv_eval_void(tc, "sfx.setVolume(0)");
     dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE / 4);
     DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 4, last) < NOTE_STEP);
     DTR_ASSERT_EQ_INT(prv_peak(s_pcm + RAMP, (NOTE / 4) - RAMP), 0);
     // A note over one that plays goes on from the gain of that one
-    prv_eval_void(tc, "sfx.volume(1); synth.playNote(49, 0, 7, 0, 32)");
+    prv_eval_void(tc, "sfx.setVolume(1); synth.playNote(49, 0, 7, 0, 32)");
     dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE / 4);
-    prv_eval_void(tc, "sfx.volume(0); synth.playNote(49, 0, 7, 0, 32)");
+    prv_eval_void(tc, "sfx.setVolume(0); synth.playNote(49, 0, 7, 0, 32)");
     dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE / 4);
     DTR_ASSERT(prv_peak(s_pcm, RAMP) > 0);
     DTR_ASSERT_EQ_INT(prv_peak(s_pcm + RAMP, (NOTE / 4) - RAMP), 0);
 
     // Changed as it plays: over to the new volume within the ramp, with no click
-    prv_eval_void(tc, "sfx.volume(1); sfx.play(1, 3)");
+    prv_eval_void(tc, "sfx.setVolume(1); sfx.play(1, 3)");
     dtr_synth_voice_read(tc->con.synth, 3, s_pcm, NOTE * 3 / 8);
     last = s_pcm[(NOTE * 3 / 8) - 1];
     DTR_ASSERT(abs(last) > 1000);
-    prv_eval_void(tc, "sfx.volume(0)");
+    prv_eval_void(tc, "sfx.setVolume(0)");
     dtr_synth_voice_read(tc->con.synth, 3, s_pcm, NOTE / 4);
     DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 4, last) < SMOOTH);
     DTR_ASSERT(prv_peak(s_pcm, RAMP / 2) > 0);
     DTR_ASSERT_EQ_INT(prv_peak(s_pcm + RAMP, (NOTE / 4) - RAMP), 0);
-    prv_eval_void(tc, "sfx.volume(1)");
+    prv_eval_void(tc, "sfx.setVolume(1)");
     dtr_synth_voice_read(tc->con.synth, 3, s_pcm, NOTE / 4);
     DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 4, 0) < SMOOTH);
     DTR_ASSERT(prv_peak(s_pcm, NOTE / 4) > 10000);
@@ -3055,12 +3186,13 @@ static void test_volume_heard(void)
     for (int32_t from = 0; from < 2; ++from) {
         static int16_t s_ramped[NOTE];
 
-        prv_eval_void(tc, "sfx.volume(0.3); sfx.play(1, 3)");
+        prv_eval_void(tc, "sfx.setVolume(0.3); sfx.play(1, 3)");
         dtr_synth_voice_read(tc->con.synth, 3, s_pcm, NOTE / 2);
-        prv_eval_void(
-            tc, from == 0 ? "sfx.volume(0); sfx.play(1, 3)" : "sfx.volume(1); sfx.play(1, 3)");
+        prv_eval_void(tc,
+                      from == 0 ? "sfx.setVolume(0); sfx.play(1, 3)" :
+                                  "sfx.setVolume(1); sfx.play(1, 3)");
         dtr_synth_voice_read(tc->con.synth, 3, s_ramped, NOTE / 4);
-        prv_eval_void(tc, "sfx.volume(0.3)");
+        prv_eval_void(tc, "sfx.setVolume(0.3)");
         dtr_synth_voice_read(tc->con.synth, 3, s_ramped, NOTE / 4);
         DTR_ASSERT(memcmp(s_ramped + RAMP,
                           s_pcm + (NOTE / 4) + RAMP,
@@ -3068,9 +3200,9 @@ static void test_volume_heard(void)
     }
 
     // The music has its own, from pattern to pattern
-    full = prv_peak_after(tc, "sfx.volume(0); mus.volume(1); mus.play(0)", 0);
+    full = prv_peak_after(tc, "sfx.setVolume(0); mus.setVolume(1); mus.play(0)", 0);
     DTR_ASSERT(full > 10000);
-    DTR_ASSERT_NEAR(prv_peak_after(tc, "mus.volume(0.5); mus.play(0)", 0), full / 2, SLACK);
+    DTR_ASSERT_NEAR(prv_peak_after(tc, "mus.setVolume(0.5); mus.play(0)", 0), full / 2, SLACK);
     dtr_synth_music_pump(tc->con.synth, -1, PATTERN);
     dtr_synth_music_update(tc->con.synth, tc->con.audio, 0.0);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "mus.current()"), 1);
@@ -3078,7 +3210,7 @@ static void test_volume_heard(void)
     // Changed as it plays, with no click; a muted channel is silent whatever the volume
     dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 4);
     last = s_pcm[(NOTE / 4) - 1];
-    prv_eval_void(tc, "mus.volume(1)");
+    prv_eval_void(tc, "mus.setVolume(1)");
     dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 4);
     DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 4, last) < SMOOTH);
     DTR_ASSERT_NEAR(prv_peak(s_pcm, NOTE / 4), full, SLACK);
@@ -3088,18 +3220,18 @@ static void test_volume_heard(void)
     DTR_ASSERT_EQ_INT(prv_peak_after(tc, "sfx.play(1, 0)", 0), 0);
 
     // What stops fades out at its own volume: silent music is not heard as it ends ...
-    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "sfx.volume(1); mus.volume(0); mus.play(0)", 0), 0);
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "sfx.setVolume(1); mus.setVolume(0); mus.play(0)", 0), 0);
     DTR_ASSERT_EQ_INT(prv_peak_after(tc, "mus.stop()", 0), 0);
     // ... nor when the volume is turned up for what plays next
     prv_eval_void(tc, "mus.play(0)");
-    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "mus.stop(); mus.volume(1)", 0), 0);
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "mus.stop(); mus.setVolume(1)", 0), 0);
     DTR_ASSERT(prv_peak_after(tc, "mus.play(0)", 0) > 10000);
-    prv_eval_void(tc, "mus.volume(0); mus.play(0)");
-    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "mus.volume(1); mus.play(2)", 0), 0);
-    prv_eval_void(tc, "mus.stop(); sfx.volume(0); sfx.play(1, 3)");
+    prv_eval_void(tc, "mus.setVolume(0); mus.play(0)");
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "mus.setVolume(1); mus.play(2)", 0), 0);
+    prv_eval_void(tc, "mus.stop(); sfx.setVolume(0); sfx.play(1, 3)");
     dtr_synth_voice_read(tc->con.synth, 3, s_pcm, NOTE / 4);
-    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "sfx.stop(3); sfx.volume(1)", 3), 0);
-    prv_eval_void(tc, "mus.volume(0)");
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "sfx.stop(3); sfx.setVolume(1)", 3), 0);
+    prv_eval_void(tc, "mus.setVolume(0)");
     // ... nor where the next pattern leaves its channel free
     prv_eval_void(tc, "mus.play(1)");
     dtr_synth_music_pump(tc->con.synth, 0, PATTERN);
@@ -3154,9 +3286,7 @@ static void test_sys_vsync(void)
     DTR_ASSERT(tc->con.vsync);
     (void)prv_eval_bool(tc, "sys.setVsync(false), true");
     DTR_ASSERT(!tc->con.vsync);
-    DTR_ASSERT(!prv_eval_bool(tc, "sys.vsync(true)"));
-    DTR_ASSERT(tc->con.vsync);
-    DTR_ASSERT(!prv_eval_bool(tc, "sys.vsync(undefined)"));
+    prv_eval_void(tc, "sys.setVsync(true)");
     DTR_ASSERT(tc->con.vsync);
     prv_teardown(tc);
     DTR_PASS();
@@ -3185,7 +3315,7 @@ static void test_sys_window_size(void)
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('display.windowWidth')"), 960);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config().display.windowHeight"), 540);
     // No native window, so resizing reports failure
-    DTR_ASSERT(!prv_eval_bool(tc, "sys.windowSize(640, 360)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "sys.setWindowSize(640, 360)"));
     DTR_ASSERT(prv_eval_bool(tc, "sys.scale === undefined"));
     tc->con.host = NULL;
     prv_teardown(tc);
@@ -3256,6 +3386,23 @@ static void test_sys_stat_is_gone(void)
     DTR_ASSERT(prv_eval_bool(tc, "typeof sys.perf().cpu === 'number'"));
     // The clock that moves within a frame is the language's own
     DTR_ASSERT(prv_eval_bool(tc, "typeof performance.now() === 'number'"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+// Its times are in milliseconds, and are named as the callbacks are
+static void test_sys_perf_times(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_sys_api_register);
+    tc->con.fixed_update_ms = 1.5f;
+    tc->con.update_ms       = 2.5f;
+    tc->con.draw_ms         = 3.5f;
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "(({ fixedUpdateMs, updateMs, drawMs }) =>"
+                             " fixedUpdateMs === 1.5 && updateMs === 2.5 && drawMs === 3.5)"
+                             "(sys.perf())"));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -3412,19 +3559,18 @@ static void test_api_undefined_is_left_out(void)
     // Not a number is still that, and null still 0
     DTR_ASSERT(prv_eval_bool(tc, "Number.isNaN(math.flr(NaN)) && math.pow(2, null) === 1"));
 
-    // With nothing but undefined these read what they would otherwise set
+    // A volume that is not given is left as it is
     SDL_memset(&audio, 0, sizeof(audio));
     audio.master_volume = 0.25f;
     tc->con.audio       = &audio;
-    DTR_ASSERT_NEAR(prv_eval_f64(tc, "sys.volume(undefined)"), 0.25, 0.001);
-    DTR_ASSERT_NEAR(audio.master_volume, 0.25, 0.001);
+    prv_eval_void(tc, "sys.setVolume(undefined); sys.setVolume()");
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "sys.volume()"), 0.25, 0.001);
     tc->con.audio = NULL;
 
     SDL_memset(&host, 0, sizeof(host));
     host.win_width                   = 1280;
     host.programs[DTR_HOST_MAIN].con = &tc->con;
     tc->con.host                     = &host;
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.windowSize(undefined, undefined).width"), 1280);
     prv_eval_void(tc, "sys.textInput(undefined)");
     DTR_ASSERT(host.programs[DTR_HOST_MAIN].wants_text);
     prv_eval_void(tc, "sys.textInput(false)");
@@ -3435,8 +3581,8 @@ static void test_api_undefined_is_left_out(void)
         host.window = SDL_CreateWindow("", 64, 64, SDL_WINDOW_HIDDEN);
         if (host.window != NULL) {
             host.fullscreen = true;
-            DTR_ASSERT(prv_eval_bool(tc, "sys.fullscreen(undefined)"));
-            DTR_ASSERT(!prv_eval_bool(tc, "sys.fullscreen(false)"));
+            DTR_ASSERT(prv_eval_bool(tc, "sys.fullscreen()"));
+            DTR_ASSERT(!prv_eval_bool(tc, "sys.setFullscreen(false), sys.fullscreen()"));
             SDL_DestroyWindow(host.window);
         }
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -4448,6 +4594,8 @@ int main(void)
     DTR_RUN_TEST(test_pad_name);
     DTR_RUN_TEST(test_pad_deadzone);
     DTR_RUN_TEST(test_pad_rumble);
+    DTR_RUN_TEST(test_pad_rumble_args);
+    DTR_RUN_TEST(test_old_calls_warn);
 
     // Mouse API — 5 tests
     DTR_RUN_TEST(test_mouse_pos_default);
@@ -4477,6 +4625,7 @@ int main(void)
     DTR_RUN_TEST(test_tween_functions_take_a_sequence);
     DTR_RUN_TEST(test_tween_vals);
     DTR_RUN_TEST(test_tween_stale_sequence_handle);
+    DTR_RUN_TEST(test_tween_update_default);
     DTR_RUN_TEST(test_tween_finished_promise_resolves_before_reuse);
     DTR_RUN_TEST(test_tween_sequence_invalid);
     DTR_RUN_TEST(test_tween_parallel_basic);
@@ -4510,6 +4659,7 @@ int main(void)
     DTR_RUN_TEST(test_sys_version);
     DTR_RUN_TEST(test_sys_platform);
     DTR_RUN_TEST(test_sys_stat_is_gone);
+    DTR_RUN_TEST(test_sys_perf_times);
     DTR_RUN_TEST(test_sys_has_no_pause);
     DTR_RUN_TEST(test_sys_clipboard_needs_paste_shortcut);
     DTR_RUN_TEST(test_sys_clipboard_is_per_cart);

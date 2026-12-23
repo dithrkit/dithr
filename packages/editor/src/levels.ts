@@ -12,12 +12,12 @@ import { setMaps, setStartMap } from './json_edit.js';
 import { checkFiles, rewriteFile } from './save.js';
 import { isUnloaded } from './unloaded.js';
 
-/** The most map files a cart can list, if the engine does not say (its max_maps limit). */
+/** The most map files a cart can list, if the engine does not say (its maxMaps limit). */
 const DEFAULT_MAX_LEVELS = 32;
 
 /** The most levels a cart can have: the engine's limit. */
 export function maxLevels(): number {
-    const limit = typeof sys !== 'undefined' ? sys.limit('max_maps') : 0;
+    const limit = typeof sys !== 'undefined' ? sys.limit('maxMaps') : 0;
     return limit > 0 ? limit : DEFAULT_MAX_LEVELS;
 }
 

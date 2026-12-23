@@ -39,7 +39,7 @@ Two aims:
   (`CONSOLE_MAX_CART_PACKED_BYTES`).
 - ² Since raised to **2048**: the largest example's village already held 330.
 - The engine holds the limits, and the editor asks it for them
-  (`sys.limit("max_map_size")`, `sys.limit("max_map_layers")`), so the two can't
+  (`sys.limit("maxMapSize")`, `sys.limit("maxMapLayers")`), so the two can't
   disagree.
 
 A cart that has a larger map, or one with more layers, doesn't load that map.

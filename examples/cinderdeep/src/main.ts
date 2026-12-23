@@ -209,7 +209,7 @@ function sceneTune(): Tune | null {
 }
 
 export function _update(dt: number): void {
-    tween.tick(dt);
+    tween.update(dt);
     updateWarmth(dt);
     // M is a letter in the pack, and typed in the seed's field does nothing
     if (key.btnp(key.M) && !seedTyped && pack === null) toggleMusic();

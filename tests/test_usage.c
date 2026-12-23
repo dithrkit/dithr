@@ -71,12 +71,12 @@ static void test_restart_starts_from_now(void)
 
 static void test_names_round_trip(void)
 {
-    DTR_ASSERT_EQ_INT(dtr_usage_find("max_draw_cmds"), DTR_USAGE_DRAW_CMDS);
-    DTR_ASSERT_EQ_INT(dtr_usage_find("js_heap_mb"), DTR_USAGE_HEAP);
+    DTR_ASSERT_EQ_INT(dtr_usage_find("maxDrawCmds"), DTR_USAGE_DRAW_CMDS);
+    DTR_ASSERT_EQ_INT(dtr_usage_find("jsHeapMB"), DTR_USAGE_HEAP);
     for (int32_t idx = 0; idx < DTR_USAGE_KEY_COUNT; ++idx) {
         DTR_ASSERT_EQ_INT(dtr_usage_find(dtr_usage_name((dtr_usage_key_t)idx)), idx);
     }
-    DTR_ASSERT_EQ_INT(dtr_usage_find("max_sprites"), -1);
+    DTR_ASSERT_EQ_INT(dtr_usage_find("maxSprites"), -1);
     DTR_ASSERT_EQ_INT(dtr_usage_find(""), -1);
     DTR_ASSERT_EQ_INT(dtr_usage_find(NULL), -1);
     DTR_PASS();

@@ -11,7 +11,7 @@
 // and flags in a box at the left of the pane (drawStripHover).
 //
 // A sheet can have more cells than the engine draws as sprites
-// (sys.limit('max_sprites')). The cells past that are shaded, and the box of
+// (sys.limit('maxSprites')). The cells past that are shaded, and the box of
 // one says it is not drawn.
 //
 // Tab opens the sheet view in either tab: the sheet alone, filling the tab,
@@ -440,7 +440,7 @@ const PAST_SHADE = 0x5a5a;
 
 /** The first sprite the engine does not draw, or -1 when it draws every cell of the sheet. */
 export function firstNotDrawn(): number {
-    const most = sys.limit('max_sprites');
+    const most = sys.limit('maxSprites');
     return most > 0 && sheetCols() * sheetRows() > most ? most : -1;
 }
 

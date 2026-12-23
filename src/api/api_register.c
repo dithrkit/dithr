@@ -93,6 +93,31 @@ void dtr_api_warn(JSContext *ctx, const char *fmt, ...)
 #endif
 }
 
+void dtr_api_warn_old(JSContext *ctx, dtr_api_old_call_t call)
+{
+    static const char *const TEXTS[DTR_OLD_CALL_COUNT] = {
+        [DTR_OLD_SYS_VOLUME]  = "sys.volume only reads the volume: set it with sys.setVolume",
+        [DTR_OLD_SFX_VOLUME]  = "sfx.volume only reads the volume: set it with sfx.setVolume",
+        [DTR_OLD_MUS_VOLUME]  = "mus.volume only reads the volume: set it with mus.setVolume",
+        [DTR_OLD_FULLSCREEN]  = "sys.fullscreen only reads: set it with sys.setFullscreen",
+        [DTR_OLD_VSYNC]       = "sys.vsync only reads: set it with sys.setVsync",
+        [DTR_OLD_WINDOW_SIZE] = "sys.windowSize only reads: set it with sys.setWindowSize",
+        [DTR_OLD_DEADZONE] = "pad.deadzone only reads, and takes the gamepad's index: set it with "
+                             "pad.setDeadzone",
+        [DTR_OLD_RUMBLE]   = "pad.rumble takes the strengths first, 0 to 1, then the seconds, at "
+                             "most 60, and the gamepad's index",
+    };
+    dtr_console_t *con;
+    uint32_t       bit;
+
+    con = dtr_api_get_console(ctx);
+    bit = 1U << (uint32_t)call;
+    if ((con->old_calls & bit) == 0) {
+        con->old_calls |= bit;
+        dtr_api_warn(ctx, "%s", TEXTS[call]);
+    }
+}
+
 void dtr_api_set_functions(JSContext                  *ctx,
                            JSValueConst                obj,
                            const JSCFunctionListEntry *list,
