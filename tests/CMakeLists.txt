@@ -391,3 +391,20 @@ if (NOT EMSCRIPTEN)
         TIMEOUT 30
         ENVIRONMENT "SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy;DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/dithr_test_saves")
 endif()
+
+# --- The player's command line ---
+if (NOT EMSCRIPTEN)
+    set(_ok_cart "${PROJECT_SOURCE_DIR}/tests/fixtures/ok-cart/cart.json")
+    add_test(NAME dithr_help COMMAND dithr --help)
+    add_test(NAME dithr_version COMMAND dithr --version)
+    add_test(NAME dithr_options
+        COMMAND dithr --headless --frames 5 --mute --fullscreen --window 640x360 "${_ok_cart}")
+    # Each of these is warned of and left out, and the cart runs
+    add_test(NAME dithr_bad_options
+        COMMAND dithr --headless --frames 0 --frames 5 --window 640 --window 0x360 --nonsense "${_ok_cart}")
+    set_tests_properties(dithr_help dithr_version dithr_options dithr_bad_options PROPERTIES
+        TIMEOUT 30
+        ENVIRONMENT "SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy;DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/dithr_test_saves")
+    set_tests_properties(dithr_help PROPERTIES PASS_REGULAR_EXPRESSION "Usage: dithr")
+    set_tests_properties(dithr_version PROPERTIES PASS_REGULAR_EXPRESSION "dithr [0-9]+[.][0-9]+[.][0-9]+")
+endif()

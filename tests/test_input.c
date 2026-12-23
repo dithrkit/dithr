@@ -5,6 +5,7 @@
 
 #include "gamepad.h"
 #include "input.h"
+#include "mouse.h"
 #include "test_harness.h"
 #include "touch.h"
 
@@ -426,6 +427,10 @@ static void test_key_from_scancode(void)
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_SPACE), DTR_KEY_SPACE);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_RETURN), DTR_KEY_ENTER);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_F1), DTR_KEY_F1);
+    DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_F9), DTR_KEY_F9);
+    DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_F10), DTR_KEY_F10);
+    DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_F11), DTR_KEY_F11);
+    DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_F12), DTR_KEY_F12);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_0), DTR_KEY_0);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_9), DTR_KEY_9);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_BACKSPACE), DTR_KEY_BACKSPACE);
@@ -435,6 +440,7 @@ static void test_key_from_scancode(void)
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_END), DTR_KEY_END);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_PAGEUP), DTR_KEY_PAGEUP);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_PAGEDOWN), DTR_KEY_PAGEDOWN);
+    DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_RSHIFT), DTR_KEY_RSHIFT);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_LCTRL), DTR_KEY_LCTRL);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_RCTRL), DTR_KEY_RCTRL);
     DTR_ASSERT_EQ_INT(dtr_key_from_scancode(SDL_SCANCODE_LALT), DTR_KEY_LALT);
@@ -934,6 +940,62 @@ static void test_key_btnr_out_of_range(void)
 }
 
 // ------------------------------------------------------------------
+// Input with mouse and touch bindings
+// ------------------------------------------------------------------
+
+static void test_input_mouse_and_touch_bindings(void)
+{
+    dtr_input_state_t *inp;
+    dtr_key_state_t   *keys;
+    dtr_mouse_state_t *mouse;
+    dtr_touch_state_t *touch;
+    dtr_binding_t      bind = {0};
+
+    inp   = dtr_input_create();
+    keys  = dtr_key_create();
+    mouse = dtr_mouse_create();
+    touch = dtr_touch_create(320, 180);
+
+    bind.type = DTR_BIND_MOUSE_BTN;
+    bind.code = DTR_MOUSE_RIGHT;
+    dtr_input_map(inp, "aim", &bind, 1);
+    bind.type = DTR_BIND_TOUCH;
+    bind.code = 0;
+    dtr_input_map(inp, "tap", &bind, 1);
+
+    dtr_input_update(inp, keys, NULL, mouse, touch);
+    DTR_ASSERT(!dtr_input_btn(inp, "aim"));
+    DTR_ASSERT(!dtr_input_btn(inp, "tap"));
+
+    // Another button is not the one that is bound
+    mouse->btn_current[DTR_MOUSE_LEFT] = true;
+    dtr_input_update(inp, keys, NULL, mouse, touch);
+    DTR_ASSERT(!dtr_input_btn(inp, "aim"));
+
+    mouse->btn_current[DTR_MOUSE_RIGHT] = true;
+    dtr_input_update(inp, keys, NULL, mouse, touch);
+    DTR_ASSERT(dtr_input_btn(inp, "aim"));
+    DTR_ASSERT(dtr_input_btnp(inp, "aim"));
+    DTR_ASSERT(!dtr_input_btn(inp, "tap"));
+
+    mouse->btn_current[DTR_MOUSE_RIGHT] = false;
+    dtr_touch_on_down(touch, 7, 0.5f, 0.5f, 1.0f);
+    dtr_input_update(inp, keys, NULL, mouse, touch);
+    DTR_ASSERT(!dtr_input_btn(inp, "aim"));
+    DTR_ASSERT(dtr_input_btn(inp, "tap"));
+
+    // Without a mouse or a screen to touch they are not pressed
+    dtr_input_update(inp, keys, NULL, NULL, NULL);
+    DTR_ASSERT(!dtr_input_btn(inp, "tap"));
+
+    dtr_touch_destroy(touch);
+    dtr_mouse_destroy(mouse);
+    dtr_input_destroy(inp);
+    dtr_key_destroy(keys);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
 
@@ -988,6 +1050,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_key_btnr_repeats_at_interval);
     DTR_RUN_TEST(test_key_btnr_stops_on_release);
     DTR_RUN_TEST(test_key_btnr_out_of_range);
+    DTR_RUN_TEST(test_input_mouse_and_touch_bindings);
 
     DTR_TEST_END();
 }

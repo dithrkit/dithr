@@ -1378,6 +1378,62 @@ static void test_map_no_map_fallback(void)
 }
 
 // ==================================================================
+// map.objectsWith a value, and objects without a map
+// ==================================================================
+
+static void test_map_objects_with_value(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup_with_map();
+    prv_register(tc, dtr_map_api_register);
+    // The cart's context owns the props, as in a running cart
+    tc->con.cart->ctx = tc->rt->ctx;
+
+    prv_eval_void(tc, "map.addObjectLayer('objs')");
+    prv_eval_void(
+        tc,
+        "map.addObject(1, { name: 'door', type: 'key', props: { key: 'red' } });"
+        "map.addObject(1, { name: 'gate', props: { key: 'blue', hits: 3 } });"
+        "map.addObject(1, { name: 'wall', props: {} });"
+        "var names = (...args) => map.objectsWith(...args).map((obj) => obj.name).join()");
+
+    // A property any object has, whatever its value, or a type of that name
+    DTR_ASSERT(prv_eval_bool(tc, "names('key') === 'door,gate'"));
+    // With a value, only the property counts, and it is compared as text
+    DTR_ASSERT(prv_eval_bool(tc, "names('key', 'red') === 'door'"));
+    DTR_ASSERT(prv_eval_bool(tc, "names('key', 'green') === ''"));
+    DTR_ASSERT(prv_eval_bool(tc, "names('hits', 3) === 'gate'"));
+    DTR_ASSERT(prv_eval_bool(tc, "names('hits', '3') === 'gate'"));
+    // A value with no text matches nothing, and leaves no error behind
+    DTR_ASSERT(prv_eval_bool(tc, "names('hits', Symbol('3')) === ''"));
+    DTR_ASSERT(!JS_HasException(tc->rt->ctx));
+
+    // The props are freed with the map, while the context is still there
+    dtr_cart_free_map(tc->con.cart, 0);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_map_objects_without_a_map(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup();
+    prv_register(tc, dtr_map_api_register);
+
+    DTR_ASSERT(prv_eval_bool(tc, "map.object('hero') === undefined"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.object() === undefined"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.objects('hero').length"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.objectsIn(0, 0, 8, 8).length"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.objectsWith('key').length"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.addObject(0, { name: 'hero' })"), -1);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+// ==================================================================
 // Runner
 // ==================================================================
 
@@ -1463,6 +1519,8 @@ int main(void)
 
     // Null-map fallback — 1 test
     DTR_RUN_TEST(test_map_no_map_fallback);
+    DTR_RUN_TEST(test_map_objects_with_value);
+    DTR_RUN_TEST(test_map_objects_without_a_map);
 
     DTR_TEST_END();
 }

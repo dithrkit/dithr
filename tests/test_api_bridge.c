@@ -4517,6 +4517,245 @@ static void test_sfx_skips_silent_music_channel(void)
     DTR_PASS();
 }
 
+// The rates a cart asks for are kept within what the engine runs at
+static void test_sys_rates(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_sys_api_register);
+    tc->con.delta = 0.02f;
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "sys.fps()"), 50.0, 0.01);
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "sys.perf().fps"), 50.0, 0.01);
+
+    prv_eval_void(tc, "sys.setTargetFps(0)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.targetFps()"), 1);
+    prv_eval_void(tc, "sys.setTargetFps(1000)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.targetFps()"), 240);
+
+    prv_eval_void(tc, "sys.setTargetUps(50)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.targetUps()"), 50);
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "sys.fixedDelta()"), 0.02, 0.0001);
+    prv_eval_void(tc, "sys.setTargetUps(1)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.targetUps()"), 15);
+    prv_eval_void(tc, "sys.setTargetUps(1000)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.targetUps()"), 240);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_sys_quit_and_restart(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_sys_api_register);
+    tc->con.running = true;
+    prv_eval_void(tc, "sys.quit()");
+    DTR_ASSERT(!tc->con.running);
+    DTR_ASSERT(!tc->con.restart);
+
+    tc->con.running = true;
+    prv_eval_void(tc, "sys.restart()");
+    DTR_ASSERT(!tc->con.running);
+    DTR_ASSERT(tc->con.restart);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_sys_config_display(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_sys_api_register);
+    tc->con.cart->display.width         = 160;
+    tc->con.cart->display.height        = 90;
+    tc->con.cart->display.window_height = 270;
+    tc->con.cart->timing.fps            = 30;
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('display.width')"), 160);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('display.height')"), 90);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('display.windowHeight')"), 270);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "sys.config('timing.fps')"), 30);
+    // The whole of it says the same
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "(({ display, timing }) => display.width === 160 &&"
+                             " display.height === 90 && timing.fps === 30)(sys.config())"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_sys_perf_markers(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_sys_api_register);
+    // One that has not ended is not reported, and ending one that never began gives nothing
+    prv_eval_void(tc, "sys.perfBegin('ai')");
+    DTR_ASSERT(prv_eval_bool(tc, "Object.keys(sys.perf().markers).length === 0"));
+    DTR_ASSERT(prv_eval_bool(tc, "sys.perfEnd('draw') === undefined"));
+    DTR_ASSERT(
+        prv_eval_bool(tc, "((ms) => ms >= 0 && sys.perf().markers.ai === ms)(sys.perfEnd('ai'))"));
+    DTR_ASSERT(prv_eval_bool(tc, "sys.perfEnd('ai') === undefined"));
+
+    // The same name again is the same marker; more than there is room for are left out
+    prv_eval_void(tc, "sys.perfBegin('ai'); sys.perfEnd('ai')");
+    DTR_ASSERT_EQ_INT(tc->con.perf_marker_count, 1);
+    prv_eval_void(
+        tc, "for (let n = 0; n < 100; ++n) { sys.perfBegin('m' + n); sys.perfEnd('m' + n); }");
+    DTR_ASSERT_EQ_INT(tc->con.perf_marker_count, CONSOLE_MAX_PERF_MARKERS);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "Object.keys(sys.perf().markers).length"),
+                      CONSOLE_MAX_PERF_MARKERS);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_synth_set_keeps_notes_in_range(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_synth_api_register);
+    prv_eval_void(tc,
+                  "synth.set(0, [{ pitch: -5, waveform: -1, volume: -1, effect: -1 },"
+                  " { pitch: 200, waveform: 0, volume: 99, effect: 99 }], 8, -4, 99);"
+                  "var got = synth.get(0), low = got.notes[0], high = got.notes[1]");
+    DTR_ASSERT(prv_eval_bool(
+        tc, "low.pitch === 0 && low.waveform === 0 && low.volume === 0 && low.effect === 0"));
+    DTR_ASSERT(prv_eval_bool(tc, "high.pitch === 96 && high.volume === 7 && high.effect === 7"));
+    DTR_ASSERT(prv_eval_bool(tc, "got.loopStart === 0 && got.loopEnd === 31"));
+
+    // Names and frequencies of pitches: 0 is a rest
+    DTR_ASSERT(prv_eval_bool(tc, "synth.noteName(0) === '---' && synth.noteName(1) === 'C-0'"));
+    DTR_ASSERT(prv_eval_bool(tc, "synth.pitchFreq(-1) === 0 && synth.pitchFreq(97) === 0"));
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "synth.pitchFreq(49) / synth.pitchFreq(37)"), 2.0, 0.001);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+/**
+ * \brief           How often a wave goes from below 0 to above it: once a period
+ */
+static int32_t prv_periods(const int16_t *pcm, int32_t count)
+{
+    int32_t total;
+
+    total = 0;
+    for (int32_t idx = 1; idx < count; ++idx) {
+        if (pcm[idx - 1] < 0 && pcm[idx] >= 0) {
+            ++total;
+        }
+    }
+    return total;
+}
+
+// The effects of notes as they are heard, told by how high and how loud each part of one is
+static void test_synth_effects_played(void)
+{
+    enum { NOTE = 32 * (DTR_SYNTH_SAMPLE_RATE / 128), PART = NOTE / 5 };
+    static int16_t s_pcm[2 * NOTE];
+    test_ctx_t    *tc;
+    int32_t        plain;
+    int16_t        last;
+
+    tc            = prv_setup();
+    tc->con.audio = dtr_audio_create();
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+    prv_register(tc, dtr_synth_api_register);
+    SDL_PauseAudioDevice(tc->con.audio->synth_device); // the test reads the voices itself
+    prv_eval_void(tc,
+                  "globalThis.play = (effect, ...pitches) => {"
+                  "  synth.set(0, pitches.map((pitch) =>"
+                  "    ({ pitch, waveform: 0, volume: 7, effect })), 32);"
+                  "  synth.play(0, 0); }");
+
+    prv_eval_void(tc, "play(0, 49, 61)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, 2 * NOTE);
+    plain = prv_periods(s_pcm, PART);
+    DTR_ASSERT(plain > 10);
+    DTR_ASSERT(abs(prv_periods(s_pcm + NOTE - PART, PART) - plain) <= 1);
+    // An octave up is twice as high from the start of the note
+    DTR_ASSERT(abs(prv_periods(s_pcm + NOTE, PART) - 2 * plain) <= 2);
+
+    // Slide: the second note comes up from the first
+    prv_eval_void(tc, "play(1, 49, 61)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, 2 * NOTE);
+    DTR_ASSERT(abs(prv_periods(s_pcm, PART) - plain) <= 1);
+    DTR_ASSERT(prv_periods(s_pcm + NOTE, PART) < plain * 3 / 2);
+    DTR_ASSERT(prv_periods(s_pcm + 2 * NOTE - PART, PART) > plain * 3 / 2);
+
+    // Vibrato: a little above and below the note, where without it each part is the same
+    for (int32_t effect = 0; effect <= 2; effect += 2) {
+        int32_t most  = 0;
+        int32_t least = NOTE;
+
+        prv_eval_void(tc, effect == 0 ? "play(0, 96)" : "play(2, 96)");
+        dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE);
+        for (int32_t at = 0; at < 8; ++at) {
+            int32_t periods = prv_periods(s_pcm + at * (NOTE / 8), NOTE / 8);
+
+            most  = periods > most ? periods : most;
+            least = periods < least ? periods : least;
+        }
+        DTR_ASSERT(least > 100);
+        DTR_ASSERT(effect == 0 ? most - least <= 1 : most - least >= 2);
+        DTR_ASSERT(most - least < 8);
+    }
+
+    // Drop: down to nothing
+    prv_eval_void(tc, "play(3, 49)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE);
+    DTR_ASSERT(prv_periods(s_pcm, PART) > plain / 2);
+    DTR_ASSERT(prv_periods(s_pcm + NOTE - PART, PART) < plain / 4);
+
+    // Fades: from silence, and to it
+    prv_eval_void(tc, "play(4, 49)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE);
+    DTR_ASSERT(prv_peak(s_pcm, PART) * 3 < prv_peak(s_pcm + NOTE - PART, PART));
+    prv_eval_void(tc, "play(5, 49)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE);
+    DTR_ASSERT(prv_peak(s_pcm, PART) > 3 * prv_peak(s_pcm + NOTE - PART, PART));
+
+    // Arpeggios: the four notes of a group in turn, all within the first; the slow one half as fast
+    for (int32_t slow = 0; slow < 2; ++slow) {
+        const int32_t step     = DTR_SYNTH_SAMPLE_RATE / (slow ? 15 : 30);
+        int32_t       heard[5] = {0};
+
+        prv_eval_void(tc, slow ? "play(7, 49, 61, 73, 85)" : "play(6, 49, 61, 73, 85)");
+        dtr_synth_voice_read(tc->con.synth, 0, s_pcm, 2 * NOTE);
+        for (int32_t idx = 0; idx < 5; ++idx) {
+            if ((idx + 1) * step > NOTE) {
+                break; // the slow one is in its second note by then
+            }
+            heard[idx] = prv_periods(s_pcm + idx * step, step);
+            if (idx > 0 && idx < 4) {
+                DTR_ASSERT(heard[idx] > heard[idx - 1] * 3 / 2);
+            } else if (idx == 4) {
+                DTR_ASSERT(abs(heard[4] - heard[0]) <= 2);
+            }
+        }
+    }
+
+    // Another pitch while the note plays is heard at once, without a click
+    prv_eval_void(tc, "play(0, 13)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 2);
+    last = s_pcm[NOTE / 2 - 1];
+    prv_eval_void(tc, "synth.set(0, [{ pitch: 25, waveform: 0, volume: 7 }], 32)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 4);
+    DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 4, last) < 500);
+
+    prv_release_synth(tc);
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("test_api_bridge");
@@ -4696,6 +4935,12 @@ int main(void)
     DTR_RUN_TEST(test_volume_values);
     DTR_RUN_TEST(test_volume_heard);
     DTR_RUN_TEST(test_mus_set_while_playing);
+    DTR_RUN_TEST(test_sys_rates);
+    DTR_RUN_TEST(test_sys_quit_and_restart);
+    DTR_RUN_TEST(test_sys_config_display);
+    DTR_RUN_TEST(test_sys_perf_markers);
+    DTR_RUN_TEST(test_synth_set_keeps_notes_in_range);
+    DTR_RUN_TEST(test_synth_effects_played);
 
     DTR_TEST_END();
 }

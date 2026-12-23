@@ -3391,6 +3391,269 @@ static void test_console_cart_vsync_off(void)
 }
 
 // ------------------------------------------------------------------
+// synth.exportWav: the file it writes
+// ------------------------------------------------------------------
+
+static uint32_t prv_le(const uint8_t *data, int32_t bytes)
+{
+    uint32_t value;
+
+    value = 0;
+    for (int32_t idx = bytes - 1; idx >= 0; --idx) {
+        value = (value << 8) | data[idx];
+    }
+    return value;
+}
+
+static void test_console_exports_wav(void)
+{
+    dtr_console_t *con;
+    uint8_t       *wav;
+    size_t         len;
+    int32_t        samples;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_wav"));
+    prv_save_text("test_console_wav/cart.json",
+                  "{\"code\":\"main.js\",\"audio\":{\"enabled\":false}}");
+    prv_save_text("test_console_wav/main.js",
+                  "synth.set(3, [{ pitch: 49, waveform: 3, volume: 7 }], 2);"
+                  "globalThis.pcm = new Int16Array(synth.render(3));");
+    con = dtr_console_create("test_console_wav/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    samples = prv_con_eval_i32(con, "pcm.length");
+    DTR_ASSERT(samples > 0);
+
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "synth.exportWav(3, 'out.wav') ? 1 : 0"), 1);
+    wav = (uint8_t *)SDL_LoadFile("test_console_wav/out.wav", &len);
+    DTR_ASSERT_NOT_NULL(wav);
+    DTR_ASSERT_EQ_INT((int32_t)len, 44 + samples * 2);
+
+    // 16-bit samples, one channel
+    DTR_ASSERT(SDL_memcmp(wav, "RIFF", 4) == 0);
+    DTR_ASSERT_EQ_INT((int32_t)prv_le(wav + 4, 4), (int32_t)len - 8);
+    DTR_ASSERT(SDL_memcmp(wav + 8, "WAVEfmt ", 8) == 0);
+    DTR_ASSERT_EQ_INT((int32_t)prv_le(wav + 16, 4), 16);
+    DTR_ASSERT_EQ_INT((int32_t)prv_le(wav + 20, 2), 1);
+    DTR_ASSERT_EQ_INT((int32_t)prv_le(wav + 22, 2), 1);
+    DTR_ASSERT_EQ_INT((int32_t)prv_le(wav + 24, 4), DTR_SYNTH_SAMPLE_RATE);
+    DTR_ASSERT_EQ_INT((int32_t)prv_le(wav + 28, 4), DTR_SYNTH_SAMPLE_RATE * 2);
+    DTR_ASSERT_EQ_INT((int32_t)prv_le(wav + 32, 2), 2);
+    DTR_ASSERT_EQ_INT((int32_t)prv_le(wav + 34, 2), 16);
+    DTR_ASSERT(SDL_memcmp(wav + 36, "data", 4) == 0);
+    DTR_ASSERT_EQ_INT((int32_t)prv_le(wav + 40, 4), samples * 2);
+
+    // The samples are those synth.render gives
+    for (int32_t idx = 0; idx < samples; idx += samples / 16) {
+        char code[32];
+
+        SDL_snprintf(code, sizeof(code), "pcm[%d]", (int)idx);
+        DTR_ASSERT_EQ_INT((int16_t)prv_le(wav + 44 + (size_t)idx * 2, 2),
+                          prv_con_eval_i32(con, code));
+    }
+    SDL_free(wav);
+
+    // Not outside the cart's folder, where there is no folder, or for a sound there is not
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "synth.exportWav(3, '../out.wav') ? 1 : 0"), 0);
+    DTR_ASSERT(!SDL_GetPathInfo("out.wav", NULL));
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "synth.exportWav(3, 'gone/out.wav') ? 1 : 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "synth.exportWav(-1, 'two.wav') ? 1 : 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "synth.exportWav(100000, 'two.wav') ? 1 : 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "synth.exportWav(3) ? 1 : 0"), 0);
+    DTR_ASSERT(!SDL_GetPathInfo("test_console_wav/two.wav", NULL));
+
+    dtr_console_destroy(con);
+    (void)SDL_RemovePath("test_console_wav/out.wav");
+    (void)SDL_RemovePath("test_console_wav/main.js");
+    (void)SDL_RemovePath("test_console_wav/cart.json");
+    (void)SDL_RemovePath("test_console_wav");
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// reload: what _save returns reaches the new code's _restore
+// ------------------------------------------------------------------
+
+static void test_console_reload_saves_and_restores(void)
+{
+#if DEV_BUILD
+    static const char restore[] = "globalThis.got = null; globalThis.calls = 0;"
+                                  "globalThis._restore = (state) => { ++calls; got = state; };";
+    dtr_console_t    *con;
+    char              src[512];
+    char              path[1024];
+
+    con = prv_reload_console("__dtr_state_test.js");
+    DTR_ASSERT(prv_reload_with(con, "globalThis._save = () => ({ lives: 3, at: [4, 5] });"));
+    DTR_ASSERT(prv_reload_with(con, restore));
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "calls"), 1);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "got.lives * 100 + got.at[0] * 10 + got.at[1]"), 345);
+
+    // Nothing to keep: _restore is not called, whether there is no _save, it returns nothing or
+    // it throws
+    DTR_ASSERT(prv_reload_with(con, restore));
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "calls"), 0);
+    SDL_snprintf(src, sizeof(src), "%s globalThis._save = () => {};", restore);
+    DTR_ASSERT(prv_reload_with(con, src));
+    DTR_ASSERT(prv_reload_with(con, restore));
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "calls"), 0);
+    SDL_snprintf(
+        src, sizeof(src), "%s globalThis._save = () => { throw new Error('no'); };", restore);
+    DTR_ASSERT(prv_reload_with(con, src));
+    DTR_ASSERT(prv_reload_with(con, restore));
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "calls"), 0);
+
+    // A _restore that throws does not stop the new code, and leaves no error behind
+    DTR_ASSERT(prv_reload_with(con, "globalThis._save = () => 7;"));
+    DTR_ASSERT(prv_reload_with(con,
+                               "globalThis.ups = 0; globalThis._update = () => { ++ups; };"
+                               "globalThis._restore = () => { throw new Error('no'); };"));
+    DTR_ASSERT(!JS_HasException(con->runtime->ctx));
+    DTR_ASSERT(!con->runtime->error_active);
+    dtr_console_iterate(con);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "ups"), 1);
+
+    SDL_snprintf(path, sizeof(path), "%s/%s", con->cart->base_path, con->cart->code_path);
+    (void)SDL_RemovePath(path);
+    dtr_console_destroy(con);
+#endif
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// event: F4, F5 and F6 undo a reload, reload the code and read the assets again
+// ------------------------------------------------------------------
+
+static void test_console_reload_keys(void)
+{
+#if DEV_BUILD
+    static const char first[]  = "globalThis.v = 1;";
+    static const char second[] = "globalThis.v = 2;";
+    dtr_console_t    *con;
+    SDL_Event         ev;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_keys"));
+    prv_save_text("test_console_keys/cart.json",
+                  "{\"code\":\"main.js\",\"audio\":{\"enabled\":false},\"fonts\":[\"talk.json\"]}");
+    prv_save_text("test_console_keys/main.js", first);
+    prv_save_font("test_console_keys/talk.json", "talk", 9, "");
+    con = dtr_console_create("test_console_keys/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    SDL_zero(ev);
+    ev.type = SDL_EVENT_KEY_DOWN;
+
+    // Nothing to undo yet
+    ev.key.scancode = SDL_SCANCODE_F4;
+    dtr_console_event(con, &ev);
+    DTR_ASSERT(!con->reload);
+
+    // F6 reads the assets, and leaves the code alone
+    prv_save_font("test_console_keys/talk.json", "talk", 12, "");
+    prv_save_text("test_console_keys/main.js", second);
+    ev.key.scancode = SDL_SCANCODE_F6;
+    dtr_console_event(con, &ev);
+    DTR_ASSERT(!con->reload);
+    DTR_ASSERT_EQ_INT(dtr_gfx_find_font(con->graphics, "talk")->height, 12);
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "v"), 1);
+
+    // F5 asks for the code, which the host then reloads
+    ev.key.scancode = SDL_SCANCODE_F5;
+    dtr_console_event(con, &ev);
+    DTR_ASSERT(con->reload);
+    con->reload = false;
+    DTR_ASSERT(dtr_console_reload(con));
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "v"), 2);
+
+    // F4 puts the code before that back, on disk too, and again undoes the undoing
+    ev.key.scancode = SDL_SCANCODE_F4;
+    dtr_console_event(con, &ev);
+    DTR_ASSERT(con->reload);
+    con->reload = false;
+    DTR_ASSERT(prv_file_is("test_console_keys/main.js", first));
+    DTR_ASSERT(dtr_console_reload(con));
+    DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "v"), 1);
+
+    // None of these are keys the cart sees
+    DTR_ASSERT(!dtr_key_btn(con->keys, DTR_KEY_F4));
+    DTR_ASSERT(!dtr_key_btn(con->keys, DTR_KEY_F5));
+    DTR_ASSERT(!dtr_key_btn(con->keys, DTR_KEY_F6));
+
+    dtr_console_destroy(con);
+    (void)SDL_RemovePath("test_console_keys/talk.json");
+    (void)SDL_RemovePath("test_console_keys/main.js");
+    (void)SDL_RemovePath("test_console_keys/cart.json");
+    (void)SDL_RemovePath("test_console_keys");
+#endif
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// event: Ctrl+C copies the error the cart stopped on
+// ------------------------------------------------------------------
+
+static void test_console_copies_error(void)
+{
+    dtr_console_t *con;
+    SDL_Event      ev;
+    char          *text;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_copy"));
+    prv_save_text("test_console_copy/cart.json",
+                  "{\"code\":\"main.js\",\"audio\":{\"enabled\":false}}");
+    prv_save_text("test_console_copy/main.js",
+                  "globalThis._update = () => {\n    throw new Error('out of cheese');\n};\n");
+    con = dtr_console_create("test_console_copy/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT(SDL_SetClipboardText("before"));
+    SDL_zero(ev);
+    ev.type         = SDL_EVENT_KEY_DOWN;
+    ev.key.scancode = SDL_SCANCODE_C;
+    ev.key.mod      = SDL_KMOD_LCTRL;
+
+    // While the cart runs the key is its own
+    dtr_console_event(con, &ev);
+    text = SDL_GetClipboardText();
+    DTR_ASSERT_EQ_STR(text, "before");
+    SDL_free(text);
+    DTR_ASSERT(dtr_key_btn(con->keys, DTR_KEY_C));
+    dtr_key_set(con->keys, DTR_KEY_C, false);
+
+    dtr_console_iterate(con);
+    DTR_ASSERT(con->runtime->error_active);
+    // Without Ctrl nothing is copied
+    ev.key.mod = SDL_KMOD_NONE;
+    dtr_console_event(con, &ev);
+    text = SDL_GetClipboardText();
+    DTR_ASSERT_EQ_STR(text, "before");
+    SDL_free(text);
+    dtr_key_set(con->keys, DTR_KEY_C, false);
+
+    // With it, the error, which says where it is
+    ev.key.mod               = SDL_KMOD_LCTRL;
+    con->runtime->error_line = 0;
+    dtr_console_event(con, &ev);
+    text = SDL_GetClipboardText();
+    DTR_ASSERT_EQ_STR(text, con->runtime->error_msg);
+    DTR_ASSERT(SDL_strstr(text, "out of cheese") != NULL);
+    DTR_ASSERT(SDL_strstr(text, "main.js:2") != NULL);
+    SDL_free(text);
+    DTR_ASSERT(!dtr_key_btn(con->keys, DTR_KEY_C));
+
+    // An error with a line of its own has it in front
+    con->runtime->error_line = 2;
+    dtr_console_event(con, &ev);
+    text = SDL_GetClipboardText();
+    DTR_ASSERT_NOT_NULL(text);
+    DTR_ASSERT(SDL_strncmp(text, "line 2: Error: out of cheese", 28) == 0);
+    SDL_free(text);
+
+    dtr_console_destroy(con);
+    (void)SDL_RemovePath("test_console_copy/main.js");
+    (void)SDL_RemovePath("test_console_copy/cart.json");
+    (void)SDL_RemovePath("test_console_copy");
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
 
@@ -3477,6 +3740,10 @@ int main(void)
     DTR_RUN_TEST(test_console_integer_presentation_fallback);
     DTR_RUN_TEST(test_console_cart_fullscreen);
     DTR_RUN_TEST(test_console_cart_vsync_off);
+    DTR_RUN_TEST(test_console_exports_wav);
+    DTR_RUN_TEST(test_console_reload_saves_and_restores);
+    DTR_RUN_TEST(test_console_reload_keys);
+    DTR_RUN_TEST(test_console_copies_error);
 
     SDL_Quit();
     DTR_TEST_END();
