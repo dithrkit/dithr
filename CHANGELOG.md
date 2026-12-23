@@ -513,6 +513,12 @@ folder: update everyone who works on a project together.
   memory it should not. They now read their arguments before they look up the map, and
   take a symbol or a BigInt given for a number as left out, as they do an object. A
   result that there is no memory left to make no longer calls the cart's code either.
+- **A hot reload could run the old code while it copied the objects of a map.** An
+  object's `props` are copied without running any code, but a module in them (the `ns` of
+  `import * as ns`) with an export that had no value yet threw an error, and making that
+  error can call the cart's own code. Modules are left out of the copy now, as functions
+  are. The editor's own functions, which no cart can call, no longer hold on to a map while
+  code can run either.
 - **Marks on the MAP tab keep all four sides with the grid on.** The grid was drawn
   over the outlines of objects on another layer, of tiles' flags and of a selection,
   so where they lay on a tile's edges only their right and bottom sides showed. The

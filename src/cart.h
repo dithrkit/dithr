@@ -322,9 +322,9 @@ void dtr_cart_rebind_ctx(dtr_cart_t *cart, JSContext *new_ctx);
  * booleans, numbers (one that is not finite becomes null), strings, arrays,
  * and of an object its own enumerable properties that hold a value. A getter
  * is not called and a toJSON is not asked: such a property, a function, a
- * symbol and a Proxy are left out (null in an array). So a caller may hold
- * pointers into the cart's maps across the call, and may call it for a
- * runtime that is being replaced.
+ * symbol, a Proxy and a module's namespace are left out (null in an array).
+ * So a caller may hold pointers into the cart's maps across the call, and may
+ * call it for a runtime that is being replaced.
  *
  * \return          The copy in \p dst, or JS_UNDEFINED if \p val is no such value,
  *                  nests deeper than DTR_PROPS_MAX_DEPTH or holds more than

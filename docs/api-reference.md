@@ -448,8 +448,9 @@ care of the difference themselves.
 An object's `props` are plain data. A hot reload (and Play in the editor)
 copies them to the new code as JSON would, but without running any code: own
 properties that hold `null`, booleans, numbers, strings, arrays and objects
-are kept; a getter, a `toJSON`, a function and a Proxy are left out. Props
-nested deeper than 32 levels or holding more than 65536 values are dropped.
+are kept; a getter, a `toJSON`, a function, a Proxy and a module (the `ns` of
+`import * as ns`) are left out. Props nested deeper than 32 levels or holding
+more than 65536 values are dropped.
 
 **Map object shape:**
 

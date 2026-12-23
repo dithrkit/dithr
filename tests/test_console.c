@@ -2218,6 +2218,66 @@ static void test_cart_copies_plain_data_without_running_code(void)
     DTR_PASS();
 }
 
+/*
+ * A module's namespace, one of whose exports has no value yet: reading that one throws, and
+ * making the error calls Error.prepareStackTrace, which is the cart's to set
+ */
+static void test_cart_copy_leaves_a_module_out(void)
+{
+    JSRuntime  *rt_a;
+    JSRuntime  *rt_b;
+    JSContext  *src;
+    JSContext  *dst;
+    JSValue     val;
+    const char *count = "globalThis.ran = 0; Error.prepareStackTrace = () => { ++ran; return ''; };"
+                        "try { null.x; } catch (err) { void err.stack; } ran";
+    const char *module =
+        "import * as self from 'mod'; globalThis.ns = self; throw 0; export let late = 1;";
+
+    rt_a = JS_NewRuntime();
+    rt_b = JS_NewRuntime();
+    src  = JS_NewContext(rt_a);
+    dst  = JS_NewContext(rt_b);
+
+    val = JS_Eval(src, module, SDL_strlen(module), "mod", JS_EVAL_TYPE_MODULE);
+    JS_FreeValue(src, val);
+    JS_FreeValue(src, JS_GetException(src));
+
+    // The hook is heard, by an error and by a look at the module
+    val = JS_Eval(src, count, SDL_strlen(count), "<t>", 0);
+    DTR_ASSERT(JS_VALUE_GET_INT(val) > 0);
+    JS_FreeValue(src, val);
+    count = "ran = 0; try { Object.keys(ns); } catch (err) { void err.stack; } ran";
+    val   = JS_Eval(src, count, SDL_strlen(count), "<t>", 0);
+    DTR_ASSERT(JS_VALUE_GET_INT(val) > 0);
+    JS_FreeValue(src, val);
+
+    val = JS_Eval(src, "ran = 0", 7, "<t>", 0);
+    JS_FreeValue(src, val);
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "ns"), "none");
+    val = JS_Eval(src, "ran", 3, "<t>", 0);
+    DTR_ASSERT_EQ_INT(JS_VALUE_GET_INT(val), 0);
+    JS_FreeValue(src, val);
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "({ hp: 7, ns, list: [ns, 1] })"),
+                      "{\"hp\":7,\"list\":[null,1]}");
+    val = JS_Eval(src, "ran", 3, "<t>", 0);
+    DTR_ASSERT_EQ_INT(JS_VALUE_GET_INT(val), 0);
+    JS_FreeValue(src, val);
+
+    // Other objects that aren't plain are read as before: their own properties
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "[new Uint8Array([4, 5]), new Date(0), new Map()]"),
+                      "[{\"0\":4,\"1\":5},{},{}]");
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "class Foe { hp = 3 } new Foe()"), "{\"hp\":3}");
+    DTR_ASSERT_EQ_STR(prv_copy_of(src, dst, "var o = Object.create(null); o.hp = 4; o"),
+                      "{\"hp\":4}");
+
+    JS_FreeContext(dst);
+    JS_FreeContext(src);
+    JS_FreeRuntime(rt_b);
+    JS_FreeRuntime(rt_a);
+    DTR_PASS();
+}
+
 static void test_console_reload_copies_props_without_running_them(void)
 {
 #if DEV_BUILD
@@ -3402,6 +3462,7 @@ int main(void)
     DTR_RUN_TEST(test_console_error_screen_flushes_events_and_input);
     DTR_RUN_TEST(test_console_reload_queries_map_objects_at_top_level);
     DTR_RUN_TEST(test_cart_copies_plain_data_without_running_code);
+    DTR_RUN_TEST(test_cart_copy_leaves_a_module_out);
     DTR_RUN_TEST(test_console_reload_copies_props_without_running_them);
     DTR_RUN_TEST(test_console_reload_keeps_tweens_of_new_code);
     DTR_RUN_TEST(test_console_own_writes_are_not_asset_changes);
