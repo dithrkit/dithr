@@ -385,6 +385,9 @@ jobs:
               with:
                   body_path: RELEASE_NOTES.md
                   generate_release_notes: true
+                  # Releases here are immutable: no file can be added once one is published.
+                  # The action uploads to a draft by itself, but not for a prerelease
+                  draft: ${{ steps.release-type.outputs.prerelease }}
                   prerelease: ${{ steps.release-type.outputs.prerelease }}
                   make_latest: ${{ steps.release-type.outputs.make_latest }}
                   files: |
@@ -393,6 +396,16 @@ jobs:
                       dithr-linux-arm64.tar.gz
                       dithr-macos-universal.tar.gz
                       SHA256SUMS
+
+            - name: Publish the prerelease, now that it has its files
+              if: steps.release-type.outputs.prerelease == 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh release edit "${GITHUB_REF_NAME}" \
+                    --repo "${GITHUB_REPOSITORY}" \
+                    --draft=false \
+                    --prerelease
 
     verify-release-assets:
         needs: release
