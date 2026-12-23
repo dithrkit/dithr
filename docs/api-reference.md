@@ -123,14 +123,15 @@ reloads:
 | `_restore(state)` | `state`: saved object  | Called after the new code is evaluated with the object returned by the last `_save` |
 
 If `_save()` returns `undefined` (or is not defined), `_restore()` is not
-called. The engine also auto-preserves camera, palette, draw state, custom
-font, font size, and draw list across reloads.
+called. The engine itself keeps the camera, palette, draw state and font across
+reloads, and the tweens and particles that are running. A draw list that is being
+filled is dropped.
 
 ```js
-function _save() {
+export function _save() {
     return { px: px, py: py, score: score };
 }
-function _restore(s) {
+export function _restore(s) {
     px = s.px;
     py = s.py;
     score = s.score;
@@ -454,7 +455,7 @@ go, one direction at a time, so that it slides along the wall.
 ```js
 const SOLID = 0; // the flag of the sprites that are walls
 
-function _update(dt) {
+export function _update(dt) {
     const step = 60 * dt;
     let dx = 0;
     let dy = 0;
@@ -494,10 +495,12 @@ more than 65536 values are dropped.
 ```
 
 ```js
-// Draw a scrollable map region: the first two arguments are the first cell
-// (not pixels), so divide the camera position by the tile size
-const tile = 8;
-map.draw(math.flr(cam.get().x / tile), math.flr(cam.get().y / tile), 0, 0, 41, 24);
+// Draw the whole map at its place in the world: the camera scrolls it, and cells off
+// the screen are skipped
+map.draw(0, 0, 0, 0);
+
+// Draw only some of it: the cell to start at, its place in pixels, and how many cells
+map.draw(10, 5, 10 * 8, 5 * 8, 20, 12);
 
 // Read and modify tiles: a tile is a sprite's number plus one, and 0 is an empty cell
 const id = map.get(10, 5); // tile at column 10, row 5
@@ -743,7 +746,7 @@ function setJump(bindings) {
     cart.save("jump", JSON.stringify(input.get("jump")));
 }
 
-function _init() {
+export function _init() {
     const kept = cart.load("jump");
     if (kept) input.map("jump", JSON.parse(kept));
 }
@@ -895,7 +898,7 @@ turned up.
 Each lasts until it is changed. To have a player's choice the next time, keep it:
 
 ```js
-function _init() {
+export function _init() {
     sfx.setVolume(Number(cart.load("sound") ?? 1));
     mus.setVolume(Number(cart.load("music") ?? 1));
 }
@@ -1620,7 +1623,7 @@ frame. It draws nothing: use the result to decide what to draw and what to do.
 ```js
 const SAVE = ui.rect(4, 4, 40, 12);
 
-function _update() {
+export function _update() {
     const save = ui.press("save", SAVE);
     if (save.clicked) saveGame();
     saveCol = save.held ? 5 : save.hover ? 6 : 13;
@@ -1697,13 +1700,13 @@ const L = ui.layout(ui.rect(0, 0, 120, 90), {
     ],
 });
 
-function _update() {
+export function _update() {
     const s = ui.scroll("list", L.list, scrollY, { bar: L.bar });
     scrollY = s.pos;
     thumb = s.thumb; // null when everything fits
 }
 
-function _draw() {
+export function _draw() {
     gfx.clip(L.list.x, L.list.y, L.list.w, L.list.h);
     // draw each row at its layout y minus scrollY
     gfx.clip();
@@ -1798,11 +1801,11 @@ and the caret, and call it only for the field that has the keyboard.
 let name = "";
 let caret = 0;
 
-function _init() {
+export function _init() {
     sys.textInput(true);
 }
 
-function _update() {
+export function _update() {
     const f = ui.textField(name, { caret, max: 12 });
     name = f.text;
     caret = f.caret;
@@ -1810,7 +1813,7 @@ function _update() {
     if (f.cancelled) closePrompt();
 }
 
-function _draw() {
+export function _draw() {
     gfx.print(name, 8, 8, 7);
     const x = 8 + gfx.textWidth(name.slice(0, caret));
     gfx.line(x, 8, x, 14, 7);
@@ -1903,18 +1906,18 @@ integer that is not the slot number): keep the handle, and once its slot has bee
 ```js
 let fadeIn;
 
-function _init() {
+export function _init() {
     fadeIn = tween.start(0, 255, 1.0, "easeOutQuad");
     fadeIn.done.then(() => {
         // animation complete
     });
 }
 
-function _update(dt) {
+export function _update(dt) {
     tween.update(dt);
 }
 
-function _draw() {
+export function _draw() {
     const alpha = tween.val(fadeIn, 0);
     gfx.cls(0);
     gfx.print("Hello!", 140, 87, 7);
@@ -1936,17 +1939,17 @@ in `_update()` for smooth tracking.
 | `follow` | `tx, ty, speed?` | —        | Lerp the camera toward a target, from where the last `follow` or `set` put it. `speed` defaults to 0.1 (0–1)  |
 
 ```js
-function _init() {
+export function _init() {
     // Start at the player, not on the way there from 0, 0
     cam.set(player.x - 160, player.y - 90);
 }
 
-function _update(dt) {
+export function _update(dt) {
     // Smoothly follow the player, centered on screen
     cam.follow(player.x - 160, player.y - 90, 0.08);
 }
 
-function _draw() {
+export function _draw() {
     gfx.cls(0);
     map.draw(0, 0, 0, 0);
     gfx.spr(1, player.x, player.y);

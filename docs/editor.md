@@ -444,9 +444,9 @@ there are any a red dot stands after PANEL on the status bar: click it to read
 them. What the status bar said is there too, as the editor's lines. The bin
 clears what the game and the editor said.
 
-The funnel at the right of each page chooses what the page lists: errors and
-warnings on PROBLEMS, and on CONSOLE the levels and who said it: the game, the
-build or the editor. It is lit while it leaves something out. The counts and F8 are of
+The funnel at the right of PROBLEMS and CONSOLE chooses what the page lists:
+errors and warnings on PROBLEMS, and on CONSOLE the levels and who said it: the
+game, the build or the editor. It is lit while it leaves something out. The counts and F8 are of
 every problem, listed or not, and the editor starts with everything listed.
 
 ### Performance

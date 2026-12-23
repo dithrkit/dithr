@@ -144,7 +144,7 @@ export function _init(): void {
 }
 
 export function _fixedUpdate(_dt: number): void {
-    const running = input.btn('run');
+    const running = input.btn('action');
     const maxSpd = running ? RUN_MAX : WALK_MAX;
     const accel = WALK_ACCEL;
 

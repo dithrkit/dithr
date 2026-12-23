@@ -45,14 +45,14 @@ after long pauses.
 ```js
 // cart.json: { "timing": { "fps": 60, "ups": 50 } }
 
-function _fixedUpdate(dt) {
+export function _fixedUpdate(dt) {
     // dt is always 1/50 = 0.02 seconds
     vy += GRAVITY * dt;
     py += vy * dt;
     resolveCollisions();
 }
 
-function _update(dt) {
+export function _update(dt) {
     // dt varies with actual frame time
     if (input.btnp("jump")) vy = JUMP_FORCE;
     cam.set(px, py);
@@ -133,7 +133,8 @@ and copied from then on; a tile used once is drawn through the tables.
 that can reach the clip rectangle, and a row of cells above or below it is
 skipped at once, so a map far larger than the screen costs one test per
 row, not per cell. Passing the size of the screen in cells, with `sx, sy`
-at the first visible cell, saves those row tests on a very tall map.
+at the first visible cell and `dx, dy` at that cell's place in pixels, saves
+those row tests on a very tall map.
 
 | Factor                | Impact                                                                     |
 | --------------------- | -------------------------------------------------------------------------- |

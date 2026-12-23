@@ -220,7 +220,7 @@ folder: update everyone who works on a project together.
   object drawn with such a tile, and a pattern that plays a sound with no notes. A row
   with a place names what it is in (CODE, CART, MAP or MUSIC) and where. A click, or F8, shows the cell
   on the Map tab with a mark around it, or the pattern on the Music tab.
-- **A funnel on each page of the panel.** It opens a menu of what the page lists: errors
+- **A funnel on PROBLEMS and CONSOLE.** It opens a menu of what the page lists: errors
   and warnings on PROBLEMS; errors, warnings and info on CONSOLE, and who said it, the
   game or the build. The funnel is lit while it leaves something out, and an empty list
   says so and can list all again. The counts and F8 stay those of every problem.
@@ -370,8 +370,8 @@ folder: update everyone who works on a project together.
   cut off straight to one at its smallest. While the map is fitted, the view starts
   under the zoom's box when the map's corner would lie behind it. The fit follows the
   window and the columns as they are resized, and is kept with the project's other
-  choices. A map too large to show whole at zoom 1 has no fit. The first-game guide
-  uses it for its room, and its picture of the Map tab is retaken.
+  choices. The first-game guide uses it for its room, and its picture of the Map tab is
+  retaken.
 - **The MAP tab zooms out below 1.** Below zoom 1 are a half, a quarter and an eighth,
   as far as a tile is still a pixel or more, and FIT goes down to tiles a pixel
   across: Gravebell's village, 320 by 120 tiles, shows whole. Each layer is shrunk in one call to the engine, which picks the
@@ -461,7 +461,7 @@ folder: update everyone who works on a project together.
 - **The draw list holds 4096 sprites**, where it held 1024: one for each object of a full
   object layer, twice over. `gfx.dlEnd` says once a run, in the log and in the editor's
   console, how many did not fit, where each was printed to standard error alone.
-- **A cart has 32 buttons in `input.default_mappings`**, where it had 16, as many as
+- **A cart has 32 buttons in `input.mappings`**, where it had 16, as many as
   `input.map` takes. The CART page adds up to 32.
 - **256 tweens run at once**, where 64 did. A `tween.start` past that still gives an id of
   -1, and the first of a run now says so in the log and in the editor's console.
@@ -504,7 +504,7 @@ folder: update everyone who works on a project together.
   line that asks before it acts ends in "…", which FILES' "Rename…" and "Delete…" now do.
   `+ NEW` in FONTS is under the list, as in FILES, MAPS and LAYERS. SHEET on the Sprites
   tab has a menu, with "Go to a sprite…" (N) and "Export PNG" (Ctrl+Shift+E), which had
-  keys alone. No key has changed.
+  keys alone.
 - **Keys that mean the same on every tab.** Three keys moved, so that one key does one
   thing wherever it applies:
     - **Ctrl+E edits a thing on its own tab.** On Music it shows the cell's sound on the
@@ -518,8 +518,8 @@ folder: update everyone who works on a project together.
       did.
 - **The editor is in US English.** Its buttons, tips, status lines and help say "color",
   "gray" and "canceled", and so do the API's descriptions in API HELP and in
-  `dithr.d.ts`, the API reference, the editor guide and the first-game guide. No name
-  in the API has changed: a `ui.textField` result still has `cancelled`.
+  `dithr.d.ts`, the API reference, the editor guide and the first-game guide. The
+  spelling of names in the API is as it was: a `ui.textField` result still has `cancelled`.
 - **SHEET shows where its empty sprites are.** A sprite with nothing drawn has faint
   lines at its left and top, on the Sprites tab and on the Map tab, so a new project's
   sheet is a grid of squares to click and not a black box. No line is drawn over a
@@ -543,6 +543,11 @@ folder: update everyone who works on a project together.
 
 ### Fixed
 
+- **X runs in the `platformer` template.** The game read a button named `run`, which the
+  project's `cart.json` never had: it reads `action` now, which X and the pad's B press.
+- **Two samples in the guides did not work.** The one for a scrolling map moved the map
+  twice as far as the camera, and the `_save` and `_restore` of a hot reload were not
+  exported, so they were never called.
 - **`col` goes by one rule.** `col.rect` and `col.pointRect` dropped the fractions of what
   they were given, so a small box could miss what it was on, and a point just outside was
   in; the other three counted them. **Breaking:** they all count them now, and shapes that only

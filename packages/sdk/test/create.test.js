@@ -51,6 +51,12 @@ for (const [label, args] of [
         // Under the names the members have now
         assert.deepEqual(cart.input.mappings.jump, ["KEY_Z", "KEY_SPACE", "PAD_A"]);
         assert.equal(cart.input.default_mappings, undefined);
+        // Every button the game reads is one that cart.json has
+        const code = fs.readFileSync(path.join(projectDir, "src", "main.ts"), "utf-8");
+        const read = [...code.matchAll(/input\.btnp?\((['"])(\w+)\1/g)].map((found) => found[2]);
+        const missing = read.filter((name) => !(name in cart.input.mappings));
+        assert.deepEqual(missing, []);
+        assert.ok(label === "blank" || read.includes("action"));
         assert.deepEqual(cart.audio, { enabled: true });
 
         // A 16-colour starter palette, starting black, ending peach

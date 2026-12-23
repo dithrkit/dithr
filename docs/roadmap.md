@@ -114,9 +114,6 @@ Each was weighed and turned down, for a reason that still holds.
 These were discussed and set aside. The notes record what was already worked
 out.
 
-These were discussed and set aside. The notes record what was already worked
-out.
-
 - **A web player for visitors' own carts.** "Insert cartridge" by
   drag-and-drop or a file picker. It needs an origin of its own, on a separate
   GitHub account or a custom domain: all Pages sites under one account share a
