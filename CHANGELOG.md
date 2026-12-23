@@ -74,11 +74,11 @@ folder: update everyone who works on a project together.
 
 ### Added
 
-- **The editor's controls, for games.** `import * as kit from '@dithrkit/sdk/uikit'` gives a
+- **The editor's controls, for games.** `import * as uikit from '@dithrkit/sdk/uikit'` gives a
   game the buttons, lists, sliders, menus and pop-ups the editor is made of, bundled by
-  `dithrkit build` with the game's own code. With `kit.begin({ nav: true })` the arrows or a
+  `dithrkit build` with the game's own code. With `uikit.begin({ nav: true })` the arrows or a
   gamepad move from control to control, and a button presses the one that has the focus;
-  `kit.navInput` names the game's own actions for it. Fitting a game's screen and the docs
+  `uikit.navInput` names the game's own actions for it. Fitting a game's screen and the docs
   follow ([the plan](docs/uikit-for-games-design.md)).
 
 - **Sprite cells the engine doesn't draw.** A sprite sheet can have more cells than the
