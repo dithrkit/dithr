@@ -180,6 +180,18 @@ function measureForEditor(cartDir) {
 const SHOWN_FOLDERS = ["build", "build/web", "build/desktop"];
 
 /**
+ * Explorer, by its full path. Windows looks for a program named without one in
+ * the folder it is started in first, where a project could have one of its own.
+ *
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string}
+ */
+function explorerPath(env = process.env) {
+    const root = env.SystemRoot || "";
+    return path.win32.join(path.win32.isAbsolute(root) ? root : "C:\\Windows", "explorer.exe");
+}
+
+/**
  * How a folder is shown in the system's file manager: the program, what it
  * is given, and the folder it starts in when that matters. Explorer reads a
  * comma in what it is given as the end of the path, so it is started in the
@@ -191,7 +203,7 @@ const SHOWN_FOLDERS = ["build", "build/web", "build/desktop"];
  */
 function folderOpener(dir, platform = process.platform) {
     if (platform === "darwin") return { command: "open", args: [dir] };
-    if (platform === "win32") return { command: "explorer.exe", args: ["."], cwd: dir };
+    if (platform === "win32") return { command: explorerPath(), args: ["."], cwd: dir };
     return { command: "xdg-open", args: [dir] };
 }
 
@@ -204,7 +216,7 @@ function folderOpener(dir, platform = process.platform) {
  */
 function pageOpener(url, platform = process.platform) {
     if (platform === "darwin") return { command: "open", args: [url] };
-    if (platform === "win32") return { command: "explorer.exe", args: [url] };
+    if (platform === "win32") return { command: explorerPath(), args: [url] };
     return { command: "xdg-open", args: [url] };
 }
 
@@ -471,6 +483,7 @@ function serveRequests(child, cartDir, say = {}) {
 module.exports = {
     ABILITIES,
     EXPORT_TARGETS,
+    explorerPath,
     folderOpener,
     pageOpener,
     SHOWN_FOLDERS,

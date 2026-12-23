@@ -168,7 +168,9 @@ test("findTsc finds the project's compiler, or says why type checking is off", (
         assert.match(findTsc(dir).off, /no tsconfig\.json/);
 
         fs.writeFileSync(path.join(dir, "tsconfig.json"), "{}");
-        assert.match(findTsc(dir).off, /install TypeScript/);
+        assert.match(findTsc(dir, true).off, /install TypeScript/);
+        // Nor is anything to be installed in a project that is not trusted
+        assert.match(findTsc(dir, false).off, /add --trust-project$/);
 
         const bin = path.join(dir, "node_modules", "typescript", "bin");
         fs.mkdirSync(bin, { recursive: true });
@@ -177,7 +179,10 @@ test("findTsc finds the project's compiler, or says why type checking is off", (
             path.join(dir, "node_modules", "typescript", "package.json"),
             '{"name":"typescript"}',
         );
-        assert.equal(fs.realpathSync(findTsc(dir).tsc), fs.realpathSync(path.join(bin, "tsc")));
+        assert.equal(
+            fs.realpathSync(findTsc(dir, true).tsc),
+            fs.realpathSync(path.join(bin, "tsc")),
+        );
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }

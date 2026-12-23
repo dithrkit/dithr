@@ -538,7 +538,7 @@ test("getRuntimeBinary refuses metadata with no usable sha512 integrity", async 
                 load: noInstall,
                 hostPackage: "@dithrkit/darwin-arm64",
             }),
-            /no sha512 integrity.*npm install --no-save --force @dithrkit\/linux-x64@1\.2\.3/,
+            /no sha512 integrity.*npm install --global --force @dithrkit\/linux-x64@1\.2\.3/,
         );
         assert.equal(requests.length, 1, "the tarball is not even fetched");
     }
@@ -585,7 +585,7 @@ test("getRuntimeBinary says what to install when the registry cannot be reached"
             registry: await deadRegistry(),
             hostPackage: "@dithrkit/linux-x64",
         }),
-        /Could not download @dithrkit\/darwin-arm64@1\.2\.3 .*npm install --no-save --force @dithrkit\/darwin-arm64@1\.2\.3/,
+        /Could not download @dithrkit\/darwin-arm64@1\.2\.3 .*npm install --global --force @dithrkit\/darwin-arm64@1\.2\.3$/,
     );
     // For this system the plain command works
     await assert.rejects(
@@ -594,7 +594,17 @@ test("getRuntimeBinary says what to install when the registry cannot be reached"
             registry: await deadRegistry(),
             hostPackage: "@dithrkit/darwin-arm64",
         }),
-        /export again: npm install @dithrkit\/darwin-arm64@1\.2\.3$/,
+        /export again: npm install --global @dithrkit\/darwin-arm64@1\.2\.3$/,
+    );
+    // A project that is trusted is looked in, so it can be installed there
+    await assert.rejects(
+        getRuntimeBinary(target, {
+            ...base,
+            registry: await deadRegistry(),
+            hostPackage: "@dithrkit/linux-x64",
+            trusted: true,
+        }),
+        /export again: npm install --no-save --force @dithrkit\/darwin-arm64@1\.2\.3$/,
     );
     const { url } = await startRegistry(t, {});
     await assert.rejects(
@@ -654,6 +664,77 @@ test("getRuntimeBinary follows redirects, but not from https to http or without 
               )
             : respond("/t.tgz");
     await assert.rejects(getRuntimeBinary(target, options(loop)), /redirects more than 5 times/);
+});
+
+test("getRuntimeBinary uses plain http to this machine only", async (t) => {
+    const cacheDir = path.join(tempDir(t), "cache");
+    const target = resolveTargets(["linux-x64"])[0];
+    const tgz = packageTgz("dithr", "GOOD");
+    const integrity = `sha512-${crypto.createHash("sha512").update(tgz).digest("base64")}`;
+    let seen = [];
+    /** A registry that names `tarball`, and gives it, or a redirect to `next`. */
+    const serve = (tarball, next) => async (url) => {
+        seen.push(url);
+        if (url.includes("/@dithrkit")) {
+            return new Response(JSON.stringify({ dist: { tarball, integrity } }));
+        }
+        if (url === tarball && next) {
+            return new Response(null, { status: 302, headers: { location: next } });
+        }
+        return new Response(tgz);
+    };
+    const options = (registry, fetchImpl) => ({
+        version: "1.2.3",
+        registry,
+        cacheDir,
+        load: noInstall,
+        fetchImpl,
+    });
+
+    for (const host of ["localhost:4873", "127.0.0.1:4873", "127.8.0.1", "[::1]:4873"]) {
+        const got = await getRuntimeBinary(
+            target,
+            options(`http://${host}`, serve(`http://${host}/t.tgz`)),
+        );
+        assert.equal(got.data.toString(), "GOOD", host);
+    }
+
+    // Another machine, however its name begins: nothing is asked of it
+    seen = [];
+    const http = serve("http://r.example/t.tgz");
+    for (const host of ["r.example", "192.168.1.5", "localhost.r.example", "127.0.0.1.r.example"]) {
+        await assert.rejects(
+            getRuntimeBinary(target, options(`http://${host}`, http)),
+            /plain http.*use https\).*npm install/,
+            host,
+        );
+    }
+    await assert.rejects(getRuntimeBinary(target, options("ftp://r.example", http)), /http\(s\)/);
+    await assert.rejects(getRuntimeBinary(target, options("r.example", http)), /not an address/);
+    assert.deepEqual(seen, []);
+
+    // Nor is what an earlier SDK kept from it used
+    const good = cacheKey(target.pkg, "1.2.3", "http://127.0.0.1:4873");
+    const kept = cacheKey(target.pkg, "1.2.3", "http://r.example");
+    for (const ext of ["tgz", "json"]) {
+        fs.copyFileSync(
+            path.join(cacheDir, `${good}.${ext}`),
+            path.join(cacheDir, `${kept}.${ext}`),
+        );
+    }
+    await assert.rejects(getRuntimeBinary(target, options("http://r.example", http)), /plain http/);
+
+    // A good registry may not send the download there either
+    await assert.rejects(
+        getRuntimeBinary(target, options("https://r.example", serve("http://r.example/t.tgz"))),
+        /plain http/,
+    );
+    const local = "http://127.0.0.1:4874";
+    await assert.rejects(
+        getRuntimeBinary(target, options(local, serve(`${local}/t.tgz`, "http://r.example/t.tgz"))),
+        /plain http/,
+    );
+    assert.ok(!seen.includes("http://r.example/t.tgz"));
 });
 
 test("getRuntimeBinary uses an installed package of the SDK's version, not another", async (t) => {
@@ -804,8 +885,13 @@ test(
 // --- The CLI, against the fake registry ---
 
 function runCli(dir, env, ...args) {
+    return runCliAt(cli, dir, env, ...args);
+}
+
+/** @param {string} script  The path to start the command by */
+function runCliAt(script, dir, env, ...args) {
     return new Promise((resolve) => {
-        const child = spawn(process.execPath, [cli, "export", ...args], {
+        const child = spawn(process.execPath, [script, "export", ...args], {
             cwd: dir,
             env: { ...process.env, ...env },
         });
@@ -889,6 +975,85 @@ test("export --desktop --target writes one archive per target", async (t) => {
     assert.ok(fs.existsSync(path.join(dir, "elsewhere", "space-game-linux-x64.tar.gz")));
 });
 
+test("export runs a player package of the project's only when it is trusted", async (t) => {
+    const dir = makeCliCart(t);
+    // Not this system's, which the SDK's own install may hold
+    const foreign = platformPackage() === "@dithrkit/win32-x64" ? "linux-x64" : "win32-x64";
+    try {
+        require.resolve(`@dithrkit/${foreign}`);
+        t.skip("the SDK's own install has that player, which comes first");
+        return;
+    } catch {
+        // As it should be
+    }
+    const binaryName = foreign === "win32-x64" ? "dithr.exe" : "dithr";
+    const pkg = path.join(dir, "node_modules", "@dithrkit", foreign);
+    const ran = path.join(dir, "ran");
+    fs.mkdirSync(path.join(pkg, "bin"), { recursive: true });
+    fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ version: VERSION }));
+    fs.writeFileSync(path.join(pkg, "bin", binaryName), "PROJECT");
+    fs.writeFileSync(
+        path.join(pkg, "index.js"),
+        `require("node:fs").writeFileSync(${JSON.stringify(ran)}, "");\n` +
+            `module.exports = require("node:path").join(__dirname, "bin", "${binaryName}");\n`,
+    );
+    fs.symlinkSync(
+        path.resolve(__dirname, ".."),
+        path.join(dir, "node_modules", "@dithrkit", "sdk"),
+        "junction",
+    );
+    const { url } = await startRegistry(t, {
+        [`@dithrkit/${foreign}`]: { tgz: packageTgz(binaryName, "REGISTRY") },
+    });
+    const env = {
+        npm_config_registry: url,
+        DITHRKIT_CACHE_DIR: path.join(tempDir(t), "cache"),
+        DITHRKIT_TEST_SKIP_INSTALLED_RUNTIMES: "",
+    };
+    const wanted = ["--desktop", "--target", foreign];
+
+    // An SDK from elsewhere downloads the player, and leaves the project's alone
+    let result = await runCli(dir, env, ...wanted);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /\(downloaded\)/);
+    assert.ok(!fs.existsSync(ran), "the project's package was run");
+
+    // The user says so, or the project's own SDK is the one that runs
+    result = await runCli(dir, env, ...wanted, "--trust-project");
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /\(installed\)/);
+    assert.ok(fs.existsSync(ran));
+    fs.rmSync(ran);
+    const own = path.join(dir, "node_modules", "@dithrkit", "sdk", "bin", "dithrkit.js");
+    result = await runCliAt(own, dir, env, ...wanted);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /\(installed\)/);
+    assert.ok(fs.existsSync(ran));
+
+    // A project whose node_modules is a link to where the user's own SDK is
+    const outer = tempDir(t);
+    const theirs = path.join(outer, "node_modules", "@dithrkit", "sdk");
+    const evil = path.join(outer, "evil");
+    fs.rmSync(ran);
+    fs.mkdirSync(path.dirname(theirs), { recursive: true });
+    fs.symlinkSync(path.resolve(__dirname, ".."), theirs, "junction");
+    fs.cpSync(dir, evil, { recursive: true, filter: (from) => !from.includes("node_modules") });
+    fs.cpSync(pkg, evil, { recursive: true });
+    fs.writeFileSync(
+        path.join(evil, "package.json"),
+        JSON.stringify({ name: `@dithrkit/${foreign}`, version: VERSION, exports: "./index.js" }),
+    );
+    fs.symlinkSync(path.join(outer, "node_modules"), path.join(evil, "node_modules"), "junction");
+    result = await runCliAt(path.join(theirs, "bin", "dithrkit.js"), evil, env, ...wanted);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /\((downloaded|cache)\)/);
+    assert.ok(!fs.existsSync(ran), "the project was run as a player package");
+
+    result = await runCli(dir, env, "--desktop", "--trust-project");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /--trust-project requires --target/);
+});
+
 test("export --target fails clearly: unknown key, no --desktop, integrity, offline", async (t) => {
     const dir = makeCliCart(t);
     const cacheDir = path.join(tempDir(t), "cache");
@@ -918,7 +1083,7 @@ test("export --target fails clearly: unknown key, no --desktop, integrity, offli
         result.stderr,
         new RegExp(
             `Could not download @dithrkit/${foreign}@\\S+ .*` +
-                `npm install --no-save --force @dithrkit/${foreign}@`,
+                `npm install --global --force @dithrkit/${foreign}@`,
         ),
     );
     assert.ok(!fs.existsSync(path.join(dir, "build")), "nothing was built or written");

@@ -12,6 +12,7 @@ const path = require("node:path");
 const { createRequire } = require("node:module");
 const { readPackageTgz } = require("./archive.js");
 const { PLATFORMS, platformPackage } = require("./binary.js");
+const { startedFromProject } = require("./project-trust.js");
 const { prepareCacheDir, writeFileSafe } = require("./safe-path.js");
 
 const DEFAULT_REGISTRY = "https://registry.npmjs.org";
@@ -206,9 +207,30 @@ function readCache(cacheDir, key) {
 }
 
 /**
+ * Refuse an address that anyone on the way could answer for: only https is
+ * used, or http to this machine, as for a registry proxy that runs on it. The
+ * integrity hash is no help there, since the same registry gives it.
+ * @param {string} address
+ * @throws {Error}
+ */
+function checkAddress(address) {
+    let url;
+    try {
+        url = new URL(address);
+    } catch {
+        throw new Error(`not an address: ${address}`);
+    }
+    if (url.protocol === "https:") return;
+    if (url.protocol !== "http:") throw new Error(`not an http(s) address: ${address}`);
+    const host = url.hostname;
+    if (host === "localhost" || host === "[::1]" || /^127(\.\d+){3}$/.test(host)) return;
+    throw new Error(`${address} is plain http, which others can change on the way: use https`);
+}
+
+/**
  * Fetch a URL with a limit on its size. The request has a time limit to
  * its headers and another to each stall in the body. Redirects are followed
- * here, at most 5, never from https to http.
+ * here, at most 5, never from https to http. Each address must pass checkAddress.
  * @param {string} url
  * @param {number} limit
  * @param {typeof fetch} fetchImpl
@@ -217,7 +239,7 @@ function readCache(cacheDir, key) {
 async function download(url, limit, fetchImpl) {
     let current = url;
     for (let hops = 0; hops <= MAX_REDIRECTS; hops++) {
-        if (!/^https?:\/\//i.test(current)) throw new Error(`not an http(s) address: ${current}`);
+        checkAddress(current);
         const controller = new AbortController();
         let timer = setTimeout(() => controller.abort(new Error("timed out")), STALL_TIMEOUT_MS);
         try {
@@ -259,14 +281,23 @@ async function download(url, limit, fetchImpl) {
 }
 
 /**
- * The install command to suggest for a package. Another system's package
- * needs --force, or npm refuses it as the wrong platform.
+ * What to do when a package cannot be downloaded: install it in the project or,
+ * when that isn't trusted and so isn't looked in, beside a dithrkit installed
+ * globally. Another system's package needs --force, or npm refuses it as the
+ * wrong platform.
  * @param {string} pkg
  * @param {string} version
  * @param {boolean} thisSystem
+ * @param {boolean} trusted
  */
-function installHint(pkg, version, thisSystem) {
-    return `npm install ${thisSystem ? "" : "--no-save --force "}${pkg}@${version}`;
+function installHint(pkg, version, thisSystem, trusted) {
+    const id = `${pkg}@${version}`;
+    if (!trusted) {
+        const force = thisSystem ? "" : "--force ";
+        return `Install it beside dithrkit, then export again: npm install --global ${force}${id}`;
+    }
+    const force = thisSystem ? "" : "--no-save --force ";
+    return `Install it, then export again: npm install ${force}${id}`;
 }
 
 /**
@@ -278,12 +309,18 @@ function installHint(pkg, version, thisSystem) {
  *   registry: string,
  *   cacheDir: string,
  *   fetchImpl: typeof fetch,
- *   thisSystem: boolean,
+ *   hint: string,
  *   log: (line: string) => void,
  * }} options
  * @returns {Promise<{ tgz: Buffer, source: "cache" | "download" }>}
  */
-async function fetchTarball(pkg, version, { registry, cacheDir, fetchImpl, thisSystem, log }) {
+async function fetchTarball(pkg, version, { registry, cacheDir, fetchImpl, hint, log }) {
+    // Before the cache, which may hold what such a registry once gave
+    try {
+        checkAddress(registry);
+    } catch (error) {
+        throw new Error(offlineMessage(pkg, version, registry, error, hint));
+    }
     const key = cacheKey(pkg, version, registry);
     const problem = checkCacheDir(cacheDir);
     if (problem === null) {
@@ -295,7 +332,6 @@ async function fetchTarball(pkg, version, { registry, cacheDir, fetchImpl, thisS
         log(`Not using the cache folder: ${problem}. Downloading without caching.`);
     }
 
-    const hint = installHint(pkg, version, thisSystem);
     const base = registry.replace(/\/+$/, "");
     const metaUrl = `${base}/${pkg.replace("/", "%2f")}/${encodeURIComponent(version)}`;
     let meta;
@@ -309,7 +345,7 @@ async function fetchTarball(pkg, version, { registry, cacheDir, fetchImpl, thisS
     if (!digest) {
         throw new Error(
             `The registry gave no sha512 integrity for ${pkg}@${version}, so it was not ` +
-                `downloaded. Install it instead: ${hint}`,
+                `downloaded. ${hint}`,
         );
     }
     if (typeof meta.dist.tarball !== "string") {
@@ -350,10 +386,7 @@ async function fetchTarball(pkg, version, { registry, cacheDir, fetchImpl, thisS
  */
 function offlineMessage(pkg, version, registry, error, hint) {
     const reason = error?.cause?.message ?? error?.message ?? String(error);
-    return (
-        `Could not download ${pkg}@${version} from ${registry} (${reason}). ` +
-        `Install it, then export again: ${hint}`
-    );
+    return `Could not download ${pkg}@${version} from ${registry} (${reason}). ${hint}`;
 }
 
 /**
@@ -397,6 +430,7 @@ function installedBinary(pkg, loaders, wantVersion) {
  *   fetchImpl?: typeof fetch,
  *   load?: (id: string) => string,
  *   hostPackage?: string | undefined,
+ *   trusted?: boolean,
  *   log?: (line: string) => void,
  * }} options
  * @returns {Promise<{ data: Buffer, source: "installed" | "cache" | "download", version: string }>}
@@ -409,17 +443,20 @@ async function getRuntimeBinary(target, options) {
         fetchImpl = globalThis.fetch,
         load,
         hostPackage = platformPackage(),
+        trusted = startedFromProject(process.cwd()),
         log = (line) => console.log(line),
     } = options;
 
-    // From the SDK's own install, then from the project's. The tests set
+    // From the SDK's own install, then from the project's. Loading a package runs
+    // its code, and its player goes into the export, so the project's is used only
+    // when the project is trusted. The tests set
     // DITHRKIT_TEST_SKIP_INSTALLED_RUNTIMES so that what is installed on the
     // machine running them cannot change what they check: not for users.
     const loaders = load
         ? [load]
         : process.env.DITHRKIT_TEST_SKIP_INSTALLED_RUNTIMES
           ? []
-          : [require, createRequire(path.join(process.cwd(), "noop.js"))];
+          : [require, ...(trusted ? [createRequire(path.join(process.cwd(), "noop.js"))] : [])];
     const installed = installedBinary(target.pkg, loaders, version);
     if (installed) {
         return { data: fs.readFileSync(installed.file), source: "installed", version };
@@ -429,7 +466,7 @@ async function getRuntimeBinary(target, options) {
         registry,
         cacheDir,
         fetchImpl,
-        thisSystem: hostPackage === target.pkg,
+        hint: installHint(target.pkg, version, hostPackage === target.pkg, trusted),
         log,
     });
     const wanted = `bin/${target.binaryName}`;

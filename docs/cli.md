@@ -92,11 +92,18 @@ The project's own TypeScript compiler checks types in the background
 (`tsc --noEmit --watch`, using the project's `tsconfig.json`). It must be
 installed in the project's own `node_modules`: a compiler hoisted to a folder
 above the project (as in a monorepo) is not run, and type checking is off with
-a message. The editor's
+a message. It is also code of the project's, so it runs only when `dithrkit` was
+started from the project's own `node_modules`, as `npm start` and `npx dithrkit dev`
+do when `@dithrkit/sdk` is installed there, or with `--trust-project`: see
+[Opening somebody else's project](#opening-somebody-elses-project). The editor's
 panel (the PANEL button, or Ctrl+J) lists type errors and esbuild's errors and warnings under PROBLEMS, and in its console with the
 game's logs and uncaught errors; the terminal shows them too. Type errors do
 not stop the build or the game. `dithrkit dev` sends these to the runtime on
 its standard input, one JSON object per line.
+
+| Option            | Description                                                           |
+| ----------------- | --------------------------------------------------------------------- |
+| `--trust-project` | Check types even when `dithrkit` was started from outside the project |
 
 EXPORT on the CART page of the editor's settings exports the game without
 another terminal: the cart file, the cartridge picture, the web page and the
@@ -207,6 +214,7 @@ dithrkit export --desktop --target win32-x64,linux-x64   # for other systems
 | `--web`              | Export for web (WASM)                                                             |
 | `--desktop`          | Export as standalone desktop executable                                           |
 | `--target <key>`     | With `--desktop`, export for another system (see below); repeat or comma-separate |
+| `--trust-project`    | With `--target`, use the players installed in the project (see below)             |
 | `--source`           | With `--cart` or `--png`, put the source in, to share the project                 |
 | `--out, -o`          | Output folder, with one target (default: `build`, `build/web`, `build/desktop`)   |
 | `--web-shell <path>` | Override the cart's web shell for this export                                     |
@@ -283,14 +291,17 @@ universal build for Apple silicon and Intel, also accepted as `darwin-arm64` and
 `darwin-x64`). Repeat `--target` or use a comma list.
 
 The player for a target comes from its installed `@dithrkit/<target>` package
-when that package is the SDK's version. Otherwise export downloads
+when that package is the SDK's version. One installed in the project counts only when
+`dithrkit` was started from the project's own `node_modules`, or with `--trust-project`
+([Opening somebody else's project](#opening-somebody-elses-project)). Otherwise export downloads
 `@dithrkit/<target>` at the SDK's version from the npm registry and checks it
 against the registry's sha512 integrity hash before reading any of it; a
 mismatch or a missing hash stops the export. Players are fetched before the
 build and before anything is written, so a failed download leaves nothing
-behind. With no network, export names the package and says how to install it
-(`npm install --no-save --force @dithrkit/<target>@<version>` for another
-system's package, which npm otherwise refuses as the wrong platform).
+behind. With no network, export names the package and says how to install it: in the
+project (`npm install --no-save --force @dithrkit/<target>@<version>` for another
+system's package, which npm otherwise refuses as the wrong platform), or with `--global`
+beside a `dithrkit` that is installed so.
 
 The verified download is kept in your user cache folder
 (`~/Library/Caches/dithrkit` on macOS, `$XDG_CACHE_HOME/dithrkit` or
@@ -309,7 +320,9 @@ A repeat export makes no request.
 
 Only `npm_config_registry` is read: there is no authentication, and `.npmrc`
 is not, so a private registry or mirror works only when export runs through an
-npm script (`npm run`), where npm sets the variable. Redirects are followed up
+npm script (`npm run`), where npm sets the variable. The registry, and any address it
+sends export to, must be https, or http on this machine (`localhost`, `127.0.0.1` or
+`[::1]`), as for a proxy that runs on it. Redirects are followed up
 to five times and never from https to http. macOS builds are unsigned, so
 Gatekeeper warns on first run.
 
@@ -423,6 +436,29 @@ npm start
 `dithrkit dev` and `dithr-dev --editor` open project folders only. Given a
 cart file, they say to unpack it; given a cart without its source, `dithr-dev --editor`
 refuses it, though `dithr-dev` without `--editor` still plays it.
+
+## Opening somebody else's project
+
+A project's `node_modules` holds programs, and what `npm start`, `npm run` and
+`npx dithrkit` start in a project is up to the project. To look at one you don't
+trust, use a `dithrkit` installed elsewhere, and don't run `npm install` in it:
+
+```bash
+npm install --global @dithrkit/sdk
+dithrkit dev path/to/project
+```
+
+Started from outside the project like this, `dithrkit` runs none of the project's
+programs. `dev` leaves its TypeScript compiler alone and says that type checking is
+off, and `export --desktop --target` downloads the players rather than use the ones
+the project has. The game itself runs in dithr, which gives it only the
+[API](api-reference.md). Its web page is another matter: a project can have a page of
+its own (`web.shell` in `cart.json`), whose scripts run in your browser when you use
+TRY or `dithrkit serve`.
+
+Add `--trust-project` to either command to use what the project has installed. A
+`dithrkit` that was started from the project's own `node_modules` needs no option. In a
+monorepo that installs the SDK in a folder above the project, it does.
 
 ## Global options
 

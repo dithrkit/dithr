@@ -14,6 +14,7 @@ const { buildSync } = require("../lib/build-helper.js");
 const { exportNeeds, exportProject } = require("../lib/export-project.js");
 const {
     answerRequest,
+    explorerPath,
     folderOpener,
     pageOpener,
     SHOWN_FOLDERS,
@@ -324,10 +325,15 @@ test("the folder of an export is shown with the system's own program", async (t)
     assert.deepEqual(folderOpener("/a/b", "linux"), { command: "xdg-open", args: ["/a/b"] });
     // Explorer ends a path at a comma, so it is started in the folder
     assert.deepEqual(folderOpener("C:\\a,b", "win32"), {
-        command: "explorer.exe",
+        command: explorerPath(),
         args: ["."],
         cwd: "C:\\a,b",
     });
+    // By its full path: by its name alone, one in the project's folder would run
+    assert.equal(explorerPath({ SystemRoot: "D:\\WINNT" }), "D:\\WINNT\\explorer.exe");
+    for (const env of [{}, { SystemRoot: "" }, { SystemRoot: "here" }]) {
+        assert.equal(explorerPath(env), "C:\\Windows\\explorer.exe");
+    }
 });
 
 test("every export of the editor is written to a folder that can be shown", (t) => {
@@ -543,7 +549,7 @@ test("the web page is tried: served on this machine and opened in the browser", 
         args: ["http://127.0.0.1:8080"],
     });
     assert.deepEqual(pageOpener("http://127.0.0.1:8080", "win32"), {
-        command: "explorer.exe",
+        command: explorerPath(),
         args: ["http://127.0.0.1:8080"],
     });
     assert.deepEqual(pageOpener("http://127.0.0.1:8080", "linux"), {
