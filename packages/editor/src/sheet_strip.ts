@@ -10,6 +10,10 @@
 // The sprite under the pointer is outlined, and shown enlarged with its number
 // and flags in a box at the left of the pane (drawStripHover).
 //
+// A sheet can have more cells than the engine draws as sprites
+// (sys.limit('max_sprites')). The cells past that are shaded, and the box of
+// one says it is not drawn.
+//
 // Tab opens the sheet view in either tab: the sheet alone, filling the tab,
 // at a zoom that shows the whole sheet when one does. A sprite chosen there
 // closes it; so do Tab and Esc. It has a scroll position of its own
@@ -431,6 +435,39 @@ function drawEmptyGrid(
     }
 }
 
+/** The dither of the cells past the sprites the engine draws: every other pixel. */
+const PAST_SHADE = 0x5a5a;
+
+/** The first sprite the engine does not draw, or -1 when it draws every cell of the sheet. */
+export function firstNotDrawn(): number {
+    const most = sys.limit('max_sprites');
+    return most > 0 && sheetCols() * sheetRows() > most ? most : -1;
+}
+
+/** Shade, half over, the cells that show of those past the sprites the engine draws. */
+function drawPastLimit(
+    sheet: DithrRect,
+    scroll: StripScroll,
+    shownCols: number,
+    shownRows: number,
+): void {
+    const most = firstNotDrawn();
+    const cols = sheetCols();
+    const cw = stripCellW();
+    const ch = stripCellH();
+
+    if (most < 0) return;
+    gfx.fillp(PAST_SHADE);
+    for (let row = 0; row < shownRows; row++) {
+        // The first column of the row that shows past the limit
+        const from = Math.max(0, most - ((scroll.y + row) * cols + scroll.x));
+        if (from >= shownCols) continue;
+        const y = sheet.y + row * ch;
+        gfx.rectfill(sheet.x + from * cw, y, sheet.x + sheet.w - 1, y + ch - 1, PANELBG);
+    }
+    gfx.fillp(0);
+}
+
 /** Draw the strip: the part of the sheet it shows, in the content layer, and its scrollbars. */
 export function drawStrip(shell: Shell, scroll: StripScroll): void {
     const { strip, stripTiles: tiles, stripBar: bar, stripBarX: barX } = shell;
@@ -463,6 +500,7 @@ export function drawStrip(shell: Shell, scroll: StripScroll): void {
     endContent();
     gfx.clip(tiles.x, tiles.y, tiles.w, tiles.h);
     drawEmptyGrid(sheet, scroll, shownCols, shownRows);
+    drawPastLimit(sheet, scroll, shownCols, shownRows);
     gfx.clip();
 
     // The scrollbars, when rows or columns are hidden
@@ -510,9 +548,15 @@ export function drawStripHover(shell: Shell, scroll: StripScroll): void {
     const zoom = Math.max(1, Math.floor(HOVER_PIC / Math.max(tw, th)));
     const number = `#${cell.index}`;
     const flags = kit.wrapText(`Flags: ${flagList(gfx.fget(cell.index), 'none')}`, HOVER_CHARS);
-    const textW = Math.max(number.length, ...flags.map((line) => line.length)) * CW;
+    const most = firstNotDrawn();
+    const past =
+        most >= 0 && cell.index >= most
+            ? kit.wrapText(`Not drawn: the engine draws sprites 0 to ${most - 1}`, HOVER_CHARS)
+            : [];
+    const lines = [...flags, ...past];
+    const textW = Math.max(number.length, ...lines.map((line) => line.length)) * CW;
     const boxW = Math.max(tw * zoom, textW) + 2 * HOVER_PAD + 2;
-    const boxH = th * zoom + (1 + flags.length) * CH + 2 * HOVER_PAD + 3;
+    const boxH = th * zoom + (1 + lines.length) * CH + 2 * HOVER_PAD + 3;
     const screen = screenRect();
     const top = screen.y + TAB_H + 1;
     const beside = !st.sheetView;
@@ -546,6 +590,9 @@ export function drawStripHover(shell: Shell, scroll: StripScroll): void {
     const textY = pic.y + pic.h + 2;
     gfx.print(number, textX, textY, FG);
     flags.forEach((line, at) => gfx.print(line, textX, textY + (1 + at) * CH, GUTFG));
+    past.forEach((line, at) =>
+        gfx.print(line, textX, textY + (1 + flags.length + at) * CH, kit.theme.error),
+    );
     stripHover = { index: cell.index, box, pic };
 }
 

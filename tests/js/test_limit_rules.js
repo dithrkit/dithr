@@ -108,6 +108,27 @@
     eq(limitWarns(none), false, "not counted is no problem");
     eq(limitTip(none), "Not counted: only dithrkit dev counts it", "why not");
 
+    // A sheet with more cells than the engine draws: the row and PROBLEMS say both
+    const cells = { kind: "sprites", used: 1280, most: 1024 };
+    eq(limitText(cells), "1280 cells, 1024 drawn", "cells past the sprites drawn");
+    eq(
+        limitText({ kind: "sprites", used: 16384, most: 1024 }).length,
+        23,
+        "the longest a row says",
+    );
+    eq(limitText({ kind: "sprites", used: 1024, most: 1024 }), "1024 of 1024", "full is not past");
+    eq(
+        limitProblemText(cells),
+        "The sprite sheet has 1280 cells, and the engine draws the first 1024",
+        "PROBLEMS for cells past",
+    );
+    eq(
+        limitTip(cells),
+        "Cells of the sprite sheet: the engine draws the first 1024 as sprites. " +
+            "The rest are shaded on the sheet",
+        "the tip says where they are",
+    );
+
     // What the game reaches: the most, with now in the tip
     const tweens = { kind: "tweens", used: 9, most: 256, now: 3 };
     eq(limitText(tweens), "9 of 256", "the game's tweens");

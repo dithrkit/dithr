@@ -298,7 +298,9 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
   which is see-through, so it erases. Alt+click picks a color up from the
   canvas.
 - **SHEET** chooses the sprite. Faint lines mark the sprites that have nothing
-  drawn yet. Its three dots go to a sprite by its number, and export the sheet
+  drawn yet. On a sheet with more cells than the engine draws as sprites (1024),
+  the cells past the limit are shaded, here and in the MAP tab's sheet, and the
+  box shown over one says it is not drawn. Its three dots go to a sprite by its number, and export the sheet
   as a PNG. **SPRITE** sets how many tiles you draw on at once, up to 4×4,
   turns it, and sets its flags. A sprite has 16, each a yes or a no that your
   code reads by its number, with `gfx.fget`. NAMES… names them, so that a
@@ -482,18 +484,18 @@ the editor's own player: an exported game on another machine has its own.
 [limits](cart-format.md#limits): a line for each, with a bar and how much of it is
 used.
 
-| Line        | What is counted                                                                                               |
-| ----------- | ------------------------------------------------------------------------------------------------------------- |
-| Sprites     | The tiles the sprite sheet holds, of the sprites the engine can draw                                          |
-| Maps        | The maps                                                                                                      |
-| Largest map | The longer side of the largest map, in tiles                                                                  |
-| Layers      | The layers of the map that has the most                                                                       |
-| Objects     | The objects of the fullest object layer                                                                       |
-| Sounds      | The sounds that have a note                                                                                   |
-| Patterns    | The patterns that play a sound                                                                                |
-| Fonts       | The fonts of your own                                                                                         |
-| Buttons     | The buttons the game has on the CART page                                                                     |
-| Cart file   | The cart as export packs it, as a cartridge picture, the largest file it makes, of the 4 MiB the player opens |
+| Line        | What is counted                                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------------------------------- |
+| Sprites     | The tiles the sprite sheet holds, of the sprites the engine can draw. Past it, the cells and how many are drawn |
+| Maps        | The maps                                                                                                        |
+| Largest map | The longer side of the largest map, in tiles                                                                    |
+| Layers      | The layers of the map that has the most                                                                         |
+| Objects     | The objects of the fullest object layer                                                                         |
+| Sounds      | The sounds that have a note                                                                                     |
+| Patterns    | The patterns that play a sound                                                                                  |
+| Fonts       | The fonts of your own                                                                                           |
+| Buttons     | The buttons the game has on the CART page                                                                       |
+| Cart file   | The cart as export packs it, as a cartridge picture, the largest file it makes, of the 4 MiB the player opens   |
 
 A bar is gray while there is room, yellow from 80% (a limit used to the full is
 allowed), and red past the limit: the engine leaves out what is past it, such as

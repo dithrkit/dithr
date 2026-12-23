@@ -37,7 +37,7 @@ const COLUMN_GAP = 16;
 
 /** The characters of a limit's name, and of its count, that a line has room for. */
 const NAME_CHARS = 13;
-const COUNT_CHARS = 20;
+const COUNT_CHARS = 23;
 
 /** Between the bar and the count. */
 const BAR_GAP = 6;
