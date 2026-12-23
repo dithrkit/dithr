@@ -9,7 +9,14 @@ import * as uikit from '@dithrkit/sdk/uikit';
 import { onTouch } from './controls';
 import { player } from './player';
 import { hasSave } from './save';
-import { musicIsOn, play, setVolume, toggleMusic, volume, VOLUME_MOST } from './sound';
+import {
+    musicVolume,
+    play,
+    setMusicVolume,
+    setSoundVolume,
+    soundVolume,
+    VOLUME_MOST,
+} from './sound';
 import {
     COL_AMBER,
     COL_DEEP_NAVY,
@@ -194,18 +201,20 @@ function rows(body: DithrRect): () => DithrRect {
     };
 }
 
-/** The settings, a row each: whether the music plays, and how loud the game is. */
+/** The settings, a row each: how loud the sounds are, and the music. */
 function settings(row: () => DithrRect): void {
-    const music = uikit.formRow(row(), 'MUSIC', LABEL_W);
-    if (uikit.choice('music', music, ['ON', 'OFF'], musicIsOn() ? 0 : 1).changed) toggleMusic();
-
-    const loud = uikit.formRow(row(), 'VOLUME', LABEL_W);
     const pips = { min: 0, max: VOLUME_MOST, look: 'pips' as const };
-    const level = uikit.slider('volume', loud, volume(), pips);
-    if (level.changed) {
-        setVolume(level.value);
+    const forSound = uikit.formRow(row(), 'SOUND', LABEL_W);
+    const sound = uikit.slider('sound', forSound, soundVolume(), pips);
+    if (sound.changed) {
+        setSoundVolume(sound.value);
         play('move');
     }
+
+    // The music plays on behind the menu, so it is heard to change
+    const forMusic = uikit.formRow(row(), 'MUSIC', LABEL_W);
+    const music = uikit.slider('music', forMusic, musicVolume(), pips);
+    if (music.changed) setMusicVolume(music.value);
 }
 
 /** The page of the controls: what each does, with its keys or where a finger goes. */

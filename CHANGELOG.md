@@ -395,8 +395,8 @@ folder: update everyone who works on a project together.
   as `Z`, `PAD A` or `LEFT STICK`. So a prompt can say what to press, and a game's settings can
   show the controls and keep them.
 - **The sounds and the music have a volume each**: `sfx.setVolume(0.5)` and
-  `mus.setVolume(0.5)`, under `sys.setVolume`, which is for both. A game's settings can have a slider for each.
-  Changed while something plays, they don't click.
+  `mus.setVolume(0.5)`, under `sys.setVolume`, which is for both. A game's settings can have a slider for each, as
+  Gravebell's do now. Changed while something plays, they don't click.
 - **`tween.vals` reads every step of a parallel**, or of a sequence, as a list in the order
   they were given: `const [x, y] = tween.vals(move)`. `tween.seqVal` gave only the first
   that had not finished.
