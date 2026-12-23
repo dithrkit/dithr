@@ -3,8 +3,9 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const vm = require("node:vm");
 const test = require("node:test");
+
+const esbuild = require("esbuild");
 
 const sdkRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(sdkRoot, "..", "..");
@@ -115,9 +116,16 @@ test("API reference JavaScript examples are syntactically valid", () => {
 
     for (const [index, example] of examples.entries()) {
         try {
-            new vm.Script(example, { filename: `api-reference-${index + 1}.js` });
+            // As a module, which is what a cart's code is
+            esbuild.transformSync(example, { format: "esm", logLevel: "silent" });
         } catch (error) {
             diagnostics.push(`example ${index + 1}: ${error.message}`);
+        }
+        // One that is not exported is never called
+        for (const [, name] of example.matchAll(
+            /^function (_(?:init|fixedUpdate|update|draw|save|restore))\(/gm,
+        )) {
+            diagnostics.push(`example ${index + 1}: ${name} is not exported`);
         }
     }
 
