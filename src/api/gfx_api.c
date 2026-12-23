@@ -427,16 +427,11 @@ static JSValue js_gfx_print(JSContext *ctx, JSValueConst this_val, int argc, JSV
         return JS_UNDEFINED;
     }
 
-    x   = dtr_api_opt_int(ctx, argc, argv, 1, -1);
-    y   = dtr_api_opt_int(ctx, argc, argv, 2, -1);
+    // The text cursor's, for each that is left out
+    x   = dtr_api_opt_int(ctx, argc, argv, 1, DRAW(ctx)->cursor_x);
+    y   = dtr_api_opt_int(ctx, argc, argv, 2, DRAW(ctx)->cursor_y);
     col = prv_resolve_col(ctx, argc, argv, 3);
-
-    if (x == -1 && y == -1) {
-        // Use cursor position
-        dtr_gfx_print_scaled(DRAW(ctx), text, DRAW(ctx)->cursor_x, DRAW(ctx)->cursor_y, col, scale);
-    } else {
-        dtr_gfx_print_scaled(DRAW(ctx), text, x, y, col, scale);
-    }
+    dtr_gfx_print_scaled(DRAW(ctx), text, x, y, col, scale);
 
     JS_FreeCString(ctx, text);
     return JS_UNDEFINED;
@@ -668,8 +663,8 @@ static JSValue js_gfx_spr_rot(JSContext *ctx, JSValueConst this_val, int argc, J
                     dtr_api_opt_int(ctx, argc, argv, 1, 0),
                     dtr_api_opt_int(ctx, argc, argv, 2, 0),
                     (float)dtr_api_opt_float(ctx, argc, argv, 3, 0.0),
-                    dtr_api_opt_int(ctx, argc, argv, 4, -1),
-                    dtr_api_opt_int(ctx, argc, argv, 5, -1));
+                    dtr_api_opt_int(ctx, argc, argv, 4, DTR_GFX_PIVOT_CENTRE),
+                    dtr_api_opt_int(ctx, argc, argv, 5, DTR_GFX_PIVOT_CENTRE));
     return JS_UNDEFINED;
 }
 
@@ -1078,8 +1073,8 @@ js_gfx_dl_spr_rot(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
                        dtr_api_opt_int(ctx, argc, argv, 2, 0),
                        dtr_api_opt_int(ctx, argc, argv, 3, 0),
                        (float)dtr_api_opt_float(ctx, argc, argv, 4, 0.0),
-                       dtr_api_opt_int(ctx, argc, argv, 5, -1),
-                       dtr_api_opt_int(ctx, argc, argv, 6, -1));
+                       dtr_api_opt_int(ctx, argc, argv, 5, DTR_GFX_PIVOT_CENTRE),
+                       dtr_api_opt_int(ctx, argc, argv, 6, DTR_GFX_PIVOT_CENTRE));
     return JS_UNDEFINED;
 }
 

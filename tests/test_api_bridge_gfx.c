@@ -254,6 +254,63 @@ static void test_gfx_print(void)
     DTR_PASS();
 }
 
+/** -1 is a place like any other; the text cursor's is for what is left out, each on its own */
+static void test_gfx_print_place(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    // Where the text's top left pixel is: the cursor is left at the text's end, on its line
+    prv_eval_void(tc,
+                  "function at(...place) {"
+                  "  gfx.cls(0); gfx.cursor(12, 16); gfx.print('#', ...place);"
+                  "  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++)"
+                  "    if (gfx.pget(x, y) !== 0) return x + ',' + y;"
+                  "  return 'none';"
+                  "}"
+                  "var from = (x, y) => { gfx.cls(0); gfx.camera(-x, -y); gfx.print('#', 0, 0);"
+                  "  gfx.camera(); for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++)"
+                  "    if (gfx.pget(i, j) !== 0) return i + ',' + j; return 'none'; };");
+    DTR_ASSERT(prv_eval_bool(tc, "at(-1, -1) === from(-1, -1)"));
+    DTR_ASSERT(prv_eval_bool(tc, "at(-1, 5) === from(-1, 5)"));
+    DTR_ASSERT(prv_eval_bool(tc, "at() === from(12, 16)"));
+    DTR_ASSERT(prv_eval_bool(tc, "at(undefined, 5) === from(12, 5)"));
+    DTR_ASSERT(prv_eval_bool(tc, "at(5) === from(5, 16)"));
+    // The places differ, or the ones above would say nothing
+    DTR_ASSERT(prv_eval_bool(tc, "from(-1, -1) !== from(12, 16) && from(12, 16) !== 'none'"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+/** A pivot of -1 is a point beside the sprite, and one left out is the sprite's middle */
+static void test_gfx_spr_rot_pivot(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    prv_eval_void(tc,
+                  "gfx.sheetCreate(16, 16, 8, 8);"
+                  "for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) gfx.sset(8 + x, y, 5);"
+                  "function left() {"
+                  "  for (let x = 0; x < 32; x++) for (let y = 0; y < 32; y++)"
+                  "    if (gfx.pget(x, y) !== 0) return x * 100 + y;"
+                  "  return -1;"
+                  "}");
+    prv_eval_void(tc, "gfx.cls(0); gfx.sprRot(1, 14, 15, 0)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "left()"), 1011);
+    prv_eval_void(tc, "gfx.cls(0); gfx.sprRot(1, 14, 15, 0, undefined, 0)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "left()"), 1015);
+    prv_eval_void(tc, "gfx.cls(0); gfx.sprRot(1, 14, 15, 0, -1, -1)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "left()"), 1516);
+    prv_eval_void(tc, "gfx.cls(0); gfx.dlBegin(); gfx.dlSprRot(0, 1, 14, 15, 0); gfx.dlEnd()");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "left()"), 1011);
+    prv_eval_void(tc,
+                  "gfx.cls(0); gfx.dlBegin(); gfx.dlSprRot(0, 1, 14, 15, 0, -1, -1); gfx.dlEnd()");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "left()"), 1516);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_gfx_text_width(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -428,7 +485,7 @@ static void test_gfx_undefined_is_left_out(void)
         {"gfx.pset(3, 3, undefined)", "gfx.pset(3, 3)"},
         {"gfx.circfill(9, 9, undefined, 5)", "gfx.circfill(9, 9, 4, 5)"},
         {"gfx.print('A', 1, 1, undefined, 2)", "gfx.print('A', 1, 1, 9, 2)"},
-        {"gfx.print('A', undefined, undefined, 5)", "gfx.cursor(0, 0); gfx.print('A', -1, -1, 5)"},
+        {"gfx.print('A', undefined, undefined, 5)", "gfx.print('A', 0, 0, 5)"},
         {"gfx.spr(0, 2, 2, undefined, undefined, true)", "gfx.spr(0, 2, 2, 1, 1, true)"},
         {"gfx.sprAffine(0, 8, 8, 0, 0, undefined, 0)", "gfx.sprAffine(0, 8, 8, 0, 0, 1, 0)"},
         {"gfx.sprBatch(one, undefined)", "gfx.sprBatch(one)"},
@@ -531,6 +588,40 @@ static void test_cam_follow(void)
     DTR_ASSERT_EQ_INT(tc->con.graphics->camera_x, 100);
     DTR_ASSERT_EQ_INT(tc->con.graphics->camera_y, -50);
 
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+/** The docs' way: follow in _update, and draw the HUD with the camera put back at 0, 0 */
+static void test_cam_follow_with_a_hud(void)
+{
+    static const char *const HUDS[] = {
+        "cam.reset()",
+        "gfx.camera()",
+        "gfx.camera(0, 0)",
+        // Put back where it was, in whole pixels: it doesn't lose the way it made between them
+        "const was = cam.get(); cam.reset(); cam.set(was.x, was.y)",
+    };
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_cam_api_register);
+    prv_register(tc, dtr_gfx_api_register);
+    for (size_t idx = 0; idx < countof(HUDS); ++idx) {
+        char code[256];
+
+        (void)snprintf(code,
+                       sizeof(code),
+                       "cam.set(0, 0);"
+                       "for (let at = 0; at < 100; at++) { cam.follow(100, -50); %s; }"
+                       "cam.follow(100, -50)",
+                       HUDS[idx]);
+        prv_eval_void(tc, code);
+        DTR_ASSERT_EQ_INT(tc->con.graphics->camera_x, 100);
+        DTR_ASSERT_EQ_INT(tc->con.graphics->camera_y, -50);
+    }
+    // cam.set is where it goes on from
+    prv_eval_void(tc, "cam.set(200, 0); cam.reset(); cam.follow(100, 0, 0.5)");
+    DTR_ASSERT_EQ_INT(tc->con.graphics->camera_x, 150);
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -2072,6 +2163,8 @@ int main(void)
     DTR_RUN_TEST(test_gfx_rect);
     DTR_RUN_TEST(test_gfx_circ);
     DTR_RUN_TEST(test_gfx_print);
+    DTR_RUN_TEST(test_gfx_print_place);
+    DTR_RUN_TEST(test_gfx_spr_rot_pivot);
     DTR_RUN_TEST(test_gfx_font_size);
     DTR_RUN_TEST(test_gfx_font_cart);
     DTR_RUN_TEST(test_gfx_text_width);
@@ -2089,6 +2182,7 @@ int main(void)
     // Camera API — 2 tests
     DTR_RUN_TEST(test_cam_set_get);
     DTR_RUN_TEST(test_cam_follow);
+    DTR_RUN_TEST(test_cam_follow_with_a_hud);
     DTR_RUN_TEST(test_cam_reset);
 
     // UI API — 8 tests

@@ -305,10 +305,12 @@ These functions are stateless — they don't touch engine state and return
 Convenience wrappers around `dtr_gfx_camera()` exposed as the `cam` JS
 namespace:
 
-- **`cam.set(x, y)`** — set camera position.
+- **`cam.set(x, y)`** — set camera position, and where `cam.follow` goes on from.
 - **`cam.get()`** — return `{ x, y }` object.
 - **`cam.reset()`** — reset camera to (0, 0).
-- **`cam.follow(tx, ty, speed)`** — lerp camera toward a target position.
+- **`cam.follow(tx, ty, speed)`** — lerp camera toward a target position. It keeps
+  its own position (`follow_x`, `follow_y`), which `gfx.camera` and `cam.reset` leave
+  alone: a game calls them in every frame to draw its HUD.
 
 ## The editor (`--editor`)
 

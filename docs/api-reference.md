@@ -173,7 +173,7 @@ gfx.print("HP: 100", 2, 5, 7);
 
 | Function         | Parameters                                   | Returns | Description                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ---------------- | -------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `print`          | `text, x?, y?, col?, scale?`                 | —       | Print a string. If `x`,`y` are omitted the cursor position is used. After printing, the cursor sits at the end of the text, and each `\n` in the text moves it down one line. A call without `\n` does not move to the next line `scale` (1 to 16, default 1) draws each font pixel as a `scale`×`scale` block; any other value throws a `RangeError`                                                            |
+| `print`          | `text, x?, y?, col?, scale?`                 | —       | Print a string. Where `x` or `y` is omitted, it is the text cursor's. After printing, the cursor sits at the end of the text, and each `\n` in the text moves it down one line. A call without `\n` does not move to the next line. `scale` (1 to 16, default 1) draws each font pixel as a `scale`×`scale` block; any other value throws a `RangeError`                                                         |
 | `textWidth`      | `text`                                       | `int`   | Pixel width of a string (widest line if multi-line), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                                                                                                           |
 | `textHeight`     | `text`                                       | `int`   | Pixel height of a string (all lines), at scale 1: multiply by the scale for scaled text                                                                                                                                                                                                                                                                                                                          |
 | `printWrapped`   | `text, x, y, max_w, col?`                    | `int`   | Print wrapped text and return total pixel height                                                                                                                                                                                                                                                                                                                                                                 |
@@ -273,7 +273,7 @@ gfx.font("xs");
 | `sprBatch`  | `data, count?`                                       | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`. Draws what `spr` draws for each                               |
 | `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?`             | —       | Stretch-blit a region of the spritesheet. `sw`/`sh` default to 8                                                                                    |
 | `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`            | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched |
-| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`). Pivot −1 (the default) = center of the sprite                                   |
+| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                     | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`), a point of the sprite. The default is its center                                |
 | `sprAffine` | `idx?, x?, y?, origin_x?, origin_y?, rot_x?, rot_y?` | —       | Draw sprite with 2×2 affine transform. `rot_x`/`rot_y` = basis vectors (default identity)                                                           |
 
 ```js
@@ -409,7 +409,7 @@ games).
 
 | Function         | Parameters                                | Returns                 | Description                                                                                                                                                                                                                                                                |
 | ---------------- | ----------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get`            | `cx, cy, layer?, slot?`                   | `int`                   | The tile in a cell: 0 for an empty cell, and otherwise the sprite's number plus one, so sprite 0 is tile 1                                                                                                                                                                 |
+| `get`            | `cx, cy, layer?, slot?`                   | `int` or `undefined`    | The tile in a cell: 0 for an empty cell, and otherwise the sprite's number plus one, so sprite 0 is tile 1. `undefined` outside the map, on a layer of objects, or with no such layer or map                                                                               |
 | `set`            | `cx, cy, tile, layer?, slot?`             | —                       | Put a tile in a cell: 0 empties it, and a sprite's number plus one puts that sprite there                                                                                                                                                                                  |
 | `flag`           | `cx, cy, f, slot?`                        | `bool`                  | Test sprite flag `f` on tile at (cx, cy)                                                                                                                                                                                                                                   |
 | `draw`           | `sx, sy, dx, dy, tw?, th?, layer?, slot?` | —                       | Draw a map region. `tw`/`th` default to the full map size                                                                                                                                                                                                                  |
@@ -821,9 +821,10 @@ mus.mute(1, false);
 
 ### Trigonometry
 
-Trig functions use **turn-based conventions**: angles are in the range 0–1 where 1
-equals a full rotation. `sin` is **inverted** (returns −sin) so that positive
-values move downward in screen coordinates (Y-down).
+`sin`, `cos`, `tan` and `atan2` count an angle in **turns**: 1 is a full rotation. `sin`
+is **inverted** (returns −sin), so that on the screen, where y grows downward, a growing
+angle goes round counterclockwise: 0.25 points up. The other three, and `math.angle`, use
+radians.
 
 | Function | Parameters | Returns | Description                      |
 | -------- | ---------- | ------- | -------------------------------- |
@@ -1112,7 +1113,7 @@ entries.
 | Function | Parameters | Returns                 | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | -------- | ---------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `config` | `path?`    | `any`                   | Read cart config. Dot-separated path (e.g. `"display.width"`). Only eight paths are known, as `cart.json` names them: `display.width`, `display.height`, `display.windowWidth`, `display.windowHeight`, `timing.fps`, `sprites.tileW`, `sprites.tileH` and `audio.enabled`. Any other path returns `undefined`. No argument returns an object with those values                                                                                                                                                                                                                                                                          |
-| `limit`  | `key`      | `int`                   | Compile-time limit. Keys: `"fb_width"`, `"fb_height"`, `"palette_size"`, `"max_sprites"`, `"max_maps"`, `"max_map_size"`, `"max_map_layers"`, `"max_map_objects"`, `"max_fonts"`, `"max_font_size"`, `"max_channels"`, `"max_draw_cmds"`, `"max_tweens"`, `"max_particles"`, `"max_save_keys"`, `"max_save_value"`, `"js_heap_mb"`, `"js_stack_kb"`, `"targetFps"`                                                                                                                                                                                                                                                                       |
+| `limit`  | `key`      | `int`                   | Compile-time limit. Keys: `"fb_width"`, `"fb_height"`, `"palette_size"`, `"max_sprites"`, `"max_maps"`, `"max_map_size"`, `"max_map_layers"`, `"max_map_objects"`, `"max_fonts"`, `"max_font_size"`, `"max_channels"`, `"max_draw_cmds"`, `"max_tweens"`, `"max_particles"`, `"max_save_keys"`, `"max_save_value"`, `"js_heap_mb"`, `"js_stack_kb"`, `"targetFps"`. `undefined` for any other key, which the types refuse                                                                                                                                                                                                                |
 | `usage`  | `key`      | `object` or `undefined` | How much of a limit the game uses while it runs: `{now, most, limit}`. `now` is what it uses at the end of the last frame (the draw list: the last list), `most` the most since the game started or its code was last reloaded, and `limit` the most there can be. `most` past `limit` means something was refused or dropped: it counts what was asked for. Keys: `"max_draw_cmds"`, `"max_tweens"`, `"max_particles"`, `"max_save_keys"`, `"max_save_value"` (bytes) and `"js_heap_mb"` (MiB, of `runtime.memoryLimitMB`; measured on the call, which walks all the game holds, so not for every frame). `undefined` for any other key |
 
 ### Profiling
@@ -1724,19 +1725,30 @@ all active tweens.
 
 ### Managed tweens
 
-| Function    | Parameters                     | Returns                    | Description                                                        |
-| ----------- | ------------------------------ | -------------------------- | ------------------------------------------------------------------ |
-| `start`     | `from, to, dur, ease?, delay?` | `{id: int, done: Promise}` | Start a tween. Returns a handle with `id` and a `done` Promise     |
-| `tick`      | `dt`                           | —                          | Advance all tweens by `dt` seconds. Resolves finished Promises     |
-| `val`       | `handle_or_id, default?`       | `float`                    | Current interpolated value (or `default` if the tween is inactive) |
-| `done`      | `handle_or_id`                 | `bool`                     | `true` if the tween has finished                                   |
-| `cancel`    | `handle_or_id`                 | —                          | Cancel a tween. Rejects its Promise with `"tween cancelled"`       |
-| `cancelAll` |                                | —                          | Cancel all active tweens                                           |
-| `sequence`  | `steps[]`                      | `{id: int, done: Promise}` | Run tween steps sequentially                                       |
-| `parallel`  | `steps[]`                      | `{id: int, done: Promise}` | Run tween steps concurrently                                       |
-| `seqVal`    | `handle_or_id`                 | `float`                    | Current sequence value                                             |
-| `seqDone`   | `handle_or_id`                 | `bool`                     | Whether the sequence is finished                                   |
-| `seqCancel` | `handle_or_id`                 | —                          | Cancel a sequence                                                  |
+| Function    | Parameters                     | Returns                    | Description                                                                                                       |
+| ----------- | ------------------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `start`     | `from, to, dur, ease?, delay?` | `{id: int, done: Promise}` | Start a tween. Returns a handle with `id` and a `done` Promise                                                    |
+| `tick`      | `dt`                           | —                          | Advance all tweens by `dt` seconds. Resolves finished Promises                                                    |
+| `sequence`  | `steps[]`                      | `{id: int, done: Promise}` | Run up to 8 tweens, each `{from, to, dur, ease?}`, one after the other                                            |
+| `parallel`  | `steps[]`                      | `{id: int, done: Promise}` | Run up to 8 tweens at the same time                                                                               |
+| `val`       | `handle_or_id, default?`       | `float`                    | Current interpolated value, or `default` (0) if the tween is inactive. For a sequence, that of the step it is at  |
+| `vals`      | `handle_or_id`                 | `float[]`                  | The current value of every step of a parallel or a sequence, in the order they were given. `[]` if it is inactive |
+| `done`      | `handle_or_id`                 | `bool`                     | `true` if the tween, or every step of the sequence or parallel, has finished                                      |
+| `cancel`    | `handle_or_id`                 | —                          | Cancel a tween, a sequence or a parallel. Rejects its Promise with `"tween cancelled"`                            |
+| `cancelAll` |                                | —                          | Cancel all active tweens                                                                                          |
+| `seqVal`    | `handle_or_id`                 | `float`                    | The same as `val`                                                                                                 |
+| `seqDone`   | `handle_or_id`                 | `bool`                     | The same as `done`                                                                                                |
+| `seqCancel` | `handle_or_id`                 | —                          | The same as `cancel`                                                                                              |
+
+```js
+// Slide a menu in, both ways at once
+const move = tween.parallel([
+    { from: -80, to: 20, dur: 0.4, ease: "easeOutBack" },
+    { from: 0, to: 60, dur: 0.6 },
+]);
+
+const [x, y] = tween.vals(move); // in _draw
+```
 
 ### Standalone easing
 
@@ -1753,9 +1765,11 @@ all active tweens.
 The pool supports up to **256** concurrent tweens. A finished tween keeps its slot
 (and `tween.val` keeps returning its end value) until the pool is full; then a new
 tween takes the slot that finished longest ago. Sequences and parallels work the
-same way. An `id` is opaque (a small integer that is not the slot number): keep the
-handle, and once its slot has been reused `val` returns its default, `done` returns
-`true` and `cancel` does nothing.
+same way, with room for **16** of them. A tween that finds no room does not start,
+which the log says once: its `id` is −1, `done` returns `true` for it and its Promise
+is resolved already, so a game that waits for it goes on. An `id` is opaque (a small
+integer that is not the slot number): keep the handle, and once its slot has been reused
+`val` returns its default, `done` returns `true` and `cancel` does nothing.
 
 ```js
 let fadeIn;
@@ -1785,19 +1799,39 @@ function _draw() {
 Convenience wrappers around `gfx.camera()`. Call `cam.follow()` each frame
 in `_update()` for smooth tracking.
 
-| Function | Parameters       | Returns  | Description                                              |
-| -------- | ---------------- | -------- | -------------------------------------------------------- |
-| `set`    | `x, y`           | —        | Set the camera position (same as `gfx.camera`)           |
-| `get`    |                  | `{x, y}` | Return the current camera position as an object          |
-| `reset`  |                  | —        | Reset camera to (0, 0)                                   |
-| `follow` | `tx, ty, speed?` | —        | Lerp camera toward target. `speed` defaults to 0.1 (0–1) |
+| Function | Parameters       | Returns  | Description                                                                                                   |
+| -------- | ---------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
+| `set`    | `x, y`           | —        | Set the camera position, as `gfx.camera` does. `follow` goes on from there                                    |
+| `get`    |                  | `{x, y}` | Return the current camera position as an object                                                               |
+| `reset`  |                  | —        | Set the camera to (0, 0), to draw what does not move with the world. `follow` does not start again from there |
+| `follow` | `tx, ty, speed?` | —        | Lerp the camera toward a target, from where the last `follow` or `set` put it. `speed` defaults to 0.1 (0–1)  |
 
 ```js
+function _init() {
+    // Start at the player, not on the way there from 0, 0
+    cam.set(player.x - 160, player.y - 90);
+}
+
 function _update(dt) {
     // Smoothly follow the player, centered on screen
     cam.follow(player.x - 160, player.y - 90, 0.08);
 }
+
+function _draw() {
+    gfx.cls(0);
+    map.draw(0, 0, 0, 0);
+    gfx.spr(1, player.x, player.y);
+
+    // The HUD stays where it is on the screen
+    cam.reset();
+    gfx.print(`score ${score}`, 4, 4, 7);
+}
 ```
+
+After `cam.reset()` it is the next `cam.follow` that puts the camera back over the world. In a
+frame that has none, as in a paused game or with the `follow` in `_fixedUpdate`, call
+`cam.follow(0, 0, 0)` before drawing: with a speed of 0 it goes back to where it was, and no
+further.
 
 ---
 
