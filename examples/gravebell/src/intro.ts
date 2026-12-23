@@ -167,9 +167,7 @@ const PAGES: Page[] = [
     },
     {
         title: 'BEFORE YOU GO',
-        text:
-            'Your spade stands by the door of the hut. Begin with the Barrow, to the west: ' +
-            'the signs point the way. The clock starts when you step outside.',
+        text: 'Your spade stands by the door of the hut. The clock starts when you step outside.',
         picture: drawKeys,
     },
 ];

@@ -25,6 +25,8 @@ const SPEED = 48; // pixels per second
 const SWING_TIME = 0.26;
 /** How far in front of the apprentice the spade lands, in pixels. */
 const REACH = 7;
+/** How far to either side of its reach the spade still finds weeds, in pixels. */
+const CUT_SIDE = 3;
 /** How many pixels of a corner the apprentice steps round without being steered. */
 const CORNER = 3;
 /** Seconds nothing can hurt the apprentice after a hurt. */
@@ -246,20 +248,48 @@ export function placePlayer(x: number, y: number, dir: Dir): void {
     player.thrown = 0;
 }
 
+/** Whether a cell of the map holds weeds that the spade can cut. */
+function weedsIn(cx: number, cy: number): boolean {
+    const sprite = spriteAt(cx, cy, world.props);
+    return sprite >= 0 && gfx.fget(sprite, FLAG_CUT);
+}
+
+/**
+ * The cell of weeds the spade reaches: in front, or a little to either side of it, so that
+ * weeds are not missed by a pixel. Null when there are none.
+ */
+function weedsReached(): { cx: number; cy: number } | null {
+    const at = reaches();
+    const across = player.dir === 'left' || player.dir === 'right';
+    for (const side of [0, -CUT_SIDE, CUT_SIDE]) {
+        const cx = math.flr((at.x + (across ? 0 : side)) / TILE);
+        const cy = math.flr((at.y + (across ? side : 0)) / TILE);
+        if (weedsIn(cx, cy)) return { cx, cy };
+    }
+    return null;
+}
+
+/** Whether what the apprentice faces is weeds that the spade can cut. */
+export function facesWeeds(): boolean {
+    return weedsReached() !== null;
+}
+
 /** Swing the spade, if it is in hand and at rest. Returns what it met, and where. */
 export function swingSpade(): { struck: Struck; cx: number; cy: number } | null {
     if (!player.hasSpade || player.swing > 0) return null;
     player.swing = SWING_TIME;
 
+    const weeds = weedsReached();
+    if (weeds) {
+        map.set(weeds.cx, weeds.cy, S_WEEDS_CUT + 1, world.props);
+        return { struck: 'cut', cx: weeds.cx, cy: weeds.cy };
+    }
     const at = reaches();
     const cx = math.flr(at.x / TILE);
     const cy = math.flr(at.y / TILE);
     const sprite = spriteAt(cx, cy, world.props);
     let struck: Struck = 'nothing';
-    if (sprite >= 0 && gfx.fget(sprite, FLAG_CUT)) {
-        map.set(cx, cy, S_WEEDS_CUT + 1, world.props);
-        struck = 'cut';
-    } else if (sprite >= 0 && gfx.fget(sprite, FLAG_DIG)) {
+    if (sprite >= 0 && gfx.fget(sprite, FLAG_DIG)) {
         map.set(cx, cy, S_DUG_HOLE + 1, world.props);
         struck = 'dug';
     } else if (sprite >= 0 && gfx.fget(sprite, FLAG_GRAVE)) {

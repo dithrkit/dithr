@@ -23,6 +23,7 @@
 
 import {
     drawControls,
+    held,
     onTouch,
     pausePressed,
     pressed,
@@ -71,6 +72,7 @@ import { drawIntro, startIntro, updateIntro } from './intro';
 import { drawDarkness, Light, setLights } from './light';
 import {
     drawPlayer,
+    facesWeeds,
     PEAL_REACH,
     PEAL_TIME,
     placePlayer,
@@ -121,6 +123,7 @@ import {
     darkInSight,
     done,
     doorTaken,
+    besideToUse,
     epitaphFaced,
     facing,
     finish,
@@ -165,6 +168,11 @@ const MUSIC_LINE_H = 16;
 const DOOR_DARK = 0.2;
 /** Seconds the screen is pale after the hour bell. */
 const TOLL_TIME = 0.5;
+/** Frames a bob of the mark over something to use lasts. */
+const MARK_BOB = 20;
+/** Seconds of walking into weeds before they say what clears them, and before they say it again. */
+const WEEDS_LEAN = 0.4;
+const WEEDS_QUIET = 20;
 /** Seconds the room darkens for when the last flame goes out. */
 const FALL_TIME = 1.3;
 /** Flames of health at the start: each flame taken to keep is one more. */
@@ -273,6 +281,9 @@ let paused = false;
 let pushing = false;
 /** Whether what bars the way is being leaned on, so that it speaks once. */
 let leaning = false;
+/** Seconds of walking into weeds, and before the weeds speak again. */
+let weedsLeaned = 0;
+let weedsQuiet = 0;
 /** Whether the third grave is filled: the night ends when what is read of it is closed. */
 let ending = false;
 /** Whether the time of the night just ended is the best yet, and how many tolls have rung. */
@@ -360,6 +371,8 @@ function beginPlay(): void {
     fallen = 0;
     pushing = false;
     leaning = false;
+    weedsLeaned = 0;
+    weedsQuiet = 0;
     ending = false;
     quiet = false;
     setMode('play');
@@ -574,6 +587,7 @@ function updatePlay(dt: number): void {
     walkPlayer(dt);
     pickUp();
     leanOn();
+    bumpWeeds(dt);
     if (saying()) return;
     light();
     updateEnemies(dt);
@@ -810,6 +824,18 @@ function drownWail(): void {
             : 'Her song breaks. A spirit now. X: the hammer, beside her',
         4,
     );
+}
+
+/** Weeds that bar the way say what clears them, once they have been walked into a moment. */
+function bumpWeeds(dt: number): void {
+    if (weedsQuiet > 0) weedsQuiet -= dt;
+    weedsLeaned = held(player.dir) && facesWeeds() ? weedsLeaned + dt : 0;
+    if (weedsLeaned < WEEDS_LEAN || weedsQuiet > 0) return;
+    showHint(
+        player.hasSpade ? 'Thick weeds. Z swings the spade' : 'Thick weeds. A spade would cut them',
+        3,
+    );
+    weedsQuiet = WEEDS_QUIET;
 }
 
 /** What bars the way opens to the key in hand, or says once what it wants. */
@@ -1143,7 +1169,10 @@ function drawWorld(): void {
     for (const room of darkInSight()) drawDarkness(room.x, room.y, room.w, room.h);
     drawEnemiesInDark();
     drawBossInDark();
-    if (fallen <= 0 && !sliding() && !saying() && (faced() || epitaphFaced() !== '')) drawZ();
+    if (fallen <= 0 && !sliding() && !saying()) {
+        if (faced() || epitaphFaced() !== '') drawZ();
+        else drawMark(besideToUse());
+    }
 
     gfx.camera(0, 0);
 
@@ -1181,6 +1210,17 @@ function drawZ(): void {
     const y = math.flr(player.y) - 9;
     gfx.rectfill(x - 1, y - 1, x + gfx.textWidth('Z'), y + 7, COL_NIGHT);
     gfx.print('Z', x, y, COL_WHITE);
+}
+
+/** A small mark that bobs over something near to use with Z, so that it is not walked past. */
+function drawMark(thing: DithrMapObject | null): void {
+    if (!thing) return;
+    const x = math.flr(thing.x + thing.w / 2) - 2;
+    const y = math.flr(thing.y) - 6 + (math.flr(sys.frame() / MARK_BOB) % 2);
+    for (let row = 0; row < 3; row++) {
+        gfx.line(x + row, y + row + 1, x + 4 - row, y + row + 1, COL_NIGHT);
+        gfx.line(x + row, y + row, x + 4 - row, y + row, COL_PALE);
+    }
 }
 
 function drawTitle(): void {
@@ -1237,11 +1277,12 @@ function drawEnd(): void {
     drawWall();
 
     printShadowed('DAWN', 10, 3);
-    printShadowed('The Gravebell tolls, and the night is over', 40, 1);
-    printShadowed(`Your time ${formatTime(runTime)}`, 60, 1);
-    printShadowed(bestYet ? 'A new best night' : `Best night ${formatTime(readBest())}`, 72, 1);
-    printShadowed(`Lost names found: ${namesFound()} of ${namesToFind()}`, 84, 1);
-    printShadowed(keeperFreed() ? 'The keeper is home' : 'The keeper is still missing', 96, 1);
+    // The lines stand clear of the sun, which comes up to 94
+    printShadowed('The Gravebell tolls, and the night is over', 38, 1);
+    printShadowed(`Your time ${formatTime(runTime)}`, 52, 1);
+    printShadowed(bestYet ? 'A new best night' : `Best night ${formatTime(readBest())}`, 62, 1);
+    printShadowed(`Lost names found: ${namesFound()} of ${namesToFind()}`, 72, 1);
+    printShadowed(keeperFreed() ? 'The keeper is home' : 'The keeper is still missing', 82, 1);
     if (since > 1.5 && math.flr(modeTime * 2) % 2 === 0) {
         printCentred(onTouch() ? 'Tap' : 'Press Z', 160, COL_WHITE, 1);
     }

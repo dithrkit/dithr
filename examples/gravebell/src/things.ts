@@ -59,6 +59,10 @@ const BARS = ['lock', 'biglock', 'gate', 'crack', 'web'];
 const KEPT = ['flame', 'key', 'bigkey'];
 /** How far outside its rectangle a thing can still be reached, in pixels. */
 const NEAR = 2;
+/** How near a thing to use must be, in pixels from the apprentice's middle, to be marked. */
+const MARK_NEAR = 14;
+/** What is marked when near: not doors, which show for themselves, nor webs and bars. */
+const MARKED = ['read', 'switch', 'chest', 'bell', 'sconce', 'keeper'];
 
 /**
  * What the common gravestones say. They are tiles of the props layer, not objects: which
@@ -85,6 +89,11 @@ const TAKE_NEAR = 7;
 let inRoom: DithrMapObject[] = [];
 /** The sconces with no flag that are lit in the room in view, each by where it stands. */
 const litForNow = new Set<number>();
+/**
+ * Those of them in the hall of a creature still to be beaten: they stay lit when the room is
+ * left, or the last flame goes out, until he puts them out or the game starts again.
+ */
+const litInHall = new Set<number>();
 /** The rectangle of the room whose things were read, in pixels of the map. */
 let roomRead: Rect = { x: 0, y: 0, w: 0, h: 0 };
 /** The dark room the view is sliding away from, if it was one. */
@@ -142,11 +151,14 @@ export function readRoom(sliding = false): void {
         .concat(round.filter((thing) => BARS.includes(thing.type)));
     countKeys();
 
-    // A sconce that does not stay lit is cold again
+    // A sconce that does not stay lit is cold again, but in a creature's hall
     litForNow.clear();
     for (const thing of inRoom) {
         if (thing.type !== 'sconce' || flagOf(thing) >= 0) continue;
-        map.set(cellX(thing), cellY(thing), S_SCONCE_OFF + 1, world.props);
+        const at = cellX(thing) + cellY(thing) * world.w;
+        if (litInHall.has(at)) litForNow.add(at);
+        const sprite = litInHall.has(at) ? S_SCONCE_ON : S_SCONCE_OFF;
+        map.set(cellX(thing), cellY(thing), sprite + 1, world.props);
     }
 }
 
@@ -160,21 +172,47 @@ export function roomThings(): DithrMapObject[] {
     return inRoom;
 }
 
+/** Whether Z can do something with a thing just now. */
+function usable(thing: DithrMapObject): boolean {
+    if (!USED_WITH_Z.includes(thing.type) || !atThisHour(thing)) return false;
+    if (thing.type === 'door' && textOf(thing, 'push') === '') return false;
+    // A lever that is thrown and a chest that is open have no more to give
+    if ((thing.type === 'switch' || thing.type === 'chest') && done(thing)) return false;
+    if (thing.type === 'web' && done(thing)) return false;
+    if (thing.type === 'sconce' && isLit(thing)) return false;
+    // The keeper is in his cell until he is freed, and at home after
+    if (thing.type === 'keeper' && done(thing) !== isHome(thing)) return false;
+    return true;
+}
+
 /** What the apprentice faces and can use with Z: something to read, someone, a bell, a door. */
 export function facing(): DithrMapObject | null {
     const at = reaches();
     for (const thing of inRoom) {
-        if (!USED_WITH_Z.includes(thing.type)) continue;
-        if (thing.type === 'door' && textOf(thing, 'push') === '') continue;
-        // A lever that is thrown and a chest that is open have no more to give
-        if ((thing.type === 'switch' || thing.type === 'chest') && done(thing)) continue;
-        if (thing.type === 'web' && done(thing)) continue;
-        if (thing.type === 'sconce' && isLit(thing)) continue;
-        // The keeper is in his cell until he is freed, and at home after
-        if (thing.type === 'keeper' && done(thing) !== isHome(thing)) continue;
-        if (atThisHour(thing) && holds(thing, at.x, at.y, NEAR)) return thing;
+        if (usable(thing) && holds(thing, at.x, at.y, NEAR)) return thing;
     }
     return null;
+}
+
+/**
+ * The nearest thing to use with Z that the apprentice is beside but does not face, so that a
+ * mark can show over it: something to read, a lever, a chest, a bell, a sconce, the keeper.
+ */
+export function besideToUse(): DithrMapObject | null {
+    const x = player.x + 4;
+    const y = player.y + 4;
+    let best: DithrMapObject | null = null;
+    let bestAway = Infinity;
+    for (const thing of inRoom) {
+        if (!MARKED.includes(thing.type) || !usable(thing)) continue;
+        if (!holds(thing, x, y, MARK_NEAR)) continue;
+        const away = math.dist(x, y, thing.x + thing.w / 2, thing.y + thing.h / 2);
+        if (away < bestAway) {
+            best = thing;
+            bestAway = away;
+        }
+    }
+    return best;
 }
 
 /** What the gravestone the apprentice faces says, or '' when they face none. */
@@ -299,7 +337,9 @@ export function lightSconce(sconce: DithrMapObject): void {
         finish(sconce);
         return;
     }
-    litForNow.add(cellX(sconce) + cellY(sconce) * world.w);
+    const at = cellX(sconce) + cellY(sconce) * world.w;
+    litForNow.add(at);
+    if (inRoom.some((thing) => thing.type === 'boss' && !done(thing))) litInHall.add(at);
     map.set(cellX(sconce), cellY(sconce), S_SCONCE_ON + 1, world.props);
 }
 
@@ -307,6 +347,7 @@ export function lightSconce(sconce: DithrMapObject): void {
 export function snuffSconce(sconce: DithrMapObject): void {
     if (flagOf(sconce) >= 0) return;
     litForNow.delete(cellX(sconce) + cellY(sconce) * world.w);
+    litInHall.delete(cellX(sconce) + cellY(sconce) * world.w);
     map.set(cellX(sconce), cellY(sconce), S_SCONCE_OFF + 1, world.props);
 }
 
@@ -460,6 +501,7 @@ export function flagsKept(): string {
 /** Set the world's flags from what the save kept, and show each on its map. */
 export function restoreFlags(hex: string): void {
     flags.clear();
+    litInHall.clear();
     for (let at = 0; at < hex.length; at++) {
         const digit = parseInt(hex[hex.length - 1 - at], 16) || 0;
         for (let bit = 0; bit < 4; bit++) if ((digit & (1 << bit)) !== 0) flags.add(at * 4 + bit);
