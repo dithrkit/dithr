@@ -1359,6 +1359,13 @@ static void prv_stop(dtr_host_t *host, int32_t index)
         dtr_host_note(host, DTR_DEV_INFO, "The game stopped");
 #endif
     }
+
+    // Another program gets the gamepads now (see prv_gamepad_target)
+    for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
+        if (host->programs[idx].con != NULL) {
+            dtr_gamepad_sync_triggers(host->programs[idx].con->gamepads);
+        }
+    }
     prv_sync_text_input(host);
 }
 

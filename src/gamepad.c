@@ -85,6 +85,61 @@ void dtr_gamepad_destroy(dtr_gamepad_state_t *gp)
 }
 
 // ------------------------------------------------------------------
+// Triggers as buttons
+// ------------------------------------------------------------------
+
+/**
+ * \brief           Whether a trigger is down, by how far in it is
+ *
+ * It goes down past half way and up a little before it, so that one held near half way
+ * is not pressed over and over.
+ */
+static bool prv_trigger_is_down(const dtr_gamepad_t *pad, bool was_down, float value)
+{
+    return value > (was_down ? 0.4f : 0.5f) && value >= pad->deadzone;
+}
+
+/**
+ * \brief           Set the button of a trigger that has moved
+ * \param[in,out]   pad: Its pad
+ * \param[in]       side: 0 for L2, 1 for R2
+ * \param[in]       value: How far in it is, 0 to 1
+ */
+static void prv_trigger_moved(dtr_gamepad_t *pad, int32_t side, float value)
+{
+    const dtr_pad_btn_t btn = side == 0 ? DTR_PAD_L2 : DTR_PAD_R2;
+    bool                down;
+
+    down = prv_trigger_is_down(pad, pad->trigger_down[side], value);
+    if (down && !pad->trigger_down[side]) {
+        pad->btn_pressed[btn] = true;
+    }
+    pad->trigger_down[side] = down;
+    pad->btn_current[btn]   = down;
+}
+
+static void prv_sync_pad_triggers(dtr_gamepad_t *pad)
+{
+    static const SDL_GamepadAxis AXES[] = {SDL_GAMEPAD_AXIS_LEFT_TRIGGER,
+                                           SDL_GAMEPAD_AXIS_RIGHT_TRIGGER};
+
+    for (int32_t side = 0; side < 2; ++side) {
+        float value = (float)SDL_GetGamepadAxis(pad->handle, AXES[side]) / 32767.0f;
+
+        pad->trigger_down[side] = prv_trigger_is_down(pad, false, value);
+    }
+}
+
+void dtr_gamepad_sync_triggers(dtr_gamepad_state_t *gp)
+{
+    for (int32_t idx = 0; idx < DTR_MAX_GAMEPADS; ++idx) {
+        if (gp->pads[idx].connected && gp->pads[idx].handle != NULL) {
+            prv_sync_pad_triggers(&gp->pads[idx]);
+        }
+    }
+}
+
+// ------------------------------------------------------------------
 // Update — poll buttons/axes
 // ------------------------------------------------------------------
 
@@ -114,9 +169,13 @@ void dtr_gamepad_update(dtr_gamepad_state_t *gp)
                 }
             }
 
-            // L2/R2 as digital buttons
-            pad->btn_current[DTR_PAD_L2] = (pad->axes[DTR_PAD_AXIS_L2] > 0.5f);
-            pad->btn_current[DTR_PAD_R2] = (pad->axes[DTR_PAD_AXIS_R2] > 0.5f);
+            // The dead zone may have grown over a trigger that is held still
+            if (pad->axes[DTR_PAD_AXIS_L2] <= 0.0f) {
+                pad->btn_current[DTR_PAD_L2] = false;
+            }
+            if (pad->axes[DTR_PAD_AXIS_R2] <= 0.0f) {
+                pad->btn_current[DTR_PAD_R2] = false;
+            }
         }
     }
 }
@@ -152,6 +211,8 @@ void dtr_gamepad_on_added(dtr_gamepad_state_t *gp, SDL_JoystickID id)
         SDL_memset(pad->btn_previous, 0, sizeof(pad->btn_previous));
         SDL_memset(pad->btn_pressed, 0, sizeof(pad->btn_pressed));
         SDL_memset(pad->pending_pressed, 0, sizeof(pad->pending_pressed));
+
+        prv_sync_pad_triggers(pad); // one held already is not a press
 
         pad->joy_id                  = id;
         pad->connected               = true;
@@ -273,6 +334,11 @@ void dtr_gamepad_on_axis(dtr_gamepad_state_t *gp,
         }
 
         pad->axes[axis_map[axis]] = (float)value / 32767.0f;
+        if (axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER) {
+            prv_trigger_moved(pad, 0, pad->axes[DTR_PAD_AXIS_L2]);
+        } else if (axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+            prv_trigger_moved(pad, 1, pad->axes[DTR_PAD_AXIS_R2]);
+        }
         return;
     }
 }
