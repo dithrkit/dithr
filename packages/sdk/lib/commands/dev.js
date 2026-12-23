@@ -25,6 +25,7 @@ const {
     tscWatchArgs,
 } = require("../dev-messages.js");
 const { helloLine, serveRequests } = require("../dev-requests.js");
+const { TRUST_OPTION } = require("../project-trust.js");
 
 /** Print usage; exit 0 for an explicit --help, 1 for a usage error. */
 function usage(exitCode = 1) {
@@ -37,6 +38,9 @@ function usage(exitCode = 1) {
     console.log("CART page of the editor's settings exports the game, as dithrkit export does.");
     console.log("");
     console.log("Options:");
+    console.log("  --trust-project       Check types with the project's own TypeScript, which is");
+    console.log("                        code of the project's, even when dithrkit was started");
+    console.log("                        from outside the project");
     console.log("  --help, -h            Show help");
     process.exit(exitCode);
 }
@@ -45,6 +49,7 @@ const args = process.argv.slice(2);
 if (args.includes("--help") || args.includes("-h")) usage(0);
 
 let cartDir = ".";
+const trustProject = args.includes(TRUST_OPTION);
 
 for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -229,7 +234,7 @@ if (buildInfo) {
  * Type errors never stop the build or the game: esbuild does not check types.
  */
 function startTypeCheck() {
-    const found = findTsc(resolvedCartDir);
+    const found = findTsc(resolvedCartDir, trustProject || undefined);
     if (found.off) {
         console.log(`[dev] ${found.off}`);
         channel.send("types", messageBatch("types", [], found.off));

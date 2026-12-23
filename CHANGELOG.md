@@ -491,6 +491,21 @@ folder: update everyone who works on a project together.
 - **The types of `map.get` and `sys.limit`** said they always give a number. `map.get` gives
   `undefined` outside the map, and the type says so; `sys.limit` takes only the names it knows.
   `DithrUiGroup`, the type of a `ui.group()` there never was, is gone.
+- **Opening somebody else's project could run its programs.** A `dithrkit` installed
+  elsewhere, as with `npm install --global`, ran the TypeScript compiler in the
+  `node_modules` of the project `dithrkit dev` opened, and loaded the players of other
+  systems from there for `dithrkit export --desktop --target`. It now does so only when it
+  was started from the project's own `node_modules`, as `npm start` and `npx dithrkit` do
+  when the SDK is installed there, or with the new `--trust-project`. Otherwise type
+  checking is off, with a message, and the players are downloaded. A project in a monorepo
+  that has the SDK in a folder above it needs the option too.
+- **On Windows, SHOW and TRY could start a program of the project's.** The editor started
+  `explorer.exe` by its name alone, which Windows may look for first in the folder it is
+  started in. It now uses Explorer's full path.
+- **Breaking:** **`dithrkit export` no longer downloads players over plain http.** The
+  registry gives both the player and the hash it is checked against, so whoever could
+  change one on the way could change both. `npm_config_registry`, and any address the
+  registry sends it to, must be https, or http on this machine, as for a local proxy.
 - **A cart could make a `map` function use a map that was gone.** Turning a symbol or a
   BigInt into a number throws, and making that error can call the cart's own code. The
   `map` functions looked up the map first and read their arguments after, so that code

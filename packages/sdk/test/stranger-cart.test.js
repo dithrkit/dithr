@@ -16,6 +16,7 @@ const { readCartFile } = require("../lib/cart-reader.js");
 const { cartFileList } = require("../lib/cart-writer.js");
 const { exportedCartJson, isRuntimeFile, runtimeFiles } = require("../lib/cart-files.js");
 const { findTsc } = require("../lib/dev-messages.js");
+const { startedFromProject } = require("../lib/project-trust.js");
 const { rawZip } = require("./raw-zip.js");
 
 const cli = path.resolve(__dirname, "..", "bin", "dithrkit.js");
@@ -140,7 +141,7 @@ test("findTsc runs only a compiler that really lives in the project's node_modul
     const above = path.join(outer, "above");
     tscAt(path.join(above, "node_modules"));
     writeFiles(path.join(above, "project"), { "tsconfig.json": "{}" });
-    assert.match(findTsc(path.join(above, "project")).off, /not inside the project's own/);
+    assert.match(findTsc(path.join(above, "project"), true).off, /not inside the project's own/);
 
     // In the project, but only by a link that leads out
     if (process.platform !== "win32") {
@@ -152,7 +153,7 @@ test("findTsc runs only a compiler that really lives in the project's node_modul
             path.join(linked, "node_modules", "typescript"),
         );
         writeFiles(linked, { "tsconfig.json": "{}" });
-        assert.match(findTsc(linked).off, /not inside the project's own/);
+        assert.match(findTsc(linked, true).off, /not inside the project's own/);
     }
 
     // Really inside
@@ -160,9 +161,54 @@ test("findTsc runs only a compiler that really lives in the project's node_modul
     tscAt(path.join(own, "node_modules"));
     writeFiles(own, { "tsconfig.json": "{}" });
     assert.equal(
-        fs.realpathSync(findTsc(own).tsc),
+        fs.realpathSync(findTsc(own, true).tsc),
         fs.realpathSync(path.join(own, "node_modules", "typescript", "bin", "tsc")),
     );
+    // This test was not started from the project, so its compiler is not to run
+    assert.match(findTsc(own).off, /not started from the project's own.*--trust-project/);
+});
+
+test("startedFromProject goes by the path the program was started by", (t) => {
+    const outer = tempDir(t);
+    const project = path.join(outer, "project");
+    const bin = path.join("@dithrkit", "sdk", "bin", "dithrkit.js");
+    const installed = path.join(outer, "global", "node_modules");
+    writeFiles(project, { "cart.json": "{}" });
+    writeFiles(installed, { "@dithrkit/sdk/bin/dithrkit.js": "" });
+
+    // No node_modules, and then one with a link to an SDK installed elsewhere
+    assert.equal(startedFromProject(project, path.join(installed, bin)), false);
+    fs.mkdirSync(path.join(project, "node_modules", "@dithrkit"), { recursive: true });
+    fs.symlinkSync(
+        path.join(installed, "@dithrkit", "sdk"),
+        path.join(project, "node_modules", "@dithrkit", "sdk"),
+        "junction",
+    );
+    // That SDK, started from its own place, is still not the project's
+    assert.equal(startedFromProject(project, path.join(installed, bin)), false);
+    assert.equal(startedFromProject(project, path.join(outer, "bin", "dithrkit")), false);
+    assert.equal(startedFromProject(project, path.join(project, "dithrkit.js")), false);
+    for (const none of [undefined, ""]) assert.equal(startedFromProject(project, none), false);
+
+    // Started by its path in the project, as `npm start` does
+    for (const script of [bin, path.join(".bin", "dithrkit")]) {
+        const started = path.join(project, "node_modules", script);
+        assert.equal(startedFromProject(project, started), true, script);
+        // Which says nothing of another project
+        assert.equal(startedFromProject(path.join(outer, "global"), started), false);
+    }
+
+    // A node_modules that is a link to the one the program was started from
+    const linked = path.join(outer, "linked");
+    writeFiles(linked, { "cart.json": "{}" });
+    fs.symlinkSync(installed, path.join(linked, "node_modules"), "junction");
+    assert.equal(startedFromProject(linked, path.join(installed, bin)), false);
+    assert.equal(startedFromProject(path.join(outer, "global"), path.join(installed, bin)), true);
+
+    // A project reached by a link is the same project
+    fs.symlinkSync(project, path.join(outer, "link"), "junction");
+    const started = path.join(project, "node_modules", bin);
+    assert.equal(startedFromProject(path.join(outer, "link"), started), true);
 });
 
 // S3: unpack

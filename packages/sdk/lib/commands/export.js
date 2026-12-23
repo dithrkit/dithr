@@ -6,6 +6,7 @@ const path = require("node:path");
 const { getBinaryPath, hasBinary, platformPackage } = require("../binary.js");
 const { checkScreen, readCartJson } = require("../cart-files.js");
 const { ExportError, exportProject } = require("../export-project.js");
+const { TRUST_OPTION } = require("../project-trust.js");
 const { getRuntimeBinary, resolveTargets, targetTable } = require("../runtime-source.js");
 const { initializeShell } = require("../web-shell.js");
 
@@ -30,6 +31,10 @@ function usage(exitCode = 1) {
         `                     Keys: ${[...new Set([...targetTable().values()].map((t) => t.key))].join(", ")}`,
     );
     console.log(
+        "  --trust-project    With --target, use the players installed in the project even",
+    );
+    console.log("                     when dithrkit was started from outside the project");
+    console.log(
         "  --source           With --cart or --png, put the source in, to share the project:",
     );
     console.log("                     dithrkit unpack makes a folder of it again");
@@ -52,6 +57,7 @@ let initShell = false;
 let force = false;
 let source = false;
 let sealed = false;
+let trustProject = false;
 const targetArgs = [];
 
 for (let i = 0; i < args.length; i++) {
@@ -69,6 +75,7 @@ for (let i = 0; i < args.length; i++) {
     else if (args[i] === "--force") force = true;
     else if (args[i] === "--source") source = true;
     else if (args[i] === "--sealed") sealed = true;
+    else if (args[i] === TRUST_OPTION) trustProject = true;
     else if (args[i] === "--target") {
         const value = args[++i];
         if (!value) usage();
@@ -104,6 +111,11 @@ if (outDir && targets.size > 1) {
 }
 if ((webShell || initShell || force) && !targets.has("web")) {
     console.error("--web-shell, --init-shell, and --force require --web.");
+    process.exit(1);
+}
+
+if (trustProject && targetArgs.length === 0) {
+    console.error(`${TRUST_OPTION} requires --target.`);
     process.exit(1);
 }
 
@@ -207,7 +219,10 @@ async function fetchRuntimes() {
     const { version } = require("../../package.json");
     const runtimes = [];
     for (const target of desktopTargets) {
-        const runtime = await getRuntimeBinary(target, { version });
+        const runtime = await getRuntimeBinary(target, {
+            version,
+            trusted: trustProject || undefined,
+        });
         const via = runtime.source === "download" ? "downloaded" : runtime.source;
         console.log(`Runtime for ${target.key}: ${target.pkg}@${runtime.version} (${via})`);
         runtimes.push(runtime);
