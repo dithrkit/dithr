@@ -13,6 +13,7 @@
 #include "cart_fs.h"
 #include "cart_summary.h"
 #include "console.h"
+#include "gamepad.h"
 #include "graphics.h"
 #include "host.h"
 #include "mouse.h"
@@ -3655,7 +3656,7 @@ static void test_cart_page_export(void)
 {
     static const char hello[] =
         "{\"reply\":{\"hello\":[\"export\",\"can-export\",\"show\",\"try\"]}}\n";
-    static const char           asked[] = "test_editor_ui_requests.txt";
+    static const char           asked[] = EDITOR_UI_REQUESTS;
     const char                 *shown   = "cartPage.cartExportShown()";
     const char                 *cart    = "cartPage.cartExportShown().split('|')[0]";
     const char                 *web     = "cartPage.cartExportShown().split('|')[2]";
@@ -3687,7 +3688,7 @@ static void test_cart_page_export(void)
     DTR_ASSERT_EQ_STR(prv_written(output), "");
 
     // dithrkit dev says what it can be asked for: the line goes
-    input = fopen("test_editor_ui_input.txt", "w+b");
+    input = fopen(EDITOR_UI_INPUT, "w+b");
     DTR_ASSERT_NOT_NULL(input);
     DTR_ASSERT(fputs(hello, input) >= 0);
     rewind(input);
@@ -3850,7 +3851,7 @@ static void test_cart_page_export(void)
     dtr_host_destroy(host);
     (void)fclose(input);
     (void)fclose(output);
-    (void)SDL_RemovePath("test_editor_ui_input.txt");
+    (void)SDL_RemovePath(EDITOR_UI_INPUT);
     (void)SDL_RemovePath(asked);
     DTR_PASS();
 }
@@ -6875,7 +6876,7 @@ static void test_console_panel(void)
                       "game:warning:careful");
 
     // Type errors from dithrkit, drawn in red in the panel
-    input = fopen("test_editor_ui_input.txt", "w+b");
+    input = fopen(EDITOR_UI_INPUT, "w+b");
     DTR_ASSERT_NOT_NULL(input);
     DTR_ASSERT(fputs(types, input) >= 0);
     rewind(input);
@@ -6970,7 +6971,7 @@ static void test_console_panel(void)
 
     dtr_host_destroy(host);
     (void)fclose(input);
-    (void)SDL_RemovePath("test_editor_ui_input.txt");
+    (void)SDL_RemovePath(EDITOR_UI_INPUT);
     (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/dist/main.js");
     DTR_PASS();
 }
@@ -14680,7 +14681,7 @@ static void test_limits_cart_file(void)
     DTR_ASSERT_NOT_NULL(host);
     editor = dtr_host_main(host);
     prv_host_frames(host, 2);
-    output = fopen("test_editor_ui_requests.txt", "w+b");
+    output = fopen(EDITOR_UI_REQUESTS, "w+b");
     DTR_ASSERT_NOT_NULL(output);
     dtr_host_ask_on(host, output);
 
@@ -14690,7 +14691,7 @@ static void test_limits_cart_file(void)
 
     // With it, the editor asks at once; the cartridge picture is the count, and 3.72 of 4 MiB
     // is amber and a problem
-    input = fopen("test_editor_ui_input.txt", "w+b");
+    input = fopen(EDITOR_UI_INPUT, "w+b");
     DTR_ASSERT_NOT_NULL(input);
     DTR_ASSERT(fputs(hello, input) >= 0);
     rewind(input);
@@ -14735,8 +14736,8 @@ static void test_limits_cart_file(void)
     dtr_host_destroy(host);
     (void)fclose(input);
     (void)fclose(output);
-    (void)SDL_RemovePath("test_editor_ui_input.txt");
-    (void)SDL_RemovePath("test_editor_ui_requests.txt");
+    (void)SDL_RemovePath(EDITOR_UI_INPUT);
+    (void)SDL_RemovePath(EDITOR_UI_REQUESTS);
     DTR_PASS();
 }
 
@@ -19213,6 +19214,87 @@ static void test_uikit_controls(void)
     DTR_PASS();
 }
 
+/** Press and let go of a button of the gamepad with id 7, a frame each. */
+static void prv_pad_tap(dtr_console_t *con, SDL_GamepadButton button)
+{
+    SDL_Event evt;
+
+    SDL_memset(&evt, 0, sizeof(evt));
+    evt.type           = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+    evt.gbutton.which  = 7;
+    evt.gbutton.button = (Uint8)button;
+    dtr_console_event(con, &evt);
+    prv_frames(con, 1);
+    // The slot has no device, and the engine clears the presses only of one that has
+    SDL_zeroa(con->gamepads->pads[0].btn_pressed);
+    evt.type = SDL_EVENT_GAMEPAD_BUTTON_UP;
+    dtr_console_event(con, &evt);
+    prv_frames(con, 1);
+}
+
+/**
+ * A game's menu, moved through with the engine's own keys and gamepad: page 3 of the kit's
+ * scene. tests/js/test_uikit.js has the rules one by one.
+ */
+static void test_uikit_nav(void)
+{
+    dtr_console_t *con = prv_open();
+    int            rect[4];
+
+    con->gamepads->pads[0].connected = true;
+    con->gamepads->pads[0].joy_id    = 7;
+    con->gamepads->count             = 1;
+    (void)prv_js(con, "kitScene.on = true; kitScene.page = 3; kitScene.presses = []; 0");
+    (void)prv_js(con, "kitScene.power = 2; kitScene.name = 'ab'; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "nav:play");
+    prv_area(con, "nav:play", rect);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, rect, prv_role(con, "focus")) > 0);
+
+    // With a gamepad
+    prv_pad_tap(con, SDL_GAMEPAD_BUTTON_SOUTH);
+    prv_pad_tap(con, SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    prv_pad_tap(con, SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), kitScene.power].join()"), "nav:sound,3");
+    prv_pad_tap(con, SDL_GAMEPAD_BUTTON_EAST);
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.presses.join()"), "nav:play,back");
+
+    // With the keys: Z starts the typing in a field and is not typed into it, then it is text
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), uikit.typing()].join()"), "nav:name,false");
+    prv_key(con, SDL_SCANCODE_Z, true);
+    prv_text(con, "z");
+    prv_frames(con, 1);
+    prv_key(con, SDL_SCANCODE_Z, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[kitScene.name, uikit.typing()].join()"), "ab,true");
+    prv_type(con, "z");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), uikit.typing()].join()"), "nav:name,false");
+    DTR_ASSERT(SDL_strchr(prv_js(con, "kitScene.name"), 'z') != NULL);
+
+    // A question takes the focus, and gives it back
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), kitScene.asking].join()"), "nav:ask:0,true");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    prv_pad_tap(con, SDL_GAMEPAD_BUTTON_SOUTH);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), kitScene.asking].join()"), "nav:quit,false");
+    DTR_ASSERT_EQ_STR(prv_js(con, "kitScene.presses.join()"), "nav:play,back,answer 1");
+
+    // A press hides the focus, and the next key shows it where it was
+    prv_click(con, rect[0] + 20, rect[1] + 6);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focusShown()"), "false");
+    prv_tap(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.focus(), uikit.focusShown()].join()"), "nav:quit,true");
+
+    con->gamepads->pads[0].connected = false;
+    con->gamepads->count             = 0;
+    prv_close(con);
+    DTR_PASS();
+}
+
 /*
  * The second set of uikit's controls, on the second screen of kit_scene.ts:
  * text field, pane, menu, list, fold rows, tabs, scroll area, empty state,
@@ -22769,6 +22851,7 @@ int main(void)
     DTR_RUN_TEST(test_sprite_flag_tiles);
     DTR_RUN_TEST(test_uikit_controls);
     DTR_RUN_TEST(test_uikit_second_set);
+    DTR_RUN_TEST(test_uikit_nav);
     DTR_RUN_TEST(test_sheet_smaller_than_a_tile);
     DTR_RUN_TEST(test_sprite_undo_escape_and_float);
     DTR_RUN_TEST(test_map_object_delete_undo);

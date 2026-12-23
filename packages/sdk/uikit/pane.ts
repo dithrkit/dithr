@@ -8,8 +8,8 @@
 import { type ButtonOpts, type Icon, button, buttonW } from './button.js';
 import { label } from './label.js';
 import { type MenuItem, menuButton } from './menu.js';
-import { control } from './core.js';
-import { charW, cutText, fill, print, textMid, textW, wrapText } from './text.js';
+import { control, focusLit } from './core.js';
+import { charW, cutText, edge, fill, print, textMid, textW, wrapText } from './text.js';
 import { size, theme } from './theme.js';
 
 /** A button in a pane's title. Its press is `<pane id>:<id>`. */
@@ -118,6 +118,7 @@ export function pane(id: string, rect: DithrRect, title: string, opts: PaneOpts 
                 textMid(rect.y, size.title),
                 on ? theme.text : res.hover ? theme.textDim : theme.textDim,
             );
+            if (focusLit(`${id}:tab:${at}`)) edge(box, theme.focus);
             if (on)
                 fill(
                     { x: left, y: rect.y + size.title - 2, w: textW(name) - 1, h: 1 },

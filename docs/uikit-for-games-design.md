@@ -1,6 +1,6 @@
 # Controls for games: design and order of work
 
-Status: **agreed** in December 2026, and being built: part 1 of five is done.
+Status: **agreed** in December 2026, and being built: parts 1 and 2 of five are done.
 
 The aim: a game gets the editor's buttons, lists, sliders and pop-ups by importing
 them, and a player can use them with a gamepad, the keyboard, the mouse or a
@@ -103,6 +103,12 @@ keys as they are.
 9. **A game hears about it.** `kit.focusMoved()` is true on a frame when focus
    moved, so the game can play its own sound for it. The kit plays none.
 
+A row of sound steps with the focus, and a pop-up that has taken it:
+
+![A menu with the focus around a row of squares](uikit-design/focus.png)
+
+![A pop-up with the focus on its button](uikit-design/focus-popup.png)
+
 ## 4. Fitting a game's screen
 
 - **The game's font.** The kit draws in the font in use and measures with
@@ -175,7 +181,26 @@ One PR each, each opened after the one before is merged:
    takes the kit of an SDK that `npm link` put outside the project.
 2. **Focus with a pad** (sections 3 and 5), with tests in `tests/js/` that move
    focus through a frame of controls by key and by pad button, and the touch
-   check.
+   check. Done. Decided on the way:
+    - A field is typed into once confirm has pressed it, not as soon as it has
+      the focus. Enter, Esc or any button of a gamepad ends the typing, and the
+      focus stays on the field.
+    - After a mouse press or a touch, the first key or button only shows where
+      the focus is. The second one moves or presses. The same goes for a control
+      that was scrolled out of view: the first one brings it back.
+    - What opened a menu or a pop-up, or is held as it opens or closes, does
+      nothing in it until it is let go.
+    - When the control that has the focus goes away, the first one gets it, as on
+      a new screen.
+    - An action bound to the mouse doesn't confirm: the click presses what it is on.
+    - The functions that only the kit's own controls need for the focus aren't
+      exported. They can be once a game wants to make a control of several parts.
+    - Confirm on a choice picks the next option, round to the first.
+    - A pop-up's cross never has the focus, since Back closes it.
+    - A scroll area scrolls to the control that the focus goes to.
+    - `kit.focusMoved()`, asked right after `kit.end()`, tells whether it moved.
+    - A tap reaches the kit as the mouse in the web player, checked upright and
+      sideways in a phone-sized Chromium. It wasn't tried on a real phone.
 3. **Fitting a game's screen** (section 4): caps for each built-in font,
    `setSizes`, the roles a game must give, `shade: false`.
 4. **The examples** (section 6), with lint and type checks, and pictures in the

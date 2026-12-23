@@ -6,7 +6,7 @@
 // cross that closes it.
 
 import type { Changed, Icon } from './button.js';
-import { type ControlOpts, control } from './core.js';
+import { type ControlOpts, control, asParts, ringAround, stop } from './core.js';
 import { drawRuns, fill, print, textMid, textW } from './text.js';
 import { size, theme } from './theme.js';
 
@@ -133,6 +133,13 @@ export function tabs(
     let value = index;
     let closed: number | null = null;
     let left = rect.x;
+    const whole = { x: rect.x, y: rect.y, w: tabsW(items), h: rect.h };
+    const turn = stop(id, whole, opts);
+    if (turn !== null && turn.dx !== 0) {
+        value = Math.max(0, Math.min(items.length - 1, index + turn.dx));
+        turn.dx = 0;
+    }
+    const was = asParts(true);
 
     items.forEach((item, at) => {
         const tab = asTab(item);
@@ -195,5 +202,7 @@ export function tabs(
         }
         left += box.w;
     });
+    asParts(was);
+    ringAround(id, whole);
     return { changed: value !== index, value, closed };
 }

@@ -76,8 +76,10 @@ folder: update everyone who works on a project together.
 
 - **The editor's controls, for games.** `import * as kit from '@dithrkit/sdk/uikit'` gives a
   game the buttons, lists, sliders, menus and pop-ups the editor is made of, bundled by
-  `dithrkit build` with the game's own code. A first step: gamepad focus, fitting a game's
-  screen and the docs follow ([the plan](docs/uikit-for-games-design.md)).
+  `dithrkit build` with the game's own code. With `kit.begin({ nav: true })` the arrows or a
+  gamepad move from control to control, and a button presses the one that has the focus;
+  `kit.navInput` names the game's own actions for it. Fitting a game's screen and the docs
+  follow ([the plan](docs/uikit-for-games-design.md)).
 
 - **Sprite cells the engine doesn't draw.** A sprite sheet can have more cells than the
   1024 sprites the engine draws, as a 1024×1024 sheet of 8×8 tiles does. The sheet in

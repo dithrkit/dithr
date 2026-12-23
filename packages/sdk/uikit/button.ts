@@ -3,7 +3,7 @@
 // The button, and the controls made of buttons: the toggle that stays down,
 // the choice of one among several, the tick box.
 
-import { type ControlOpts, control, focus } from './core.js';
+import { asParts, type ControlOpts, control, focusLit, ringAround, ringed, stop } from './core.js';
 import { drawingOnOn, edge, fill, ink, print, textMid, textW } from './text.js';
 import { size, theme } from './theme.js';
 
@@ -77,6 +77,7 @@ export function drawButton(
     held: boolean,
 ): void {
     const bare = !shown && opts.icon !== undefined;
+    lit = lit || focusLit(id);
     let [back, col] = buttonColors(opts, lit, held);
     // A picture alone lies on its pane until the pointer comes, and is dim until then
     if (bare && !opts.on && !opts.kind) {
@@ -89,7 +90,7 @@ export function drawButton(
     const was = drawingOnOn(false);
     if (back >= 0) fill(rect, back);
     else drawingOnOn(was);
-    if (focus() === id) edge(rect, theme.focus);
+    if (ringed(id)) edge(rect, theme.focus);
 
     const iconW = opts.icon ? size.icon : 0;
     const wide = iconW + (opts.icon && shown ? size.gap : 0) + textW(shown);
@@ -156,7 +157,8 @@ export function choiceW(options: string[]): number {
 /**
  * One of several: joined buttons with the one chosen lit. The press of
  * option `n` is `<id>:<n>`. Its options start at the rect's left edge, each
- * as wide as its text needs.
+ * as wide as its text needs. With the focus, Left and Right choose the one
+ * beside it, and confirm the next, round to the first.
  */
 export function choice(
     id: string,
@@ -167,6 +169,15 @@ export function choice(
 ): Changed<number> {
     let value = index;
     let left = rect.x;
+    const whole = { x: rect.x, y: rect.y, w: choiceW(options), h: rect.h };
+    const turn = stop(id, whole, opts);
+    if (turn !== null) {
+        if (turn.dx !== 0) value = Math.max(0, Math.min(options.length - 1, index + turn.dx));
+        else if (turn.confirm) value = (index + 1) % options.length;
+        turn.dx = 0;
+        turn.confirm = false;
+    }
+    const was = asParts(true);
     options.forEach((option, at) => {
         const part = { x: left, y: rect.y, w: optionW(option), h: rect.h };
         const partOpts = { ...opts, tip: opts.tips?.[at] ?? opts.tip, on: at === index };
@@ -175,6 +186,8 @@ export function choice(
         if (res.pressed) value = at;
         left += part.w + 1;
     });
+    asParts(was);
+    ringAround(id, whole);
     return { changed: value !== index, value };
 }
 
@@ -195,7 +208,7 @@ export function check(
     opts: ControlOpts = {},
 ): Changed<boolean> {
     const res = control(id, rect, opts, label);
-    const lit = (res.hover || res.held) && !opts.disabled;
+    const lit = (res.hover || res.held || focusLit(id)) && !opts.disabled;
     const col = opts.disabled ? theme.textOff : theme.text;
     const box = {
         x: rect.x,
@@ -205,7 +218,7 @@ export function check(
     };
     fill(box, theme.back);
     edge(box, opts.disabled ? theme.textOff : lit ? theme.text : theme.textDim);
-    if (focus() === id) edge(box, theme.focus);
+    if (ringed(id)) edge(box, theme.focus);
     if (state === 'mixed') {
         gfx.line(box.x + 2, box.y + 4, box.x + 6, box.y + 4, col);
     } else if (state) {
