@@ -282,6 +282,95 @@ static void test_gfx_print_place(void)
     DTR_PASS();
 }
 
+/** Every function rounds a place down: one toward 0 would draw -0.5 where it draws 0 */
+static void test_gfx_places_round_down(void)
+{
+    static const char *const CALLS[] = {
+        "gfx.pset(x, y, 5)",
+        "gfx.line(x, y, x + 6, y + 3, 5)",
+        "gfx.line(3, 9, x, y, 5)",
+        "gfx.rect(x, y, x + 6, y + 6, 5)",
+        "gfx.rect(-6, -6, x, y, 5)",
+        "gfx.rectfill(x, y, 6, 6, 5)",
+        "gfx.rectfill(-6, -6, x, y, 5)",
+        "gfx.circ(x, y, 4, 5)",
+        "gfx.circfill(x, y, 4, 5)",
+        "gfx.tri(x, y, 7, -2, x, y + 7, 5)",
+        "gfx.tri(7, -2, x, y, 3, 8, 5)",
+        "gfx.tri(7, -2, 3, 8, x, y, 5)",
+        "gfx.trifill(x, y, 7, -2, x + 7, y + 7, 5)",
+        "gfx.trifill(9, -6, x, y, 7, 9, 5)",
+        "gfx.trifill(9, -6, 7, 9, x, y, 5)",
+        "gfx.poly([x, y, 7, -2, x + 7, y + 7], 5)",
+        "gfx.polyfill([x, y, 7, -2, x + 7, y + 7], 5)",
+        "gfx.print('#', x, y, 5)",
+        "gfx.printWrapped('#', x, y, 20, 5)",
+        "gfx.cursor(x, y); gfx.print('#')",
+        "gfx.spr(1, x, y)",
+        "gfx.sspr(8, 0, 8, 8, x, y, 12, 12)",
+        "gfx.nineSlice(8, 0, 8, 8, x, y, 12, 12, 2)",
+        "gfx.sprRot(1, x, y, 0.5)",
+        "gfx.sprRot(1, 0, 0, 0, x, y)",
+        "gfx.sprAffine(1, x, y, 4, 4, 1, 0)",
+        "gfx.dlBegin(); gfx.dlSpr(0, 1, x, y); gfx.dlEnd()",
+        "gfx.dlBegin(); gfx.dlSspr(0, 8, 0, 8, 8, x, y, 12, 12); gfx.dlEnd()",
+        "gfx.dlBegin(); gfx.dlNineSlice(0, 8, 0, 8, 8, x, y, 12, 12, 2); gfx.dlEnd()",
+        "gfx.dlBegin(); gfx.dlSprRot(0, 1, x, y, 0.5); gfx.dlEnd()",
+        "gfx.dlBegin(); gfx.dlSprRot(0, 1, 0, 0, 0, x, y); gfx.dlEnd()",
+        "gfx.dlBegin(); gfx.dlSprAffine(0, 1, x, y, 4, 4, 1, 0); gfx.dlEnd()",
+        "gfx.camera(x, y); gfx.spr(1, 4, 4)",
+        "cam.set(x, y); gfx.spr(1, 4, 4)",
+        "gfx.camera(); gfx.clip(x, y, 4, 4); gfx.rectfill(0, 0, 31, 31, 5)",
+        "gfx.pset(9, 9, 1 + gfx.pget(x - 15, y - 15))",
+    };
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    prv_register(tc, dtr_cam_api_register);
+    // Each pixel of a sprite differs from its neighbours, and so do those of the screen's corner
+    prv_eval_void(tc,
+                  "gfx.sheetCreate(16, 16, 8, 8);"
+                  "for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++)"
+                  "  gfx.sset(8 + x, y, 1 + x + 8 * y);"
+                  "function picture(draw, x, y) {"
+                  "  gfx.clip(); gfx.camera(); gfx.cls(0); gfx.color(5);"
+                  "  gfx.pset(0, 0, 60); gfx.pset(1, 1, 61);"
+                  "  gfx.camera(-16, -16); draw(x, y); gfx.camera(); gfx.clip();"
+                  "  let seen = '';"
+                  "  for (let j = 0; j < 40; j++) for (let i = 0; i < 40; i++)"
+                  "    seen += gfx.pget(i, j) + ',';"
+                  "  return seen;"
+                  "}"
+                  "function down(draw) {"
+                  "  const at = (x, y) => picture(draw, x, y);"
+                  "  return at(-0.5, -0.5) === at(-1, -1) && at(-0.1, 0.9) === at(-1, 0) &&"
+                  "    at(0.9, -1.5) === at(0, -2) && at(-1, 0) !== at(0, 0) &&"
+                  "    at(0, -1) !== at(0, 0);"
+                  "}");
+    for (size_t idx = 0; idx < countof(CALLS); ++idx) {
+        char code[200];
+
+        (void)snprintf(code, sizeof(code), "down((x, y) => { %s; })", CALLS[idx]);
+        if (!prv_eval_bool(tc, code)) {
+            (void)printf("%s\n", CALLS[idx]);
+            DTR_ASSERT(false);
+        }
+    }
+    // On the sheet as on the screen: beside it there is no pixel
+    prv_eval_void(tc, "gfx.sset(0, 0, 3); gfx.sset(-0.5, 0, 9); gfx.sset(0, -0.5, 9)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.sget(0.9, 0.9)"), 3);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.sget(-0.5, 0) + gfx.sget(0, -0.5)"), 0);
+    // What is no number is 0, as ever, and what is too far for 32 bits doesn't come round
+    prv_eval_void(tc, "gfx.camera(NaN, undefined)");
+    DTR_ASSERT(prv_eval_bool(tc, "cam.get().x === 0 && cam.get().y === 0"));
+    prv_eval_void(tc, "gfx.camera(4294967301, -Infinity)");
+    DTR_ASSERT(prv_eval_bool(tc, "cam.get().x === 2147483647 && cam.get().y === -2147483648"));
+    prv_eval_void(tc, "gfx.camera('-2.5', { valueOf() { throw new Error('no'); } })");
+    DTR_ASSERT(prv_eval_bool(tc, "cam.get().x === -3 && cam.get().y === 0"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 /** A pivot of -1 is a point beside the sprite, and one left out is the sprite's middle */
 static void test_gfx_spr_rot_pivot(void)
 {
@@ -1583,6 +1672,36 @@ static void prv_mouse_frame(test_ctx_t *tc, float x, float y, bool down)
     mouse->btn_current[0] = down;
 }
 
+/** The place of a rectangle is rounded down too, so it is where gfx draws at it */
+static void test_ui_place_rounds_down(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_ui_api_register);
+    DTR_ASSERT(prv_eval_bool(
+        tc, "const r = ui.rect(-0.5, -1.5, 8.9, 4); r.x === -1 && r.y === -2 && r.w === 8"));
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "const s = ui.inset({ x: -0.5, y: -2.5, w: 8, h: 8 }, 1); s.x === 0 && "
+                      "s.y === -2 && s.w === 6"));
+    // Beside the screen is not on it: the mouse half a pixel off is not over what is at 0
+    tc->con.mouse = dtr_mouse_create();
+    DTR_ASSERT(tc->con.mouse != NULL);
+    prv_mouse_frame(tc, -0.5f, 3.0f, false);
+    DTR_ASSERT(prv_eval_bool(tc, "!ui.press('edge', ui.rect(0, 0, 8, 8)).hover"));
+    DTR_ASSERT(prv_eval_bool(tc, "!ui.cell(ui.rect(0, 0, 8, 8), 4)"));
+    prv_mouse_frame(tc, 3.0f, -0.5f, false);
+    DTR_ASSERT(prv_eval_bool(tc, "!ui.press('edge', ui.rect(0, 0, 8, 8)).hover"));
+    DTR_ASSERT(prv_eval_bool(tc, "!ui.cell(ui.rect(0, 0, 8, 8), 4)"));
+    prv_mouse_frame(tc, 0.5f, 0.5f, false);
+    DTR_ASSERT(prv_eval_bool(tc, "ui.press('edge', ui.rect(0, 0, 8, 8)).hover"));
+    DTR_ASSERT(prv_eval_bool(tc, "!!ui.cell(ui.rect(0, 0, 8, 8), 4)"));
+    dtr_mouse_destroy(tc->con.mouse);
+    tc->con.mouse = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_ui_press_click(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -2164,6 +2283,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_circ);
     DTR_RUN_TEST(test_gfx_print);
     DTR_RUN_TEST(test_gfx_print_place);
+    DTR_RUN_TEST(test_gfx_places_round_down);
     DTR_RUN_TEST(test_gfx_spr_rot_pivot);
     DTR_RUN_TEST(test_gfx_font_size);
     DTR_RUN_TEST(test_gfx_font_cart);
@@ -2187,6 +2307,7 @@ int main(void)
 
     // UI API — 8 tests
     DTR_RUN_TEST(test_ui_rect);
+    DTR_RUN_TEST(test_ui_place_rounds_down);
     DTR_RUN_TEST(test_ui_inset);
     DTR_RUN_TEST(test_ui_hsplit);
     DTR_RUN_TEST(test_ui_vsplit);
