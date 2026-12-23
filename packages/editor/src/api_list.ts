@@ -254,7 +254,7 @@ export const API: Record<string, string[]> = {
         'TOUCH',
     ],
     evt: ['on(name, callback)', 'once(name, callback)', 'off(handle)', 'emit(name, payload?)'],
-    sfx: ['play(sound?, channel?)', 'stop(channel?)', 'playing(channel?)'],
+    sfx: ['play(sound?, channel?)', 'stop(channel?)', 'playing(channel?)', 'volume(vol?)'],
     mus: [
         'play(pattern?)',
         'stop()',
@@ -263,6 +263,7 @@ export const API: Record<string, string[]> = {
         'set(n, pattern)',
         'get(n)',
         'mute(channel, muted?)',
+        'volume(vol?)',
     ],
     math: [
         'rnd(max?)',

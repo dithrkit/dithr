@@ -417,6 +417,22 @@ void dtr_synth_music_mute(dtr_synth_store_t *store, int32_t channel, bool muted)
 bool dtr_synth_music_muted(const dtr_synth_store_t *store, int32_t channel);
 
 /**
+ * \brief           Set how loud the music is, or the sounds: all that is not the music, with the
+ *                  note of synth.playNote
+ *
+ * Under the master volume. It lasts until changed, across patterns and plays.
+ * \param[in]       store: Synth store
+ * \param[in]       music: The music's volume, or else the sounds'
+ * \param[in]       vol: 0 to 1, where 1 is as loud as they were made
+ */
+void dtr_synth_set_volume(dtr_synth_store_t *store, bool music, float vol);
+
+/**
+ * \brief           How loud the music is set to be, or the sounds: 0 to 1
+ */
+float dtr_synth_volume(const dtr_synth_store_t *store, bool music);
+
+/**
  * \brief           Advance the music by \p dt seconds; call once per frame
  *
  * A pattern lasts speed / 4 seconds of its slowest channel, as in the editor.

@@ -269,6 +269,9 @@ All sound comes from the synth. `audio.c` opens one SDL playback device
   bound streams.
 - **Sound effects** (`sfx` namespace) — plays SFX slots on those voices,
   picking a free channel when asked.
+- **Volumes** — the master volume is the device's gain. The volumes of the sounds
+  and of the music (`sfx.volume`, `mus.volume`) are in each voice's callback, which
+  knows what it plays. A change ramps, and a voice that fades out gets no louder.
 - **Music** (`mus` namespace) — the music player below.
 - **Synth data and music** — `audio.sfx` and `audio.music` in `cart.json` load
   the editor's `sfx.json` and `music.json` (`synth_json.c`) into the synth's

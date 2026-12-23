@@ -939,6 +939,11 @@ interface DithrSfx {
     stop(channel?: number): void;
     /** Whether `channel` is playing; -1 (default) checks the channels the music is not using. */
     playing(channel?: number): boolean;
+    /**
+     * How loud the sounds are, 0 to 1: everything but the music, also what `synth` plays. With
+     * `vol` it is set first. `sys.volume` makes all of it quieter.
+     */
+    volume(vol?: number): number;
 }
 
 // ---------------------------------------------------------------------------
@@ -992,6 +997,11 @@ interface DithrMus {
      * channel the music is not using are not muted.
      */
     mute(channel: number, muted?: boolean): void;
+    /**
+     * How loud the music is, 0 to 1. With `vol` it is set first. At 0 it plays on silently.
+     * `sys.volume` makes it quieter together with the sounds.
+     */
+    volume(vol?: number): number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1174,7 +1184,10 @@ interface DithrSys {
     setTargetUps(ups: number): void;
 
     // Audio
-    /** How loud everything is, 0 to 1. With `vol` it is set first. */
+    /**
+     * How loud everything is, 0 to 1. With `vol` it is set first. `sfx.volume` and `mus.volume`
+     * are for the sounds and the music alone.
+     */
     volume(vol?: number): number;
 
     // Display

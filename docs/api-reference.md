@@ -741,6 +741,7 @@ Plays the synth sound effects a cart loads from `audio.sfx` in `cart.json`
 | `play`    | `sound?, channel?` | `int`   | Play a sound effect, by its number (0–255) or its name, and return the channel used, or −1. `channel` −1 (default) picks a channel the music is not using, a silent one if it can. On a channel the music is using, the next pattern or `mus.stop()` cuts the sound off |
 | `stop`    | `channel?`         | —       | Stop a channel. −1 (default) stops every channel the music is not using                                                                                                                                                                                                 |
 | `playing` | `channel?`         | `bool`  | Is the channel playing? −1 (default) checks the channels the music is not using                                                                                                                                                                                         |
+| `volume`  | `vol?`             | `float` | Get or set how loud the sounds are, 0 to 1 (see [Volume](#volume))                                                                                                                                                                                                      |
 
 ```js
 // Play the sound named "jump" on any free channel
@@ -791,6 +792,7 @@ that plays next is heard when it starts.
 | `set`     | `n, pattern`      | `bool`   | Set pattern `n` (0–255) from `{ sfx, flags }`. `false`, changing nothing, for a bad index or pattern                                              |
 | `get`     | `n`               | `object` | Pattern `n` as `{ sfx, flags }`, or `undefined` for a bad index                                                                                   |
 | `mute`    | `channel, muted?` | —        | Silence one of the four channels of the music (`muted` defaults to `true`), or restore it with `false`                                            |
+| `volume`  | `vol?`            | `float`  | Get or set how loud the music is, 0 to 1 (see [Volume](#volume))                                                                                  |
 
 A pattern is `{ sfx, flags }`:
 
@@ -821,6 +823,34 @@ mus.play(10);
 // Drop the drums (channel 1) during a quiet part, then bring them back
 mus.mute(1);
 mus.mute(1, false);
+```
+
+### Volume
+
+There are three volumes, each from 0 to 1 and 1 at the start:
+
+- `sys.volume` is for everything.
+- `sfx.volume` is for the sounds: everything but the music, also what
+  `synth.play` and `synth.playNote` play.
+- `mus.volume` is for the music.
+
+A sound is as loud as `sys.volume` times `sfx.volume`, and the music as loud as
+`sys.volume` times `mus.volume`. A change is heard at once, also in what is playing.
+With a volume of 0 the music plays on silently, so it is back in time when it is
+turned up.
+
+Each lasts until it is changed. To have a player's choice the next time, keep it:
+
+```js
+function _init() {
+    sfx.volume(Number(cart.load("sound") ?? 1));
+    mus.volume(Number(cart.load("music") ?? 1));
+}
+
+function setMusic(vol) {
+    mus.volume(vol);
+    cart.save("music", String(vol));
+}
 ```
 
 ---
@@ -999,9 +1029,9 @@ slower frame, or one far from a whole number of frames, is given as measured.
 
 ### Audio
 
-| Function | Parameters | Returns | Description                                              |
-| -------- | ---------- | ------- | -------------------------------------------------------- |
-| `volume` | `vol?`     | `float` | Get or set master volume (0.0–1.0). Scales every channel |
+| Function | Parameters | Returns | Description                                                         |
+| -------- | ---------- | ------- | ------------------------------------------------------------------- |
+| `volume` | `vol?`     | `float` | Get or set the volume of everything, 0 to 1 (see [Volume](#volume)) |
 
 ### Display
 

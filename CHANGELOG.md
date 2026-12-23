@@ -349,6 +349,9 @@ folder: update everyone who works on a project together.
   something larger than a tile, too.
 - **`map.flag` takes a layer.** It looked only at the first. **Breaking:** the layer is its
   fourth argument, as in `map.get`, and the map is its fifth.
+- **The sounds and the music have a volume each**: `sfx.volume(0.5)` and `mus.volume(0.5)`,
+  under `sys.volume`, which is still for both. A game's settings can have a slider for each.
+  Changed while something plays, they don't click.
 - **`tween.vals` reads every step of a parallel**, or of a sequence, as a list in the order
   they were given: `const [x, y] = tween.vals(move)`. `tween.seqVal` gave only the first
   that had not finished.
