@@ -2575,6 +2575,104 @@ static void test_host_new_program_takes_gamepads(void)
     DTR_PASS();
 }
 
+/**
+ * \brief           Send a gamepad event from the pad with the id 5
+ */
+static void prv_pad_event(dtr_host_t *host, SDL_EventType type, int32_t code, int16_t value)
+{
+    SDL_Event event;
+
+    SDL_zero(event);
+    event.type = type;
+    if (type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+        event.gaxis.which = 5;
+        event.gaxis.axis  = (uint8_t)code;
+        event.gaxis.value = value;
+    } else {
+        event.gbutton.which  = 5;
+        event.gbutton.button = (uint8_t)code;
+    }
+    dtr_host_event(host, &event);
+}
+
+// The pad is the game's while it runs, and the editor's otherwise
+static void test_host_routes_gamepad(void)
+{
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_gamepad_state_t        *main_pads;
+    dtr_gamepad_state_t        *game_pads;
+
+    prv_write_game_cart();
+    host = dtr_host_create(TEST_GAME_CART, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
+    main_pads = dtr_host_main(host)->gamepads;
+    game_pads = dtr_host_game(host)->gamepads;
+    // No pad can be opened here: the last slot of each stands for one
+    main_pads->pads[DTR_MAX_GAMEPADS - 1].connected = true;
+    main_pads->pads[DTR_MAX_GAMEPADS - 1].joy_id    = 5;
+    game_pads->pads[DTR_MAX_GAMEPADS - 1].connected = true;
+    game_pads->pads[DTR_MAX_GAMEPADS - 1].joy_id    = 5;
+
+    // The keyboard being the editor's makes no difference
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    prv_pad_event(host, SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_GAMEPAD_BUTTON_SOUTH, 0);
+    prv_pad_event(host, SDL_EVENT_GAMEPAD_AXIS_MOTION, SDL_GAMEPAD_AXIS_LEFTX, 32767);
+    DTR_ASSERT(dtr_gamepad_btn(game_pads, DTR_PAD_A, DTR_MAX_GAMEPADS - 1));
+    DTR_ASSERT_NEAR(
+        dtr_gamepad_axis(game_pads, DTR_PAD_AXIS_LX, DTR_MAX_GAMEPADS - 1), 1.0f, 0.001f);
+    DTR_ASSERT(!dtr_gamepad_btn(main_pads, DTR_PAD_A, DTR_MAX_GAMEPADS - 1));
+    DTR_ASSERT_NEAR(
+        dtr_gamepad_axis(main_pads, DTR_PAD_AXIS_LX, DTR_MAX_GAMEPADS - 1), 0.0f, 0.001f);
+    prv_pad_event(host, SDL_EVENT_GAMEPAD_BUTTON_UP, SDL_GAMEPAD_BUTTON_SOUTH, 0);
+    DTR_ASSERT(!dtr_gamepad_btn(game_pads, DTR_PAD_A, DTR_MAX_GAMEPADS - 1));
+
+    dtr_host_stop_game(host);
+    prv_pad_event(host, SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_GAMEPAD_BUTTON_SOUTH, 0);
+    DTR_ASSERT(dtr_gamepad_btn(main_pads, DTR_PAD_A, DTR_MAX_GAMEPADS - 1));
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// Objects of the map reach the game with their properties, as copies of its own
+static void test_host_push_copies_objects(void)
+{
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *main_con;
+    dtr_console_t              *game;
+
+    prv_write_game_cart();
+    host = dtr_host_create(TEST_GAME_CART, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    main_con = dtr_host_main(host);
+    DTR_ASSERT(dtr_host_play(host) > DTR_HOST_MAIN);
+    game = dtr_host_game(host);
+
+    DTR_ASSERT_EQ_INT(
+        prv_eval(main_con,
+                 "map.create(4, 4, 'level'); globalThis.layer = map.addObjectLayer('objs');"
+                 "map.addObject(layer, { name: 'hero', x: 8, y: 16, props: { hp: 7 } });"
+                 "map.addObject(layer, { name: 'door', x: 24, y: 0 }); 0"),
+        0);
+    dtr_host_push(host, DTR_ASSET_MAP);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_EQ_INT(prv_eval(game, "map.objects().length"), 2);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "map.object('hero').x + map.object('hero').y"), 24);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "map.object('hero').props.hp"), 7);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "map.object('door').x"), 24);
+
+    // What the game does to one is not done to the main program's
+    DTR_ASSERT_EQ_INT(prv_eval(game, "map.object('hero').props.hp = 1, 0"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval(game, "map.object('hero').props.hp"), 1);
+    DTR_ASSERT_EQ_INT(prv_eval(main_con, "map.object('hero').props.hp"), 7);
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
@@ -2616,6 +2714,8 @@ int main(void)
     DTR_RUN_TEST(test_host_paused_game_input_and_restart);
     DTR_RUN_TEST(test_host_pause_in_own_window);
     DTR_RUN_TEST(test_host_game_keeps_main_assets);
+    DTR_RUN_TEST(test_host_routes_gamepad);
+    DTR_RUN_TEST(test_host_push_copies_objects);
 #if DEV_BUILD
     DTR_RUN_TEST(test_host_console_messages);
     DTR_RUN_TEST(test_host_paused_game_reloads_code);

@@ -520,6 +520,158 @@ static void test_gamepad_rumble_triggers_not_connected(void)
 }
 
 // ==================================================================
+// Gamepad events: buttons, axes and what a frame's update does with them
+// ==================================================================
+
+static void test_gamepad_button_events(void)
+{
+    static const struct {
+        SDL_GamepadButton sdl;
+        dtr_pad_btn_t     btn;
+    } BUTTONS[] = {
+        {SDL_GAMEPAD_BUTTON_DPAD_UP, DTR_PAD_UP},
+        {SDL_GAMEPAD_BUTTON_DPAD_DOWN, DTR_PAD_DOWN},
+        {SDL_GAMEPAD_BUTTON_DPAD_LEFT, DTR_PAD_LEFT},
+        {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, DTR_PAD_RIGHT},
+        {SDL_GAMEPAD_BUTTON_SOUTH, DTR_PAD_A},
+        {SDL_GAMEPAD_BUTTON_EAST, DTR_PAD_B},
+        {SDL_GAMEPAD_BUTTON_WEST, DTR_PAD_X},
+        {SDL_GAMEPAD_BUTTON_NORTH, DTR_PAD_Y},
+        {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, DTR_PAD_L1},
+        {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, DTR_PAD_R1},
+        {SDL_GAMEPAD_BUTTON_LEFT_STICK, DTR_PAD_L3},
+        {SDL_GAMEPAD_BUTTON_RIGHT_STICK, DTR_PAD_R3},
+        {SDL_GAMEPAD_BUTTON_START, DTR_PAD_START},
+        {SDL_GAMEPAD_BUTTON_BACK, DTR_PAD_SELECT},
+        {SDL_GAMEPAD_BUTTON_GUIDE, DTR_PAD_GUIDE},
+    };
+    dtr_gamepad_state_t *gp;
+
+    gp = dtr_gamepad_create();
+    // The pad is in the second slot: what it sends is for that slot alone
+    gp->pads[0].connected = true;
+    gp->pads[0].joy_id    = 5;
+    gp->pads[1].connected = true;
+    gp->pads[1].joy_id    = 6;
+
+    for (size_t idx = 0; idx < sizeof(BUTTONS) / sizeof(BUTTONS[0]); ++idx) {
+        dtr_gamepad_on_button(gp, 6, BUTTONS[idx].sdl, true);
+        for (int32_t btn = 0; btn < DTR_PAD_BTN_COUNT; ++btn) {
+            DTR_ASSERT(dtr_gamepad_btn(gp, (dtr_pad_btn_t)btn, 1) ==
+                       (btn == (int32_t)BUTTONS[idx].btn));
+            DTR_ASSERT(!dtr_gamepad_btn(gp, (dtr_pad_btn_t)btn, 0));
+        }
+        DTR_ASSERT(dtr_gamepad_btnp(gp, BUTTONS[idx].btn, 1));
+
+        // Let go: no longer held, though still pressed in this frame
+        dtr_gamepad_on_button(gp, 6, BUTTONS[idx].sdl, false);
+        DTR_ASSERT(!dtr_gamepad_btn(gp, BUTTONS[idx].btn, 1));
+        DTR_ASSERT(dtr_gamepad_btnp(gp, BUTTONS[idx].btn, 1));
+    }
+
+    // A button carts have no name for, and a pad that is not connected
+    dtr_gamepad_on_button(gp, 6, SDL_GAMEPAD_BUTTON_MISC1, true);
+    dtr_gamepad_on_button(gp, 99, SDL_GAMEPAD_BUTTON_SOUTH, true);
+    for (int32_t btn = 0; btn < DTR_PAD_BTN_COUNT; ++btn) {
+        DTR_ASSERT(!dtr_gamepad_btn(gp, (dtr_pad_btn_t)btn, 0));
+        DTR_ASSERT(!dtr_gamepad_btn(gp, (dtr_pad_btn_t)btn, 1));
+    }
+
+    dtr_gamepad_destroy(gp);
+    DTR_PASS();
+}
+
+static void test_gamepad_axis_events(void)
+{
+    static const struct {
+        SDL_GamepadAxis sdl;
+        dtr_pad_axis_t  axis;
+    } AXES[] = {
+        {SDL_GAMEPAD_AXIS_LEFTX, DTR_PAD_AXIS_LX},
+        {SDL_GAMEPAD_AXIS_LEFTY, DTR_PAD_AXIS_LY},
+        {SDL_GAMEPAD_AXIS_RIGHTX, DTR_PAD_AXIS_RX},
+        {SDL_GAMEPAD_AXIS_RIGHTY, DTR_PAD_AXIS_RY},
+        {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, DTR_PAD_AXIS_L2},
+        {SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, DTR_PAD_AXIS_R2},
+    };
+    dtr_gamepad_state_t *gp;
+
+    gp                    = dtr_gamepad_create();
+    gp->pads[0].connected = true;
+    gp->pads[0].joy_id    = 5;
+    gp->pads[1].connected = true;
+    gp->pads[1].joy_id    = 6;
+
+    for (size_t idx = 0; idx < sizeof(AXES) / sizeof(AXES[0]); ++idx) {
+        dtr_gamepad_on_axis(gp, 6, AXES[idx].sdl, 32767);
+        DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, AXES[idx].axis, 1), 1.0f, 0.001f);
+        DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, AXES[idx].axis, 0), 0.0f, 0.001f);
+        dtr_gamepad_on_axis(gp, 6, AXES[idx].sdl, -16384);
+        DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, AXES[idx].axis, 1), -0.5f, 0.001f);
+        dtr_gamepad_on_axis(gp, 6, AXES[idx].sdl, 0);
+        DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, AXES[idx].axis, 1), 0.0f, 0.001f);
+    }
+
+    // Axes SDL does not have, and a pad that is not connected
+    dtr_gamepad_on_axis(gp, 6, SDL_GAMEPAD_AXIS_INVALID, 32767);
+    dtr_gamepad_on_axis(gp, 6, SDL_GAMEPAD_AXIS_COUNT, 32767);
+    dtr_gamepad_on_axis(gp, 99, SDL_GAMEPAD_AXIS_LEFTX, 32767);
+    for (int32_t axis = 0; axis < DTR_PAD_AXIS_COUNT; ++axis) {
+        DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, (dtr_pad_axis_t)axis, 0), 0.0f, 0.001f);
+        DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, (dtr_pad_axis_t)axis, 1), 0.0f, 0.001f);
+    }
+
+    dtr_gamepad_destroy(gp);
+    DTR_PASS();
+}
+
+static void test_gamepad_update_open_pad(void)
+{
+    dtr_gamepad_state_t *gp;
+    dtr_gamepad_t       *pad;
+    int32_t              stand_in = 0;
+
+    gp  = dtr_gamepad_create();
+    pad = &gp->pads[0];
+    // No pad can be opened here, and update only asks whether one is: any address will do
+    pad->handle    = (SDL_Gamepad *)(void *)&stand_in;
+    pad->connected = true;
+    pad->joy_id    = 5;
+    pad->deadzone  = 0.2f;
+
+    dtr_gamepad_on_button(gp, 5, SDL_GAMEPAD_BUTTON_SOUTH, true);
+    pad->axes[DTR_PAD_AXIS_LX] = 0.1f;
+    pad->axes[DTR_PAD_AXIS_LY] = -0.1f;
+    pad->axes[DTR_PAD_AXIS_RX] = 0.3f;
+    pad->axes[DTR_PAD_AXIS_RY] = -0.3f;
+    pad->axes[DTR_PAD_AXIS_L2] = 0.4f;
+    pad->axes[DTR_PAD_AXIS_R2] = 0.6f;
+    dtr_gamepad_update(gp);
+
+    // The press is over, the button still down
+    DTR_ASSERT(!dtr_gamepad_btnp(gp, DTR_PAD_A, 0));
+    DTR_ASSERT(dtr_gamepad_btn(gp, DTR_PAD_A, 0));
+    DTR_ASSERT(pad->btn_previous[DTR_PAD_A]);
+
+    // Either way from the middle, what is inside the dead zone is none
+    DTR_ASSERT(dtr_gamepad_axis(gp, DTR_PAD_AXIS_LX, 0) == 0.0f);
+    DTR_ASSERT(dtr_gamepad_axis(gp, DTR_PAD_AXIS_LY, 0) == 0.0f);
+    DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, DTR_PAD_AXIS_RX, 0), 0.3f, 0.001f);
+    DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, DTR_PAD_AXIS_RY, 0), -0.3f, 0.001f);
+
+    // A trigger is a button too, once it is more than half in
+    DTR_ASSERT(!dtr_gamepad_btn(gp, DTR_PAD_L2, 0));
+    DTR_ASSERT(dtr_gamepad_btn(gp, DTR_PAD_R2, 0));
+    pad->axes[DTR_PAD_AXIS_R2] = 0.0f;
+    dtr_gamepad_update(gp);
+    DTR_ASSERT(!dtr_gamepad_btn(gp, DTR_PAD_R2, 0));
+
+    pad->handle = NULL;
+    dtr_gamepad_destroy(gp);
+    DTR_PASS();
+}
+
+// ==================================================================
 // Main
 // ==================================================================
 
@@ -562,6 +714,9 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gamepad_deadzone_out_of_range);
     DTR_RUN_TEST(test_gamepad_rumble_not_connected);
     DTR_RUN_TEST(test_gamepad_rumble_triggers_not_connected);
+    DTR_RUN_TEST(test_gamepad_button_events);
+    DTR_RUN_TEST(test_gamepad_axis_events);
+    DTR_RUN_TEST(test_gamepad_update_open_pad);
 
     DTR_TEST_END();
 }
