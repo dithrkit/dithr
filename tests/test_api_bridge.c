@@ -1052,6 +1052,82 @@ static void test_col_circ_rect(void)
     DTR_PASS();
 }
 
+/** Shapes that only touch don't overlap, and a fraction of a pixel counts, for every function */
+static void test_col_edges(void)
+{
+    static const struct {
+        const char *call;
+        bool        hits;
+    } CASES[] = {
+        // Side by side, each way, and a fraction into the other
+        {"col.rect(0, 0, 8, 8, 8, 0, 8, 8)", false},
+        {"col.rect(8, 0, 8, 8, 0, 0, 8, 8)", false},
+        {"col.rect(0, 0, 8, 8, 0, 8, 8, 8)", false},
+        {"col.rect(0, 8, 8, 8, 0, 0, 8, 8)", false},
+        {"col.rect(0.5, 0, 8, 8, 8, 0, 8, 8)", true},
+        {"col.rect(0, 0, 8, 8, 0, 7.75, 8, 8)", true},
+        {"col.rect(-0.5, 0, 0.5, 1, 0, 0, 1, 1)", false},
+        {"col.rect(0.25, 0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)", true},
+        {"col.circ(0, 0, 5, 10, 0, 5)", false},
+        {"col.circ(0, 0, 5, 9.75, 0, 5)", true},
+        {"col.circRect(-3, 5, 3, 0, 0, 10, 10)", false},
+        {"col.circRect(-2.75, 5, 3, 0, 0, 10, 10)", true},
+        // At a corner it is the way to the corner that counts
+        {"col.circRect(13, 14, 5, 0, 0, 10, 10)", false},
+        {"col.circRect(13, 14, 5.1, 0, 0, 10, 10)", true},
+        // The left and the top edge are in the rectangle, the right and the bottom one are not
+        {"col.pointRect(0, 0, 0, 0, 10, 10)", true},
+        {"col.pointRect(10, 0, 0, 0, 10, 10)", false},
+        {"col.pointRect(0, 10, 0, 0, 10, 10)", false},
+        {"col.pointRect(9.9, 9.9, 0, 0, 10, 10)", true},
+        {"col.pointRect(-0.5, 0, 0, 0, 10, 10)", false},
+        {"col.pointCirc(5, 0, 0, 0, 5)", false},
+        {"col.pointCirc(4.9, 0, 0, 0, 5)", true},
+        // A circle with no radius is a point
+        {"col.circ(1, 0, 0, 0, 0, 5)", true},
+        {"col.circ(1, 0, 0, 1, 0, 0)", false},
+        {"col.circRect(0, 0, 0, 0, 0, 10, 10)", true},
+        {"col.circRect(10, 0, 0, 0, 0, 10, 10)", false},
+        // What has no size, or less than none, is in nothing, in the middle of it too
+        {"col.rect(5, 5, 0, 2, 0, 0, 10, 10)", false},
+        {"col.rect(5, 5, 2, 0, 0, 0, 10, 10)", false},
+        {"col.rect(0, 0, 10, 10, 5, 5, 0, 2)", false},
+        {"col.rect(0, 0, 10, 10, 5, 5, 2, 0)", false},
+        {"col.circ(0, 0, -1, 0, 0, 5)", false},
+        {"col.circ(0, 0, 5, 0, 0, -1)", false},
+        {"col.pointCirc(0, 0, 0, 0, -5)", false},
+        {"col.circRect(5, 5, 6, 0, 0, 0, 10)", false},
+        {"col.circRect(5, 5, 6, 0, 0, 10, 0)", false},
+        // Nothing is in what is no number, and an endless rectangle has a side
+        {"col.rect(NaN, 0, 8, 8, 0, 0, 8, 8)", false},
+        {"col.rect(0, 0, 8, NaN, 0, 0, 8, 8)", false},
+        {"col.circ(0, 0, NaN, 0, 0, 5)", false},
+        {"col.pointRect(1, 1, 0, 0, NaN, 8)", false},
+        {"col.pointCirc(0, 0, 0, NaN, 5)", false},
+        {"col.circRect(0, 0, 5, NaN, 0, 10, 10)", false},
+        {"col.circRect(NaN, 0, 5, 0, 0, 10, 10)", false},
+        {"col.circRect(-1, 5, 5, 0, 0, NaN, 10)", false},
+        {"col.circRect(5, -1, 5, 0, 0, 10, NaN)", false},
+        {"col.rect(1e12, 0, 8, 8, 0, 0, Infinity, 8)", true},
+        {"col.rect(-1e12, 0, 8, 8, 0, 0, Infinity, 8)", false},
+        {"col.pointRect(1e12, 1, 0, 0, Infinity, 8)", true},
+        // Far places don't come round to where they would be in 32 bits
+        {"col.rect(4294967296, 0, 8, 8, 0, 0, 8, 8)", false},
+        {"col.pointRect(2147483640, 0, 2147483640, 0, 100, 1)", true},
+    };
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_col_api_register);
+    for (size_t idx = 0; idx < SDL_arraysize(CASES); ++idx) {
+        if (prv_eval_bool(tc, CASES[idx].call) != CASES[idx].hits) {
+            SDL_Log("%s", CASES[idx].call);
+            DTR_ASSERT(false);
+        }
+    }
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 // ==================================================================
 // Pad API tests
 // ==================================================================
@@ -4014,12 +4090,13 @@ int main(void)
     DTR_RUN_TEST(test_input_clear);
     DTR_RUN_TEST(test_input_no_args);
 
-    // Collision API — 5 tests
+    // Collision API — 6 tests
     DTR_RUN_TEST(test_col_rect);
     DTR_RUN_TEST(test_col_circ);
     DTR_RUN_TEST(test_col_point_rect);
     DTR_RUN_TEST(test_col_point_circ);
     DTR_RUN_TEST(test_col_circ_rect);
+    DTR_RUN_TEST(test_col_edges);
 
     // Pad API — 6 tests
     DTR_RUN_TEST(test_pad_count_and_connected);

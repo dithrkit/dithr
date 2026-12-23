@@ -69,6 +69,11 @@ The type of `map.get` says that it gives `undefined` outside the map, as it alwa
 `sys.limit` takes only the names it knows. Where a type check now stops at a `map.get`, use
 `map.get(cx, cy) ?? 0` for a cell that is empty outside the map.
 
+`col.rect` and `col.pointRect` count fractions of a pixel, so two boxes that share half a
+pixel now overlap: where only whole pixels should count, give them `math.flr` of the
+places. `col.circ`, `col.pointCirc` and `col.circRect` say `false` for shapes that only touch,
+and so for two points at the same place.
+
 Two members of `cart.json` have new names: `input.default_mappings` is `input.mappings`,
 and `audio.channels` is `audio.enabled`, `true` or `false`. The old names still load,
 and the editor writes the new ones the next time it changes `cart.json` itself (the CART
@@ -454,6 +459,12 @@ folder: update everyone who works on a project together.
 
 ### Fixed
 
+- **`col` goes by one rule.** `col.rect` and `col.pointRect` dropped the fractions of what
+  they were given, so a small box could miss what it was on, and a point just outside was
+  in; the other three counted them. **Breaking:** they all count them now, and shapes that only
+  touch don't overlap, where circles that touched did. A place or a size that is `NaN` is in
+  nothing, where `col.circRect` could say it was, and `col.pointRect` is right for a rectangle
+  that ends past 2147483647.
 - **`cam.follow` in a game with a HUD.** It went on from wherever the camera was, so putting
   the camera back at 0, 0 to draw a score started it again in every frame, and it never got
   further than the first step. It keeps its own place now. **Breaking:** `gfx.camera` and
