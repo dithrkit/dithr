@@ -9,6 +9,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { TRUST_OPTION, startedFromProject } = require("./project-trust.js");
 
 /**
  * @typedef {object} DevMessage
@@ -182,15 +183,25 @@ function onTscCheck(stream, onCheck) {
 }
 
 /**
- * The project's own TypeScript compiler.
+ * The project's own TypeScript compiler. It is code of the project's, so it runs
+ * only when the project is trusted.
  *
  * @param {string} cartDir
+ * @param {boolean} [trusted]
  * @returns {{ tsc: string } | { off: string }} the compiler's script, or why
  *   type checking is off
  */
-function findTsc(cartDir) {
+function findTsc(cartDir, trusted = startedFromProject(cartDir)) {
     if (!fs.existsSync(path.join(cartDir, "tsconfig.json"))) {
         return { off: "Type checking is off: the project has no tsconfig.json" };
+    }
+    if (!trusted) {
+        return {
+            off:
+                "Type checking is off: it runs the project's own TypeScript, and dithrkit was not " +
+                "started from the project's own node_modules. If you trust the project, add " +
+                TRUST_OPTION,
+        };
     }
     let tsc;
     try {
