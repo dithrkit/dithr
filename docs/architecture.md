@@ -957,6 +957,12 @@ kit.end();
   rect, draws itself and gives back what happened; it keeps nothing of the
   caller's. So the controls are called from `_draw`. `end()` draws what lies
   over them all: the menus, then the tip.
+- **Moving with the keys or a gamepad** is for games: `begin({ nav: true })`.
+  Every control tells `stop()` where it is, uses what it needs of the frame's
+  turn (a slider takes Left and Right), and `end()` moves the focus by what is
+  left. A control made of several parts is one stop, and asks about its parts
+  between `asParts`. The editor calls `begin()` without it, and keeps its keys.
+  `nav.ts` reads the input and finds the nearest control.
 - **Placing** is the caller's, with `ui.layout` as elsewhere. The functions
   ending in `W` (`buttonW`, `choiceW`, `stepperW`, …) give the width a control
   needs.

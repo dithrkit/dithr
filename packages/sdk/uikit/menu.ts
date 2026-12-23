@@ -16,6 +16,9 @@ import {
     leaveLayer,
     pointerIn,
     unclipped,
+    asParts,
+    focusShown,
+    layerTurn,
 } from './core.js';
 import { MARK_W, WARNING_MARK } from './tabs.js';
 import { charW, drawRuns, edge, fill, print, textMid, textW } from './text.js';
@@ -119,7 +122,11 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
     let top = box.y + 1;
 
     if (fresh) keyAt = -1;
+    // With a key or a gamepad it starts on its first line
+    const starts = keyAt < 0 && focusShown();
+    if (starts) keyAt = nextLine(items, -1, 1);
     const prior = enterLayer(true);
+    const parts = asParts(true);
     unclipped(() => {
         const moved = mouse.x() !== lastX || mouse.y() !== lastY;
         items.forEach((item, at) => {
@@ -132,7 +139,15 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
             // The pointer takes the keys' line when it moves, not while it rests
             if (res.hover && moved && !item.disabled) keyAt = at;
         });
-        if (!fresh) {
+        const turn = layerTurn();
+        if (turn !== null) {
+            if (turn.dy > 0 && !starts) keyAt = nextLine(items, keyAt, 1);
+            if (turn.dy < 0 && !starts) keyAt = nextLine(items, Math.max(0, keyAt), -1);
+            if (turn.confirm && !starts && canPick(items, keyAt)) picked = keyAt;
+            if (turn.back && !fresh) closed = true;
+            turn.confirm = false;
+            turn.back = false;
+        } else if (!fresh) {
             if (key.btnr(key.DOWN)) keyAt = nextLine(items, keyAt, 1);
             if (key.btnr(key.UP)) {
                 const up = nextLine(items, keyAt < 0 ? 0 : keyAt, -1);
@@ -140,12 +155,13 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
             }
             if (key.btnp(key.ENTER) && canPick(items, keyAt)) picked = keyAt;
             if (key.btnp(key.ESCAPE)) closed = true;
-            // A press that is not on the menu closes it, and does nothing else
-            if ((mouse.btnp(mouse.LEFT) || mouse.btnp(mouse.RIGHT)) && !pointerIn(box)) {
-                closed = true;
-            }
+        }
+        // A press that is not on the menu closes it, and does nothing else
+        if (!fresh && (mouse.btnp(mouse.LEFT) || mouse.btnp(mouse.RIGHT)) && !pointerIn(box)) {
+            closed = true;
         }
     });
+    asParts(parts);
     leaveLayer(prior);
     lastX = mouse.x();
     lastY = mouse.y();

@@ -1,7 +1,8 @@
 // Two screens of every uikit control in each of its states, for
 // test_editor_ui to press and for pictures of the kit. The editor does not
 // draw them: entry.ts shows one in place of the editor while `kitScene.on` is
-// set, the second when `kitScene.page` is 2.
+// set, the second when `kitScene.page` is 2. Page 3 is a game's menu, which
+// the keys and a gamepad move through.
 
 import * as kit from "../../packages/sdk/uikit/index.js";
 
@@ -303,6 +304,27 @@ function drawSecond(): void {
     }
 }
 
+/** A menu as a game has it: begin({ nav: true }) moves the focus through it. */
+function drawMenu(): void {
+    const s = kitScene;
+    const row = (at: number): DithrRect => ui.rect(20, 20 + at * 20, 120, kit.size.ctrl);
+
+    kit.begin({ nav: true });
+    if (kit.back()) s.presses.push("back");
+    if (kit.button("nav:play", row(0), "PLAY").pressed) s.presses.push("nav:play");
+    s.power = kit.slider("nav:sound", row(1), s.power, { min: 0, max: 6, look: "pips" }).value;
+    s.name = kit.textField("nav:name", row(2), s.name).text;
+    if (kit.button("nav:quit", row(3), "QUIT").pressed) s.asking = true;
+    if (s.asking) {
+        const answer = kit.ask("nav:ask", "Quit?", ["NO", "YES"]);
+        if (answer !== null) {
+            s.presses.push(`answer ${answer}`);
+            s.asking = false;
+        }
+    }
+    kit.end();
+}
+
 export function drawKitScene(): void {
     const s = kitScene;
     const h = kit.size.ctrl;
@@ -310,6 +332,10 @@ export function drawKitScene(): void {
     let y = 12;
 
     gfx.rectfill(0, 0, sys.width() - 1, sys.height() - 1, kit.theme.back);
+    if (s.page === 3) {
+        drawMenu();
+        return;
+    }
     if (s.page === 2) {
         kit.begin();
         drawSecond();

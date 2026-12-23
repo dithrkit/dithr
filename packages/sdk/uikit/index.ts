@@ -12,13 +12,59 @@
 // The caller places every control: a control is given its rect. The
 // functions ending in `W` give the width a control needs.
 //
+// A game's menus are used with the keys and a gamepad too when the frame
+// begins with `kit.begin({ nav: true })`: see core.ts.
+//
 // Menus are drawn by end(), over everything. Pop-ups and questions are drawn
 // where they are called, so call them last. While one of them is open, the
 // controls under it are told nothing.
 
 export * from './theme.js';
 export * from './text.js';
-export * from './core.js';
+// Not all of core.ts: what only the kit's own controls use to have the focus is left out
+export {
+    type BeginOpts,
+    type ControlOpts,
+    type KeyEntry,
+    type TipShown,
+    TIP_FRAMES,
+    appeared,
+    arrowsGone,
+    back,
+    begin,
+    blocked,
+    clipPop,
+    clipPush,
+    control,
+    cover,
+    covered,
+    declareKey,
+    drawLater,
+    end,
+    enterLayer,
+    focus,
+    focusLit,
+    focusMoved,
+    focusShown,
+    hasKeys,
+    hovered,
+    keys,
+    keysSoFar,
+    leaveLayer,
+    overlayOpen,
+    pointerIn,
+    setFocus,
+    sideArrowsGone,
+    takeArrows,
+    takeSideArrows,
+    tipAvoid,
+    tipOver,
+    tipShown,
+    typing,
+    unclipped,
+    visible,
+} from './core.js';
+export { navInput, type NavActions } from './nav.js';
 export * from './button.js';
 export * from './stepper.js';
 export * from './slider.js';

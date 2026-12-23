@@ -15,9 +15,17 @@
 // The kit keeps little between frames: which control has the keys, what is
 // being typed into it, how long the pointer has rested on a control, and how
 // far each scroll area has been scrolled.
+//
+// With begin({ nav: true }) one control always has the focus, and the arrows
+// or a gamepad move it: every control tells stop() where it is, end() moves
+// the focus to the nearest one, and a control that has it is pressed by the
+// confirm button. A control uses what it needs of the frame's turn, as a
+// slider does Left and Right, and end() moves by what is left. Having the
+// focus is not typing then: a field is typed into once it has been pressed.
 
+import { type NavArea, type NavStop, type NavTurn, dropHeld, nearest, readNav } from './nav.js';
 import { size, theme } from './theme.js';
-import { charW, fill, print, wrapText } from './text.js';
+import { charW, edge, fill, print, wrapText } from './text.js';
 
 /** What every control takes besides its own options. */
 export interface ControlOpts {
@@ -107,15 +115,59 @@ let avoid: DithrRect | null = null;
 let live = new Set<string>();
 let lastLive = new Set<string>();
 
+/** What a frame of controls takes. */
+export interface BeginOpts {
+    /**
+     * The arrows and a gamepad move from control to control, and a button
+     * presses the one that has the focus. For a game's menus.
+     */
+    nav?: boolean | undefined;
+}
+
+/** Whether this frame moves the focus with the keys and a gamepad. */
+let navOn = false;
+/** What is left of this frame's keys and buttons. */
+let turn: NavTurn = { dx: 0, dy: 0, confirm: false, back: false };
+/** The places the focus can be, in the order they were drawn. */
+let stops: NavStop[] = [];
+/** Whether the controls asked about now are parts of one that is a stop itself. */
+let inParts = false;
+/** The scroll area being drawn. */
+let area: NavArea | null = null;
+/** Whether the focus shows: a key or a button was used last, not the mouse or a finger. */
+let ringOn = true;
+/** Whether the pointer counts for what is lit: it moved since a key or a button was used. */
+let pointing = true;
+let pointerX = 0;
+let pointerY = 0;
+/** The layer the focus was on, and the control it was on in each layer. */
+let navLayer = 0;
+const homes = new Map<number, string>();
+/** The control last brought into view. */
+let shownId: string | null = null;
+/** The control out of view that a key or a button was last spent on, to scroll to it. */
+let soughtId: string | null = null;
+/** The layer where nothing has the focus until a direction is pressed. */
+let unfocused = -1;
+/** The game's frame of the last begin(): a menu that was away starts anew. */
+let navFrame = -2;
+/** Whether setFocus was called since the last end(), and whether it changed the control. */
+let focusAsked = false;
+let focusChanged = false;
+/** The game's frame of the last end() that moved the focus. */
+let movedAt = -1;
+
 /** Whether the caller has this frame's Up and Down. */
 let arrowsTaken = false;
 
 /**
  * Say that Up and Down are the caller's this frame, as with Alt they may be:
- * the list that has the keys leaves them alone. Call it before the controls.
+ * the list that has the keys leaves them alone, and they do not move the
+ * focus. Call it before the controls.
  */
 export function takeArrows(): void {
     arrowsTaken = true;
+    turn.dy = 0;
 }
 
 /** Whether Up and Down are the caller's this frame. */
@@ -128,10 +180,12 @@ let sidesTaken = false;
 
 /**
  * Say that Left and Right are the caller's this frame: the field that has the
- * keys leaves its caret where it is. Call it before the controls.
+ * keys leaves its caret where it is, and they do not move the focus. Call it
+ * before the controls.
  */
 export function takeSideArrows(): void {
     sidesTaken = true;
+    turn.dx = 0;
 }
 
 /** Whether Left and Right are the caller's this frame. */
@@ -139,8 +193,62 @@ export function sideArrowsGone(): boolean {
     return sidesTaken;
 }
 
+/** Whether the last menu moved with the keys and a gamepad is no longer drawn. */
+function menuGone(): boolean {
+    return navOn && !focusAsked && sys.frame() - navFrame > 1;
+}
+
+/** Read the keys and the buttons that move through the controls. */
+function beginNav(): void {
+    const now = sys.frame();
+    const first = now - navFrame > 1 || now < navFrame;
+    const wasTyping = typing();
+
+    navFrame = now;
+    if (first) {
+        // The menu was not on screen: it opens as new
+        if (!focusAsked) focusId = null;
+        if (focusId === null) focusText = false;
+        homes.clear();
+        navLayer = 0;
+        shownId = null;
+        soughtId = null;
+        blockLayer = 0;
+        lastLive = new Set();
+    }
+    // One given the keys since the last frame is not pressed by the button that did it
+    focusNew = focusChanged && focusId !== null;
+
+    turn = readNav(first, wasTyping);
+    const goes = turn.dx !== 0 || turn.dy !== 0;
+    if (mouse.x() !== pointerX || mouse.y() !== pointerY) pointing = true;
+    pointerX = mouse.x();
+    pointerY = mouse.y();
+    if (goes || turn.confirm || turn.back) {
+        pointing = false;
+        if (wasTyping) {
+            // Any button of a gamepad ends the typing, and does nothing else
+            focusText = false;
+            turn = { dx: 0, dy: 0, confirm: false, back: false };
+        } else if (!ringOn) {
+            // The first press shows where the focus is
+            turn = { ...turn, dx: 0, dy: 0, confirm: false };
+            shownId = null;
+        }
+        ringOn = true;
+    }
+    if (mouse.btnp(mouse.LEFT) || mouse.btnp(mouse.RIGHT)) {
+        ringOn = false;
+        pointing = true;
+        // An action can be a mouse button or a touch: that is a press where the pointer is
+        turn.confirm = false;
+    }
+    if (arrowsTaken) turn.dy = 0;
+    if (sidesTaken) turn.dx = 0;
+}
+
 /** Start a frame of controls. */
-export function begin(): void {
+export function begin(opts: BeginOpts = {}): void {
     hot = null;
     keyed = null;
     pressedId = null;
@@ -155,6 +263,140 @@ export function begin(): void {
     under = false;
     keyedUnder = false;
     while (clips.length > 0) clipPop();
+    navOn = opts.nav === true;
+    stops = [];
+    inParts = false;
+    area = null;
+    unfocused = -1;
+    if (navOn) beginNav();
+}
+
+/** Whether the keys and a gamepad move the focus this frame. */
+export function navigating(): boolean {
+    return navOn;
+}
+
+/**
+ * Whether Back was pressed with no pop-up and no menu open to close: leave
+ * the screen, or go on with the game. Ask between begin({ nav: true }) and end().
+ */
+export function back(): boolean {
+    return navOn && turn.back && !overlayOpen();
+}
+
+/** Whether end() moved the focus in this frame: ask right after it, to play a sound for it. */
+export function focusMoved(): boolean {
+    return movedAt === sys.frame();
+}
+
+/** What is left of the frame's turn for the pop-up or the menu being drawn, or null. */
+export function layerTurn(): NavTurn | null {
+    return navOn && !blocked() ? turn : null;
+}
+
+/** Leave the focus on no control until a direction is pressed: no answer of a question is safe. */
+export function startUnfocused(): void {
+    unfocused = layer;
+}
+
+/**
+ * Say that the controls from here on are parts of one that is a stop itself,
+ * until asParts gets what it gave. A slider's pips are not stops of their own.
+ */
+export function asParts(on: boolean): boolean {
+    const was = inParts;
+    inParts = on;
+    return was;
+}
+
+/** Say which scroll area the controls from here on are in. Gives the one before. */
+export function inArea(next: NavArea | null): NavArea | null {
+    const was = area;
+    area = next;
+    return was;
+}
+
+/** Whether to show that a control has the focus. */
+export function ringed(id: string): boolean {
+    return focusId === id && (!navOn || ringOn || focusText);
+}
+
+/** Whether a key or a gamepad moves the focus, and was used last. */
+export function focusShown(): boolean {
+    return navOn && ringOn;
+}
+
+/** Whether a control that has the focus is lit for it, as the pointer lights one. */
+export function focusLit(id: string): boolean {
+    return navOn && ringed(id);
+}
+
+/** Whether a control that takes text has the keys to type with. */
+export function takesText(id: string): boolean {
+    return focusId === id && (!navOn || focusText);
+}
+
+/**
+ * Whether a control was given the keys in this frame of a menu: the key that
+ * did it is not text for it.
+ */
+export function justGiven(id: string): boolean {
+    return navOn && focusNew && focusId === id;
+}
+
+/** Whether the pointer lights nothing: a key or a button was used since it moved. */
+export function pointerRests(): boolean {
+    return navOn && !pointing;
+}
+
+/** End the typing in a control: the keys leave it, or with nav the focus stays, on `id`. */
+export function endTyping(id: string): void {
+    setFocus(navOn ? id : null);
+}
+
+/** Draw the focus around a control of several parts. */
+export function ringAround(id: string, rect: DithrRect): void {
+    if (focusLit(id)) {
+        edge({ x: rect.x - 1, y: rect.y - 1, w: rect.w + 2, h: rect.h + 2 }, theme.focus);
+    }
+}
+
+/**
+ * Say that the focus can be on a control. control() does it for one that is
+ * its own; a control of several parts calls this and then asks about them
+ * between asParts. When it has the focus it is given what is left of the
+ * frame's turn, and sets back what it uses; or null.
+ */
+export function stop(
+    id: string,
+    rect: DithrRect,
+    opts: ControlOpts = {},
+    label = '',
+): NavTurn | null {
+    if (!navOn || inParts) return null;
+    if (under) {
+        if (id === focusId) keyedUnder = true;
+        return null;
+    }
+    const part = visible(rect);
+    const seen = part.w > 0 && part.h > 0;
+    const disabled = opts.disabled === true;
+    stops.push({ id, rect, layer, disabled, area, seen });
+    if (blocked() || id !== focusId) return null;
+    if (seen) {
+        soughtId = null;
+    } else if (area !== null && soughtId !== id && !focusNew) {
+        // Scrolled out of view: a key or a button brings it back, and does no more
+        if (turn.dx !== 0 || turn.dy !== 0 || turn.confirm) {
+            soughtId = id;
+            shownId = null;
+            turn.dx = 0;
+            turn.dy = 0;
+            turn.confirm = false;
+        }
+    }
+    keyed = { id, rect, title: tipTitle(opts.name ?? label, keyText(opts)), body: opts.tip ?? '' };
+    return disabled || focusNew || focusText ? null : turn;
 }
 
 /** Whether the controls asked about now lie under a pop-up, a menu or a cover, and so get nothing. */
@@ -178,7 +420,7 @@ export function covered(): boolean {
 
 /** Whether a pop-up or a menu is open. */
 export function overlayOpen(): boolean {
-    return blockLayer > 0 || topLayer > 0;
+    return !menuGone() && (blockLayer > 0 || topLayer > 0);
 }
 
 /**
@@ -326,6 +568,7 @@ export function control(
     const itsKeys = keyText(opts);
     const source = { id, rect, title: tipTitle(name, itsKeys), body: opts.tip ?? '' };
     declareKey(opts.does ?? name, itsKeys);
+    const given = stop(id, rect, opts, label);
     if (blocked()) {
         if (under && id === focusId) {
             keyed = source;
@@ -334,6 +577,7 @@ export function control(
         return nothing(rect);
     }
     const res = ui.press(id, rect);
+    if (navOn && !pointing) res.hover = false;
     // One with no tip, as a list, leaves the tip of text on it: a name cut in a row
     const bare = !source.title && !source.body && hot?.id.startsWith(TEXT_TIP);
     if (res.hover && !bare) hot = source;
@@ -342,6 +586,10 @@ export function control(
         return { ...res, held: false, pressed: false, released: false, clicked: false, clicks: 0 };
     }
     if (res.pressed) pressedId = id;
+    if (given?.confirm) {
+        given.confirm = false;
+        return { ...res, pressed: true, clicked: true, clicks: 1 };
+    }
     return res;
 }
 
@@ -350,20 +598,23 @@ export function control(
  * `rect`, `text` over the lines of `body`. A control under the pointer keeps its own.
  */
 export function tipOver(rect: DithrRect, text: string, body = ''): void {
-    if (hot !== null || !pointerIn(rect)) return;
+    if (hot !== null || pointerRests() || !pointerIn(rect)) return;
     hot = { id: `${TEXT_TIP}${rect.x},${rect.y}`, rect, title: text, body };
 }
 
 /** The id of the control that has the keys, or null. */
 export function focus(): string | null {
-    return focusId;
+    return menuGone() ? null : focusId;
 }
 
 /**
  * Give a control the keys, or with null take them from the one that has
- * them. `text` says that it takes text, as a field does.
+ * them. `text` says that it takes text, as a field does. Call it once, not in
+ * every frame: the key that gave a control the keys does not also press it.
  */
 export function setFocus(id: string | null, text = false): void {
+    focusAsked = true;
+    if (id !== focusId) focusChanged = true;
     focusId = id;
     focusNew = id !== null;
     focusText = id !== null && text;
@@ -372,15 +623,16 @@ export function setFocus(id: string | null, text = false): void {
 /**
  * Whether a control has the keys, or a pop-up or a menu is open. While that
  * is so, the keys it uses are its own: the arrows, Enter, Esc. The caller
- * leaves its shortcuts on those alone.
+ * leaves its shortcuts on those alone. With nav a control has them as long as
+ * the menu is drawn.
  */
 export function hasKeys(): boolean {
-    return focusId !== null || overlayOpen();
+    return focus() !== null || overlayOpen();
 }
 
 /** Whether text is being typed into a control: every key is then its own. */
 export function typing(): boolean {
-    return focusId !== null && focusText;
+    return focus() !== null && focusText;
 }
 
 /** The id of the control under the pointer, among those asked about so far this frame. */
@@ -467,6 +719,61 @@ function drawTip(source: TipSource): TipShown {
     return { id: source.id, lines, box };
 }
 
+/** Move the focus by what is left of the frame's turn, and see that a control has it. */
+function endNav(): void {
+    if (focusText) {
+        if (keyed === null && !focusNew) {
+            // The one typed into is gone
+            focusId = null;
+            focusText = false;
+        } else if (!focusNew && mouse.btnp(mouse.LEFT) && pressedId !== focusId) {
+            focusText = false;
+        }
+        if (focusText) {
+            // Where the focus goes back to when what it is in closes
+            if (topLayer < MENU_LAYER) navLayer = topLayer;
+            if (stops.some((one) => one.id === focusId && one.layer === topLayer)) {
+                homes.set(topLayer, focusId ?? '');
+            }
+            return;
+        }
+    }
+    // A menu moves along its lines itself, and the focus stays on what opened it
+    if (topLayer >= MENU_LAYER || keyedUnder) return;
+
+    const here = stops.filter((one) => one.layer === topLayer);
+    let at = here.find((one) => one.id === focusId);
+    if (topLayer !== navLayer) {
+        // A pop-up opened, or closed: the focus goes back to where it was under it
+        for (const home of [...homes.keys()]) if (home > topLayer) homes.delete(home);
+        if (at === undefined && !(focusNew && focusId !== null)) {
+            focusId = homes.get(topLayer) ?? null;
+            at = here.find((one) => one.id === focusId);
+        }
+        navLayer = topLayer;
+    }
+    const goes = turn.dx !== 0 || turn.dy !== 0;
+    if (at === undefined) {
+        // One named by the game may only be drawn in the next frame
+        if (focusNew && focusId !== null) return;
+        const none = unfocused === topLayer;
+        // The first of them, as on a screen that has just opened
+        if (!none || goes) at = here.find((one) => !one.disabled);
+        if (none && at !== undefined) movedAt = sys.frame();
+    } else if (goes) {
+        const next = nearest(here, at, turn.dx, turn.dy);
+        if (next !== null) {
+            at = next;
+            movedAt = sys.frame();
+        }
+    }
+    focusId = at === undefined ? null : at.id;
+    if (focusId === null) homes.delete(topLayer);
+    else homes.set(topLayer, focusId);
+    if (at !== undefined && shownId !== at.id) at.area?.show(at.rect);
+    shownId = focusId;
+}
+
 /**
  * End a frame of controls: draw what was put off, then the tip of the control
  * the pointer has rested on, or of the one that has had the keys as long.
@@ -477,18 +784,26 @@ export function end(): void {
     while (clips.length > 0) clipPop();
     for (const draw of later) draw();
     later = [];
+    if (navOn && topLayer !== blockLayer) dropHeld();
     blockLayer = topLayer;
     lastLive = live;
 
     // The keys leave a control that is gone, and one that a press passed by.
     // One given them this frame may have been asked about before it had them
-    if (focusId !== null && keyed === null && !focusNew) focusId = null;
-    if (focusId !== null && !focusNew && mouse.btnp(mouse.LEFT) && pressedId !== focusId) {
-        focusId = null;
+    if (navOn) {
+        endNav();
+    } else {
+        if (focusId !== null && keyed === null && !focusNew) focusId = null;
+        if (focusId !== null && !focusNew && mouse.btnp(mouse.LEFT) && pressedId !== focusId) {
+            focusId = null;
+        }
     }
+    focusAsked = false;
+    focusChanged = false;
     if (focusId === null) focusText = false;
 
-    const source = hot ?? (focusId !== null && !keyedUnder ? keyed : null);
+    const shows = focusId !== null && !keyedUnder && (!navOn || ringOn);
+    const source = hot ?? (shows ? keyed : null);
     if (source === null || down || source.id !== restId) restFrames = 0;
     else restFrames++;
     restId = source === null ? null : source.id;
