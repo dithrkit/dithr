@@ -369,9 +369,23 @@ static void prv_text(dtr_console_t *con, const char *str)
 }
 
 // Press and release a key, a frame for each
+/*
+ * The editor's frames take wall-clock time: a test slow between two, as under ASan, would
+ * count a key just pressed as held past the repeat delay, and press it twice. The time since
+ * the last frame goes to the editor's clock now, so a pause still counts, and not to the key
+ */
+static void prv_hold_afresh(dtr_console_t *con)
+{
+    uint64_t now = SDL_GetPerformanceCounter();
+
+    con->time += (double)(now - con->time_prev) / (double)SDL_GetPerformanceFrequency();
+    con->time_prev = now;
+}
+
 static void prv_tap(dtr_console_t *con, SDL_Scancode code)
 {
     prv_key(con, code, true);
+    prv_hold_afresh(con);
     prv_frames(con, 1);
     prv_key(con, code, false);
     prv_frames(con, 1);
