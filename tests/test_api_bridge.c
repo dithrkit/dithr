@@ -332,16 +332,24 @@ static void test_math_trig(void)
 
     prv_register(tc, dtr_math_api_register);
 
-    // sin(0) = 0, sin(0.25) = -1 (0..1 = full rotation, negated)
-    DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.sin(0)"), 0.0, 0.001);
-    DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.sin(0.25)"), -1.0, 0.001);
+    // In radians, and not turned over
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.sin(math.PI / 2)"), 1.0, 1e-9);
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.cos(math.PI)"), -1.0, 1e-9);
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.tan(math.PI / 4)"), 1.0, 1e-9);
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.atan2(1, 0)"), 1.5707963, 1e-6);
+    DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.atan2(-1, 0)"), -1.5707963, 1e-6);
 
-    // cos(0) = 1, cos(0.25) = 0
-    DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.cos(0)"), 1.0, 0.001);
-    DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.cos(0.25)"), 0.0, 0.001);
-
-    // tan(0) = 0
-    DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.tan(0)"), 0.0, 0.001);
+    // Each is Math's own, all the way round and past it
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "var same = (a, b) => math.abs(a - b) <= 1e-12 * math.max(1, math.abs(b));"
+                      "Array.from({ length: 101 }, (_, at) => (at - 50) / 5).every((x) =>"
+                      "  same(math.sin(x), Math.sin(x)) && same(math.cos(x), Math.cos(x)) &&"
+                      "  same(math.tan(x), Math.tan(x)) && same(math.atan(x), Math.atan(x)) &&"
+                      "  same(math.asin(x / 10), Math.asin(x / 10)) &&"
+                      "  same(math.acos(x / 10), Math.acos(x / 10)) &&"
+                      "  same(math.atan2(x, 3), Math.atan2(x, 3)) &&"
+                      "  same(math.atan2(x, -3), Math.atan2(x, -3)))"));
 
     prv_teardown(tc);
     DTR_PASS();
@@ -355,7 +363,6 @@ static void test_math_inverse_trig(void)
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.asin(0)"), 0.0, 0.001);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.acos(1)"), 0.0, 0.001);
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.atan(0)"), 0.0, 0.001);
-    // atan2(0, 1) = 0 in 0..1 range
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.atan2(0, 1)"), 0.0, 0.001);
     prv_teardown(tc);
     DTR_PASS();
@@ -458,6 +465,17 @@ static void test_math_angle(void)
     prv_register(tc, dtr_math_api_register);
     // angle(0,0, 1,0) = atan2(0,1) = 0
     DTR_ASSERT_NEAR(prv_eval_f64(tc, "math.angle(0, 0, 1, 0)"), 0.0, 0.001);
+
+    // It is what cos and sin take: a step along it goes to the other point, whichever way that is
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "[[7, 3], [-4, 9], [-5, -2], [6, -8], [0, 5], [0, -5], [-5, 0]].every("
+                             "  ([x, y]) => {"
+                             "    const way = math.angle(1, 2, 1 + x, 2 + y);"
+                             "    const far = math.dist(1, 2, 1 + x, 2 + y);"
+                             "    return math.abs(math.cos(way) * far - x) < 1e-9 &&"
+                             "      math.abs(math.sin(way) * far - y) < 1e-9 &&"
+                             "      way === math.atan2(y, x);"
+                             "  })"));
     prv_teardown(tc);
     DTR_PASS();
 }

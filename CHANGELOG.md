@@ -83,6 +83,21 @@ rounds toward 0 itself.
 `map.flag` takes a layer as its fourth argument, as `map.get` does, and the map after it. A
 game that gave it a map passes 0 before that: `map.flag(cx, cy, f, 0, slot)`.
 
+`math.sin`, `math.cos`, `math.tan` and `math.atan2` are in radians, as `Math`'s own are and as
+`math.angle` and `gfx.sprRot` were. They counted turns, and `math.sin` was turned over. A game
+that uses them the old way runs without an error and moves differently, so search it for
+`math.sin(`, `math.cos(`, `math.tan(` and `math.atan2(`:
+
+| Was                  | Is now                                                            |
+| -------------------- | ----------------------------------------------------------------- |
+| `math.sin(t)`        | `-math.sin(t * math.TAU)`                                         |
+| `math.cos(t)`        | `math.cos(t * math.TAU)`                                          |
+| `math.tan(t)`        | `math.tan(t * math.TAU)`                                          |
+| `math.atan2(dy, dx)` | `math.atan2(-dy, dx) / math.TAU`, and 1 more when that is below 0 |
+
+An angle that comes from `math.atan2` and goes only to `math.cos` and `math.sin` needs none of
+this: together they give what they gave.
+
 Two members of `cart.json` have new names: `input.default_mappings` is `input.mappings`,
 and `audio.channels` is `audio.enabled`, `true` or `false`. The old names still load,
 and the editor writes the new ones the next time it changes `cart.json` itself (the CART
@@ -362,6 +377,12 @@ folder: update everyone who works on a project together.
 
 ### Changed
 
+- **Every angle is in radians.** `math.sin`, `math.cos`, `math.tan` and `math.atan2` counted
+  turns, with `math.sin` turned over, and the rest of dithr and JavaScript's `Math` took radians,
+  so `math.cos(math.angle(...))` was wrong without a word. **Breaking:** the four give what
+  `Math`'s give now. The previews of two waves in the `synth_demo` example, which passed radians
+  all along, are right for the first time, and the coins of the platformer template pulse more
+  slowly.
 - **`tween.val`, `tween.done` and `tween.cancel` take a sequence or a parallel too.** They
   took its handle without a word, but `done` was true while it ran, `val` gave the default
   and `cancel` did nothing. `seqVal`, `seqDone` and `seqCancel` still work, and do the same.

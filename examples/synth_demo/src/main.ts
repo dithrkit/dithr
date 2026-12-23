@@ -177,13 +177,13 @@ function drawWaveform(x: number, y: number, w: number, h: number, wave: number) 
             val = (t * 4) % 1 < 0.25 ? 1 : -1;
         } else if (wave === 5) {
             // organ
-            val = math.sin(t * 4 * 6.283) * 0.5 + math.sin(t * 8 * 6.283) * 0.5;
+            val = math.sin(t * 4 * math.TAU) * 0.5 + math.sin(t * 8 * math.TAU) * 0.5;
         } else if (wave === 6) {
             // noise
             val = math.rnd(2) - 1;
         } else if (wave === 7) {
             // phaser
-            val = math.sin(t * 4 * 6.283 + math.sin(t * 8 * 6.283) * 2);
+            val = math.sin(t * 4 * math.TAU + math.sin(t * 8 * math.TAU) * 2);
         }
 
         const py = mid - math.flr(val * amp);

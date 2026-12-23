@@ -187,7 +187,7 @@ static JSValue js_math_mid(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 }
 
 // ------------------------------------------------------------------
-// Trigonometry (0..1 = full rotation)
+// Trigonometry, in radians: each gives what JavaScript's own Math does
 // ------------------------------------------------------------------
 
 #define DTR_PI  3.14159265358979323846
@@ -195,29 +195,20 @@ static JSValue js_math_mid(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 
 static JSValue js_math_sin(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    double t;
-
     (void)this_val;
-    t = dtr_api_opt_float(ctx, argc, argv, 0, 0.0);
-    return JS_NewFloat64(ctx, -sin(t * DTR_TAU));
+    return JS_NewFloat64(ctx, sin(dtr_api_opt_float(ctx, argc, argv, 0, 0.0)));
 }
 
 static JSValue js_math_cos(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    double t;
-
     (void)this_val;
-    t = dtr_api_opt_float(ctx, argc, argv, 0, 0.0);
-    return JS_NewFloat64(ctx, cos(t * DTR_TAU));
+    return JS_NewFloat64(ctx, cos(dtr_api_opt_float(ctx, argc, argv, 0, 0.0)));
 }
 
 static JSValue js_math_tan(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    double t;
-
     (void)this_val;
-    t = dtr_api_opt_float(ctx, argc, argv, 0, 0.0);
-    return JS_NewFloat64(ctx, tan(t * DTR_TAU));
+    return JS_NewFloat64(ctx, tan(dtr_api_opt_float(ctx, argc, argv, 0, 0.0)));
 }
 
 static JSValue js_math_asin(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -242,18 +233,11 @@ static JSValue js_math_atan2(JSContext *ctx, JSValueConst this_val, int argc, JS
 {
     double dy;
     double dx;
-    double a;
 
     (void)this_val;
     dy = dtr_api_opt_float(ctx, argc, argv, 0, 0.0);
     dx = dtr_api_opt_float(ctx, argc, argv, 1, 0.0);
-
-    // Return in 0..1 range (full rotation)
-    a = atan2(-dy, dx) / DTR_TAU;
-    if (a < 0.0) {
-        a += 1.0;
-    }
-    return JS_NewFloat64(ctx, a);
+    return JS_NewFloat64(ctx, atan2(dy, dx));
 }
 
 // ------------------------------------------------------------------

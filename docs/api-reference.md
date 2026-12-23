@@ -932,20 +932,20 @@ function setMusic(vol) {
 
 ### Trigonometry
 
-`sin`, `cos`, `tan` and `atan2` count an angle in **turns**: 1 is a full rotation. `sin`
-is **inverted** (returns −sin), so that on the screen, where y grows downward, a growing
-angle goes round counterclockwise: 0.25 points up. The other three, and `math.angle`, use
-radians.
+Angles are in **radians** everywhere in dithr, as in JavaScript's own `Math`: `math.TAU` is a
+whole turn, and `math.sin` gives what `Math.sin` does. With y growing down the screen, a
+growing angle goes round clockwise: 0 points right, and a quarter turn, `math.TAU / 4`,
+points down.
 
-| Function | Parameters | Returns | Description                      |
-| -------- | ---------- | ------- | -------------------------------- |
-| `sin`    | `t`        | `float` | Sine (inverted, 0–1 = full turn) |
-| `cos`    | `t`        | `float` | Cosine (0–1 = full turn)         |
-| `tan`    | `t`        | `float` | Tangent (0–1 = full turn)        |
-| `asin`   | `x`        | `float` | Arc sine (radians)               |
-| `acos`   | `x`        | `float` | Arc cosine (radians)             |
-| `atan`   | `x`        | `float` | Arc tangent (radians)            |
-| `atan2`  | `dy, dx`   | `float` | Angle in 0–1 range               |
+| Function | Parameters | Returns | Description                        |
+| -------- | ---------- | ------- | ---------------------------------- |
+| `sin`    | `angle`    | `float` | Sine                               |
+| `cos`    | `angle`    | `float` | Cosine                             |
+| `tan`    | `angle`    | `float` | Tangent                            |
+| `asin`   | `x`        | `float` | Arc sine                           |
+| `acos`   | `x`        | `float` | Arc cosine                         |
+| `atan`   | `x`        | `float` | Arc tangent                        |
+| `atan2`  | `dy, dx`   | `float` | The direction of `dx, dy`, −π to π |
 
 ### Interpolation
 
@@ -960,10 +960,10 @@ radians.
 
 ### Distance and angle
 
-| Function | Parameters       | Returns | Description        |
-| -------- | ---------------- | ------- | ------------------ |
-| `dist`   | `x1, y1, x2, y2` | `float` | Euclidean distance |
-| `angle`  | `x1, y1, x2, y2` | `float` | Angle in radians   |
+| Function | Parameters       | Returns | Description                                               |
+| -------- | ---------------- | ------- | --------------------------------------------------------- |
+| `dist`   | `x1, y1, x2, y2` | `float` | Euclidean distance                                        |
+| `angle`  | `x1, y1, x2, y2` | `float` | The direction from the first point to the second, −π to π |
 
 ### Constants
 
@@ -985,10 +985,15 @@ const ry = math.rndInt(sys.height());
 // Smooth camera follow
 camX = math.lerp(camX, player.x, 0.1);
 
-// Circular motion (turns-based trig, Y-down)
-const t = sys.time() * 0.5; // half turn per second
-const ox = math.cos(t) * 40;
-const oy = math.sin(t) * 40; // positive = downward
+// Circular motion, half a turn a second
+const angle = (sys.time() * math.TAU) / 2;
+const ox = math.cos(angle) * 40;
+const oy = math.sin(angle) * 40; // positive = downward
+
+// Move toward the player
+const way = math.angle(x, y, player.x, player.y);
+x += math.cos(way) * speed;
+y += math.sin(way) * speed;
 
 // Clamp health
 hp = math.clamp(hp - dmg, 0, maxHp);
