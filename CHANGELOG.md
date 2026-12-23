@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- **Cinderdeep has new art.** Seven of its creatures are redrawn (the rat, jackal, kobold,
+  goblin, cave ooze, ogre and monkey), and so are its floor, pebbles, rubble and rock. The
+  floor is laid in slabs, which makes its squares easy to count, and now and then a slab is
+  cracked, chipped or split.
+
 ### Fixed
 
 - **`pad.btnp` works for the triggers.** `pad.btnp(pad.L2)` and `pad.btnp(pad.R2)` were
