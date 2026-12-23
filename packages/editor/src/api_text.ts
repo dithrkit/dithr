@@ -2209,9 +2209,9 @@ export const API_TEXT: Record<string, ApiPart> = {
                         name: 'sin',
                         ways: [
                             {
-                                args: ['t: number'],
+                                args: ['angle: number'],
                                 gives: 'number',
-                                text: 'The sine of an angle in turns: 1 is all the way round. It is turned over, so that with y down the screen `cos` and `sin` go round counterclockwise: `sin(0.25)` is -1.',
+                                text: 'The sine of an angle in radians: how far down the screen the angle points, -1 to 1. With y down the screen, `cos` and `sin` go round clockwise as the angle grows.',
                             },
                         ],
                         text: '',
@@ -2220,9 +2220,9 @@ export const API_TEXT: Record<string, ApiPart> = {
                         name: 'cos',
                         ways: [
                             {
-                                args: ['t: number'],
+                                args: ['angle: number'],
                                 gives: 'number',
-                                text: 'The cosine of an angle in turns: 1 is all the way round.',
+                                text: 'The cosine of an angle in radians: how far right the angle points, -1 to 1.',
                             },
                         ],
                         text: '',
@@ -2231,9 +2231,9 @@ export const API_TEXT: Record<string, ApiPart> = {
                         name: 'tan',
                         ways: [
                             {
-                                args: ['t: number'],
+                                args: ['angle: number'],
                                 gives: 'number',
-                                text: 'The tangent of an angle in turns: 1 is all the way round. It is not turned over, as `sin` is.',
+                                text: 'The tangent of an angle in radians.',
                             },
                         ],
                         text: '',
@@ -2244,7 +2244,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['x: number'],
                                 gives: 'number',
-                                text: 'The angle that has this sine, in radians, as `Math.asin` gives it.',
+                                text: 'The angle that has this sine, in radians.',
                             },
                         ],
                         text: '',
@@ -2255,7 +2255,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['x: number'],
                                 gives: 'number',
-                                text: 'The angle that has this cosine, in radians, as `Math.acos` gives it.',
+                                text: 'The angle that has this cosine, in radians.',
                             },
                         ],
                         text: '',
@@ -2266,7 +2266,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['x: number'],
                                 gives: 'number',
-                                text: 'The angle that has this tangent, in radians, as `Math.atan` gives it.',
+                                text: 'The angle that has this tangent, in radians.',
                             },
                         ],
                         text: '',
@@ -2277,7 +2277,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['dy: number', 'dx: number'],
                                 gives: 'number',
-                                text: 'The direction of `dx, dy` in turns, 0 to 1, which `cos` and `sin` take. `dy` comes first.',
+                                text: 'The direction of `dx, dy` in radians, -`math.PI` to `math.PI`, which `cos`, `sin` and `gfx.sprRot` take. `dy` comes first. `math.angle` gives it from two points.',
                             },
                         ],
                         text: '',
@@ -2381,7 +2381,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['x1: number', 'y1: number', 'x2: number', 'y2: number'],
                                 gives: 'number',
-                                text: 'The direction from one point to another, in radians, which `gfx.sprRot` takes.',
+                                text: 'The direction from one point to another, in radians, which `cos`, `sin` and `gfx.sprRot` take.',
                             },
                         ],
                         text: '',

@@ -1059,25 +1059,26 @@ interface DithrMath {
     /** The middle one of three numbers. */
     mid(a: number, b: number, c: number): number;
 
-    // Trigonometry (turn-based: 0–1 = full rotation)
+    // Trigonometry (in radians, as JavaScript's own Math: math.TAU is a whole turn)
     /**
-     * The sine of an angle in turns: 1 is all the way round. It is turned over, so that with y down
-     * the screen `cos` and `sin` go round counterclockwise: `sin(0.25)` is -1.
+     * The sine of an angle in radians: how far down the screen the angle points, -1 to 1. With y
+     * down the screen, `cos` and `sin` go round clockwise as the angle grows.
      */
-    sin(t: number): number;
-    /** The cosine of an angle in turns: 1 is all the way round. */
-    cos(t: number): number;
-    /**
-     * The tangent of an angle in turns: 1 is all the way round. It is not turned over, as `sin` is.
-     */
-    tan(t: number): number;
-    /** The angle that has this sine, in radians, as `Math.asin` gives it. */
+    sin(angle: number): number;
+    /** The cosine of an angle in radians: how far right the angle points, -1 to 1. */
+    cos(angle: number): number;
+    /** The tangent of an angle in radians. */
+    tan(angle: number): number;
+    /** The angle that has this sine, in radians. */
     asin(x: number): number;
-    /** The angle that has this cosine, in radians, as `Math.acos` gives it. */
+    /** The angle that has this cosine, in radians. */
     acos(x: number): number;
-    /** The angle that has this tangent, in radians, as `Math.atan` gives it. */
+    /** The angle that has this tangent, in radians. */
     atan(x: number): number;
-    /** The direction of `dx, dy` in turns, 0 to 1, which `cos` and `sin` take. `dy` comes first. */
+    /**
+     * The direction of `dx, dy` in radians, -`math.PI` to `math.PI`, which `cos`, `sin` and
+     * `gfx.sprRot` take. `dy` comes first. `math.angle` gives it from two points.
+     */
     atan2(dy: number, dx: number): number;
 
     // Interpolation
@@ -1097,7 +1098,10 @@ interface DithrMath {
     // Distance and angle
     /** How far one point is from another. */
     dist(x1: number, y1: number, x2: number, y2: number): number;
-    /** The direction from one point to another, in radians, which `gfx.sprRot` takes. */
+    /**
+     * The direction from one point to another, in radians, which `cos`, `sin` and `gfx.sprRot`
+     * take.
+     */
     angle(x1: number, y1: number, x2: number, y2: number): number;
 
     // Perlin noise (Ken Perlin's improved noise, deterministic, returns ~-1..1)
