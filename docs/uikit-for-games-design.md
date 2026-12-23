@@ -7,7 +7,7 @@ them, and a player can use them with a gamepad, the keyboard, the mouse or a
 finger.
 
 ```ts
-import * as kit from "@dithrkit/sdk/uikit";
+import * as uikit from "@dithrkit/sdk/uikit";
 ```
 
 Today every example builds its own menus, and none of them can be used with a
@@ -60,7 +60,7 @@ gamepad except by the keys the game reads itself.
 
 ## 3. Moving focus with a pad
 
-A game turns it on: `kit.begin({ nav: true })`. The editor doesn't, and keeps its
+A game turns it on: `uikit.begin({ nav: true })`. The editor doesn't, and keeps its
 keys as they are.
 
 1. **Each frame the kit notes every control that can take focus**: its id, its
@@ -76,12 +76,12 @@ keys as they are.
    first and last.
 4. **Confirm presses the control that has focus**: it presses a button, turns a
    toggle over, picks a list's row. **Back** closes the top pop-up or menu. With
-   none open, `kit.back()` is true for that frame, and the game decides what it
+   none open, `uikit.back()` is true for that frame, and the game decides what it
    means (unpause, leave a screen).
 5. **Held, a direction repeats**, after a pause, as the editor's steppers do. A
    stick pushed more than halfway counts as a direction.
 6. **Where focus starts.** With nothing focused, the first control drawn on the
-   top layer gets focus, or the one the game names with `kit.setFocus(id)`. A
+   top layer gets focus, or the one the game names with `uikit.setFocus(id)`. A
    pop-up takes focus to its first control while it is open and gives it back
    to the control that had it when it closes.
 7. **The ring shows when it matters.** Focus is drawn while the keys or a pad
@@ -97,10 +97,10 @@ keys as they are.
     | Back    | Esc, Backspace, X | B                 |
 
     A game that has its own `input` actions names them instead:
-    `kit.navInput({ confirm: 'swing', back: 'tool' })`. The menus then use the
+    `uikit.navInput({ confirm: 'swing', back: 'tool' })`. The menus then use the
     game's own keys, and follow them when the game changes them with `input.map`.
 
-9. **A game hears about it.** `kit.focusMoved()` is true on a frame when focus
+9. **A game hears about it.** `uikit.focusMoved()` is true on a frame when focus
    moved, so the game can play its own sound for it. The kit plays none.
 
 A row of sound steps with the focus, and a pop-up that has taken it:
@@ -114,12 +114,12 @@ A row of sound steps with the focus, and a pop-up that has taken it:
 - **The game's font.** The kit draws in the font in use and measures with
   `gfx.textWidth`, so it already follows `gfx.font`. To centre text in a control
   it needs where the font's capitals sit, which is fixed now for the editor's
-  font. The kit gets a table for the built-in fonts, and `kit.setCaps(top, h)`
+  font. The kit gets a table for the built-in fonts, and `uikit.setCaps(top, h)`
   for a cart's own.
-- **Sizes.** `kit.size` (how tall a control is, its padding, the gaps) is
-  already one table. `kit.setSizes({ ... })` changes it for a game. The
+- **Sizes.** `uikit.size` (how tall a control is, its padding, the gaps) is
+  already one table. `uikit.setSizes({ ... })` changes it for a game. The
   editor's sizes suit 320×180 as they are: the pictures use them unchanged.
-- **Colours.** A game names its colours with `kit.setTheme`. It must give six
+- **Colours.** A game names its colours with `uikit.setTheme`. It must give six
   roles (`back`, `panel`, `raised`, `text`, `textDim`, `focus`), and each role
   it leaves out takes the nearest of those (`over` and `held` from `raised`,
   `edge` from `textDim`, and so on). The engine has no way to read a palette's
@@ -163,7 +163,7 @@ hand in them, since nothing moves it yet.
 - **Laying controls out.** The game places each control, as the editor does,
   with its own numbers or with `ui.layout`.
 - **Sounds and motion** when focus moves or a button is pressed. The game adds
-  them (`kit.focusMoved()`).
+  them (`uikit.focusMoved()`).
 - **A theme from the palette.** The engine can't read a colour back (section 4).
 - **The engine's `ui` namespace** doesn't change, and doesn't get focus of its
   own.
@@ -198,7 +198,7 @@ One PR each, each opened after the one before is merged:
     - Confirm on a choice picks the next option, round to the first.
     - A pop-up's cross never has the focus, since Back closes it.
     - A scroll area scrolls to the control that the focus goes to.
-    - `kit.focusMoved()`, asked right after `kit.end()`, tells whether it moved.
+    - `uikit.focusMoved()`, asked right after `uikit.end()`, tells whether it moved.
     - A tap reaches the kit as the mouse in the web player, checked upright and
       sideways in a phone-sized Chromium. It wasn't tried on a real phone.
 3. **Fitting a game's screen** (section 4): caps for each built-in font,
