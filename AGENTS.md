@@ -127,8 +127,8 @@ ctest --test-dir build/debug -R test_graphics   # single suite
 
 ## Tests & coverage
 
-- Every behaviour change in `src/` needs a test in `tests/`. CI enforces a
-  **65 % line-coverage** minimum (`coverage` preset, lcov).
+- Every behaviour change in `src/` needs a test in `tests/`. CI enforces an
+  **85 % line-coverage** minimum (`coverage` preset, lcov).
 - New suite: `tests/test_<module>.c` using `DTR_ASSERT*` from `test_harness.h`,
   registered in `tests/CMakeLists.txt` with
   `dtr_add_test(test_x test_x.c [LINK_LIB dithr_core_test])`. Link

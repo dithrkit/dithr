@@ -133,9 +133,12 @@ CI enforces formatting — PRs with style violations will fail the format check.
 
 ## Code Coverage
 
-On Linux/macOS, use the `coverage` preset to generate a coverage report:
+On Linux/macOS, use the `coverage` preset to generate a coverage report.
+`npm ci` installs what the editor's suites are built with; without it they are
+left out and the figure is lower than CI's:
 
 ```bash
+npm ci --ignore-scripts --prefix packages/editor
 cmake --preset coverage
 cmake --build build/coverage
 ctest --test-dir build/coverage --output-on-failure
@@ -146,7 +149,7 @@ genhtml build/coverage.info --output-directory build/coverage-report
 
 Open `build/coverage-report/index.html` in a browser to view the results.
 
-CI enforces a **65 % line-coverage minimum**. If overall coverage drops below
+CI enforces an **85 % line-coverage minimum**. If overall coverage drops below
 this threshold the coverage job will fail.
 
 ## WASM Builds

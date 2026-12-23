@@ -318,13 +318,23 @@ jobs:
                   key: linux-cov-ccache
                   max-size: 500M
 
+            # test_editor_ui runs the editor (packages/editor), bundled with its esbuild
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: 26
+                  cache: npm
+                  cache-dependency-path: packages/editor/package-lock.json
+
+            - name: Install the editor's build tools
+              working-directory: packages/editor
+              run: npm ci --ignore-scripts
+
+            # The preset turns DTR_DEV_BUILD on: the hot reload tests are empty without it
             - name: Configure
-              run: >
-                  cmake -B build/coverage -G Ninja
-                  -DCMAKE_BUILD_TYPE=Debug
-                  -DDTR_ENABLE_COVERAGE=ON
-                  -DBUILD_SHARED_LIBS=OFF
+              run: >-
+                  cmake --preset coverage -G Ninja
                   -DCMAKE_C_COMPILER_LAUNCHER=ccache
+                  -DDTR_REQUIRE_EDITOR_UI_TESTS=ON
 
             - name: Build
               run: cmake --build build/coverage
@@ -336,7 +346,7 @@ jobs:
 
             - name: Test
               working-directory: build/coverage
-              run: ctest --output-on-failure --timeout 300
+              run: ctest --output-on-failure --timeout 300 --parallel "$(getconf _NPROCESSORS_ONLN)"
 
             - name: Collect coverage
               run: |
@@ -352,8 +362,8 @@ jobs:
                   COVERAGE=$(lcov --summary build/coverage.info 2>&1 \
                     | grep -Po 'lines\.*:\s*\K[0-9]+(\.[0-9]+)?')
                   echo "Line coverage: ${COVERAGE}%"
-                  if [ "$(echo "$COVERAGE < 65" | bc)" -eq 1 ]; then
-                    echo "::error::Coverage ${COVERAGE}% is below the 65% threshold"
+                  if [ "$(echo "$COVERAGE < 85" | bc)" -eq 1 ]; then
+                    echo "::error::Coverage ${COVERAGE}% is below the 85% threshold"
                     exit 1
                   fi
 
