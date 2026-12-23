@@ -467,6 +467,13 @@ folder: update everyone who works on a project together.
 - **The types of `map.get` and `sys.limit`** said they always give a number. `map.get` gives
   `undefined` outside the map, and the type says so; `sys.limit` takes only the names it knows.
   `DithrUiGroup`, the type of a `ui.group()` there never was, is gone.
+- **A cart could make a `map` function use a map that was gone.** Turning a symbol or a
+  BigInt into a number throws, and making that error can call the cart's own code. The
+  `map` functions looked up the map first and read their arguments after, so that code
+  could remove the map or a layer in between. A cart made for it could use this to reach
+  memory it should not. They now read their arguments before they look up the map, and
+  take a symbol or a BigInt given for a number as left out, as they do an object. A
+  result that there is no memory left to make no longer calls the cart's code either.
 - **Marks on the MAP tab keep all four sides with the grid on.** The grid was drawn
   over the outlines of objects on another layer, of tiles' flags and of a selection,
   so where they lay on a tile's edges only their right and bottom sides showed. The
