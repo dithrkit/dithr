@@ -157,25 +157,12 @@ void dtr_gamepad_update(dtr_gamepad_state_t *gp)
         SDL_memcpy(pad->btn_previous, pad->btn_current, sizeof(pad->btn_current));
         SDL_memset(pad->btn_pressed, 0, sizeof(pad->btn_pressed));
 
-        // Apply deadzone to axes
-        {
-            float dz;
-
-            dz = pad->deadzone;
-
-            for (int32_t a = 0; a < DTR_PAD_AXIS_COUNT; ++a) {
-                if (fabsf(pad->axes[a]) < dz) {
-                    pad->axes[a] = 0.0f;
-                }
-            }
-
-            // The dead zone may have grown over a trigger that is held still
-            if (pad->axes[DTR_PAD_AXIS_L2] <= 0.0f) {
-                pad->btn_current[DTR_PAD_L2] = false;
-            }
-            if (pad->axes[DTR_PAD_AXIS_R2] <= 0.0f) {
-                pad->btn_current[DTR_PAD_R2] = false;
-            }
+        // The dead zone may have grown over a trigger that is held still
+        if (pad->axes[DTR_PAD_AXIS_L2] < pad->deadzone) {
+            pad->btn_current[DTR_PAD_L2] = false;
+        }
+        if (pad->axes[DTR_PAD_AXIS_R2] < pad->deadzone) {
+            pad->btn_current[DTR_PAD_R2] = false;
         }
     }
 }
@@ -393,13 +380,17 @@ void dtr_gamepad_consume_presses(dtr_gamepad_state_t *gp)
 
 float dtr_gamepad_axis(dtr_gamepad_state_t *gp, dtr_pad_axis_t a, int32_t index)
 {
+    float value;
+
     if (index < 0 || index >= DTR_MAX_GAMEPADS) {
         return 0.0f;
     }
     if (!gp->pads[index].connected || (int32_t)a < 0 || a >= DTR_PAD_AXIS_COUNT) {
         return 0.0f;
     }
-    return gp->pads[index].axes[a];
+
+    value = gp->pads[index].axes[a];
+    return fabsf(value) < gp->pads[index].deadzone ? 0.0f : value;
 }
 
 bool dtr_gamepad_connected(dtr_gamepad_state_t *gp, int32_t index)

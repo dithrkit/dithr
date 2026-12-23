@@ -28,8 +28,8 @@ typedef struct dtr_gamepad {
     bool  btn_previous[DTR_PAD_BTN_COUNT];
     bool  btn_pressed[DTR_PAD_BTN_COUNT];
     bool  pending_pressed[DTR_PAD_BTN_COUNT]; /**< Press waiting for fixedUpdate */
-    float axes[DTR_PAD_AXIS_COUNT];
-    bool  trigger_down[2]; /**< L2 and R2 as last known, whoever got their events */
+    float axes[DTR_PAD_AXIS_COUNT]; /**< As SDL sent them: dtr_gamepad_axis has the dead zone */
+    bool  trigger_down[2];          /**< L2 and R2 as last known, whoever got their events */
 
     float deadzone;
     bool  supports_rumble;
