@@ -115,10 +115,10 @@ The host handles window events itself (quit, resize, F11). After the programs
 step it uploads each new frame to its texture and presents, then carries out
 their requests to hot-reload or restart.
 
-The console never touches the window: `sys.setFullscreen`, `sys.windowSize`
-and `sys.textInput` go through `con->host`, which is NULL for a console created
-without one (as in most tests). Only the main program may change the main
-window, and a program in its own window that window (F11 too, while it has the
+The console never touches the window: `sys.setFullscreen`,
+`sys.setWindowSize` and `sys.textInput` go through `con->host`, which is NULL
+for a console created without one (as in most tests). Only the main program may
+change the main window, and a program in its own window that window (F11 too, while it has the
 keys); text input is on in the focused program's window while it asks for it.
 
 ## Console (`console.h` / `console.c`)
@@ -270,7 +270,7 @@ All sound comes from the synth. `audio.c` opens one SDL playback device
 - **Sound effects** (`sfx` namespace) — plays SFX slots on those voices,
   picking a free channel when asked.
 - **Volumes** — the master volume is the device's gain. The volumes of the sounds
-  and of the music (`sfx.volume`, `mus.volume`) are in each voice's callback, which
+  and of the music (`sfx.setVolume`, `mus.setVolume`) are in each voice's callback, which
   knows what it plays. A change ramps, and a voice that fades out gets no louder.
 - **Music** (`mus` namespace) — the music player below.
 - **Synth data and music** — `audio.sfx` and `audio.music` in `cart.json` load

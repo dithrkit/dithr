@@ -266,6 +266,7 @@ static void test_console_reload_roundtrip(void)
     con->graphics->draw_list.warned = true;
     con->tween.warned               = true;
     con->cart->save_warned          = true;
+    con->old_calls                  = 1;
     // and was drawing its HUD, with the camera on its way to 100
     dtr_gfx_camera_follow(con->graphics, 100.0, 0.0, 0.5);
     dtr_gfx_camera(con->graphics, 0, 0);
@@ -287,6 +288,7 @@ static void test_console_reload_roundtrip(void)
     DTR_ASSERT(!con->graphics->draw_list.warned);
     DTR_ASSERT(!con->tween.warned);
     DTR_ASSERT(!con->cart->save_warned);
+    DTR_ASSERT(con->old_calls == 0);
 
     // The palette tables are kept over what the new code set as it loaded,
     // and the counts drawing goes by match them
@@ -473,7 +475,7 @@ static void test_console_reload_rebinds_js_values(void)
     JS_FreeValue(ctx, val);
 
     // The surviving tween finishes in runtime 2 without touching runtime 1
-    val = JS_Eval(ctx, "tween.tick(100)", 15, "<test>", JS_EVAL_TYPE_GLOBAL);
+    val = JS_Eval(ctx, "tween.update(100)", 17, "<test>", JS_EVAL_TYPE_GLOBAL);
     DTR_ASSERT(!JS_IsException(val));
     JS_FreeValue(ctx, val);
 
@@ -865,13 +867,13 @@ static void test_console_two_programs_keep_own_state(void)
     prv_con_eval_i32(game, "tween.start(0, 1, 0.5).done.then(() => { globalThis.__done = 1; }), 0");
     prv_con_eval_i32(editor,
                      "tween.start(0, 1, 0.5).done.then(() => { globalThis.__done = 2; }), 0");
-    prv_con_eval_i32(game, "tween.tick(1), 0");
+    prv_con_eval_i32(game, "tween.update(1), 0");
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(game, "globalThis.__done ?? 0"), 1);
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(editor, "globalThis.__done ?? 0"), 0);
 
     // Stopping the game leaves the editor's pending tween working
     dtr_console_destroy(game);
-    prv_con_eval_i32(editor, "tween.tick(1), 0");
+    prv_con_eval_i32(editor, "tween.update(1), 0");
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(editor, "globalThis.__done ?? 0"), 2);
 
     dtr_console_destroy(editor);
@@ -2401,7 +2403,7 @@ static void test_console_reload_keeps_tweens_of_new_code(void)
                           "globalThis.__f = tween.start(0, 1, 5);"
                           "__f.done.then(function () {}, function () {}); __f.id");
     DTR_ASSERT(handle > 0);
-    SDL_snprintf(code, sizeof(code), "tween.seqCancel(%d);", (int)handle);
+    SDL_snprintf(code, sizeof(code), "tween.cancel(%d);", (int)handle);
     DTR_ASSERT(prv_reload_with(con, code));
     DTR_ASSERT_EQ_INT(prv_active_tweens(con), 1);
     dtr_console_iterate(con);

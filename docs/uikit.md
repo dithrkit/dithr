@@ -92,7 +92,7 @@ function drawPause(): void {
         const level = uikit.slider("volume", loudRect, volume, { min: 0, max: 6, look: "pips" });
         if (level.changed) {
             volume = level.value;
-            sys.volume(volume / 6);
+            sys.setVolume(volume / 6);
         }
 
         if (uikit.button("restart", restart, "RESTART").pressed) restarting = true;

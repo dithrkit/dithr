@@ -34,7 +34,7 @@ export const MAP_NAME_MAX = 63;
 
 /** The most tiles a map is across, and down. */
 export function mapSizeMax(): number {
-    return sys.limit('max_map_size');
+    return sys.limit('maxMapSize');
 }
 
 /** The size a new map has until another is given. */

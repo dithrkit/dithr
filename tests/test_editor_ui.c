@@ -10813,7 +10813,7 @@ static void test_sheet_shades_past_limit(void)
     // An engine that draws 100: sprite 100 on are shaded, 99 is not
     (void)prv_js(con,
                  "globalThis.keptLimit = sys.limit; sys.limit = (name) => (name === "
-                 "'max_sprites' ? 100 : globalThis.keptLimit(name)); 0");
+                 "'maxSprites' ? 100 : globalThis.keptLimit(name)); 0");
     for (tab = 2; tab <= 3; ++tab) {
         const char *area = tab == 2 ? "sprGrid" : "mapTiles";
 
@@ -13720,7 +13720,7 @@ static void test_asset_problems(void)
     (void)prv_js(
         con,
         "globalThis.keptLimit = sys.limit; "
-        "sys.limit = (name) => (name === 'max_sprites' ? 100 : globalThis.keptLimit(name)); 0");
+        "sys.limit = (name) => (name === 'maxSprites' ? 100 : globalThis.keptLimit(name)); 0");
     prv_frames(con, 25);
     DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(problems.placeText).join()"),
                       "default \xc2\xb7 2,1,attic \xc2\xb7 2,1,Sprites");
@@ -14544,11 +14544,10 @@ static void test_limits_page(void)
     // A map with all the layers it can have is full, and amber, but not a problem: the
     // editor gives it no more. A sheet with more sprites than the engine draws and a map
     // larger than a map can be are past their limits, and red, and PROBLEMS lists them
-    (void)prv_js(
-        con,
-        "globalThis.keptLimit = sys.limit; sys.limit = (name) => (name === "
-        "'max_sprites' ? 100 : name === 'max_map_layers' ? 1 : name === 'max_map_size' ? 32 : "
-        "globalThis.keptLimit(name)); live.pushAsset('map'); 0");
+    (void)prv_js(con,
+                 "globalThis.keptLimit = sys.limit; sys.limit = (name) => (name === "
+                 "'maxSprites' ? 100 : name === 'maxMapLayers' ? 1 : name === 'maxMapSize' ? 32 : "
+                 "globalThis.keptLimit(name)); live.pushAsset('map'); 0");
     prv_frames(con, 25);
     (void)prv_js(con, "printed.length = 0; 0");
     prv_frames(con, 1);
@@ -14622,9 +14621,9 @@ static void test_limits_game(void)
     // A game that plays: the most of each since it started, red past a limit
     (void)prv_js(con,
                  "const one = (now, most, limit) => ({ now, most, limit });"
-                 " fakeUsage = { max_draw_cmds: one(212, 388, 4096), max_tweens: one(3, 9, 256),"
-                 " max_particles: one(1024, 2000, 1024), max_save_keys: one(7, 7, 64),"
-                 " max_save_value: one(48, 48, 4095), js_heap_mb: one(1.5, 2.01, 64) }; 0");
+                 " fakeUsage = { maxDrawCmds: one(212, 388, 4096), maxTweens: one(3, 9, 256),"
+                 " maxParticles: one(1024, 2000, 1024), maxSaveKeys: one(7, 7, 64),"
+                 " maxSaveValue: one(48, 48, 4095), jsHeapMB: one(1.5, 2.01, 64) }; 0");
     (void)prv_js(con, "printed.length = 0; asked = 0; 0");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "String(asked)"), "1");

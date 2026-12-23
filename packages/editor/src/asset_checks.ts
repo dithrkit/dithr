@@ -85,7 +85,7 @@ let looks = 0;
  * engine counts them. Past its limit a sprite is not drawn.
  */
 function tileCount(): number {
-    const most = sys.limit('max_sprites');
+    const most = sys.limit('maxSprites');
     return most > 0 ? Math.min(sheetTileCount(), most) : sheetTileCount();
 }
 

@@ -1992,8 +1992,9 @@ bool dtr_console_reload(dtr_console_t *con)
      */
     con->tween.warned = false;
 
-    // ---- 6d2. cart.save warns again of a value the new code saves ----
+    // ---- 6d2. The new code is told again of values not saved, and of calls made the old way ----
     con->cart->save_warned = false;
+    con->old_calls         = 0;
 
     // ---- 6d3. The new code's peaks are its own: the most starts again from now ----
     dtr_usage_restart(&con->usage);

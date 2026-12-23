@@ -9,12 +9,12 @@
 
 /** The names, in the order of dtr_usage_key_t: those sys.limit gives the limits by */
 static const char *const USAGE_NAMES[DTR_USAGE_KEY_COUNT] = {
-    "max_draw_cmds",
-    "max_tweens",
-    "max_particles",
-    "max_save_keys",
-    "max_save_value",
-    "js_heap_mb",
+    "maxDrawCmds",
+    "maxTweens",
+    "maxParticles",
+    "maxSaveKeys",
+    "maxSaveValue",
+    "jsHeapMB",
 };
 
 void dtr_usage_reset(dtr_usage_t *usage)
