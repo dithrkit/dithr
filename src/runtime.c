@@ -167,12 +167,58 @@ static void prv_drop_exception(dtr_runtime_t *rt)
 }
 
 /**
+ * \brief           Go back over a number and the colon before it, as in "main.js:12"
+ * \return          The colon, or NULL if that is not what ends at \p end
+ */
+static const char *prv_back_number(const char *start, const char *end)
+{
+    const char *pos;
+
+    pos = end;
+    while (pos > start && SDL_isdigit((unsigned char)pos[-1])) {
+        --pos;
+    }
+    return pos < end && pos > start && pos[-1] == ':' ? pos - 1 : NULL;
+}
+
+/**
+ * \brief           The line of the innermost cart function in a stack trace
+ *
+ * Its lines are as "    at _update (main.js:12:5)", or "    at main.js:12:5" for code
+ * that does not compile. The engine's own functions have no line.
+ * \return          The line, or 0 if the trace has none
+ */
+static int32_t prv_stack_line(const char *stack)
+{
+    while (*stack != '\0') {
+        const char *next;
+        const char *end;
+        const char *colon;
+
+        next = stack;
+        while (*next != '\0' && *next != '\n') {
+            ++next;
+        }
+        end   = next > stack && next[-1] == ')' ? next - 1 : next;
+        colon = prv_back_number(stack, end); // the column's
+        if (colon != NULL) {
+            colon = prv_back_number(stack, colon);
+        }
+        if (colon != NULL) {
+            return (int32_t)SDL_strtol(colon + 1, NULL, 10);
+        }
+        stack = *next == '\n' ? next + 1 : next;
+    }
+    return 0;
+}
+
+/**
  * \brief           Extract exception message + line from context
  *
  * Reading an error runs the cart's code: the toString of a thrown object, a
- * `stack` or `lineNumber` getter, a replaced Error.prototype.toString. The
- * callers have stopped their own timing by now, so that code gets a short
- * time limit here; without one it could run forever.
+ * `stack` getter, a replaced Error.prototype.toString. The callers have
+ * stopped their own timing by now, so that code gets a short time limit here;
+ * without one it could run forever.
  */
 void dtr_runtime_capture_exception(dtr_runtime_t *rt)
 {
@@ -203,34 +249,23 @@ void dtr_runtime_capture_exception(dtr_runtime_t *rt)
                     DTR_ERROR_MSG_LEN);
     }
 
-    // Try to get line from stack
-    stack = JS_GetPropertyStr(rt->ctx, exc, "stack");
+    // The stack says where: it goes under the message, and its line on the error screen
+    rt->error_line = 0;
+    stack          = JS_GetPropertyStr(rt->ctx, exc, "stack");
     if (JS_IsString(stack)) {
         stk = JS_ToCString(rt->ctx, stack);
         if (stk != NULL) {
             // Append first line of stack to message
             size_t cur_len;
 
-            cur_len = SDL_strlen(rt->error_msg);
+            rt->error_line = prv_stack_line(stk);
+            cur_len        = SDL_strlen(rt->error_msg);
             SDL_snprintf(rt->error_msg + cur_len, DTR_ERROR_MSG_LEN - cur_len, "\n%s", stk);
             JS_FreeCString(rt->ctx, stk);
         }
     }
     JS_FreeValue(rt->ctx, stack);
     prv_drop_exception(rt);
-
-    // Attempt to extract lineNumber
-    {
-        JSValue line_val;
-        int32_t line_num;
-
-        line_val = JS_GetPropertyStr(rt->ctx, exc, "lineNumber");
-        if (!JS_IsException(line_val) && JS_ToInt32(rt->ctx, &line_num, line_val) == 0) {
-            rt->error_line = line_num;
-        }
-        JS_FreeValue(rt->ctx, line_val);
-        prv_drop_exception(rt);
-    }
 
     JS_FreeValue(rt->ctx, exc);
     rt->deadline_ms = outer_deadline;

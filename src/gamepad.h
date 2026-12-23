@@ -29,6 +29,7 @@ typedef struct dtr_gamepad {
     bool  btn_pressed[DTR_PAD_BTN_COUNT];
     bool  pending_pressed[DTR_PAD_BTN_COUNT]; /**< Press waiting for fixedUpdate */
     float axes[DTR_PAD_AXIS_COUNT];
+    bool  trigger_down[2]; /**< L2 and R2 as last known, whoever got their events */
 
     float deadzone;
     bool  supports_rumble;
@@ -47,6 +48,14 @@ struct dtr_gamepad_state {
 dtr_gamepad_state_t *dtr_gamepad_create(void);
 void                 dtr_gamepad_destroy(dtr_gamepad_state_t *gp);
 void                 dtr_gamepad_update(dtr_gamepad_state_t *gp);
+
+/**
+ * \brief           Take from SDL which triggers are held, as presses of nobody's
+ *
+ * For a program that is about to get the events of pads which another had. A trigger sends
+ * events as it is let go too: without this the first would be a new press.
+ */
+void dtr_gamepad_sync_triggers(dtr_gamepad_state_t *gp);
 
 /**
  * \brief           Hold this frame's presses for the fixed steps, which may run on a later frame

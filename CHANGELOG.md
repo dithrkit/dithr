@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`pad.btnp` works for the triggers.** `pad.btnp(pad.L2)` and `pad.btnp(pad.R2)` were
+  never true, though `pad.btn` was. A trigger is also held from the frame it is pulled in,
+  where it was a frame late. It goes down past half way and up below 0.4, so one held near
+  half way is not pressed over and over.
+- **The error screen shows the line an error is on.** It has a place for it at the top
+  right, which stayed empty; the text that Ctrl+C copies starts with the line too.
+
 ## 0.15.0
 
 ### Migrating from 0.14

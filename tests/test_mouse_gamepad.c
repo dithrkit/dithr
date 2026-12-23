@@ -644,8 +644,6 @@ static void test_gamepad_update_open_pad(void)
     pad->axes[DTR_PAD_AXIS_LY] = -0.1f;
     pad->axes[DTR_PAD_AXIS_RX] = 0.3f;
     pad->axes[DTR_PAD_AXIS_RY] = -0.3f;
-    pad->axes[DTR_PAD_AXIS_L2] = 0.4f;
-    pad->axes[DTR_PAD_AXIS_R2] = 0.6f;
     dtr_gamepad_update(gp);
 
     // The press is over, the button still down
@@ -659,14 +657,134 @@ static void test_gamepad_update_open_pad(void)
     DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, DTR_PAD_AXIS_RX, 0), 0.3f, 0.001f);
     DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, DTR_PAD_AXIS_RY, 0), -0.3f, 0.001f);
 
-    // A trigger is a button too, once it is more than half in
-    DTR_ASSERT(!dtr_gamepad_btn(gp, DTR_PAD_L2, 0));
-    DTR_ASSERT(dtr_gamepad_btn(gp, DTR_PAD_R2, 0));
-    pad->axes[DTR_PAD_AXIS_R2] = 0.0f;
-    dtr_gamepad_update(gp);
-    DTR_ASSERT(!dtr_gamepad_btn(gp, DTR_PAD_R2, 0));
+    pad->handle = NULL;
+    dtr_gamepad_destroy(gp);
+    DTR_PASS();
+}
+
+// A trigger is a button too, once it is more than half in: held, and newly pressed for a frame
+static void test_gamepad_triggers_are_buttons(void)
+{
+    static const struct {
+        SDL_GamepadAxis axis;
+        dtr_pad_btn_t   btn;
+    } TRIGGERS[] = {
+        {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, DTR_PAD_L2},
+        {SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, DTR_PAD_R2},
+    };
+    dtr_gamepad_state_t *gp;
+    dtr_gamepad_t       *pad;
+    int32_t              stand_in = 0;
+
+    gp             = dtr_gamepad_create();
+    pad            = &gp->pads[0];
+    pad->handle    = (SDL_Gamepad *)(void *)&stand_in; // as in test_gamepad_update_open_pad
+    pad->connected = true;
+    pad->joy_id    = 5;
+
+    for (size_t idx = 0; idx < sizeof(TRIGGERS) / sizeof(TRIGGERS[0]); ++idx) {
+        const SDL_GamepadAxis axis = TRIGGERS[idx].axis;
+        const dtr_pad_btn_t   btn  = TRIGGERS[idx].btn;
+
+        pad->deadzone = 0.15f;
+        dtr_gamepad_on_axis(gp, 5, axis, 13000);
+        DTR_ASSERT(!dtr_gamepad_btn(gp, btn, 0));
+        DTR_ASSERT(!dtr_gamepad_btnp(gp, btn, 0));
+
+        // In the frame it comes, as for any button
+        dtr_gamepad_on_axis(gp, 5, axis, 20000);
+        DTR_ASSERT(dtr_gamepad_btn(gp, btn, 0));
+        DTR_ASSERT(dtr_gamepad_btnp(gp, btn, 0));
+        DTR_ASSERT(!dtr_gamepad_btn(gp, btn == DTR_PAD_L2 ? DTR_PAD_R2 : DTR_PAD_L2, 0));
+
+        // Held, and pulled further: not pressed again
+        dtr_gamepad_update(gp);
+        DTR_ASSERT(dtr_gamepad_btn(gp, btn, 0));
+        DTR_ASSERT(!dtr_gamepad_btnp(gp, btn, 0));
+        dtr_gamepad_on_axis(gp, 5, axis, 32767);
+        DTR_ASSERT(!dtr_gamepad_btnp(gp, btn, 0));
+
+        // Let go and pulled again: pressed again
+        dtr_gamepad_on_axis(gp, 5, axis, 0);
+        DTR_ASSERT(!dtr_gamepad_btn(gp, btn, 0));
+        dtr_gamepad_on_axis(gp, 5, axis, 32767);
+        DTR_ASSERT(dtr_gamepad_btnp(gp, btn, 0));
+        dtr_gamepad_on_axis(gp, 5, axis, 0);
+        dtr_gamepad_update(gp);
+
+        // Inside a dead zone of more than half it is not down
+        pad->deadzone = 0.8f;
+        dtr_gamepad_on_axis(gp, 5, axis, 20000);
+        DTR_ASSERT(!dtr_gamepad_btn(gp, btn, 0));
+        DTR_ASSERT(!dtr_gamepad_btnp(gp, btn, 0));
+        dtr_gamepad_on_axis(gp, 5, axis, 0);
+    }
 
     pad->handle = NULL;
+    dtr_gamepad_destroy(gp);
+    DTR_PASS();
+}
+
+static void test_gamepad_trigger_false_presses(void)
+{
+    static const int16_t NEAR_HALF[] = {16300, 16400, 16370, 16420, 16350, 16500, 14000, 16450};
+    static const struct {
+        SDL_GamepadAxis axis;
+        dtr_pad_btn_t   btn;
+    } TRIGGERS[] = {
+        {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, DTR_PAD_L2},
+        {SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, DTR_PAD_R2},
+    };
+    dtr_gamepad_state_t *gp;
+    dtr_gamepad_t       *pad;
+    int32_t              stand_in = 0;
+
+    gp             = dtr_gamepad_create();
+    pad            = &gp->pads[0];
+    pad->handle    = (SDL_Gamepad *)(void *)&stand_in; // as in test_gamepad_update_open_pad
+    pad->connected = true;
+    pad->joy_id    = 5;
+
+    for (size_t idx = 0; idx < sizeof(TRIGGERS) / sizeof(TRIGGERS[0]); ++idx) {
+        const SDL_GamepadAxis axis    = TRIGGERS[idx].axis;
+        const dtr_pad_btn_t   btn     = TRIGGERS[idx].btn;
+        int32_t               presses = 0;
+
+        // Held near half way, it is pressed once
+        pad->deadzone = 0.15f;
+        for (size_t step = 0; step < sizeof(NEAR_HALF) / sizeof(NEAR_HALF[0]); ++step) {
+            dtr_gamepad_on_axis(gp, 5, axis, NEAR_HALF[step]);
+            presses += dtr_gamepad_btnp(gp, btn, 0) ? 1 : 0;
+            dtr_gamepad_update(gp);
+        }
+        DTR_ASSERT_EQ_INT(presses, 1);
+        DTR_ASSERT(dtr_gamepad_btn(gp, btn, 0));
+
+        // A dead zone that grows over it lets go of it, though it sends no event
+        pad->deadzone = 0.8f;
+        dtr_gamepad_update(gp);
+        DTR_ASSERT(!dtr_gamepad_btn(gp, btn, 0));
+        pad->deadzone = 0.15f;
+        dtr_gamepad_on_axis(gp, 5, axis, 0);
+        DTR_ASSERT(!dtr_gamepad_btn(gp, btn, 0));
+
+        // Held since before this program got the pad: down, but not pressed
+        pad->trigger_down[idx] = true;
+        dtr_gamepad_on_axis(gp, 5, axis, 29000);
+        DTR_ASSERT(dtr_gamepad_btn(gp, btn, 0));
+        DTR_ASSERT(!dtr_gamepad_btnp(gp, btn, 0));
+        dtr_gamepad_on_axis(gp, 5, axis, 0);
+        dtr_gamepad_on_axis(gp, 5, axis, 29000);
+        DTR_ASSERT(dtr_gamepad_btnp(gp, btn, 0));
+        dtr_gamepad_on_axis(gp, 5, axis, 0);
+        dtr_gamepad_update(gp);
+    }
+
+    // Pads that are not open are passed over
+    pad->handle          = NULL;
+    pad->trigger_down[0] = true;
+    dtr_gamepad_sync_triggers(gp);
+    DTR_ASSERT(pad->trigger_down[0]);
     dtr_gamepad_destroy(gp);
     DTR_PASS();
 }
@@ -717,6 +835,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gamepad_button_events);
     DTR_RUN_TEST(test_gamepad_axis_events);
     DTR_RUN_TEST(test_gamepad_update_open_pad);
+    DTR_RUN_TEST(test_gamepad_triggers_are_buttons);
+    DTR_RUN_TEST(test_gamepad_trigger_false_presses);
 
     DTR_TEST_END();
 }
