@@ -25,7 +25,7 @@ import {
 } from './core.js';
 import { modKey } from './field.js';
 import { charW, edge, fill, print, textMid, textW } from './text.js';
-import { size, theme } from './theme.js';
+import { plainOver, size, theme } from './theme.js';
 
 /** What a stepper takes. */
 export interface StepperOpts extends ControlOpts {
@@ -162,6 +162,7 @@ function stepButton(
     let count = 0;
 
     fill(rect, res.held ? theme.held : res.hover && !disabled ? theme.over : theme.raised);
+    if ((res.hover || res.held) && !disabled && plainOver()) edge(rect, theme.edgeStrong);
     for (const [runX = 0, runY = 0, len = 0] of icon) {
         gfx.line(left + runX, top + runY, left + runX + len - 1, top + runY, col);
     }
@@ -278,18 +279,13 @@ export function stepper(
     fill(field, theme.back);
     if (typingId === valueId) {
         const left = field.x + Math.floor((field.w - textW(typed)) / 2);
+        const caretX = left + textW(typed.slice(0, caret));
         edge(field, theme.focus);
         if (whole && typed !== '') {
             fill({ x: left, y: field.y + 2, w: textW(typed), h: field.h - 4 }, theme.held);
         }
         print(typed, left, midY, theme.text);
-        gfx.line(
-            left + caret * charW(),
-            field.y + 2,
-            left + caret * charW(),
-            field.y + field.h - 3,
-            theme.text,
-        );
+        gfx.line(caretX, field.y + 2, caretX, field.y + field.h - 3, theme.text);
     } else {
         const text = String(value);
         const left = field.x + Math.floor((field.w - textW(text)) / 2);

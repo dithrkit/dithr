@@ -108,6 +108,31 @@ test("the kit imports nothing from outside its folder", () => {
     }
 });
 
+test("the kit knows where the capitals of the engine's fonts sit", () => {
+    const theme = fs.readFileSync(path.join(KIT, "theme.ts"), "utf8");
+    const table = new Map(
+        [...theme.matchAll(/\[(\d+), \{ top: (\d+), h: (\d+) \}\]/g)].map((m) => [
+            Number(m[1]),
+            `${m[2]},${m[3]}`,
+        ]),
+    );
+    const fonts = path.join(SDK, "..", "..", "src", "fonts");
+    const lines = new Set();
+    for (const name of fs.readdirSync(fonts).filter((file) => file.endsWith(".bdf"))) {
+        const bdf = fs.readFileSync(path.join(fonts, name), "utf8").replace(/\r/g, "");
+        const line = Number(/^FONTBOUNDINGBOX \d+ (\d+)/m.exec(bdf)[1]);
+        const ascent = Number(/^FONT_ASCENT (\d+)/m.exec(bdf)[1]);
+        const glyph = /^ENCODING 72\n[^]*?^ENDCHAR/m.exec(bdf)[0];
+        const [, tall, base] = /^BBX \d+ (\d+) -?\d+ (-?\d+)/m.exec(glyph).map(Number);
+        const rows = glyph.split("BITMAP\n")[1].split("\n").slice(0, tall);
+        const lit = rows.flatMap((row, at) => (parseInt(row, 16) ? [at] : []));
+        const top = ascent - base - tall + lit[0];
+        assert.equal(table.get(line), `${top},${lit.at(-1) - lit[0] + 1}`, name);
+        lines.add(line);
+    }
+    assert.deepEqual([...table.keys()].sort(), [...lines].sort());
+});
+
 test("the SDK exports the kit", () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(SDK, "package.json"), "utf8"));
     assert.equal(pkg.exports["./uikit"], "./uikit/index.ts");

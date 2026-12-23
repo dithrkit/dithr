@@ -4,7 +4,7 @@
 // ties each role to a colour. In the editor a role's number never changes:
 // the interface layer gives the roles colours of their own, in the order of
 // ROLES, and a theme changes what those colours are (see themes.ts). A game
-// would tie the roles to numbers of its own palette with setTheme.
+// ties the roles to numbers of its own palette with setTheme.
 
 /** The roles, in the order the editor's interface layer gives them colours. */
 export const ROLES = [
@@ -60,9 +60,61 @@ export const FIRST_OWN = 17;
 /** The colours in use. In the editor a role's number is FIRST_OWN and its place in ROLES. */
 export const theme = Object.fromEntries(ROLES.map((role, at) => [role, FIRST_OWN + at])) as Theme;
 
-/** Change the colour of some roles. */
-export function setTheme(colors: Partial<Theme>): void {
-    Object.assign(theme, colors);
+/** The colours a game must give. */
+export type MainRole = 'back' | 'panel' | 'raised' | 'text' | 'textDim' | 'focus';
+
+/** A game's colours: the six main roles, and any others it wants apart from those. */
+export type GameTheme = Pick<Theme, MainRole> & Partial<Theme>;
+
+/** The main role that each other one takes its colour from when a game leaves it out. */
+const FROM: Record<Exclude<Role, MainRole>, MainRole> = {
+    over: 'raised',
+    held: 'raised',
+    bar: 'panel',
+    edge: 'textDim',
+    edgeStrong: 'textDim',
+    textOff: 'textDim',
+    onText: 'back',
+    on: 'text',
+    ok: 'focus',
+    error: 'focus',
+    warning: 'focus',
+    mark1: 'text',
+    mark2: 'text',
+    mark3: 'text',
+    mark4: 'text',
+    mark5: 'text',
+    mark6: 'text',
+    tipBack: 'raised',
+    tipText: 'text',
+    codeKeyword: 'text',
+    codeString: 'text',
+    codeNumber: 'text',
+    codeComment: 'text',
+    shadow: 'back',
+};
+
+/**
+ * Draw the controls in a game's own colours, by their numbers in its
+ * palette. Six roles must be given; each one left out takes the colour of
+ * the one of those it is most like, also when it was given before. Give
+ * `error` too when a field can be `invalid` or a button is `danger`: it is
+ * the colour of `focus` otherwise.
+ */
+export function setTheme(colors: GameTheme): void {
+    const given: Partial<Theme> = colors;
+    for (const role of ROLES) {
+        const from = role in FROM ? FROM[role as keyof typeof FROM] : (role as MainRole);
+        theme[role] = given[role] ?? colors[from];
+    }
+}
+
+/**
+ * Whether the theme has no colour of its own for what the pointer or the
+ * focus is on: it is then shown in another way.
+ */
+export function plainOver(): boolean {
+    return theme.over === theme.raised;
 }
 
 /** The colour of a role. */
@@ -102,9 +154,56 @@ export const size = {
     askChars: 36,
 };
 
+/** The sizes that setSizes takes: all but an icon's, since the kit's own pictures are 12 pixels. */
+export type Sizes = Omit<typeof size, 'icon'>;
+
+/** Change some of the sizes, for a larger font or a smaller screen: `setSizes({ ctrl: 20, line: 16 })`. */
+export function setSizes(sizes: Partial<Sizes>): void {
+    for (const name of Object.keys(size) as (keyof Sizes)[]) size[name] = sizes[name] ?? size[name];
+}
+
+/** How tall the title of a pane or a pop-up is: its buttons fit in it, whatever the sizes. */
+export function titleH(): number {
+    return Math.max(size.title, size.ctrl + 4);
+}
+
 /**
- * Where the font's capital letters sit in a line of text: the rows above
- * them and their height. Text is centred in a control by its capitals. The
- * numbers here are those of the engine's `sm` font, which the editor uses.
+ * Where a font's capital letters sit in a line of text: the rows above them
+ * and their height. Text is centred in a control by its capitals.
  */
-export const caps = { top: 1, h: 6 };
+export interface Caps {
+    top: number;
+    h: number;
+}
+
+/** Those of the engine's fonts, by how tall a line is: xs, sm, md, lg and xl, in both families. */
+const BUILT_IN = new Map<number, Caps>([
+    [6, { top: 0, h: 5 }],
+    [9, { top: 1, h: 6 }],
+    [13, { top: 2, h: 9 }],
+    [15, { top: 2, h: 10 }],
+    [20, { top: 3, h: 13 }],
+]);
+
+/** Those the game gave for a font of its own, or null. */
+let ownCaps: Caps | null = null;
+
+/**
+ * Say where the capitals of a font of the game's own sit: `setCaps({ top: 2, h: 7 })`.
+ * It holds until setCaps(null), which is for the engine's fonts: the kit knows those.
+ */
+export function setCaps(own: Caps | null): void {
+    ownCaps = own === null ? null : { ...own };
+}
+
+/** Where the capitals of the font in use sit. For a font it does not know it is a guess. */
+export function caps(): Caps {
+    if (ownCaps !== null) return ownCaps;
+    const line = gfx.textHeight('0');
+    return (
+        BUILT_IN.get(line) ?? {
+            top: Math.round(line * 0.12),
+            h: Math.max(1, Math.round(line * 0.66)),
+        }
+    );
+}

@@ -66,7 +66,7 @@ export function scrollBar(
             thumb = res.thumb ?? thumbOf(bar, view.h, content, pos, most);
         }
         fill(bar, theme.raised);
-        fill(thumb, theme.held);
+        fill(thumb, theme.held === theme.raised ? theme.textDim : theme.held);
     }
     places.set(id, pos);
     return pos;

@@ -28,54 +28,90 @@ export function ink(col: number): number {
         : col;
 }
 
-/** A character's advance in the font in use: the fonts are fixed-width. */
+/** The advance of a digit in the font in use, and of every character where they are all as wide. */
 export function charW(): number {
-    return gfx.textWidth('0');
+    // The width of one alone leaves out the space after it, as xs has
+    return gfx.textWidth('00') - gfx.textWidth('0');
 }
 
-/** The width of a line of text. */
+/** Whether every character of the font in use is as wide: not so in `mavee`. */
+function evenW(): boolean {
+    return (
+        gfx.textWidth('i1:.') === gfx.textWidth('0000') && gfx.textWidth('W') === gfx.textWidth('0')
+    );
+}
+
+/**
+ * The width of a line of text, with the space after its last letter: what
+ * is printed next goes there. The kit's own marks are as wide as a digit.
+ */
 export function textW(text: string): number {
-    return text.length * charW();
+    if (evenW()) return text.length * charW();
+    const plain = text.replace(/[…·]/g, '');
+    const marks = (text.length - plain.length) * charW();
+    return gfx.textWidth(`${plain}0`) - gfx.textWidth('0') + marks;
+}
+
+/** How many characters of a text fit in `w` pixels, from its start or, with `atEnd`, from its end. */
+export function fitting(text: string, w: number, atEnd = false): number {
+    if (evenW()) return Math.max(0, Math.min(text.length, Math.floor(w / charW())));
+    let fits = 0;
+    let over = text.length + 1;
+    while (over - fits > 1) {
+        const mid = (fits + over) >> 1;
+        const part = atEnd ? text.slice(text.length - mid) : text.slice(0, mid);
+        if (textW(part) <= w) fits = mid;
+        else over = mid;
+    }
+    return fits;
 }
 
 /** The y to print a line at so that its capitals are centred in a row at `y`, `h` tall. */
 export function textMid(y: number, h: number): number {
-    return y + Math.floor((h - caps.h) / 2) - caps.top;
+    const at = caps();
+    return y + Math.floor((h - at.h) / 2) - at.top;
 }
 
 /** Print a line of text, drawing the kit's own marks. */
 export function print(text: string, x: number, y: number, colour: number): void {
     const col = ink(colour);
-    const adv = charW();
     let from = 0;
+    let left = x;
     for (let at = 0; at <= text.length; at++) {
         const mark = text[at];
         if (at < text.length && mark !== '…' && mark !== '·') continue;
-        if (at > from) gfx.print(text.slice(from, at), x + from * adv, y, col);
+        if (at > from) {
+            const part = text.slice(from, at);
+            gfx.print(part, left, y, col);
+            if (at < text.length) left += textW(part);
+        }
         from = at + 1;
+        if (at === text.length) break;
+        const { top, h } = caps();
         if (mark === '…') {
             // Three dots on the line the letters stand on
-            const base = y + caps.top + caps.h - 1;
-            for (let dot = 0; dot < 3; dot++) gfx.pset(x + at * adv + dot * 2, base, col);
+            const base = y + top + h - 1;
+            for (let dot = 0; dot < 3; dot++) gfx.pset(left + dot * 2, base, col);
         } else if (mark === '·') {
             // A dot at half the height of a capital
-            const mid = y + caps.top + Math.floor(caps.h / 2) - 1;
-            const left = x + at * adv + Math.floor(adv / 2) - 1;
-            gfx.rectfill(left, mid, left + 1, mid + 1, col);
+            const mid = y + top + Math.floor(h / 2) - 1;
+            const dotX = left + Math.floor(charW() / 2) - 1;
+            gfx.rectfill(dotX, mid, dotX + 1, mid + 1, col);
         }
+        left += charW();
     }
 }
 
 /** Text cut to `w` pixels: as it is when it fits, or its start and `…`. */
 export function cutText(text: string, w: number): string {
-    const fits = Math.floor(w / charW());
-    if (text.length <= fits) return text;
-    if (fits <= 0) return '';
-    return `${text.slice(0, fits - 1).trimEnd()}…`;
+    if (fitting(text, w) === text.length) return text;
+    if (w < charW()) return '';
+    return `${text.slice(0, fitting(text, w - charW())).trimEnd()}…`;
 }
 
 /** Text wrapped at spaces into lines of at most `chars` characters. */
 export function wrapText(text: string, chars: number): string[] {
+    chars = Math.max(1, Math.floor(chars));
     const lines: string[] = [];
     for (const para of text.split('\n')) {
         let line = '';

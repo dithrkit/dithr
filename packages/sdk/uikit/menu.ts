@@ -21,8 +21,8 @@ import {
     layerTurn,
 } from './core.js';
 import { MARK_W, WARNING_MARK } from './tabs.js';
-import { charW, drawRuns, edge, fill, print, textMid, textW } from './text.js';
-import { size, theme } from './theme.js';
+import { drawingOnOn, drawRuns, edge, fill, print, textMid, textW } from './text.js';
+import { plainOver, size, theme } from './theme.js';
 
 /** A line of a menu, or `'line'` for a rule between two groups of them. */
 export type MenuItem =
@@ -51,8 +51,7 @@ export interface MenuResult {
     closed: boolean;
 }
 
-/** How tall a line of a menu is, and a rule. */
-const ROW_H = 14;
+/** How tall a rule of a menu is. A line is as tall as a button. */
 const RULE_H = 5;
 
 /** The room for a tick, and between a label and its key. */
@@ -95,14 +94,13 @@ function nextLine(items: MenuItem[], from: number, step: number): number {
  */
 export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResult {
     const fresh = appeared(id);
-    const adv = charW();
     const ticks = items.some((item) => item !== 'line' && item.tick !== undefined);
     const swatches = items.some((item) => item !== 'line' && item.swatch !== undefined);
     let labelW = 0;
     let keyW = 0;
     let tall = 2;
     for (const item of items) {
-        tall += item === 'line' ? RULE_H : ROW_H;
+        tall += item === 'line' ? RULE_H : size.ctrl;
         if (item === 'line') continue;
         labelW = Math.max(labelW, textW(item.label) + (item.warning ? size.gap + MARK_W : 0));
         keyW = Math.max(keyW, textW(item.key ?? ''));
@@ -130,7 +128,12 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
     unclipped(() => {
         const moved = mouse.x() !== lastX || mouse.y() !== lastY;
         items.forEach((item, at) => {
-            const row = { x: box.x + 1, y: top, w: box.w - 2, h: item === 'line' ? RULE_H : ROW_H };
+            const row = {
+                x: box.x + 1,
+                y: top,
+                w: box.w - 2,
+                h: item === 'line' ? RULE_H : size.ctrl,
+            };
             rows.push(row);
             top += row.h;
             if (item === 'line') return;
@@ -181,10 +184,15 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
                 return;
             }
             const col = item.disabled ? theme.textOff : theme.text;
-            if (at === lit) fill(row, theme.over);
+            // In a theme with no colour for it, the line the keys are on is drawn as one that is on
+            const inverse = at === lit && plainOver();
+            const was = drawingOnOn(inverse);
+            if (at === lit) fill(row, inverse ? theme.on : theme.over);
             if (item.tick) {
-                gfx.line(left + 1, row.y + 7, left + 2, row.y + 8, theme.ok);
-                gfx.line(left + 2, row.y + 8, left + 6, row.y + 4, theme.ok);
+                const mid = row.y + (row.h >> 1);
+                const mark = inverse ? theme.onText : theme.ok;
+                gfx.line(left + 1, mid, left + 2, mid + 1, mark);
+                gfx.line(left + 2, mid + 1, left + 6, mid - 3, mark);
             }
             if (ticks) left += TICK_W;
             if (item.swatch) {
@@ -204,9 +212,10 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
                 drawRuns(WARNING_MARK, markX, row.y + ((row.h - MARK_W) >> 1), theme.warning);
             }
             if (item.key) {
-                const keyX = row.x + row.w - size.pad - item.key.length * adv;
+                const keyX = row.x + row.w - size.pad - textW(item.key);
                 print(item.key, keyX, midY, item.disabled ? theme.textOff : theme.textDim);
             }
+            drawingOnOn(was);
         });
     });
     return { picked, closed: closed || picked !== null };
