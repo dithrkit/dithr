@@ -63,6 +63,8 @@ static void prv_run_js_code(const char *filename, char *code)
 {
     dtr_runtime_t *rt = dtr_runtime_create(NULL, 8, TEST_STACK_KB);
     DTR_ASSERT_NOT_NULL(rt);
+    // No limit on time: a busy machine with sanitizers on must not fail a test. CTest stops a hang
+    dtr_runtime_set_time_budget(rt, 0);
 
     bool ok = dtr_runtime_eval(rt, code, strlen(code), filename);
     if (!ok) {
