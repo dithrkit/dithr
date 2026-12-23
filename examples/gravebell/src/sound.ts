@@ -75,26 +75,48 @@ let tune: Tune | null = null;
 let deadHour = false;
 let musicOn = true;
 
-/** The loudest the game can be set to: it is that until it is changed. */
+/** The loudest the sounds and the music can be set to: they are that until changed. */
 export const VOLUME_MOST = 6;
-let level = VOLUME_MOST;
+let soundLevel = VOLUME_MOST;
+/** How loud the music is while it is on. */
+let musicLevel = VOLUME_MOST;
 
 export function initSound(): void {
     musicOn = readMusic();
-    level = readVolume(VOLUME_MOST);
-    sys.setVolume(level / VOLUME_MOST);
+    soundLevel = readVolume('sound', VOLUME_MOST);
+    musicLevel = readVolume('music', VOLUME_MOST);
+    sfx.setVolume(soundLevel / VOLUME_MOST);
+    mus.setVolume(musicLevel / VOLUME_MOST);
 }
 
-/** How loud the sounds and the music are, from 0 to VOLUME_MOST. */
-export function volume(): number {
-    return level;
+/** How loud the sounds are, from 0 to VOLUME_MOST. */
+export function soundVolume(): number {
+    return soundLevel;
 }
 
-/** Set how loud the game is, and keep the choice. */
-export function setVolume(next: number): void {
-    level = next;
-    sys.setVolume(level / VOLUME_MOST);
-    keepVolume(level);
+/** Set how loud the sounds are, and keep the choice. */
+export function setSoundVolume(level: number): void {
+    soundLevel = level;
+    sfx.setVolume(level / VOLUME_MOST);
+    keepVolume('sound', level);
+}
+
+/** How loud the music is, from 0 to VOLUME_MOST: 0 while it is off. */
+export function musicVolume(): number {
+    return musicOn ? musicLevel : 0;
+}
+
+/**
+ * Set how loud the music is, and keep the choice. 0 turns it off, and what it was before
+ * is what it comes back to when the M key turns it on.
+ */
+export function setMusicVolume(level: number): void {
+    if (level > 0) {
+        musicLevel = level;
+        mus.setVolume(level / VOLUME_MOST);
+        keepVolume('music', level);
+    }
+    if (musicOn !== level > 0) toggleMusic();
 }
 
 /**
@@ -129,10 +151,6 @@ export function setTune(next: Tune | null, dead = false): void {
 function villageStep(): number {
     const step = mus.current() - (deadHour ? VILLAGE_DEAD : VILLAGE_WAKING);
     return step >= 0 && step < VILLAGE_STEPS ? step : 0;
-}
-
-export function musicIsOn(): boolean {
-    return musicOn;
 }
 
 /** Turn the music off or on, and keep the choice. Whoever asked sets the tune again. */
