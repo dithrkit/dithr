@@ -1,6 +1,7 @@
 # Controls for games: design and order of work
 
-Status: **agreed** in December 2026, and being built: parts 1 to 3 of five are done.
+Status: **done**, December 2026. This is the plan it was built from; the guide for
+games is [Menus and Controls](uikit.md).
 
 The aim: a game gets the editor's buttons, lists, sliders and pop-ups by importing
 them, and a player can use them with a gamepad, the keyboard, the mouse or a
@@ -250,3 +251,4 @@ One PR each, each opened after the one before is merged:
 5. **The docs**: `docs/uikit.md`, with a pause menu to copy, a line in the
    README and in `docs/getting-started.md`, and the roadmap. The `create`
    template stays as it is: a menu in it would be code every new game deletes.
+   Done. An SDK test type-checks the code in the guide, and builds its pause menu.

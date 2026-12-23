@@ -57,6 +57,7 @@ module.exports = [...dithrConfig.ts];
 
 - [Getting Started](https://github.com/dithrkit/dithr/blob/main/docs/getting-started.md)
 - [API Reference](https://github.com/dithrkit/dithr/blob/main/docs/api-reference.md)
+- [Menus and Controls](https://github.com/dithrkit/dithr/blob/main/docs/uikit.md)
 - [Cart Format](https://github.com/dithrkit/dithr/blob/main/docs/cart-format.md)
 - [Architecture](https://github.com/dithrkit/dithr/blob/main/docs/architecture.md)
 - [Building](https://github.com/dithrkit/dithr/blob/main/docs/building.md)

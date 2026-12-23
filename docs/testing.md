@@ -195,7 +195,8 @@ bundle shows in place of the editor while `kitScene.on` is set
 (`kitScene.page` chooses the screen). Add a control to one of those screens
 when you add one to the kit; they are also where to look at a control's
 states in one picture.
-And `packages/sdk/test/uikit.test.js` holds it to what a game needs: nothing
+And `packages/sdk/test/uikit.test.js` holds it to what a game needs, with the code of its
+guide, `docs/uikit.md`: nothing
 imported from outside its folder, the lint rules of a new project, and a new
 project that imports `@dithrkit/sdk/uikit`, type-checks under its strict
 settings and under the stricter ones `tsc --init` suggests, and builds, from an

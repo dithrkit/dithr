@@ -53,9 +53,9 @@ var narrow = 6; // how wide its i and l are; every other letter is 6 wide
 
 var gfx = {
     textWidth: function (text) {
-        return (
-            text.length * 6 - (text.match(/[il]/g) || []).length * (6 - narrow) - (text ? spare : 0)
-        );
+        // Asked thousands of times: the letters are only counted where it matters
+        var thin = narrow === 6 ? 0 : (text.match(/[il]/g) || []).length;
+        return text.length * 6 - thin * (6 - narrow) - (text ? spare : 0);
     },
     textHeight: function () {
         return lineH;

@@ -177,3 +177,47 @@ for (const linked of [false, true]) {
         assert.doesNotMatch(bundle, /function textField\(/);
     });
 }
+
+/** The TypeScript blocks of the guide to the kit, docs/uikit.md. */
+function guideBlocks() {
+    const guide = fs.readFileSync(path.join(SDK, "..", "..", "docs", "uikit.md"), "utf8");
+    return [...guide.matchAll(/```ts\r?\n([^]*?)```/g)].map((m) => m[1]);
+}
+
+test("the pause menu of the guide is a game that type-checks, passes lint and builds", async (t) => {
+    const menu = guideBlocks().find((block) => block.includes("uikit.popup("));
+    const dir = project(t, menu);
+    assert.deepEqual(typeErrors(dir), []);
+    const eslint = new ESLint({ cwd: SDK, overrideConfigFile: true, overrideConfig: config.ts });
+    const [result] = await eslint.lintText(menu, { filePath: path.join(SDK, "src", "main.ts") });
+    assert.deepEqual(
+        result.messages.map((m) => `${m.line}: ${m.message}`),
+        [],
+    );
+    assert.equal(buildSync(dir, { quiet: true }), true);
+});
+
+test("the other code in the guide type-checks", (t) => {
+    const parts = guideBlocks().filter((block) => !block.includes("import "));
+    assert.ok(parts.length >= 4);
+    const game = parts.map((block) => `{\n${block}\n}`).join("\n");
+    const start = "function start(): void {}\n";
+    const main = `import * as uikit from '@dithrkit/sdk/uikit';\n${start}${game}\n`;
+    assert.deepEqual(typeErrors(project(t, main)), []);
+});
+
+test("the guide names only what the kit exports", () => {
+    const guide = fs.readFileSync(path.join(SDK, "..", "..", "docs", "uikit.md"), "utf8");
+    const kit = kitFiles()
+        .map((name) => fs.readFileSync(path.join(KIT, name), "utf8"))
+        .join("\n");
+    const named = [
+        ...guide.matchAll(/\buikit\.([a-zA-Z]+)\b(?!\.ts)/g),
+        ...guide.matchAll(/^\| `([a-zA-Z]+)\(/gm),
+    ].map((m) => m[1]);
+    assert.ok(named.length > 20);
+    for (const name of new Set(named)) {
+        if (["png", "md"].includes(name)) continue;
+        assert.match(kit, new RegExp(`export (?:function|const) ${name}\\b`), name);
+    }
+});
