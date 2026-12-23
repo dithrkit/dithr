@@ -80,6 +80,32 @@ it, leaves that out. One that rounds places itself, with `math.flr` or `math.rou
 what it drew. For `gfx.sprBatch`, use `math.flr` on what goes into its `Int32Array`, which
 rounds toward 0 itself.
 
+These have other names, or take something else:
+
+| Was                                                  | Is now                                                 |
+| ---------------------------------------------------- | ------------------------------------------------------ |
+| `sys.volume(vol)`                                    | `sys.setVolume(vol)`                                   |
+| `sys.fullscreen(on)`                                 | `sys.setFullscreen(on)`                                |
+| `sys.vsync(on)`                                      | `sys.setVsync(on)`                                     |
+| `sys.windowSize(w, h)`                               | `sys.setWindowSize(w, h)`                              |
+| `pad.deadzone(value, index)`                         | `pad.setDeadzone(value, index)`                        |
+| `pad.deadzone(undefined, index)`                     | `pad.deadzone(index)`                                  |
+| `pad.rumble(index, lo, hi, ms)`                      | `pad.rumble(lo / 65535, hi / 65535, ms / 1000, index)` |
+| `tween.tick(dt)`                                     | `tween.update(dt)`                                     |
+| `tween.seqVal`, `tween.seqDone`, `tween.seqCancel`   | `tween.val`, `tween.done`, `tween.cancel`              |
+| `sys.perf().fixed_update_ms`, `update_ms`, `draw_ms` | `sys.perf().fixedUpdateMs`, `updateMs`, `drawMs`       |
+| `sys.limit("max_sprites")` and the like              | `sys.limit("maxSprites")`                              |
+| `sys.limit("js_heap_mb")`, `"js_stack_kb"`           | `sys.limit("jsHeapMB")`, `"jsStackKB"`                 |
+| `sys.limit("targetFps")`                             | `sys.targetFps()`                                      |
+
+A type check finds all of them but `pad.rumble` and `pad.deadzone` with one value. Without one,
+the log warns of the first seven the first time each is called, `tween.tick` and the `seq`
+functions stop the game with an error, and the old names of `sys.perf()` and `sys.limit` give
+`undefined`. Nothing finds two calls that mean something else now: `pad.deadzone(0)` or
+`pad.deadzone(1)` reads the deadzone of that gamepad, and `pad.rumble(0)` or `pad.rumble(1)`,
+which shook that gamepad, gives the strength of the slow motor of gamepad 0. For gamepad 1, write
+`pad.rumble(1, 1, 0.2, 1)`.
+
 `map.flag` takes a layer as its fourth argument, as `map.get` does, and the map after it. A
 game that gave it a map passes 0 before that: `map.flag(cx, cy, f, 0, slot)`.
 
@@ -368,8 +394,8 @@ folder: update everyone who works on a project together.
   `input.map` takes it, and `input.name` the name of a key or a button for the player, such
   as `Z`, `PAD A` or `LEFT STICK`. So a prompt can say what to press, and a game's settings can
   show the controls and keep them.
-- **The sounds and the music have a volume each**: `sfx.volume(0.5)` and `mus.volume(0.5)`,
-  under `sys.volume`, which is still for both. A game's settings can have a slider for each.
+- **The sounds and the music have a volume each**: `sfx.setVolume(0.5)` and
+  `mus.setVolume(0.5)`, under `sys.setVolume`, which is for both. A game's settings can have a slider for each.
   Changed while something plays, they don't click.
 - **`tween.vals` reads every step of a parallel**, or of a sequence, as a list in the order
   they were given: `const [x, y] = tween.vals(move)`. `tween.seqVal` gave only the first
@@ -385,7 +411,22 @@ folder: update everyone who works on a project together.
   slowly.
 - **`tween.val`, `tween.done` and `tween.cancel` take a sequence or a parallel too.** They
   took its handle without a word, but `done` was true while it ran, `val` gave the default
-  and `cancel` did nothing. `seqVal`, `seqDone` and `seqCancel` still work, and do the same.
+  and `cancel` did nothing. **Breaking:** `seqVal`, `seqDone` and `seqCancel`, which did only
+  this, are gone.
+- **The plain name reads, and `set` changes.** `sys.volume`, `sys.fullscreen`, `sys.vsync`,
+  `sys.windowSize` and `pad.deadzone` read a setting or changed it, by whether they were given
+  a value, where `sys.targetFps` had `sys.setTargetFps`. **Breaking:** they only read now, and
+  `sys.setVolume`, `sys.setFullscreen`, `sys.setVsync`, `sys.setWindowSize` and
+  `pad.setDeadzone` change them. A call made the old way says so once in the log.
+- **`pad.rumble` counts as the rest of dithr does**: strengths from 0 to 1 and seconds, with the
+  gamepad last. **Breaking:** it took the gamepad first, strengths up to 65535 and milliseconds.
+  A call made the old way with strengths shakes nothing and says so once.
+- **`tween.update(dt)` was `tween.tick(dt)`**, and takes `sys.delta()` when it is given nothing,
+  as `particles.update` does. **Breaking:** `tween.tick` is gone.
+- **One way to write names.** **Breaking:** `sys.perf()` has `fixedUpdateMs`, `updateMs` and
+  `drawMs`, and `sys.limit` takes `"maxSprites"`, `"fbWidth"`, `"jsHeapMB"` and so on, where
+  they had underscores. `sys.limit("targetFps")` is gone: it gave the default and not the game's
+  own rate, which `sys.targetFps()` gives.
 - **`input.mappings` and `audio.enabled` in `cart.json`**, which were
   `input.default_mappings`, the one name in snake case, and `audio.channels`, a number
   of which only 0 meant anything (off): the synth always has 4 channels. The old names
@@ -426,7 +467,7 @@ folder: update everyone who works on a project together.
   -1, and the first of a run now says so in the log and in the editor's console.
 - **An object layer holds up to 2048 objects**, where it held 512. A map file with more
   in a layer is still refused, and `map.addObject` returns -1 for a full layer
-  (`sys.limit("max_map_objects")`). A build folder made before keeps 512 in its CMake
+  (`sys.limit("maxMapObjects")`). A build folder made before keeps 512 in its CMake
   cache until it is configured with `-DDTR_MAX_MAP_OBJECTS=2048`.
 - **Breaking:** **A cart file is at most 4 MiB, picture and all.** The player refuses a
   larger `.dithr` or `.dithr.png` before reading it, and says how large it is.

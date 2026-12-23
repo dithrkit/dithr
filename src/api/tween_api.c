@@ -321,13 +321,14 @@ static JSValue js_tween_start(JSContext *ctx, JSValueConst this_val, int argc, J
 }
 
 // ------------------------------------------------------------------
-// tween.tick(dt) — advance all tweens, resolve finished Promises
+// tween.update(dt?) — advance all tweens, resolve finished Promises
 // ------------------------------------------------------------------
 
-static JSValue js_tween_tick(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+static JSValue js_tween_update(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
-    dtr_tween_tick(TWN(ctx), dtr_api_opt_float(ctx, argc, argv, 0, 0.0));
+    dtr_tween_tick(TWN(ctx),
+                   dtr_api_opt_float(ctx, argc, argv, 0, (double)dtr_api_get_console(ctx)->delta));
 
     prv_resolve_finished(ctx);
     return JS_UNDEFINED;
@@ -650,7 +651,7 @@ js_tween_parallel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 static const JSCFunctionListEntry js_tween_funcs[] = {
     JS_CFUNC_DEF("ease", 2, js_tween_ease),
     JS_CFUNC_DEF("start", 5, js_tween_start),
-    JS_CFUNC_DEF("tick", 1, js_tween_tick),
+    JS_CFUNC_DEF("update", 1, js_tween_update),
     JS_CFUNC_DEF("val", 2, js_tween_val),
     JS_CFUNC_DEF("vals", 1, js_tween_vals),
     JS_CFUNC_DEF("done", 1, js_tween_done),
@@ -658,10 +659,6 @@ static const JSCFunctionListEntry js_tween_funcs[] = {
     JS_CFUNC_DEF("cancelAll", 0, js_tween_cancel_all),
     JS_CFUNC_DEF("sequence", 1, js_tween_sequence),
     JS_CFUNC_DEF("parallel", 1, js_tween_parallel),
-    // From when val, done and cancel took no sequence
-    JS_CFUNC_DEF("seqVal", 1, js_tween_val),
-    JS_CFUNC_DEF("seqDone", 1, js_tween_done),
-    JS_CFUNC_DEF("seqCancel", 1, js_tween_cancel),
 };
 
 void dtr_tween_api_register(JSContext *ctx, JSValue global)

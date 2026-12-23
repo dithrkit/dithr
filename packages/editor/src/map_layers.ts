@@ -25,7 +25,7 @@ export const LAYER_NAME_MAX = 31;
 
 /** Whether the map has room for another layer. */
 export function layerRoom(): boolean {
-    return map.layers().length < sys.limit('max_map_layers');
+    return map.layers().length < sys.limit('maxMapLayers');
 }
 
 /** Choose a layer; the object tool goes with the kind of layer. */
@@ -59,7 +59,7 @@ function freeName(stem: string): string {
 /** Add an empty layer over the others, and choose it. */
 export function newLayer(objects: boolean): void {
     if (!layerRoom()) {
-        status(`A map has at most ${sys.limit('max_map_layers')} layers`);
+        status(`A map has at most ${sys.limit('maxMapLayers')} layers`);
         return;
     }
     const name = freeName(objects ? 'Objects' : `Layer ${map.layers().length + 1}`);
@@ -84,7 +84,7 @@ export function duplicateLayer(): void {
 
     if (!spec) return;
     if (!layerRoom()) {
-        status(`A map has at most ${sys.limit('max_map_layers')} layers`);
+        status(`A map has at most ${sys.limit('maxMapLayers')} layers`);
         return;
     }
     spec.name = freeName(spec.name);

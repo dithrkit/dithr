@@ -128,8 +128,8 @@ check, only when it runs.
 | Colours         | One, the one given to `print` |
 
 A file that breaks a rule is skipped with a message that says which, as a map is,
-and the editor does not save over it. `sys.limit("max_fonts")` and
-`sys.limit("max_font_size")` give the limits, so that the editor and the engine
+and the editor does not save over it. `sys.limit("maxFonts")` and
+`sys.limit("maxFontSize")` give the limits, so that the editor and the engine
 agree.
 
 32×32 is more than any of dithr's own fonts, the largest of which has 20 rows. A

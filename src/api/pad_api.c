@@ -56,28 +56,71 @@ static JSValue js_pad_name(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_NewString(ctx, dtr_gamepad_name(PADS(ctx), dtr_api_opt_int(ctx, argc, argv, 0, 0)));
 }
 
+// pad.deadzone(index?) → how far a stick moves before it counts
 static JSValue js_pad_deadzone(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    int32_t index;
+    double index;
 
     (void)this_val;
-    index = dtr_api_opt_int(ctx, argc, argv, 1, 0);
-
-    if (argc >= 1 && !JS_IsUndefined(argv[0])) {
-        dtr_gamepad_set_deadzone(
-            PADS(ctx), (float)dtr_api_opt_float(ctx, argc, argv, 0, 0.15), index);
+    // It took the deadzone and the index: a fraction is no index
+    index = dtr_api_opt_float(ctx, argc, argv, 0, 0.0);
+    if (dtr_api_has_arg(argc, argv, 1) || SDL_floor(index) != index) {
+        dtr_api_warn_old(ctx, DTR_OLD_DEADZONE);
     }
-    return JS_NewFloat64(ctx, dtr_gamepad_get_deadzone(PADS(ctx), index));
+    return JS_NewFloat64(
+        ctx, dtr_gamepad_get_deadzone(PADS(ctx), dtr_api_opt_int(ctx, argc, argv, 0, 0)));
 }
 
-static JSValue js_pad_rumble(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+// pad.setDeadzone(value, index?)
+static JSValue
+js_pad_set_deadzone(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
-    dtr_gamepad_rumble(PADS(ctx),
-                       dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                       (uint16_t)(dtr_api_opt_int(ctx, argc, argv, 1, 0xFFFF) & 0xFFFF),
-                       (uint16_t)(dtr_api_opt_int(ctx, argc, argv, 2, 0xFFFF) & 0xFFFF),
-                       (uint32_t)(dtr_api_opt_int(ctx, argc, argv, 3, 200) & 0x7FFFFFFF));
+    if (dtr_api_has_arg(argc, argv, 0)) {
+        dtr_gamepad_set_deadzone(PADS(ctx),
+                                 (float)dtr_api_opt_float(ctx, argc, argv, 0, 0.15),
+                                 dtr_api_opt_int(ctx, argc, argv, 1, 0));
+    }
+    return JS_UNDEFINED;
+}
+
+/** A number from 0 to \p most, which NaN and what is below 0 are 0 of */
+static double prv_from_zero(double val, double most)
+{
+    return val > 0.0 ? SDL_min(val, most) : 0.0;
+}
+
+bool dtr_pad_rumble_args(JSContext *ctx, int argc, JSValueConst *argv, dtr_pad_rumble_t *out)
+{
+    double low;
+    double high;
+    double seconds;
+
+    low     = dtr_api_opt_float(ctx, argc, argv, 0, 1.0);
+    high    = dtr_api_opt_float(ctx, argc, argv, 1, 1.0);
+    seconds = dtr_api_opt_float(ctx, argc, argv, 2, 0.2);
+    if (low >= 2.0 || high >= 2.0 || seconds > 60.0) {
+        // It took the index, strengths up to 65535 and milliseconds: (0, 0, 65535, 200) was the
+        // fast motor alone. A little over 1 is a sum that came out so, and is 1
+        dtr_api_warn_old(ctx, DTR_OLD_RUMBLE);
+        return false;
+    }
+    out->index       = dtr_api_opt_int(ctx, argc, argv, 3, 0);
+    out->low         = (uint16_t)(prv_from_zero(low, 1.0) * 65535.0);
+    out->high        = (uint16_t)(prv_from_zero(high, 1.0) * 65535.0);
+    out->duration_ms = (uint32_t)SDL_lround(prv_from_zero(seconds, 60.0) * 1000.0);
+    return true;
+}
+
+// pad.rumble(lo?, hi?, seconds?, index?), the strengths 0 to 1
+static JSValue js_pad_rumble(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_pad_rumble_t rumble;
+
+    (void)this_val;
+    if (dtr_pad_rumble_args(ctx, argc, argv, &rumble)) {
+        dtr_gamepad_rumble(PADS(ctx), rumble.index, rumble.low, rumble.high, rumble.duration_ms);
+    }
     return JS_UNDEFINED;
 }
 
@@ -88,7 +131,8 @@ static const JSCFunctionListEntry js_pad_funcs[] = {
     JS_CFUNC_DEF("connected", 1, js_pad_connected),
     JS_CFUNC_DEF("count", 0, js_pad_count),
     JS_CFUNC_DEF("name", 1, js_pad_name),
-    JS_CFUNC_DEF("deadzone", 2, js_pad_deadzone),
+    JS_CFUNC_DEF("deadzone", 1, js_pad_deadzone),
+    JS_CFUNC_DEF("setDeadzone", 2, js_pad_set_deadzone),
     JS_CFUNC_DEF("rumble", 4, js_pad_rumble),
 };
 

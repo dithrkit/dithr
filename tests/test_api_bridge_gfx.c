@@ -371,6 +371,35 @@ static void test_gfx_places_round_down(void)
     DTR_PASS();
 }
 
+/** A sprite that points right in the sheet points along the angle, so math.angle aims it */
+static void test_spr_rot_points_along_its_angle(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    prv_register(tc, dtr_math_api_register);
+    // Only its tip, on the right, is drawn
+    prv_eval_void(tc,
+                  "gfx.sheetCreate(16, 16, 8, 8);"
+                  "for (let y = 2; y < 6; y++) gfx.sset(15, y, 5);"
+                  "var points = (draw, way) => {"
+                  "  gfx.cls(0); draw(way);"
+                  "  let sumX = 0, sumY = 0, seen = 0;"
+                  "  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++)"
+                  "    if (gfx.pget(x, y) === 5) { sumX += x + 0.5; sumY += y + 0.5; seen++; }"
+                  "  const off = math.angle(16, 16, sumX / seen, sumY / seen) - way;"
+                  "  return seen > 0 && math.abs(math.atan2(math.sin(off), math.cos(off))) < 0.2;"
+                  "};"
+                  "var DRAWS = [(way) => gfx.sprRot(1, 16, 16, way),"
+                  "  (way) => { gfx.dlBegin(); gfx.dlSprRot(0, 1, 16, 16, way); gfx.dlEnd(); }]");
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "DRAWS.every((draw) => [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1]]"
+                      "  .every(([x, y]) => points(draw, math.angle(0, 0, x, y))))"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 /** A pivot of -1 is a point beside the sprite, and one left out is the sprite's middle */
 static void test_gfx_spr_rot_pivot(void)
 {
@@ -2284,6 +2313,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_print);
     DTR_RUN_TEST(test_gfx_print_place);
     DTR_RUN_TEST(test_gfx_places_round_down);
+    DTR_RUN_TEST(test_spr_rot_points_along_its_angle);
     DTR_RUN_TEST(test_gfx_spr_rot_pivot);
     DTR_RUN_TEST(test_gfx_font_size);
     DTR_RUN_TEST(test_gfx_font_cart);

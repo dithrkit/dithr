@@ -2008,7 +2008,7 @@ static void test_host_watch_project(void)
     DTR_ASSERT(prv_true(main_con, "map.list().length === 2 && map.list()[1] === 'two'"));
     DTR_ASSERT(prv_true(main_con, "map.load('two') && map.width() === 6"));
     DTR_ASSERT(prv_true(main_con,
-                        "!dev.loadMap('map2.json', sys.limit('max_maps')) && "
+                        "!dev.loadMap('map2.json', sys.limit('maxMaps')) && "
                         "!dev.loadMap('map2.json', -1)"));
     // One after those it has is added, the slots between having no map
     DTR_ASSERT(prv_true(main_con, "dev.loadMap('map2.json', 3) && map.list().length === 4"));
@@ -2043,8 +2043,8 @@ static void test_host_watch_project(void)
     DTR_ASSERT(prv_true(main_con, "gfx.textHeight('A') === 9"));
     // ... as it does of those past the most there can be
     DTR_ASSERT(prv_true(main_con,
-                        "dev.loadFonts([...new Array(sys.limit('max_fonts')).fill('bad.json'), "
-                        "'talk.json']).length === sys.limit('max_fonts') + 1"));
+                        "dev.loadFonts([...new Array(sys.limit('maxFonts')).fill('bad.json'), "
+                        "'talk.json']).length === sys.limit('maxFonts') + 1"));
     DTR_ASSERT(prv_true(main_con, "gfx.textHeight('A') === 6"));
     // The game has them when they are pushed into it
     DTR_ASSERT(prv_true(main_con, "dev.loadFonts(['talk.json']).length === 0"));
@@ -2423,11 +2423,11 @@ static void test_host_game_frames(void)
     DTR_ASSERT_EQ_INT(prv_eval(game, "tween.start(0, 1, 100), tween.start(0, 1, 100), 0"), 0);
     prv_due_frame(host);
     DTR_ASSERT(prv_true(main_con,
-                        "(u => Object.keys(u).join() === 'max_draw_cmds,max_tweens,max_particles,"
-                        "max_save_keys,max_save_value,js_heap_mb' && "
-                        "u.max_tweens.now === 2 && u.max_tweens.most === 2 && "
-                        "u.max_tweens.limit === 256 && u.js_heap_mb.now >= 1 && "
-                        "u.js_heap_mb.limit === 64)(dev.gameUsage())"));
+                        "(u => Object.keys(u).join() === 'maxDrawCmds,maxTweens,maxParticles,"
+                        "maxSaveKeys,maxSaveValue,jsHeapMB' && "
+                        "u.maxTweens.now === 2 && u.maxTweens.most === 2 && "
+                        "u.maxTweens.limit === 256 && u.jsHeapMB.now >= 1 && "
+                        "u.jsHeapMB.limit === 64)(dev.gameUsage())"));
 
     // With no game there is nothing to read
     dtr_host_stop_game(host);

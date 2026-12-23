@@ -59,7 +59,7 @@ assertEq(ways("gfx.pset(1, "), "x?,>y?,col?", "the argument it is at");
 assertEq(ways("gfx.pset(1, 2, 3, "), "x?,y?,col?", "more than there are");
 assertEq(
     ways("gfx.font(a, b, c, "),
-    "size,family?,style? | name,style? | sx?,sy?,char_w?,>char_h?,first?,count?",
+    "size,family?,style? | name,style? | sx?,sy?,charW?,>charH?,first?,count?",
     "only a way that has as many",
 );
 assertEq(ways("gfx.sheetW("), "", "nothing to tell");

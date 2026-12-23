@@ -52,7 +52,7 @@ void dtr_usage_set(dtr_usage_t *usage, dtr_usage_key_t key, double now);
 /** \brief What was asked for and refused: the most follows it up, now stays */
 void dtr_usage_asked(dtr_usage_t *usage, dtr_usage_key_t key, double asked);
 
-/** \brief The key of a name sys.limit uses ("max_tweens"), or -1 */
+/** \brief The key of a name sys.limit uses ("maxTweens"), or -1 */
 int32_t dtr_usage_find(const char *name);
 
 /** \brief The name of a key, as sys.limit has it */
