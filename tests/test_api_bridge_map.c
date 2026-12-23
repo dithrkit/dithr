@@ -992,6 +992,63 @@ static void test_map_object_args_do_not_run_cart_code(void)
     DTR_PASS();
 }
 
+/*
+ * Converting a symbol or a BigInt to a number throws, and making the error calls
+ * Error.prepareStackTrace, which is the cart's to set
+ */
+static void test_map_args_that_cannot_convert_do_not_run_cart_code(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup_with_map();
+    prv_register(tc, dtr_map_api_register);
+
+    prv_eval_void(tc, "map.addObjectLayer('objs')");
+    prv_eval_void(tc, "map.addObject(1, { name: 'a' })");
+    prv_eval_void(tc,
+                  "var _ran = 0;"
+                  "Error.prepareStackTrace = () => { ++_ran; return ''; };"
+                  "try { +Symbol(); } catch (err) { void err.stack; }");
+    DTR_ASSERT(prv_eval_bool(tc, "_ran > 0"));
+
+    // Such an argument counts as missing. The tiles are 1 to 16, four to a row
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(Symbol(), 1)"), 5);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(2, 1n)"), 3);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.width(Symbol())"), 4);
+    DTR_ASSERT(!prv_eval_bool(tc, "map.removeLayer(Symbol())"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.addObject(1n, { name: 'b' })"), -1);
+
+    // What converts without an error still does
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get('2', true)"), 7);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(null, '1')"), 5);
+
+    /*
+     * Each function with each argument in turn, the rest numbers or, for those that
+     * need one, a name. objectsWith's value is left out: it is compared as text, which
+     * may run cart code, after the map has been let go of
+     */
+    prv_eval_void(tc,
+                  "_ran = 0;"
+                  "const _obj = {"
+                  "  valueOf() { ++_ran; return 0; }, toString() { ++_ran; return ''; } };"
+                  "for (const name of Object.getOwnPropertyNames(map)) {"
+                  "  for (const bad of [Symbol('s'), 1n, 2n ** 80n, _obj]) {"
+                  "    for (const plain of [0, 'n']) {"
+                  "      for (let at = 0; at < 8; ++at) {"
+                  "        if (name === 'objectsWith' && at === 1) continue;"
+                  "        const args = [plain, plain, 0, 0, 1, 1, 0, 0];"
+                  "        args[at] = bad;"
+                  "        map[name](...args);"
+                  "      }"
+                  "    }"
+                  "  }"
+                  "}");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "_ran"), 0);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_map_objects_with_props_getter_removes_layer(void)
 {
     test_ctx_t       *tc;
@@ -1085,6 +1142,43 @@ static void test_map_draw_no_crash(void)
 // ==================================================================
 // map.data
 // ==================================================================
+
+static int32_t prv_drawn_pixels(test_ctx_t *tc, const char *code)
+{
+    int32_t count = 0;
+
+    dtr_gfx_cls(tc->con.graphics, 0);
+    prv_eval_void(tc, code);
+    for (int32_t idx = 0; idx < TW * TH; ++idx) {
+        count += tc->con.graphics->framebuffer[idx] != 0 ? 1 : 0;
+    }
+    return count;
+}
+
+static void test_map_draw_size_defaults_to_the_map(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup_with_map();
+    prv_register(tc, dtr_map_api_register);
+    tc->con.cart->sprites.tile_w = 8;
+    tc->con.cart->sprites.tile_h = 8;
+
+    // 16 solid sprites for the 4x4 map's 16 tiles, which fill the screen
+    DTR_ASSERT(dtr_gfx_create_sheet(tc->con.graphics, 32, 32, 8, 8));
+    memset(tc->con.graphics->sheet.pixels, 5, 32 * 32);
+
+    DTR_ASSERT_EQ_INT(prv_drawn_pixels(tc, "map.draw(0, 0, 0, 0)"), TW * TH);
+    DTR_ASSERT_EQ_INT(prv_drawn_pixels(tc, "map.draw(0, 0, 0, 0, undefined, 1)"), 4 * 8 * 8);
+    DTR_ASSERT_EQ_INT(prv_drawn_pixels(tc, "map.draw(0, 0, 0, 0, 1)"), 4 * 8 * 8);
+    DTR_ASSERT_EQ_INT(prv_drawn_pixels(tc, "map.draw(0, 0, 0, 0, {}, Symbol())"), TW * TH);
+    // None and fewer than none are sizes given, not sizes left out
+    DTR_ASSERT_EQ_INT(prv_drawn_pixels(tc, "map.draw(0, 0, 0, 0, 0, 0)"), 0);
+    DTR_ASSERT_EQ_INT(prv_drawn_pixels(tc, "map.draw(0, 0, 0, 0, -1, -1)"), 0);
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
 
 static void test_map_data(void)
 {
@@ -1205,6 +1299,7 @@ int main(void)
     DTR_RUN_TEST(test_map_add_object_getter_grows_array);
     DTR_RUN_TEST(test_map_set_object_getter_removes_layer);
     DTR_RUN_TEST(test_map_object_args_do_not_run_cart_code);
+    DTR_RUN_TEST(test_map_args_that_cannot_convert_do_not_run_cart_code);
     DTR_RUN_TEST(test_map_objects_with_props_getter_removes_layer);
 
     // map.flag — 1 test
@@ -1212,6 +1307,7 @@ int main(void)
 
     // map.draw — 1 test
     DTR_RUN_TEST(test_map_draw_no_crash);
+    DTR_RUN_TEST(test_map_draw_size_defaults_to_the_map);
 
     // map.data — 1 test
     DTR_RUN_TEST(test_map_data);

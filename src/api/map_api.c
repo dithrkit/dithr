@@ -12,23 +12,44 @@
 // ------------------------------------------------------------------
 
 /*
- * Argument readers for this module. Converting an object argument would
- * call its valueOf / toString, i.e. run cart code in the middle of a call
- * that holds pointers into map data, and that code can free the data
- * (map.removeLayer, cart.reloadAssets, ...). So object arguments are
- * treated as missing: these never run JS.
+ * Argument readers for this module. Converting some arguments runs cart code:
+ * an object's valueOf or toString, and Error.prepareStackTrace when the
+ * conversion throws, as it does for a symbol or a BigInt. That code can free
+ * the map (map.removeLayer, cart.reloadAssets, ...). So there are two rules:
+ *
+ * - Only a number, a boolean, null or a string is converted to a number.
+ *   Anything else counts as missing, and these never run JS.
+ * - A binding reads all of its arguments before it looks up the level, so it
+ *   never converts one while it holds a pointer into map data. objectsWith
+ *   converts its value later, once it is done with the level.
  */
-static int32_t prv_arg_int(JSContext *ctx, int argc, JSValueConst *argv, int idx, int32_t dflt)
+static bool prv_arg_plain(int argc, JSValueConst *argv, int idx)
+{
+    return idx < argc && (JS_IsNumber(argv[idx]) || JS_IsBool(argv[idx]) || JS_IsNull(argv[idx]) ||
+                          JS_IsString(argv[idx]));
+}
+
+/** Read an integer argument; false, leaving \p out as it was, when it is missing */
+static bool prv_read_int(JSContext *ctx, int argc, JSValueConst *argv, int idx, int32_t *out)
 {
     int32_t val;
 
-    if (idx >= argc || JS_IsUndefined(argv[idx]) || JS_IsObject(argv[idx])) {
-        return dflt;
+    if (!prv_arg_plain(argc, argv, idx)) {
+        return false;
     }
     if (JS_ToInt32(ctx, &val, argv[idx]) != 0) {
         JS_FreeValue(ctx, JS_GetException(ctx));
-        return dflt;
+        return false;
     }
+    *out = val;
+    return true;
+}
+
+static int32_t prv_arg_int(JSContext *ctx, int argc, JSValueConst *argv, int idx, int32_t dflt)
+{
+    int32_t val = dflt;
+
+    (void)prv_read_int(ctx, argc, argv, idx, &val);
     return val;
 }
 
@@ -36,7 +57,7 @@ static double prv_arg_float(JSContext *ctx, int argc, JSValueConst *argv, int id
 {
     double val;
 
-    if (idx >= argc || JS_IsUndefined(argv[idx]) || JS_IsObject(argv[idx])) {
+    if (!prv_arg_plain(argc, argv, idx)) {
         return dflt;
     }
     if (JS_ToFloat64(ctx, &val, argv[idx]) != 0) {
@@ -49,15 +70,25 @@ static double prv_arg_float(JSContext *ctx, int argc, JSValueConst *argv, int id
 /*
  * Property writers for result objects. Defining (rather than setting) a
  * property never calls a setter, so a cart that installs setters on
- * Object.prototype or Array.prototype can't run code mid-loop.
+ * Object.prototype or Array.prototype can't run code mid-loop. Nor can one
+ * with no memory left: when the result object could not be made, defining a
+ * property on it would throw a TypeError, and so call Error.prepareStackTrace.
  */
 static void prv_def_str(JSContext *ctx, JSValueConst obj, const char *key, JSValue val)
 {
+    if (!JS_IsObject(obj)) {
+        JS_FreeValue(ctx, val);
+        return;
+    }
     JS_DefinePropertyValueStr(ctx, obj, key, val, JS_PROP_C_W_E);
 }
 
 static void prv_def_idx(JSContext *ctx, JSValueConst obj, uint32_t idx, JSValue val)
 {
+    if (!JS_IsObject(obj)) {
+        JS_FreeValue(ctx, val);
+        return;
+    }
     JS_DefinePropertyValueUint32(ctx, obj, idx, val, JS_PROP_C_W_E);
 }
 
@@ -76,6 +107,25 @@ static const char *prv_arg_str(JSContext *ctx, JSValueConst val)
     return str;
 }
 
+/** Copy a name argument to \p out, cut to fit; false when it is not a string */
+static bool
+prv_arg_name(JSContext *ctx, int argc, JSValueConst *argv, int idx, char *out, size_t cap)
+{
+    const char *str;
+
+    if (idx >= argc || !JS_IsString(argv[idx])) {
+        return false;
+    }
+    str = prv_arg_str(ctx, argv[idx]);
+    if (str == NULL) {
+        return false;
+    }
+    SDL_strlcpy(out, str, cap);
+    JS_FreeCString(ctx, str);
+    return true;
+}
+
+/** The level in a slot argument, or the current one. Read every other argument first */
 static dtr_map_level_t *prv_get_level(JSContext *ctx, int argc, JSValueConst *argv, int slot_idx)
 {
     dtr_console_t *con;
@@ -103,14 +153,14 @@ static JSValue js_map_get(JSContext *ctx, JSValueConst this_val, int argc, JSVal
 
     (void)this_val;
 
+    x         = prv_arg_int(ctx, argc, argv, 0, 0);
+    y         = prv_arg_int(ctx, argc, argv, 1, 0);
+    layer_idx = prv_arg_int(ctx, argc, argv, 2, 0);
+
     level = prv_get_level(ctx, argc, argv, 3);
     if (level == NULL) {
         return JS_UNDEFINED;
     }
-
-    x         = prv_arg_int(ctx, argc, argv, 0, 0);
-    y         = prv_arg_int(ctx, argc, argv, 1, 0);
-    layer_idx = prv_arg_int(ctx, argc, argv, 2, 0);
 
     if (layer_idx < 0 || layer_idx >= level->layer_count) {
         return JS_UNDEFINED;
@@ -144,15 +194,15 @@ static JSValue js_map_set(JSContext *ctx, JSValueConst this_val, int argc, JSVal
 
     (void)this_val;
 
-    level = prv_get_level(ctx, argc, argv, 4);
-    if (level == NULL) {
-        return JS_UNDEFINED;
-    }
-
     x         = prv_arg_int(ctx, argc, argv, 0, 0);
     y         = prv_arg_int(ctx, argc, argv, 1, 0);
     tile      = prv_arg_int(ctx, argc, argv, 2, 0);
     layer_idx = prv_arg_int(ctx, argc, argv, 3, 0);
+
+    level = prv_get_level(ctx, argc, argv, 4);
+    if (level == NULL) {
+        return JS_UNDEFINED;
+    }
 
     if (layer_idx < 0 || layer_idx >= level->layer_count) {
         return JS_UNDEFINED;
@@ -187,16 +237,15 @@ static JSValue js_map_flag(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     int32_t          tile;
 
     (void)this_val;
-    con   = dtr_api_get_console(ctx);
-    level = prv_get_level(ctx, argc, argv, 3);
+    con = dtr_api_get_console(ctx);
+    cx  = prv_arg_int(ctx, argc, argv, 0, 0);
+    cy  = prv_arg_int(ctx, argc, argv, 1, 0);
+    f   = prv_arg_int(ctx, argc, argv, 2, 0);
 
+    level = prv_get_level(ctx, argc, argv, 3);
     if (level == NULL || level->layer_count == 0) {
         return JS_FALSE;
     }
-
-    cx = prv_arg_int(ctx, argc, argv, 0, 0);
-    cy = prv_arg_int(ctx, argc, argv, 1, 0);
-    f  = prv_arg_int(ctx, argc, argv, 2, 0);
 
     {
         dtr_map_layer_t *layer;
@@ -233,22 +282,32 @@ static JSValue js_map_draw(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     int32_t          tw;
     int32_t          th;
     int32_t          layer_idx;
+    bool             has_tw;
+    bool             has_th;
 
     (void)this_val;
 
-    con   = dtr_api_get_console(ctx);
-    level = prv_get_level(ctx, argc, argv, 7);
-    if (level == NULL) {
-        return JS_UNDEFINED;
-    }
-
+    con       = dtr_api_get_console(ctx);
+    tw        = 0;
+    th        = 0;
     sx        = prv_arg_int(ctx, argc, argv, 0, 0);
     sy        = prv_arg_int(ctx, argc, argv, 1, 0);
     dx        = prv_arg_int(ctx, argc, argv, 2, 0);
     dy        = prv_arg_int(ctx, argc, argv, 3, 0);
-    tw        = prv_arg_int(ctx, argc, argv, 4, level->width);
-    th        = prv_arg_int(ctx, argc, argv, 5, level->height);
+    has_tw    = prv_read_int(ctx, argc, argv, 4, &tw);
+    has_th    = prv_read_int(ctx, argc, argv, 5, &th);
     layer_idx = prv_arg_int(ctx, argc, argv, 6, 0);
+
+    level = prv_get_level(ctx, argc, argv, 7);
+    if (level == NULL) {
+        return JS_UNDEFINED;
+    }
+    if (!has_tw) {
+        tw = level->width;
+    }
+    if (!has_th) {
+        th = level->height;
+    }
 
     if (layer_idx < 0 || layer_idx >= level->layer_count) {
         return JS_UNDEFINED;
@@ -456,14 +515,17 @@ static JSValue js_map_objects(JSContext *ctx, JSValueConst this_val, int argc, J
     uint32_t         out_idx;
 
     (void)this_val;
-    level = prv_get_level(ctx, argc, argv, 1);
-    if (level == NULL) {
-        return JS_NewArray(ctx);
-    }
-
     filter_name = NULL;
     if (argc >= 1 && JS_IsString(argv[0])) {
         filter_name = prv_arg_str(ctx, argv[0]);
+    }
+
+    level = prv_get_level(ctx, argc, argv, 1);
+    if (level == NULL) {
+        if (filter_name != NULL) {
+            JS_FreeCString(ctx, filter_name);
+        }
+        return JS_NewArray(ctx);
     }
 
     arr     = JS_NewArray(ctx);
@@ -506,13 +568,14 @@ static JSValue js_map_object(JSContext *ctx, JSValueConst this_val, int argc, JS
         return JS_UNDEFINED;
     }
 
-    level = prv_get_level(ctx, argc, argv, 1);
-    if (level == NULL) {
+    name = prv_arg_str(ctx, argv[0]);
+    if (name == NULL) {
         return JS_UNDEFINED;
     }
 
-    name = prv_arg_str(ctx, argv[0]);
-    if (name == NULL) {
+    level = prv_get_level(ctx, argc, argv, 1);
+    if (level == NULL) {
+        JS_FreeCString(ctx, name);
         return JS_UNDEFINED;
     }
 
@@ -548,15 +611,15 @@ js_map_objects_in(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     uint32_t         out_idx;
 
     (void)this_val;
-    level = prv_get_level(ctx, argc, argv, 4);
-    if (level == NULL) {
-        return JS_NewArray(ctx);
-    }
-
     rx = prv_arg_float(ctx, argc, argv, 0, 0.0);
     ry = prv_arg_float(ctx, argc, argv, 1, 0.0);
     rw = prv_arg_float(ctx, argc, argv, 2, 0.0);
     rh = prv_arg_float(ctx, argc, argv, 3, 0.0);
+
+    level = prv_get_level(ctx, argc, argv, 4);
+    if (level == NULL) {
+        return JS_NewArray(ctx);
+    }
 
     arr     = JS_NewArray(ctx);
     out_idx = 0;
@@ -724,7 +787,8 @@ static JSValue js_map_create(JSContext *ctx, JSValueConst this_val, int argc, JS
     dtr_console_t   *con;
     int32_t          wid;
     int32_t          hgt;
-    const char      *name;
+    char             name[sizeof(((dtr_map_level_t *)0)->name)];
+    bool             has_name;
     dtr_map_level_t *level;
     dtr_map_layer_t *layer;
     int32_t          slot;
@@ -734,9 +798,10 @@ static JSValue js_map_create(JSContext *ctx, JSValueConst this_val, int argc, JS
         return JS_FALSE;
     }
 
-    con = dtr_api_get_console(ctx);
-    wid = prv_arg_int(ctx, argc, argv, 0, 0);
-    hgt = prv_arg_int(ctx, argc, argv, 1, 0);
+    con      = dtr_api_get_console(ctx);
+    wid      = prv_arg_int(ctx, argc, argv, 0, 0);
+    hgt      = prv_arg_int(ctx, argc, argv, 1, 0);
+    has_name = prv_arg_name(ctx, argc, argv, 2, name, sizeof(name));
 
     if (wid <= 0 || hgt <= 0 || wid > CONSOLE_MAX_MAP_SIZE || hgt > CONSOLE_MAX_MAP_SIZE) {
         return JS_FALSE;
@@ -753,16 +818,8 @@ static JSValue js_map_create(JSContext *ctx, JSValueConst this_val, int argc, JS
         return JS_FALSE;
     }
 
-    name = NULL;
-    if (argc >= 3 && JS_IsString(argv[2])) {
-        name = prv_arg_str(ctx, argv[2]);
-    }
-
     level = DTR_CALLOC(1, sizeof(dtr_map_level_t));
     if (level == NULL) {
-        if (name != NULL) {
-            JS_FreeCString(ctx, name);
-        }
         return JS_FALSE;
     }
 
@@ -774,15 +831,11 @@ static JSValue js_map_create(JSContext *ctx, JSValueConst this_val, int argc, JS
     level->layers      = DTR_CALLOC(1, sizeof(dtr_map_layer_t));
     if (level->layers == NULL) {
         DTR_FREE(level);
-        if (name != NULL) {
-            JS_FreeCString(ctx, name);
-        }
         return JS_FALSE;
     }
 
-    if (name != NULL) {
+    if (has_name) {
         SDL_strlcpy(level->name, name, sizeof(level->name));
-        JS_FreeCString(ctx, name);
     } else {
         SDL_snprintf(level->name, sizeof(level->name), "map_%d", con->cart->map_count);
     }
@@ -826,13 +879,13 @@ static JSValue js_map_resize(JSContext *ctx, JSValueConst this_val, int argc, JS
     }
 
     con   = dtr_api_get_console(ctx);
+    new_w = prv_arg_int(ctx, argc, argv, 0, 0);
+    new_h = prv_arg_int(ctx, argc, argv, 1, 0);
+
     level = prv_get_level(ctx, argc, argv, 2);
     if (level == NULL) {
         return JS_FALSE;
     }
-
-    new_w = prv_arg_int(ctx, argc, argv, 0, 0);
-    new_h = prv_arg_int(ctx, argc, argv, 1, 0);
 
     if (new_w <= 0 || new_h <= 0 || new_w > CONSOLE_MAX_MAP_SIZE || new_h > CONSOLE_MAX_MAP_SIZE) {
         return JS_FALSE;
@@ -912,11 +965,13 @@ static JSValue js_map_add_layer(JSContext *ctx, JSValueConst this_val, int argc,
     dtr_map_level_t *level;
     dtr_map_layer_t *new_layers;
     dtr_map_layer_t *layer;
-    const char      *name;
+    char             name[sizeof(((dtr_map_layer_t *)0)->name)];
+    bool             has_name;
 
     (void)this_val;
-    con   = dtr_api_get_console(ctx);
-    level = prv_get_level(ctx, argc, argv, 1);
+    con      = dtr_api_get_console(ctx);
+    has_name = prv_arg_name(ctx, argc, argv, 0, name, sizeof(name));
+    level    = prv_get_level(ctx, argc, argv, 1);
     if (level == NULL) {
         return JS_NewInt32(ctx, -1);
     }
@@ -949,13 +1004,8 @@ static JSValue js_map_add_layer(JSContext *ctx, JSValueConst this_val, int argc,
         return JS_NewInt32(ctx, -1);
     }
 
-    name = NULL;
-    if (argc >= 1 && JS_IsString(argv[0])) {
-        name = prv_arg_str(ctx, argv[0]);
-    }
-    if (name != NULL) {
+    if (has_name) {
         SDL_strlcpy(layer->name, name, sizeof(layer->name));
-        JS_FreeCString(ctx, name);
     } else {
         SDL_snprintf(layer->name, sizeof(layer->name), "Layer %d", level->layer_count + 1);
     }
@@ -982,12 +1032,12 @@ js_map_remove_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     }
 
     con   = dtr_api_get_console(ctx);
+    idx   = prv_arg_int(ctx, argc, argv, 0, -1);
     level = prv_get_level(ctx, argc, argv, 1);
     if (level == NULL) {
         return JS_FALSE;
     }
 
-    idx = prv_arg_int(ctx, argc, argv, 0, -1);
     if (idx < 0 || idx >= level->layer_count) {
         return JS_FALSE;
     }
@@ -1027,33 +1077,19 @@ js_map_rename_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 {
     dtr_map_level_t *level;
     int32_t          idx;
-    const char      *name;
+    char             name[sizeof(((dtr_map_layer_t *)0)->name)];
 
     (void)this_val;
-    if (argc < 2) {
+    idx = prv_arg_int(ctx, argc, argv, 0, -1);
+    if (!prv_arg_name(ctx, argc, argv, 1, name, sizeof(name))) {
         return JS_FALSE;
     }
 
     level = prv_get_level(ctx, argc, argv, 2);
-    if (level == NULL) {
-        return JS_FALSE;
-    }
-
-    idx = prv_arg_int(ctx, argc, argv, 0, -1);
-    if (idx < 0 || idx >= level->layer_count) {
-        return JS_FALSE;
-    }
-
-    if (!JS_IsString(argv[1])) {
-        return JS_FALSE;
-    }
-
-    name = prv_arg_str(ctx, argv[1]);
-    if (name == NULL) {
+    if (level == NULL || idx < 0 || idx >= level->layer_count) {
         return JS_FALSE;
     }
     SDL_strlcpy(level->layers[idx].name, name, sizeof(level->layers[idx].name));
-    JS_FreeCString(ctx, name);
 
     return JS_TRUE;
 }
@@ -1142,10 +1178,12 @@ js_map_add_object_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     dtr_map_level_t *level;
     dtr_map_layer_t *new_layers;
     dtr_map_layer_t *layer;
-    const char      *name;
+    char             name[sizeof(((dtr_map_layer_t *)0)->name)];
+    bool             has_name;
 
     (void)this_val;
-    level = prv_get_level(ctx, argc, argv, 1);
+    has_name = prv_arg_name(ctx, argc, argv, 0, name, sizeof(name));
+    level    = prv_get_level(ctx, argc, argv, 1);
     if (level == NULL) {
         return JS_NewInt32(ctx, -1);
     }
@@ -1167,13 +1205,8 @@ js_map_add_object_layer(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     layer->width         = level->width;
     layer->height        = level->height;
 
-    name = NULL;
-    if (argc >= 1 && JS_IsString(argv[0])) {
-        name = prv_arg_str(ctx, argv[0]);
-    }
-    if (name != NULL) {
+    if (has_name) {
         SDL_strlcpy(layer->name, name, sizeof(layer->name));
-        JS_FreeCString(ctx, name);
     } else {
         SDL_snprintf(layer->name, sizeof(layer->name), "Objects %d", level->layer_count + 1);
     }
@@ -1193,12 +1226,12 @@ js_map_layer_type(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     int32_t          idx;
 
     (void)this_val;
+    idx   = prv_arg_int(ctx, argc, argv, 0, 0);
     level = prv_get_level(ctx, argc, argv, 1);
     if (level == NULL) {
         return JS_NewString(ctx, "");
     }
 
-    idx = prv_arg_int(ctx, argc, argv, 0, 0);
     if (idx < 0 || idx >= level->layer_count) {
         return JS_NewString(ctx, "");
     }
@@ -1222,12 +1255,12 @@ js_map_layer_objects(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     JSValue          arr;
 
     (void)this_val;
+    idx   = prv_arg_int(ctx, argc, argv, 0, 0);
     level = prv_get_level(ctx, argc, argv, 1);
     if (level == NULL) {
         return JS_NewArray(ctx);
     }
 
-    idx = prv_arg_int(ctx, argc, argv, 0, 0);
     if (idx < 0 || idx >= level->layer_count) {
         return JS_NewArray(ctx);
     }
@@ -1406,13 +1439,14 @@ js_map_add_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     prv_read_obj_fields(ctx, argv[1], &fields);
     prv_read_obj_props(ctx, argv[1], &fields);
 
+    lay_idx = prv_arg_int(ctx, argc, argv, 0, -1);
+
     level = prv_get_level(ctx, argc, argv, 2);
     if (level == NULL) {
         prv_free_fields_props(ctx, &fields);
         return JS_NewInt32(ctx, -1);
     }
 
-    lay_idx = prv_arg_int(ctx, argc, argv, 0, -1);
     if (lay_idx < 0 || lay_idx >= level->layer_count) {
         prv_free_fields_props(ctx, &fields);
         return JS_NewInt32(ctx, -1);
@@ -1463,19 +1497,20 @@ js_map_remove_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
         return JS_FALSE;
     }
 
-    con   = dtr_api_get_console(ctx);
+    con     = dtr_api_get_console(ctx);
+    lay_idx = prv_arg_int(ctx, argc, argv, 0, -1);
+    obj_idx = prv_arg_int(ctx, argc, argv, 1, -1);
+
     level = prv_get_level(ctx, argc, argv, 2);
     if (level == NULL) {
         return JS_FALSE;
     }
 
-    lay_idx = prv_arg_int(ctx, argc, argv, 0, -1);
     if (lay_idx < 0 || lay_idx >= level->layer_count) {
         return JS_FALSE;
     }
 
-    layer   = &level->layers[lay_idx];
-    obj_idx = prv_arg_int(ctx, argc, argv, 1, -1);
+    layer = &level->layers[lay_idx];
     if (obj_idx < 0 || obj_idx >= layer->object_count) {
         return JS_FALSE;
     }
@@ -1522,20 +1557,21 @@ js_map_set_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     prv_read_obj_fields(ctx, argv[2], &fields);
     prv_read_obj_props(ctx, argv[2], &fields);
 
+    lay_idx = prv_arg_int(ctx, argc, argv, 0, -1);
+    obj_idx = prv_arg_int(ctx, argc, argv, 1, -1);
+
     level = prv_get_level(ctx, argc, argv, 3);
     if (level == NULL) {
         prv_free_fields_props(ctx, &fields);
         return JS_FALSE;
     }
 
-    lay_idx = prv_arg_int(ctx, argc, argv, 0, -1);
     if (lay_idx < 0 || lay_idx >= level->layer_count) {
         prv_free_fields_props(ctx, &fields);
         return JS_FALSE;
     }
 
-    layer   = &level->layers[lay_idx];
-    obj_idx = prv_arg_int(ctx, argc, argv, 1, -1);
+    layer = &level->layers[lay_idx];
     if (obj_idx < 0 || obj_idx >= layer->object_count) {
         prv_free_fields_props(ctx, &fields);
         return JS_FALSE;
