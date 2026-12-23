@@ -8,6 +8,10 @@
   never true, though `pad.btn` was. A trigger is also held from the frame it is pulled in,
   where it was a frame late. It goes down past half way and up below 0.4, so one held near
   half way is not pressed over and over.
+- **`pad.axis` keeps to the dead zone in every frame.** In a frame where a stick had moved
+  it gave the stick's own value, so one that drifts at rest was not at 0, and
+  pressed an `input` action with a `threshold` of 0. A new `pad.setDeadzone` counts at once
+  too, also for a stick that is held still.
 - **The error screen shows the line an error is on.** It has a place for it at the top
   right, which stayed empty; the text that Ctrl+C copies starts with the line too.
 
