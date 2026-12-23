@@ -1,0 +1,182 @@
+# Controls for games: design and order of work
+
+Status: **proposed**, December 2026. Nothing is built yet.
+
+The aim: a game gets the editor's buttons, lists, sliders and pop-ups by importing
+them, and a player can use them with a gamepad, the keyboard, the mouse or a
+finger.
+
+```ts
+import * as kit from "@dithrkit/sdk/uikit";
+```
+
+Today every example builds its own menus, and none of them can be used with a
+gamepad except by the keys the game reads itself.
+
+## 1. What there is now
+
+- **The engine's `ui` namespace** lays out rectangles (`ui.rect`, `ui.hsplit`,
+  `ui.layout`, …), tells a game whether the mouse pressed one (`ui.press`), and
+  edits a line of text (`ui.textField`). It draws only `ui.panel`, and it has no
+  focus: nothing moves from control to control with keys or a pad.
+- **The editor's kit** (`packages/editor/src/uikit/`, about 3000 lines in 15
+  files) is written on `ui` and draws everything: buttons, toggles, choices,
+  tick boxes, steppers, sliders, fields, lists, tabs, menus, panes, pop-ups and
+  questions, scroll areas and tips. It imports nothing from the rest of the
+  editor and calls only what a game has too (`gfx`, `sys`, `key`, `mouse`,
+  `ui`): its header says it is kept so "that the kit can be given to games
+  later". It already type-checks under the `strict` settings a new game's
+  `tsconfig.json` uses.
+- **Its focus is the keyboard's.** A field, a slider or a stepper takes the keys
+  when it is pressed, and a question moves between its answers with the arrows
+  and Tab. Nothing moves focus from one button to the next.
+- **Its colours** are roles (`back`, `panel`, `raised`, `text`, `focus`, …) that
+  name the editor's own palette slots, from 17 up. A game's palette has
+  nothing at those slots.
+- **The examples hand-make their menus:**
+    - Gravebell: the CONTINUE / NEW GAME lines on the title, and a PAUSED box with
+      nothing to choose.
+    - Cinderdeep: a title with a seed field, START and MUSIC, and the pack (300
+      lines of its own list).
+    - Lamplighter: "Press Z" and PAUSED.
+
+    Code that two carts share is copied between them (`touchstick.ts`).
+
+## 2. How a game gets the kit
+
+- **The kit moves into the SDK**, to `packages/sdk/uikit/`, as TypeScript, and
+  the SDK exports it as `@dithrkit/sdk/uikit`. `dithrkit build` bundles it into
+  the game with esbuild, as it bundles the game's own files.
+- **The editor imports it from there.** There is one copy. A test checks that
+  nothing in the kit imports from outside its folder.
+- **Nothing changes in the engine, the JS API or the cart format.** The kit is
+  code in the game, like any other module. A project uses the kit of the SDK it
+  has installed, so a new kit reaches a game only when its maker updates the
+  SDK. A change that breaks a game is listed under "Migrating" in the
+  CHANGELOG, as SDK changes are.
+- **It costs what it uses.** esbuild leaves out what a game doesn't import. The
+  title and the pause menu in the pictures below add 9 KB to Gravebell's
+  minified code (53 KB to 62 KB).
+
+## 3. Moving focus with a pad
+
+A game turns it on: `kit.begin({ nav: true })`. The editor doesn't, and keeps its
+keys as they are.
+
+1. **Each frame the kit notes every control that can take focus**: its id, its
+   rect, and the layer it is on (the screen, a pop-up, a menu).
+2. **A direction moves focus to the nearest control that way** on the top layer.
+   Nearest is measured along the direction, with the distance to the side
+   counted twice, so focus goes to the button below and not to one below and
+   far to the right. Where there is none, focus stays. It doesn't wrap: a
+   menu laid out in two directions would wrap to surprising places.
+3. **Controls that use the sideways keys keep them.** A slider, a choice, a
+   stepper and tabs change their value with left and right; up and down leave
+   them. A list moves between its rows with up and down, and leaves at its
+   first and last.
+4. **Confirm presses the control that has focus**: it presses a button, turns a
+   toggle over, picks a list's row. **Back** closes the top pop-up or menu. With
+   none open, `kit.back()` is true for that frame, and the game decides what it
+   means (unpause, leave a screen).
+5. **Held, a direction repeats**, after a pause, as the editor's steppers do. A
+   stick pushed more than halfway counts as a direction.
+6. **Where focus starts.** With nothing focused, the first control drawn on the
+   top layer gets focus, or the one the game names with `kit.setFocus(id)`. A
+   pop-up takes focus to its first control while it is open and gives it back
+   to the control that had it when it closes.
+7. **The ring shows when it matters.** Focus is drawn while the keys or a pad
+   were used last: the control lit as if the pointer were on it, with an edge in
+   the `focus` colour, as in the pictures. A mouse press or a touch hides it and
+   presses as now; the next key or button brings it back where it was.
+8. **The default inputs**:
+
+    | What    | Keys              | Gamepad           |
+    | ------- | ----------------- | ----------------- |
+    | Move    | Arrows            | D-pad, left stick |
+    | Confirm | Enter, Space, Z   | A                 |
+    | Back    | Esc, Backspace, X | B                 |
+
+    A game that has its own `input` actions names them instead:
+    `kit.navInput({ confirm: 'swing', back: 'tool' })`. The menus then use the
+    game's own keys, and follow them when the game changes them with `input.map`.
+
+9. **A game hears about it.** `kit.focusMoved()` is true on a frame when focus
+   moved, so the game can play its own sound for it. The kit plays none.
+
+## 4. Fitting a game's screen
+
+- **The game's font.** The kit draws in the font in use and measures with
+  `gfx.textWidth`, so it already follows `gfx.font`. To centre text in a control
+  it needs where the font's capitals sit, which is fixed now for the editor's
+  font. The kit gets a table for the built-in fonts, and `kit.setCaps(top, h)`
+  for a cart's own.
+- **Sizes.** `kit.size` (how tall a control is, its padding, the gaps) is
+  already one table. `kit.setSizes({ ... })` changes it for a game. The
+  editor's sizes suit 320×180 as they are: the pictures use them unchanged.
+- **Colours.** A game names its colours with `kit.setTheme`. It must give six
+  roles (`back`, `panel`, `raised`, `text`, `textDim`, `focus`), and each role
+  it leaves out takes the nearest of those (`over` and `held` from `raised`,
+  `edge` from `textDim`, and so on). The engine has no way to read a palette's
+  colour back, so the kit can't choose them itself.
+- **The shade under a pop-up** dims the whole screen, the game's status line
+  too (see the pause picture). A pop-up can be given `shade: false`, and the
+  game dims what it likes.
+
+## 5. Touch
+
+A finger reaches the kit as the mouse: SDL turns a touch into mouse events, and
+the kit asks `ui.press`, which reads the mouse. PR 2 checks this on the native
+player and on the web player in a phone-sized page. If a tap doesn't reach the
+mouse in one of them, the kit reads `touch` itself; the engine stays as it is.
+
+## 6. In the examples
+
+- **Gravebell**: the title's lines become a row of buttons, and the pause box
+  gets RESUME, MUSIC, SOUND, CONTROLS and QUIT TO TITLE.
+- **Cinderdeep**: the title (seed field, START, MUSIC) and the pack, which
+  becomes the kit's list.
+- **Lamplighter** stays as it is: "Press Z" and PAUSED are all it needs.
+
+![Gravebell's pause menu drawn by the kit](uikit-design/pause.png)
+
+_Gravebell paused, with the kit, at 320×180 and the kit's sizes as they are.
+RESUME has focus. MUSIC is a choice and SOUND a slider of pips; left and right
+change them._
+
+![Gravebell's title drawn by the kit](uikit-design/title.png)
+
+_The title, with its lines as a row of buttons: left and right move between them._
+
+Both pictures are the real kit drawn in a copy of Gravebell. Focus is drawn by
+hand in them, since nothing moves it yet.
+
+## 7. Not in this plan
+
+- **Typing with a pad.** A field still needs a keyboard: there is no on-screen
+  keyboard. Cinderdeep's seed field stays a keyboard's.
+- **Laying controls out.** The game places each control, as the editor does,
+  with its own numbers or with `ui.layout`.
+- **Sounds and motion** when focus moves or a button is pressed. The game adds
+  them (`kit.focusMoved()`).
+- **A theme from the palette.** The engine can't read a colour back (section 4).
+- **The engine's `ui` namespace** doesn't change, and doesn't get focus of its
+  own.
+
+## 8. Order of work
+
+One PR each, each opened after the one before is merged:
+
+1. **The kit moves into the SDK** (section 2). The editor imports it from
+   there, `@dithrkit/sdk/uikit` is exported, and an SDK test makes a project
+   that imports it, type-checks it and builds it. The editor doesn't change.
+2. **Focus with a pad** (sections 3 and 5), with tests in `tests/js/` that move
+   focus through a frame of controls by key and by pad button, and the touch
+   check.
+3. **Fitting a game's screen** (section 4): caps for each built-in font,
+   `setSizes`, the roles a game must give, `shade: false`.
+4. **The examples** (section 6), with lint and type checks, and pictures in the
+   PR. Gravebell's waiting playtest fixes go in before it, since both change
+   its `main.ts`.
+5. **The docs**: `docs/uikit.md`, with a pause menu to copy, a line in the
+   README and in `docs/getting-started.md`, and the roadmap. The `create`
+   template stays as it is: a menu in it would be code every new game deletes.
