@@ -328,6 +328,8 @@ if (NOT EMSCRIPTEN)
                 DTR_TEST_PART=${_part}
                 EDITOR_UI_BUNDLE="${_editor_ui_dir}/main.js"
                 EDITOR_UI_EDITOR_DIR="${_part_dir}/editor"
+                EDITOR_UI_INPUT="${_part_dir}/input.txt"
+                EDITOR_UI_REQUESTS="${_part_dir}/requests.txt"
                 EDITOR_UI_CART_DIR="${_part_dir}/cart"
                 EDITOR_UI_EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples/lamplighter"
                 DTR_CARTS_DIR="${PROJECT_SOURCE_DIR}/tests/carts"

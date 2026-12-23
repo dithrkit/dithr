@@ -3656,7 +3656,7 @@ static void test_cart_page_export(void)
 {
     static const char hello[] =
         "{\"reply\":{\"hello\":[\"export\",\"can-export\",\"show\",\"try\"]}}\n";
-    static const char           asked[] = "test_editor_ui_requests.txt";
+    static const char           asked[] = EDITOR_UI_REQUESTS;
     const char                 *shown   = "cartPage.cartExportShown()";
     const char                 *cart    = "cartPage.cartExportShown().split('|')[0]";
     const char                 *web     = "cartPage.cartExportShown().split('|')[2]";
@@ -3688,7 +3688,7 @@ static void test_cart_page_export(void)
     DTR_ASSERT_EQ_STR(prv_written(output), "");
 
     // dithrkit dev says what it can be asked for: the line goes
-    input = fopen("test_editor_ui_input.txt", "w+b");
+    input = fopen(EDITOR_UI_INPUT, "w+b");
     DTR_ASSERT_NOT_NULL(input);
     DTR_ASSERT(fputs(hello, input) >= 0);
     rewind(input);
@@ -3851,7 +3851,7 @@ static void test_cart_page_export(void)
     dtr_host_destroy(host);
     (void)fclose(input);
     (void)fclose(output);
-    (void)SDL_RemovePath("test_editor_ui_input.txt");
+    (void)SDL_RemovePath(EDITOR_UI_INPUT);
     (void)SDL_RemovePath(asked);
     DTR_PASS();
 }
@@ -6876,7 +6876,7 @@ static void test_console_panel(void)
                       "game:warning:careful");
 
     // Type errors from dithrkit, drawn in red in the panel
-    input = fopen("test_editor_ui_input.txt", "w+b");
+    input = fopen(EDITOR_UI_INPUT, "w+b");
     DTR_ASSERT_NOT_NULL(input);
     DTR_ASSERT(fputs(types, input) >= 0);
     rewind(input);
@@ -6971,7 +6971,7 @@ static void test_console_panel(void)
 
     dtr_host_destroy(host);
     (void)fclose(input);
-    (void)SDL_RemovePath("test_editor_ui_input.txt");
+    (void)SDL_RemovePath(EDITOR_UI_INPUT);
     (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/dist/main.js");
     DTR_PASS();
 }
@@ -14681,7 +14681,7 @@ static void test_limits_cart_file(void)
     DTR_ASSERT_NOT_NULL(host);
     editor = dtr_host_main(host);
     prv_host_frames(host, 2);
-    output = fopen("test_editor_ui_requests.txt", "w+b");
+    output = fopen(EDITOR_UI_REQUESTS, "w+b");
     DTR_ASSERT_NOT_NULL(output);
     dtr_host_ask_on(host, output);
 
@@ -14691,7 +14691,7 @@ static void test_limits_cart_file(void)
 
     // With it, the editor asks at once; the cartridge picture is the count, and 3.72 of 4 MiB
     // is amber and a problem
-    input = fopen("test_editor_ui_input.txt", "w+b");
+    input = fopen(EDITOR_UI_INPUT, "w+b");
     DTR_ASSERT_NOT_NULL(input);
     DTR_ASSERT(fputs(hello, input) >= 0);
     rewind(input);
@@ -14736,8 +14736,8 @@ static void test_limits_cart_file(void)
     dtr_host_destroy(host);
     (void)fclose(input);
     (void)fclose(output);
-    (void)SDL_RemovePath("test_editor_ui_input.txt");
-    (void)SDL_RemovePath("test_editor_ui_requests.txt");
+    (void)SDL_RemovePath(EDITOR_UI_INPUT);
+    (void)SDL_RemovePath(EDITOR_UI_REQUESTS);
     DTR_PASS();
 }
 
