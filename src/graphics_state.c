@@ -62,20 +62,31 @@ void dtr_gfx_camera(dtr_graphics_t *gfx, int32_t x, int32_t y)
     gfx->camera_y = y;
 }
 
+void dtr_gfx_camera_set(dtr_graphics_t *gfx, int32_t x, int32_t y)
+{
+    dtr_gfx_camera(gfx, x, y);
+    // Put back at the pixel it was on, as with what cam.get gave, it keeps its place between
+    // the pixels: without it a slow follow never gets off that pixel
+    if ((int32_t)gfx->follow_x != x) {
+        gfx->follow_x = (double)x;
+    }
+    if ((int32_t)gfx->follow_y != y) {
+        gfx->follow_y = (double)y;
+    }
+}
+
 /**
  * \brief           One axis of dtr_gfx_camera_follow
  * \param[in,out]   exact: Where the axis is between the pixels
- * \param[in]       cam: The camera's pixel: if something else moved it, it is followed from there
  * \return          The pixel to put the camera at
  */
-static int32_t prv_follow(double *exact, int32_t cam, double target, double speed)
+static int32_t prv_follow(double *exact, double target, double speed)
 {
     double pos;
 
-    pos = (int32_t)*exact == cam ? *exact : (double)cam;
-    pos += (target - pos) * speed;
+    pos = *exact + (target - *exact) * speed;
     if (!isfinite(pos)) {
-        return cam;
+        return (int32_t)*exact;
     }
     // The way left gets shorter for ever: the last half pixel is taken at once
     if (speed > 0.0 && fabs(target - pos) < 0.5) {
@@ -88,8 +99,8 @@ static int32_t prv_follow(double *exact, int32_t cam, double target, double spee
 
 void dtr_gfx_camera_follow(dtr_graphics_t *gfx, double tx, double ty, double speed)
 {
-    gfx->camera_x = prv_follow(&gfx->follow_x, gfx->camera_x, tx, speed);
-    gfx->camera_y = prv_follow(&gfx->follow_y, gfx->camera_y, ty, speed);
+    gfx->camera_x = prv_follow(&gfx->follow_x, tx, speed);
+    gfx->camera_y = prv_follow(&gfx->follow_y, ty, speed);
 }
 
 void dtr_gfx_clip(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t w, int32_t h)

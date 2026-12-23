@@ -1409,6 +1409,182 @@ static void test_tween_finished_promise_resolves_before_reuse(void)
     DTR_PASS();
 }
 
+static char s_log_seen[1024];
+
+static void SDLCALL prv_keep_log(void           *userdata,
+                                 int             category,
+                                 SDL_LogPriority prio,
+                                 const char     *msg)
+{
+    (void)userdata;
+    (void)category;
+    (void)prio;
+    SDL_strlcat(s_log_seen, msg, sizeof(s_log_seen));
+}
+
+/** A tween with no room has a Promise too, resolved already: a game that waits for it goes on */
+static void test_tween_refused_has_a_promise(void)
+{
+    static const char SETUP[] =
+        "var two = [{from:0,to:1,dur:100},{from:1,to:2,dur:100}];"
+        // Seven steps that are soon over, and one that keeps their slots
+        "var eight = Array(8).fill().map((_, i) => ({from:0,to:1,dur:i < 7 ? 0.1 : 100}));"
+        "var went = 0;"
+        "var tweens = " PRV_XSTR(
+            CONSOLE_MAX_TWEENS) ";"
+                                "var seqs = " PRV_XSTR(
+                                    CONSOLE_MAX_TWEEN_SEQS) ";"
+                                                            "function fill(count, make) {"
+                                                            "  for (let i = 0; i < count; i++) "
+                                                            "make().done.catch(() => {});"
+                                                            "}"
+                                                            "function finishedSteps(count) {"
+                                                            "  fill(count, () => "
+                                                            "tween.sequence(eight));"
+                                                            "  tween.tick(1);"
+                                                            "}";
+    static const char NO_TWEEN[] = "no room among the " PRV_XSTR(CONSOLE_MAX_TWEENS) " tweens";
+    static const char NO_SEQ[] =
+        "all " PRV_XSTR(CONSOLE_MAX_TWEEN_SEQS) " sequences and parallels are running";
+    static const struct {
+        const char *fill;
+        const char *call;
+        const char *said; /**< Which ran out, or NULL for nothing to warn of */
+    } CASES[] = {
+        {"fill(tweens, () => tween.start(0, 1, 100))", "tween.start(0, 1, 1)", NO_TWEEN},
+        {"fill(tweens - 1, () => tween.start(0, 1, 100))", "tween.sequence(two)", NO_TWEEN},
+        {"fill(tweens - 1, () => tween.start(0, 1, 100))", "tween.parallel(two)", NO_TWEEN},
+        {"fill(seqs, () => tween.sequence(two))", "tween.sequence(two)", NO_SEQ},
+        {"fill(seqs, () => tween.parallel(two))", "tween.parallel(two)", NO_SEQ},
+        // Far fewer run than the pool holds, and still it is the pool that is full
+        {"finishedSteps(seqs); fill(tweens - seqs * 8, () => tween.start(0, 1, 100))",
+         "tween.start(0, 1, 1)",
+         NO_TWEEN},
+        {"finishedSteps(seqs - 1); fill(tweens - (seqs - 1) * 8, () => tween.start(0, 1, 100))",
+         "tween.sequence(two)",
+         NO_TWEEN},
+        // Nothing to run is no mistake to warn of
+        {"0", "tween.sequence([])", NULL},
+        {"0", "tween.parallel([])", NULL},
+        {"0", "tween.sequence()", NULL},
+        {"0", "tween.parallel(undefined)", NULL},
+    };
+    SDL_LogOutputFunction old_fn;
+    void                 *old_data;
+
+    SDL_GetLogOutputFunction(&old_fn, &old_data);
+    for (size_t idx = 0; idx < SDL_arraysize(CASES); ++idx) {
+        test_ctx_t *tc = prv_setup();
+        char        code[256];
+        int32_t     refused;
+        int32_t     running;
+
+        prv_register(tc, dtr_tween_api_register);
+        prv_eval_void(tc, SETUP);
+        prv_eval_void(tc, CASES[idx].fill);
+        DTR_ASSERT(!tc->con.tween.warned);
+        SDL_snprintf(code,
+                     sizeof(code),
+                     "var h = %s; h.done.then(() => { went++; }); h.id",
+                     CASES[idx].call);
+        s_log_seen[0] = '\0';
+        SDL_SetLogOutputFunction(prv_keep_log, NULL);
+        refused = prv_eval_i32(tc, code);
+        SDL_SetLogOutputFunction(old_fn, old_data);
+        DTR_ASSERT_EQ_INT(refused, -1);
+        dtr_runtime_drain_jobs(tc->rt);
+        DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "went"), 1);
+        DTR_ASSERT(tc->con.tween.warned == (CASES[idx].said != NULL));
+        if (CASES[idx].said != NULL) {
+            DTR_ASSERT(SDL_strstr(s_log_seen, CASES[idx].said) != NULL);
+        }
+        // The usage goes past the limit when it was the pool that ran out, and only then
+        DTR_ASSERT((tc->con.usage.counts[DTR_USAGE_TWEENS].most > (double)CONSOLE_MAX_TWEENS) ==
+                   (CASES[idx].said == NO_TWEEN));
+        // It is no tween: over, with the value that is given for one that is no more
+        DTR_ASSERT(prv_eval_bool(
+            tc, "tween.done(h) && tween.val(h, 7) === 7 && tween.vals(h).length === 0"));
+        // and cancelling it leaves those that run
+        running = dtr_tween_running(&tc->con.tween);
+        prv_eval_void(tc, "tween.cancel(h)");
+        DTR_ASSERT_EQ_INT(dtr_tween_running(&tc->con.tween), running);
+        prv_eval_void(tc, "tween.cancelAll()");
+        dtr_runtime_drain_jobs(tc->rt);
+        prv_teardown(tc);
+    }
+    DTR_PASS();
+}
+
+/** val, done and cancel take a sequence as they take a tween */
+static void test_tween_functions_take_a_sequence(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_tween_api_register);
+    prv_eval_void(tc,
+                  "var ends = [];"
+                  "var s = tween.sequence([{from:0,to:10,dur:1},{from:10,to:50,dur:1}]);"
+                  "s.done.then(() => ends.push('done'), () => ends.push('cancelled'));"
+                  "tween.tick(0.5)");
+    DTR_ASSERT(prv_eval_bool(tc, "!tween.done(s) && tween.val(s, -1) === 5"));
+    // By its number too, as a tween
+    DTR_ASSERT(prv_eval_bool(tc, "!tween.done(s.id) && tween.val(s.id, -1) === 5"));
+    prv_eval_void(tc, "tween.tick(1)");
+    DTR_ASSERT(prv_eval_bool(tc, "!tween.done(s) && tween.val(s, -1) === 30"));
+    prv_eval_void(tc, "tween.tick(1)");
+    DTR_ASSERT(prv_eval_bool(tc, "tween.done(s) && tween.val(s, -1) === 50"));
+    dtr_runtime_drain_jobs(tc->rt);
+    DTR_ASSERT(prv_eval_bool(tc, "ends.join() === 'done'"));
+
+    // Cancelled: its Promise is rejected once, it reads as gone, and the others run on
+    prv_eval_void(tc,
+                  "ends = [];"
+                  "var other = tween.start(3, 4, 100); other.done.catch(() => {});"
+                  "s = tween.sequence([{from:0,to:10,dur:1},{from:10,to:50,dur:1}]);"
+                  "s.done.then(() => ends.push('done'), () => ends.push('cancelled'));"
+                  "tween.tick(0.5); tween.cancel(s); tween.cancel(s)");
+    dtr_runtime_drain_jobs(tc->rt);
+    DTR_ASSERT(prv_eval_bool(tc, "ends.join() === 'cancelled'"));
+    DTR_ASSERT(prv_eval_bool(tc, "tween.done(s) && tween.val(s, -1) === -1"));
+    DTR_ASSERT(prv_eval_bool(tc, "!tween.done(other)"));
+    DTR_ASSERT_EQ_INT(dtr_tween_running(&tc->con.tween), 1);
+    prv_eval_void(tc, "tween.cancelAll()");
+    dtr_runtime_drain_jobs(tc->rt);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+/** Every step of a parallel can be read, in the order they were given */
+static void test_tween_vals(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_tween_api_register);
+    prv_eval_void(tc,
+                  "var p = tween.parallel([{from:0,to:10,dur:1},{from:0,to:100,dur:2},"
+                  "  {from:5,to:5,dur:4}]);"
+                  "p.done.catch(() => {});"
+                  "var s = tween.sequence([{from:0,to:10,dur:1},{from:10,to:50,dur:1}]);"
+                  "s.done.catch(() => {});"
+                  "var t = tween.start(0, 8, 1); t.done.catch(() => {});"
+                  "tween.tick(0.5)");
+    DTR_ASSERT(prv_eval_bool(tc, "tween.vals(p).join() === '5,25,5'"));
+    DTR_ASSERT(prv_eval_bool(tc, "tween.vals(s).join() === '5,10'"));
+    DTR_ASSERT(prv_eval_bool(tc, "tween.vals(t).join() === '4'"));
+    prv_eval_void(tc, "tween.tick(1)");
+    // The first is at its end, and stays there while the others go on
+    DTR_ASSERT(prv_eval_bool(tc, "tween.vals(p).join() === '10,75,5' && !tween.done(p)"));
+    prv_eval_void(tc, "tween.tick(10)");
+    DTR_ASSERT(prv_eval_bool(tc, "tween.vals(p).join() === '10,100,5' && tween.done(p)"));
+    prv_eval_void(tc, "tween.cancel(p)");
+    DTR_ASSERT(prv_eval_bool(tc, "tween.vals(p).length === 0"));
+    DTR_ASSERT(prv_eval_bool(tc, "tween.vals().length === 0 && tween.vals(-1).length === 0"));
+    prv_eval_void(tc, "tween.cancelAll()");
+    dtr_runtime_drain_jobs(tc->rt);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_tween_full_pool_warns(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -1516,11 +1692,11 @@ static void test_tween_sequence_invalid(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_tween_api_register);
-    // empty array → failure, done is undefined
+    // empty array → nothing to run: no tween, and a Promise all the same
     DTR_ASSERT(prv_eval_bool(tc,
                              "(function(){"
                              "  var h = tween.sequence([]);"
-                             "  return h.done === undefined;"
+                             "  return h.id === -1 && h.done instanceof Promise;"
                              "})()"));
     prv_teardown(tc);
     DTR_PASS();
@@ -1550,11 +1726,11 @@ static void test_tween_parallel_empty(void)
     test_ctx_t *tc = prv_setup();
 
     prv_register(tc, dtr_tween_api_register);
-    // empty array → count<=0 guard fires, done is undefined
+    // empty array → nothing to run: no tween, and a Promise all the same
     DTR_ASSERT(prv_eval_bool(tc,
                              "(function(){"
                              "  var h = tween.parallel([]);"
-                             "  return h.done === undefined;"
+                             "  return h.id === -1 && h.done instanceof Promise;"
                              "})()"));
     prv_teardown(tc);
     DTR_PASS();
@@ -3877,6 +4053,9 @@ int main(void)
     DTR_RUN_TEST(test_tween_sequential_never_runs_out);
     DTR_RUN_TEST(test_tween_stale_handle_is_not_the_new_tween);
     DTR_RUN_TEST(test_tween_full_pool_warns);
+    DTR_RUN_TEST(test_tween_refused_has_a_promise);
+    DTR_RUN_TEST(test_tween_functions_take_a_sequence);
+    DTR_RUN_TEST(test_tween_vals);
     DTR_RUN_TEST(test_tween_stale_sequence_handle);
     DTR_RUN_TEST(test_tween_finished_promise_resolves_before_reuse);
     DTR_RUN_TEST(test_tween_sequence_invalid);

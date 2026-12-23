@@ -229,7 +229,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'scale?: number',
                                 ],
                                 gives: 'void',
-                                text: 'Print text at x, y, or at the text cursor when both are left out. `scale` is a whole number from 1 to 16, default 1: each font pixel is drawn as `scale` by `scale` pixels, and the letters and lines are spaced that much further apart. Throws a RangeError for any other scale.',
+                                text: "Print text at x, y. Where one of them is left out, it is the text cursor's. `scale` is a whole number from 1 to 16, default 1: each font pixel is drawn as `scale` by `scale` pixels, and the letters and lines are spaced that much further apart. Throws a RangeError for any other scale.",
                             },
                         ],
                         text: '',
@@ -753,7 +753,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: [],
                                 gives: 'void',
-                                text: 'Start a list of sprites to draw by layer. The `dl` functions put sprites in it, and `dlEnd` draws them. It has room for 1024: more are left out.',
+                                text: 'Start a list of sprites to draw by layer. The `dl` functions put sprites in it, and `dlEnd` draws them.',
                             },
                         ],
                         text: '',
@@ -891,7 +891,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'layer?: number',
                                     'slot?: number',
                                 ],
-                                gives: 'number',
+                                gives: 'number | undefined',
                                 text: 'The tile in a cell, counted in tiles from the top left. 0 is an empty cell, and 1 is sprite 0. `layer` is 0, the first, unless given. Outside the map, or on a layer of objects, it gives undefined.',
                             },
                         ],
@@ -2897,7 +2897,9 @@ export const API_TEXT: Record<string, ApiPart> = {
                         name: 'limit',
                         ways: [
                             {
-                                args: ['key: string'],
+                                args: [
+                                    'key: "fb_width" | "fb_height" | "palette_size" | "max_sprites" | "max_maps" | "max_map_size" | "max_map_layers" | "max_map_objects" | "max_fonts" | "max_font_size" | "max_channels" | "max_draw_cmds" | "max_tweens" | "max_particles" | "max_save_keys" | "max_save_value" | "js_heap_mb" | "js_stack_kb" | "targetFps"',
+                                ],
                                 gives: 'number',
                                 text: 'One of dithr\'s limits, such as `"max_sprites"`, `"max_maps"`, `"max_map_size"`, `"max_map_layers"`, `"max_map_objects"`, `"max_fonts"`, `"palette_size"`, or one that `usage` counts: `"max_draw_cmds"`, `"max_tweens"`, `"max_particles"`, `"max_save_keys"` or `"max_save_value"`.',
                             },
@@ -3331,7 +3333,7 @@ export const API_TEXT: Record<string, ApiPart> = {
         ],
     },
     tween: {
-        text: 'Numbers that go from one value to another over time. Call `tween.tick(dt)` once in each `_update`. There are 256 at once; past that `start` gives an id of -1.',
+        text: 'Numbers that go from one value to another over time. Call `tween.tick(dt)` once in each `_update`. There are 256 at once, and 16 sequences and parallels. One past that does not start: its id is -1, and it counts as done at once.',
         groups: [
             {
                 title: '',
@@ -3373,7 +3375,18 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'defaultVal?: number',
                                 ],
                                 gives: 'number',
-                                text: 'The number a tween is at now. `defaultVal`, 0 unless given, is for a tween that is no more.',
+                                text: 'The number a tween is at now, or the step that a sequence is at. For a parallel, use `vals`. `defaultVal`, 0 unless given, is for a tween that is no more.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'vals',
+                        ways: [
+                            {
+                                args: ['handle_or_id: DithrTweenHandle | number'],
+                                gives: 'number[]',
+                                text: 'The numbers that all the steps of a parallel or a sequence are at, in the order they were given: `const [x, y] = tween.vals(move)`. An empty list for one that is no more.',
                             },
                         ],
                         text: '',
@@ -3384,7 +3397,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['handle_or_id: DithrTweenHandle | number'],
                                 gives: 'boolean',
-                                text: 'Whether a tween has reached its end, or was canceled.',
+                                text: 'Whether a tween has reached its end, or was canceled. A sequence and a parallel have when all their steps have.',
                             },
                         ],
                         text: '',
@@ -3395,7 +3408,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['handle_or_id: DithrTweenHandle | number'],
                                 gives: 'void',
-                                text: 'Stop a tween. Its Promise is rejected.',
+                                text: 'Stop a tween, a sequence or a parallel. Its Promise is rejected.',
                             },
                         ],
                         text: '',
@@ -3422,7 +3435,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['steps: DithrTweenStepConfig[]'],
                                 gives: 'DithrTweenHandle',
-                                text: 'Run up to 8 tweens one after the other. Read the number with `seqVal`.',
+                                text: 'Run up to 8 tweens one after the other. Read the number with `val`.',
                             },
                         ],
                         text: '',
@@ -3433,7 +3446,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['steps: DithrTweenStepConfig[]'],
                                 gives: 'DithrTweenHandle',
-                                text: 'Run up to 8 tweens at the same time.',
+                                text: 'Run up to 8 tweens at the same time. Read the numbers with `vals`.',
                             },
                         ],
                         text: '',
@@ -3444,7 +3457,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['handle_or_id: DithrTweenHandle | number'],
                                 gives: 'number',
-                                text: 'The number a sequence is at now.',
+                                text: 'The same as `val`, which takes a sequence too.',
                             },
                         ],
                         text: '',
@@ -3455,7 +3468,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['handle_or_id: DithrTweenHandle | number'],
                                 gives: 'boolean',
-                                text: 'Whether a sequence has reached its end.',
+                                text: 'The same as `done`, which takes a sequence too.',
                             },
                         ],
                         text: '',
@@ -3466,7 +3479,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['handle_or_id: DithrTweenHandle | number'],
                                 gives: 'void',
-                                text: 'Stop a sequence.',
+                                text: 'The same as `cancel`, which takes a sequence too.',
                             },
                         ],
                         text: '',
@@ -3487,7 +3500,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['x: number', 'y: number'],
                                 gives: 'void',
-                                text: 'Put the place x, y at the top left of the screen, as `gfx.camera` does.',
+                                text: 'Put the place x, y at the top left of the screen, as `gfx.camera` does. `follow` goes on from there.',
                             },
                         ],
                         text: '',
@@ -3505,7 +3518,13 @@ export const API_TEXT: Record<string, ApiPart> = {
                     },
                     {
                         name: 'reset',
-                        ways: [{ args: [], gives: 'void', text: 'Put the camera back at 0, 0.' }],
+                        ways: [
+                            {
+                                args: [],
+                                gives: 'void',
+                                text: 'Put the camera back at 0, 0, to draw what does not move with the world, such as a score. `follow` still goes on from where it was: to start it from 0, 0, use `set`. A frame without a `follow` draws the world from 0, 0 then: `follow(0, 0, 0)` puts the camera back where it was.',
+                            },
+                        ],
                         text: '',
                     },
                     {
@@ -3514,7 +3533,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['tx: number', 'ty: number', 'speed?: number'],
                                 gives: 'void',
-                                text: 'Move the camera a part of the way to tx, ty. Call it in each `_update`. `speed` is that part, 0.1 unless given: 1 goes there at once.',
+                                text: 'Move the camera a part of the way to tx, ty, from where the last `follow` or `set` put it. Call it in each `_update`. `speed` is that part, 0.1 unless given: 1 goes there at once.',
                             },
                         ],
                         text: '',
@@ -3985,7 +4004,7 @@ export const API_TYPES: Record<string, ApiType> = {
         fields: [
             {
                 field: 'id: number',
-                text: 'Its number, which `tween.val` takes in place of the handle.',
+                text: 'Its number, which `tween.val` takes in place of the handle. -1 for one that did not start.',
             },
             {
                 field: 'done: Promise<void>',
@@ -4049,16 +4068,6 @@ export const API_TYPES: Record<string, ApiType> = {
             {
                 field: 'flags: number',
                 text: 'After the pattern: 0 goes on to the next, 1 does too and marks a loop start, 2 jumps back to the nearest loop start above (or pattern 0), 3 stops.',
-            },
-        ],
-    },
-    DithrUiGroup: {
-        text: 'Handle returned by ui.group() - call .end() when drawing is complete.',
-        fields: [
-            { field: 'rect: DithrRect', text: 'The rect this group was pushed with.' },
-            {
-                field: 'end(): void',
-                text: 'Pop the group (and restore clip if clip was requested).',
             },
         ],
     },

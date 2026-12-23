@@ -233,7 +233,8 @@ static void test_console_reload_roundtrip(void)
     char           js_path[1024];
     char           folder[256];
     const char    *src1 = "globalThis.__rl = 1;";
-    const char    *src2 = "globalThis.__rl = 2; gfx.font('sm'); gfx.pal(5, 6); gfx.palt(1, true);";
+    const char    *src2 = "globalThis.__rl = 2; gfx.font('sm'); gfx.pal(5, 6); gfx.palt(1, true);"
+                          "cam.set(7, 7);";
     bool           ok;
 
     con = dtr_console_create("__nonexistent_cart__.json");
@@ -265,6 +266,9 @@ static void test_console_reload_roundtrip(void)
     con->graphics->draw_list.warned = true;
     con->tween.warned               = true;
     con->cart->save_warned          = true;
+    // and was drawing its HUD, with the camera on its way to 100
+    dtr_gfx_camera_follow(con->graphics, 100.0, 0.0, 0.5);
+    dtr_gfx_camera(con->graphics, 0, 0);
     // and had once run more tweens than it does now
     dtr_usage_set(&con->usage, DTR_USAGE_TWEENS, 9.0);
     dtr_usage_set(&con->usage, DTR_USAGE_TWEENS, 2.0);
@@ -296,6 +300,11 @@ static void test_console_reload_roundtrip(void)
     DTR_ASSERT_EQ_INT(con->graphics->font_size, DTR_FONT_SIZE_MD);
     DTR_ASSERT_EQ_INT(con->graphics->font_family, DTR_FONT_FAMILY_MAVEE);
     DTR_ASSERT_EQ_INT(con->graphics->font_style, DTR_FONT_STYLE_ITALIC);
+
+    // The camera goes on from where it was, not from where the new code set it as it loaded
+    DTR_ASSERT_EQ_INT(con->graphics->camera_x, 0);
+    dtr_gfx_camera_follow(con->graphics, 100.0, 0.0, 0.5);
+    DTR_ASSERT_EQ_INT(con->graphics->camera_x, 75);
 
     // Code outside the cart is not read on reload, as it is not at start
     // (a path that does reach the file: up, and back into the folder by name)

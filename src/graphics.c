@@ -3513,9 +3513,8 @@ void dtr_gfx_spr_rot(dtr_graphics_t *gfx,
     cos_a  = cosf(angle);
     sin_a  = sinf(angle);
 
-    // A pivot of -1 is the sprite's centre
-    pivot_x = (cx == -1) ? (float)tile_w * 0.5f : (float)cx;
-    pivot_y = (cy == -1) ? (float)tile_h * 0.5f : (float)cy;
+    pivot_x = (cx == DTR_GFX_PIVOT_CENTRE) ? (float)tile_w * 0.5f : (float)cx;
+    pivot_y = (cy == DTR_GFX_PIVOT_CENTRE) ? (float)tile_h * 0.5f : (float)cy;
 
     // Rotation is orthonormal: forward = (cos, sin), inverse = (cos, sin)
     prv_spr_xform(gfx,

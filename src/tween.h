@@ -68,7 +68,7 @@ typedef struct dtr_tween {
         uint32_t gen;      /**< Bumped each time the slot is given to a new sequence */
     } seqs[CONSOLE_MAX_TWEEN_SEQS];
     int32_t seq_count; /**< High-water mark for sequence scan */
-    bool    warned;    /**< tween.start has warned that every slot is running */
+    bool    warned;    /**< The game was told that a tween or a sequence had no room */
 } dtr_tween_t;
 
 // ---- Easing (stateless) ------------------------------------------------
@@ -148,9 +148,24 @@ int32_t dtr_tween_par_add(dtr_tween_t      *twn,
 double dtr_tween_seq_val(dtr_tween_t *twn, int32_t seq_idx);
 
 /**
+ * \brief           Get the value each step of a sequence or parallel group is at
+ * \param[out]      vals: Room for CONSOLE_MAX_SEQ_STEPS, in the order the steps were given
+ * \return          How many steps there are, or 0 for one that is no more
+ */
+int32_t dtr_tween_seq_vals(dtr_tween_t *twn, int32_t seq_idx, double *vals);
+
+/**
  * \brief           Check if a sequence/parallel group is completely done
  */
 bool dtr_tween_seq_done(dtr_tween_t *twn, int32_t seq_idx);
+
+/**
+ * \brief           Whether every sequence slot is given out
+ *
+ * After dtr_tween_seq_add or dtr_tween_par_add has failed for want of room, it tells which
+ * ran out: the slots of sequences if true, those of tweens if not.
+ */
+bool dtr_tween_seqs_full(const dtr_tween_t *twn);
 
 /**
  * \brief           Cancel a sequence and all its sub-tweens

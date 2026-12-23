@@ -382,7 +382,8 @@ static void test_spr_affine_infinite_basis_stays_bounded(void)
     DTR_PASS();
 }
 
-static void test_spr_rot_pivot_minus_one_is_centre(void)
+// The centre has a value of its own: -1 is a point like any other, a pixel outside the sprite
+static void test_spr_rot_pivot_centre(void)
 {
     dtr_graphics_t *gfx = prv_create();
     uint8_t         expected[TW * TH];
@@ -391,9 +392,17 @@ static void test_spr_rot_pivot_minus_one_is_centre(void)
     dtr_gfx_spr_rot(gfx, 1, 30, 24, 0.9f, 4, 4);
     memcpy(expected, gfx->framebuffer, sizeof(expected));
     dtr_gfx_cls(gfx, 0);
-    dtr_gfx_spr_rot(gfx, 1, 30, 24, 0.9f, -1, -1);
+    dtr_gfx_spr_rot(gfx, 1, 30, 24, 0.9f, DTR_GFX_PIVOT_CENTRE, DTR_GFX_PIVOT_CENTRE);
     DTR_ASSERT(memcmp(expected, gfx->framebuffer, sizeof(expected)) == 0);
     DTR_ASSERT(prv_count_drawn(gfx) > 0);
+
+    // Not turned, a pivot is where the sprite's corner is from x, y
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_spr(gfx, 1, 31, 25, 1, 1, false, false);
+    memcpy(expected, gfx->framebuffer, sizeof(expected));
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_spr_rot(gfx, 1, 30, 24, 0.0f, -1, -1);
+    DTR_ASSERT(memcmp(expected, gfx->framebuffer, sizeof(expected)) == 0);
     prv_destroy(gfx);
     DTR_PASS();
 }
@@ -425,7 +434,7 @@ int main(void)
     DTR_RUN_TEST(test_spr_rot_footprint);
     DTR_RUN_TEST(test_spr_rot_right_angles_are_exact);
     DTR_RUN_TEST(test_spr_affine_scale_footprint);
-    DTR_RUN_TEST(test_spr_rot_pivot_minus_one_is_centre);
+    DTR_RUN_TEST(test_spr_rot_pivot_centre);
     DTR_RUN_TEST(test_spr_affine_infinite_basis_stays_bounded);
     DTR_TEST_END();
 }

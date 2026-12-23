@@ -167,7 +167,9 @@ function helpFrom(source) {
 
     for (const node of file.statements) {
         if (ts.isInterfaceDeclaration(node)) objects.set(node.name.text, node);
-        if (ts.isTypeAliasDeclaration(node)) aliases.set(node.name.text, node.type.getText());
+        // On one line, and without the bar that starts a choice written on several
+        if (ts.isTypeAliasDeclaration(node))
+            aliases.set(node.name.text, plain(node.type.getText()).replace(/^\| /, ""));
     }
     // A name for a choice of values says less than the choice does
     const typeText = (type) =>

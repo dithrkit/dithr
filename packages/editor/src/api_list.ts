@@ -387,6 +387,7 @@ export const API: Record<string, string[]> = {
         'start(from, to, dur, ease?, delay?)',
         'tick(dt)',
         'val(handle_or_id, defaultVal?)',
+        'vals(handle_or_id)',
         'done(handle_or_id)',
         'cancel(handle_or_id)',
         'cancelAll()',

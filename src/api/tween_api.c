@@ -218,18 +218,58 @@ static void prv_resolve_finished(JSContext *ctx)
     }
 }
 
-/*
- * Tweens asked for that the pool had no room for: the most running at once goes past
- * the limit. `wanted` is how many the call needed; a call refused for another reason,
- * with room for them all, is not counted.
+/**
+ * The handle of a tween that did not start: an id that is none, and a Promise that is
+ * resolved already. tween.done says true for it too, so a game that waits goes on.
  */
-static void prv_count_refused(JSContext *ctx, int32_t wanted)
+static JSValue prv_no_tween(JSContext *ctx)
 {
-    double running = (double)dtr_tween_running(TWN(ctx));
+    JSValue resolve_funcs[2];
+    JSValue promise;
+    JSValue result;
+    JSValue arg;
 
-    if (running + (double)wanted > (double)CONSOLE_MAX_TWEENS) {
-        dtr_usage_asked(&dtr_api_get_console(ctx)->usage, DTR_USAGE_TWEENS, running + wanted);
+    promise = JS_NewPromiseCapability(ctx, resolve_funcs);
+    if (JS_IsException(promise)) {
+        return promise;
     }
+    arg = JS_NewInt32(ctx, -1);
+    JS_FreeValue(ctx, JS_Call(ctx, resolve_funcs[0], JS_UNDEFINED, 1, &arg));
+    JS_FreeValue(ctx, resolve_funcs[0]);
+    JS_FreeValue(ctx, resolve_funcs[1]);
+
+    result = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, result, "id", arg);
+    JS_SetPropertyStr(ctx, result, "done", promise);
+    return result;
+}
+
+/**
+ * Say that there was no room for the `wanted` tweens of a call, and return a handle for it.
+ * `seqs_full` is that it was the sequences that ran out, which the usage doesn't count.
+ */
+static JSValue prv_refuse(JSContext *ctx, const char *what, int32_t wanted, bool seqs_full)
+{
+    if (!seqs_full) {
+        // The finished steps of a sequence that runs keep their slots, so the pool can be full
+        // with fewer running than it holds. It ran out all the same: count past the limit
+        double asked = (double)(dtr_tween_running(TWN(ctx)) + wanted);
+
+        dtr_usage_asked(&dtr_api_get_console(ctx)->usage,
+                        DTR_USAGE_TWEENS,
+                        SDL_max(asked, (double)CONSOLE_MAX_TWEENS + 1.0));
+    }
+    // Once a run: a game that starts too many does so again
+    if (!TWN(ctx)->warned) {
+        TWN(ctx)->warned = true;
+        dtr_api_warn(ctx,
+                     seqs_full ?
+                         "%s: all %d sequences and parallels are running; this one did not start" :
+                         "%s: no room among the %d tweens; this one did not start",
+                     what,
+                     seqs_full ? CONSOLE_MAX_TWEEN_SEQS : CONSOLE_MAX_TWEENS);
+    }
+    return prv_no_tween(ctx);
 }
 
 // ------------------------------------------------------------------
@@ -259,18 +299,7 @@ static JSValue js_tween_start(JSContext *ctx, JSValueConst this_val, int argc, J
     prv_resolve_finished(ctx); // a finished tween's slot may be reused below
     idx = dtr_tween_add(TWN(ctx), from, too, dur, ease, delay);
     if (idx < 0) {
-        prv_count_refused(ctx, 1);
-        // Once a run: a game that starts too many does so again
-        if (!TWN(ctx)->warned) {
-            TWN(ctx)->warned = true;
-            dtr_api_warn(ctx,
-                         "tween.start: all %d tweens are running; this one did not start",
-                         CONSOLE_MAX_TWEENS);
-        }
-        result = JS_NewObject(ctx);
-        JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -1));
-        JS_SetPropertyStr(ctx, result, "done", JS_UNDEFINED);
-        return result;
+        return prv_refuse(ctx, "tween.start", 1, false);
     }
 
     // Create a Promise that resolves when the tween finishes
@@ -304,23 +333,70 @@ static JSValue js_tween_tick(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_UNDEFINED;
 }
 
+/*
+ * What the handle in argv[0] is of. The two kinds are told apart by the sign of the id, so
+ * val, vals, done and cancel take either. At most one of the two is a slot, and both are -1
+ * for a handle whose slot has gone to another.
+ */
+static void
+prv_resolve_arg(JSContext *ctx, int argc, JSValueConst *argv, int32_t *tween_idx, int32_t *seq_idx)
+{
+    int32_t handle = prv_get_id(ctx, argc, argv, 0);
+
+    *tween_idx = dtr_tween_resolve(TWN(ctx), handle);
+    *seq_idx   = dtr_tween_seq_resolve(TWN(ctx), handle);
+    if (*tween_idx >= 0 && !TWN(ctx)->pool[*tween_idx].active) {
+        *tween_idx = -1;
+    }
+    if (*seq_idx >= 0 && !TWN(ctx)->seqs[*seq_idx].active) {
+        *seq_idx = -1;
+    }
+}
+
 // ------------------------------------------------------------------
-// tween.val(handle_or_id, default?) → current interpolated value
+// tween.val(handle_or_id, default?) → current value, of a sequence that of its active step
 // ------------------------------------------------------------------
 
 static JSValue js_tween_val(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     int32_t idx;
+    int32_t seq_idx;
     double  dflt;
 
     (void)this_val;
-    idx  = dtr_tween_resolve(TWN(ctx), prv_get_id(ctx, argc, argv, 0));
     dflt = dtr_api_opt_float(ctx, argc, argv, 1, 0.0);
-
-    if (idx < 0 || idx >= CONSOLE_MAX_TWEENS || !TWN(ctx)->pool[idx].active) {
-        return JS_NewFloat64(ctx, dflt);
+    prv_resolve_arg(ctx, argc, argv, &idx, &seq_idx);
+    if (seq_idx >= 0) {
+        return JS_NewFloat64(ctx, dtr_tween_seq_val(TWN(ctx), seq_idx));
     }
-    return JS_NewFloat64(ctx, dtr_tween_val(TWN(ctx), idx));
+    return JS_NewFloat64(ctx, idx >= 0 ? dtr_tween_val(TWN(ctx), idx) : dflt);
+}
+
+// ------------------------------------------------------------------
+// tween.vals(handle_or_id) → the value of every step, [] for a handle that is no more
+// ------------------------------------------------------------------
+
+static JSValue js_tween_vals(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    double  vals[CONSOLE_MAX_SEQ_STEPS];
+    int32_t idx;
+    int32_t seq_idx;
+    int32_t count;
+    JSValue out;
+
+    (void)this_val;
+    prv_resolve_arg(ctx, argc, argv, &idx, &seq_idx);
+    count = dtr_tween_seq_vals(TWN(ctx), seq_idx, vals);
+    if (idx >= 0) {
+        vals[0] = dtr_tween_val(TWN(ctx), idx);
+        count   = 1;
+    }
+
+    out = JS_NewArray(ctx);
+    for (int32_t step = 0; step < count; ++step) {
+        JS_SetPropertyUint32(ctx, out, (uint32_t)step, JS_NewFloat64(ctx, vals[step]));
+    }
+    return out;
 }
 
 // ------------------------------------------------------------------
@@ -329,10 +405,13 @@ static JSValue js_tween_val(JSContext *ctx, JSValueConst this_val, int argc, JSV
 
 static JSValue js_tween_done(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
+    int32_t idx;
+    int32_t seq_idx;
+
     (void)this_val;
     // A handle whose slot went to another tween counts as done
-    return JS_NewBool(
-        ctx, dtr_tween_done(TWN(ctx), dtr_tween_resolve(TWN(ctx), prv_get_id(ctx, argc, argv, 0))));
+    prv_resolve_arg(ctx, argc, argv, &idx, &seq_idx);
+    return JS_NewBool(ctx, dtr_tween_done(TWN(ctx), idx) && dtr_tween_seq_done(TWN(ctx), seq_idx));
 }
 
 // ------------------------------------------------------------------
@@ -342,15 +421,22 @@ static JSValue js_tween_done(JSContext *ctx, JSValueConst this_val, int argc, JS
 static JSValue js_tween_cancel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     int32_t idx;
+    int32_t seq_idx;
 
     (void)this_val;
-    idx = dtr_tween_resolve(TWN(ctx), prv_get_id(ctx, argc, argv, 0));
+    prv_resolve_arg(ctx, argc, argv, &idx, &seq_idx);
 
-    // Reject the Promise if any
-    if (idx >= 0 && idx < CONSOLE_MAX_TWEENS && prv_has(ctx, idx)) {
+    // Reject the Promise, if it has not been settled
+    if (idx >= 0) {
         prv_settle(ctx, idx, false, 0);
+        dtr_tween_cancel(TWN(ctx), idx);
     }
-    dtr_tween_cancel(TWN(ctx), idx);
+    if (seq_idx >= 0) {
+        for (int32_t step = 0; step < TWN(ctx)->seqs[seq_idx].step_count; ++step) {
+            prv_settle(ctx, TWN(ctx)->seqs[seq_idx].steps[step], false, 0);
+        }
+        dtr_tween_seq_cancel(TWN(ctx), seq_idx);
+    }
     return JS_UNDEFINED;
 }
 
@@ -462,22 +548,18 @@ js_tween_sequence(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     (void)this_val;
 
     if (argc < 1 || !JS_IsObject(argv[0])) {
-        result = JS_NewObject(ctx);
-        JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -1));
-        JS_SetPropertyStr(ctx, result, "done", JS_UNDEFINED);
-        return result;
+        return prv_no_tween(ctx);
     }
 
     count = prv_parse_steps(ctx, argv[0], from, too, dur, ease, CONSOLE_MAX_SEQ_STEPS);
+    if (count <= 0) {
+        return prv_no_tween(ctx);
+    }
+
     prv_resolve_finished(ctx);
     si = dtr_tween_seq_add(TWN(ctx), from, too, dur, ease, count);
-
-    result = JS_NewObject(ctx);
     if (si < 0) {
-        prv_count_refused(ctx, count);
-        JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -1));
-        JS_SetPropertyStr(ctx, result, "done", JS_UNDEFINED);
-        return result;
+        return prv_refuse(ctx, "tween.sequence", count, dtr_tween_seqs_full(TWN(ctx)));
     }
 
     // Attach a Promise to the last sub-tween so it resolves when sequence ends
@@ -485,7 +567,6 @@ js_tween_sequence(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     promise = JS_NewPromiseCapability(ctx, resolve_funcs);
     if (JS_IsException(promise)) {
         dtr_tween_seq_cancel(TWN(ctx), si);
-        JS_FreeValue(ctx, result);
         return promise;
     }
     prv_set_promise(ctx, last_ti, resolve_funcs);
@@ -493,6 +574,7 @@ js_tween_sequence(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     JS_FreeValue(ctx, resolve_funcs[1]);
 
     // Return {id: seq_index (negative to distinguish), done: Promise}
+    result = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, dtr_tween_seq_handle(TWN(ctx), si)));
     JS_SetPropertyStr(ctx, result, "done", JS_DupValue(ctx, promise));
     JS_FreeValue(ctx, promise);
@@ -517,27 +599,18 @@ js_tween_parallel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     (void)this_val;
 
     if (argc < 1 || !JS_IsObject(argv[0])) {
-        result = JS_NewObject(ctx);
-        JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -1));
-        JS_SetPropertyStr(ctx, result, "done", JS_UNDEFINED);
-        return result;
+        return prv_no_tween(ctx);
     }
 
-    count  = prv_parse_steps(ctx, argv[0], from, too, dur, ease, CONSOLE_MAX_SEQ_STEPS);
-    result = JS_NewObject(ctx);
+    count = prv_parse_steps(ctx, argv[0], from, too, dur, ease, CONSOLE_MAX_SEQ_STEPS);
     if (count <= 0) {
-        JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -1));
-        JS_SetPropertyStr(ctx, result, "done", JS_UNDEFINED);
-        return result;
+        return prv_no_tween(ctx);
     }
 
     prv_resolve_finished(ctx);
     si = dtr_tween_par_add(TWN(ctx), from, too, dur, ease, count);
     if (si < 0) {
-        prv_count_refused(ctx, count);
-        JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -1));
-        JS_SetPropertyStr(ctx, result, "done", JS_UNDEFINED);
-        return result;
+        return prv_refuse(ctx, "tween.parallel", count, dtr_tween_seqs_full(TWN(ctx)));
     }
 
     // Find the longest sub-tween and attach Promise to it
@@ -558,92 +631,18 @@ js_tween_parallel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         promise = JS_NewPromiseCapability(ctx, resolve_funcs);
         if (JS_IsException(promise)) {
             dtr_tween_seq_cancel(TWN(ctx), si);
-            JS_FreeValue(ctx, result);
             return promise;
         }
         prv_set_promise(ctx, longest_ti, resolve_funcs);
         JS_FreeValue(ctx, resolve_funcs[0]);
         JS_FreeValue(ctx, resolve_funcs[1]);
 
+        result = JS_NewObject(ctx);
         JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, dtr_tween_seq_handle(TWN(ctx), si)));
         JS_SetPropertyStr(ctx, result, "done", JS_DupValue(ctx, promise));
         JS_FreeValue(ctx, promise);
     }
     return result;
-}
-
-// ------------------------------------------------------------------
-// tween.seqVal(handle_or_id) → current value of active step
-// ------------------------------------------------------------------
-
-static JSValue js_tween_seq_val(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    int32_t raw_id;
-    int32_t seq_idx;
-
-    (void)this_val;
-    raw_id = prv_get_id(ctx, argc, argv, 0);
-    if (raw_id >= 0) {
-        // Plain tween id — delegate to val
-        return JS_NewFloat64(ctx, dtr_tween_val(TWN(ctx), dtr_tween_resolve(TWN(ctx), raw_id)));
-    }
-    seq_idx = dtr_tween_seq_resolve(TWN(ctx), raw_id);
-    return JS_NewFloat64(ctx, dtr_tween_seq_val(TWN(ctx), seq_idx));
-}
-
-// ------------------------------------------------------------------
-// tween.seqDone(handle_or_id) → bool
-// ------------------------------------------------------------------
-
-static JSValue
-js_tween_seq_done(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    int32_t raw_id;
-    int32_t seq_idx;
-
-    (void)this_val;
-    raw_id = prv_get_id(ctx, argc, argv, 0);
-    if (raw_id >= 0) {
-        return JS_NewBool(ctx, dtr_tween_done(TWN(ctx), dtr_tween_resolve(TWN(ctx), raw_id)));
-    }
-    seq_idx = dtr_tween_seq_resolve(TWN(ctx), raw_id);
-    return JS_NewBool(ctx, dtr_tween_seq_done(TWN(ctx), seq_idx));
-}
-
-// ------------------------------------------------------------------
-// tween.seqCancel(handle_or_id)
-// ------------------------------------------------------------------
-
-static JSValue
-js_tween_seq_cancel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    int32_t raw_id;
-    int32_t seq_idx;
-    int32_t step;
-
-    (void)this_val;
-    raw_id = prv_get_id(ctx, argc, argv, 0);
-    if (raw_id >= 0) {
-        raw_id = dtr_tween_resolve(TWN(ctx), raw_id);
-        if (raw_id < 0) {
-            return JS_UNDEFINED;
-        }
-        prv_settle(ctx, raw_id, false, 0);
-        dtr_tween_cancel(TWN(ctx), raw_id);
-        return JS_UNDEFINED;
-    }
-
-    seq_idx = dtr_tween_seq_resolve(TWN(ctx), raw_id);
-    if (seq_idx >= 0 && seq_idx < CONSOLE_MAX_TWEEN_SEQS && TWN(ctx)->seqs[seq_idx].active) {
-        for (step = 0; step < TWN(ctx)->seqs[seq_idx].step_count; ++step) {
-            int32_t ti;
-
-            ti = TWN(ctx)->seqs[seq_idx].steps[step];
-            prv_settle(ctx, ti, false, 0);
-        }
-        dtr_tween_seq_cancel(TWN(ctx), seq_idx);
-    }
-    return JS_UNDEFINED;
 }
 
 // ---- Function list ----------------------------------------------------
@@ -653,14 +652,16 @@ static const JSCFunctionListEntry js_tween_funcs[] = {
     JS_CFUNC_DEF("start", 5, js_tween_start),
     JS_CFUNC_DEF("tick", 1, js_tween_tick),
     JS_CFUNC_DEF("val", 2, js_tween_val),
+    JS_CFUNC_DEF("vals", 1, js_tween_vals),
     JS_CFUNC_DEF("done", 1, js_tween_done),
     JS_CFUNC_DEF("cancel", 1, js_tween_cancel),
     JS_CFUNC_DEF("cancelAll", 0, js_tween_cancel_all),
     JS_CFUNC_DEF("sequence", 1, js_tween_sequence),
     JS_CFUNC_DEF("parallel", 1, js_tween_parallel),
-    JS_CFUNC_DEF("seqVal", 1, js_tween_seq_val),
-    JS_CFUNC_DEF("seqDone", 1, js_tween_seq_done),
-    JS_CFUNC_DEF("seqCancel", 1, js_tween_seq_cancel),
+    // From when val, done and cancel took no sequence
+    JS_CFUNC_DEF("seqVal", 1, js_tween_val),
+    JS_CFUNC_DEF("seqDone", 1, js_tween_done),
+    JS_CFUNC_DEF("seqCancel", 1, js_tween_cancel),
 };
 
 void dtr_tween_api_register(JSContext *ctx, JSValue global)
