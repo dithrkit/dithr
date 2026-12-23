@@ -2299,6 +2299,94 @@ static void test_ui_scroll_errors(void)
     DTR_PASS();
 }
 
+static void test_ui_places_and_stacks(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_ui_api_register);
+    prv_eval_void(tc,
+                  "var at = (r) => [r.x, r.y, r.w, r.h].join();"
+                  "var all = (rects) => rects.map(at).join(' ')");
+
+    // On the screen, 32 by 32 here, and in a rectangle: the middle when no place is given
+    DTR_ASSERT(prv_eval_bool(tc, "at(ui.anchor(0, 0, 10, 8)) === '0,0,10,8'"));
+    DTR_ASSERT(prv_eval_bool(tc, "at(ui.anchor(1, 0.5, 10, 8)) === '22,12,10,8'"));
+    prv_eval_void(tc, "var box = ui.rect(10, 20, 30, 40)");
+    DTR_ASSERT(prv_eval_bool(tc, "at(ui.place(box, 1, 0, 10, 10)) === '30,20,10,10'"));
+    DTR_ASSERT(
+        prv_eval_bool(tc, "at(ui.place(box, undefined, undefined, 10, 10)) === '20,35,10,10'"));
+
+    // Cells of one size, with the gap between them
+    DTR_ASSERT(prv_eval_bool(tc, "all(ui.hstack(box, 2)) === '10,20,15,40 25,20,15,40'"));
+    DTR_ASSERT(prv_eval_bool(tc, "all(ui.hstack(box, 2, 4)) === '10,20,13,40 27,20,13,40'"));
+    DTR_ASSERT(prv_eval_bool(tc, "all(ui.vstack(box, 2)) === '10,20,30,20 10,40,30,20'"));
+    DTR_ASSERT(prv_eval_bool(tc, "all(ui.vstack(box, 2, 4)) === '10,20,30,18 10,42,30,18'"));
+    // At least one of them, and at most 64
+    DTR_ASSERT(prv_eval_bool(tc, "all(ui.hstack(box, 0)) === at(box)"));
+    DTR_ASSERT(prv_eval_bool(tc, "all(ui.vstack(box, -3)) === at(box)"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "ui.hstack(box, 1000).length"), 64);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "ui.vstack(box, 1000).length"), 64);
+
+    // Without a rectangle there is nothing to place
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "[ui.inset, ui.hsplit, ui.vsplit, ui.hstack, ui.vstack, ui.place]"
+                             ".every((fn) => fn() === undefined)"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+static void test_ui_group_fits_and_clips(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    tc->con.ui = dtr_ui_create(tc->con.graphics);
+    DTR_ASSERT_NOT_NULL(tc->con.ui);
+    prv_register(tc, dtr_ui_api_register);
+    prv_register(tc, dtr_gfx_api_register);
+    prv_eval_void(tc, "var at = (r) => [r.x, r.y, r.w, r.h].join()");
+
+    // fit keeps a rectangle inside its group, and leaves it alone outside one
+    DTR_ASSERT(prv_eval_bool(tc, "at(ui.fit(ui.rect(20, 20, 50, 50))) === '20,20,50,50'"));
+    prv_eval_void(tc,
+                  "var fitted;"
+                  "ui.withGroup(ui.rect(4, 4, 16, 16),"
+                  " () => { fitted = at(ui.fit(ui.rect(10, 0, 50, 10))); })");
+    DTR_ASSERT(prv_eval_bool(tc, "fitted === '10,4,10,6'"));
+
+    // clip: what is drawn outside the group does not show, until the group ends
+    prv_eval_void(tc,
+                  "gfx.cls(0);"
+                  "ui.withGroup(ui.rect(4, 4, 8, 8), () => gfx.rectfill(0, 0, 32, 32, 3),"
+                  " { clip: true })");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(4, 4)"), 3);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(3, 4)"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(12, 4)"), 0);
+    prv_eval_void(tc, "gfx.pset(20, 20, 5)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(20, 20)"), 5);
+    prv_eval_void(tc,
+                  "ui.withGroup(ui.rect(4, 4, 8, 8), () => gfx.pset(24, 24, 6), { clip: false });"
+                  "ui.withGroup(ui.rect(4, 4, 8, 8), () => gfx.pset(25, 24, 6), {})");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(24, 24) * 10 + gfx.pget(25, 24)"), 66);
+
+    // A panel is drawn from the sheet, and no larger than the group it is in
+    DTR_ASSERT(dtr_gfx_create_sheet(tc->con.graphics, 8, 8, 8, 8));
+    SDL_memset(tc->con.graphics->sheet.pixels, 7, 64);
+    prv_eval_void(tc,
+                  "gfx.cls(0);"
+                  "ui.withGroup(ui.rect(4, 4, 12, 12),"
+                  " () => ui.panel(ui.rect(0, 0, 32, 32), 0, 0, 8, 8, 2))");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(4, 4)"), 7);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(10, 10)"), 7);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(15, 15)"), 7);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(3, 4)"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(16, 15)"), 0);
+
+    dtr_ui_destroy(tc->con.ui);
+    tc->con.ui = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("test_api_bridge_gfx");
@@ -2368,6 +2456,8 @@ int main(void)
     DTR_RUN_TEST(test_gfx_tilemap_buffer_freed_by_cart_js);
     DTR_RUN_TEST(test_ui_with_group_at_depth_limit);
     DTR_RUN_TEST(test_gfx_dl_end_warns_once);
+    DTR_RUN_TEST(test_ui_places_and_stacks);
+    DTR_RUN_TEST(test_ui_group_fits_and_clips);
 
     DTR_TEST_END();
 }

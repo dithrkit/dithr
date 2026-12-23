@@ -494,6 +494,65 @@ static void test_tween_live_sequence_keeps_its_slots(void)
 }
 
 // ------------------------------------------------------------------
+// Easing: the curves between their ends, and their names
+// ------------------------------------------------------------------
+
+static void test_ease_curves(void)
+{
+    static const struct {
+        dtr_ease_t ease;
+        double     quarter;
+        double     three_quarters;
+    } CURVES[] = {
+        {DTR_EASE_LINEAR, 0.25, 0.75},
+        {DTR_EASE_IN_QUAD, 0.0625, 0.5625},
+        {DTR_EASE_OUT_QUAD, 0.4375, 0.9375},
+        {DTR_EASE_IN_OUT_QUAD, 0.125, 0.875},
+        {DTR_EASE_IN_CUBIC, 0.015625, 0.421875},
+        {DTR_EASE_OUT_CUBIC, 0.578125, 0.984375},
+        {DTR_EASE_IN_OUT_CUBIC, 0.0625, 0.9375},
+        {DTR_EASE_OUT_BACK, 0.817410, 1.064137},
+        {DTR_EASE_OUT_ELASTIC, 0.911612, 1.005524},
+        {DTR_EASE_OUT_BOUNCE, 0.472656, 0.972656},
+    };
+
+    DTR_ASSERT_EQ_INT((int32_t)(sizeof(CURVES) / sizeof(CURVES[0])), DTR_EASE_COUNT);
+    for (size_t idx = 0; idx < sizeof(CURVES) / sizeof(CURVES[0]); ++idx) {
+        DTR_ASSERT_NEAR(dtr_ease_apply(CURVES[idx].ease, 0.25), CURVES[idx].quarter, 1e-5);
+        DTR_ASSERT_NEAR(dtr_ease_apply(CURVES[idx].ease, 0.75), CURVES[idx].three_quarters, 1e-5);
+    }
+
+    // The second and the last bounce
+    DTR_ASSERT_NEAR(dtr_ease_apply(DTR_EASE_OUT_BOUNCE, 0.5), 0.765625, 1e-5);
+    DTR_ASSERT_NEAR(dtr_ease_apply(DTR_EASE_OUT_BOUNCE, 0.95), 0.984531, 1e-5);
+    DTR_PASS();
+}
+
+static void test_ease_every_name(void)
+{
+    static const struct {
+        const char *name;
+        dtr_ease_t  ease;
+    } NAMES[] = {
+        {"linear", DTR_EASE_LINEAR},
+        {"easeInQuad", DTR_EASE_IN_QUAD},
+        {"easeOutQuad", DTR_EASE_OUT_QUAD},
+        {"easeInOutQuad", DTR_EASE_IN_OUT_QUAD},
+        {"easeInCubic", DTR_EASE_IN_CUBIC},
+        {"easeOutCubic", DTR_EASE_OUT_CUBIC},
+        {"easeInOutCubic", DTR_EASE_IN_OUT_CUBIC},
+        {"easeOutBack", DTR_EASE_OUT_BACK},
+        {"easeOutElastic", DTR_EASE_OUT_ELASTIC},
+        {"easeOutBounce", DTR_EASE_OUT_BOUNCE},
+    };
+
+    for (size_t idx = 0; idx < sizeof(NAMES) / sizeof(NAMES[0]); ++idx) {
+        DTR_ASSERT_EQ_INT(dtr_ease_from_name(NAMES[idx].name), NAMES[idx].ease);
+    }
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // Main
 // ------------------------------------------------------------------
 
@@ -527,6 +586,8 @@ int main(void)
     DTR_RUN_TEST(test_tween_handles_go_stale);
     DTR_RUN_TEST(test_tween_sequential_never_runs_out);
     DTR_RUN_TEST(test_tween_live_sequence_keeps_its_slots);
+    DTR_RUN_TEST(test_ease_curves);
+    DTR_RUN_TEST(test_ease_every_name);
 
     DTR_TEST_END();
 }
