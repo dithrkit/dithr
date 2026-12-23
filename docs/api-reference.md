@@ -675,15 +675,18 @@ pad.rumble(0, 30000, 60000, 150);
 
 Map abstract action names to physical bindings. Bindings can come from
 `cart.json`, where they are strings such as `"KEY_Z"` and `"PAD_A"`, or be set at
-runtime with `input.map()`, which takes objects.
+runtime with `input.map()`, which takes objects. There can be 32 actions, each with a
+name of up to 31 characters.
 
-| Function | Parameters         | Returns | Description                                                                                                                                                                                                                              |
-| -------- | ------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `btn`    | `action`           | `bool`  | Is the named action held?                                                                                                                                                                                                                |
-| `btnp`   | `action`           | `bool`  | Was the named action just pressed?                                                                                                                                                                                                       |
-| `axis`   | `action`           | `float` | Analog axis value for the named action                                                                                                                                                                                                   |
-| `map`    | `action, bindings` | —       | Map an action to an array of binding objects `{type, code, threshold?}`. `threshold` is how far an axis moves before the action is pressed, 0 to 1 (default 0.5). Anything that is not an object is skipped. Up to 8 bindings per action |
-| `clear`  | `action?`          | —       | Clear one action or all if no argument                                                                                                                                                                                                   |
+| Function | Parameters         | Returns  | Description                                                                                                                                                                                                                              |
+| -------- | ------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `btn`    | `action`           | `bool`   | Is the named action held?                                                                                                                                                                                                                |
+| `btnp`   | `action`           | `bool`   | Was the named action just pressed?                                                                                                                                                                                                       |
+| `axis`   | `action`           | `float`  | Analog axis value for the named action                                                                                                                                                                                                   |
+| `map`    | `action, bindings` | —        | Map an action to an array of binding objects `{type, code, threshold?}`. `threshold` is how far an axis moves before the action is pressed, 0 to 1 (default 0.5). Anything that is not an object is skipped. Up to 8 bindings per action |
+| `get`    | `action`           | `array`  | The bindings of an action, as `input.map` takes them, wherever they were set. Empty for an action that has none                                                                                                                          |
+| `name`   | `binding?`         | `string` | The name of a binding, to show to the player (see [Showing and keeping the controls](#showing-and-keeping-the-controls))                                                                                                                 |
+| `clear`  | `action?`          | —        | Clear one action or all if no argument                                                                                                                                                                                                   |
 
 ```js
 // Set up bindings and check them
@@ -699,6 +702,51 @@ if (input.btnp("jump")) {
 ### Binding type constants
 
 `input.KEY` `input.PAD_BTN` `input.PAD_AXIS` `input.MOUSE_BTN` `input.TOUCH`
+
+### Showing and keeping the controls
+
+`input.name` gives the name of a binding: a key's own, as `key.name` does, and for the
+others the device they are on too, so that `A` on a gamepad is not taken for the key.
+
+| Binding                          | Name                 |
+| -------------------------------- | -------------------- |
+| `key.Z`, `key.SPACE`             | `Z`, `SPACE`         |
+| `pad.A`, `pad.START`             | `PAD A`, `PAD START` |
+| `pad.LX` or `pad.LY`             | `LEFT STICK`         |
+| `pad.RX` or `pad.RY`             | `RIGHT STICK`        |
+| `pad.TL`, `pad.TR`, the triggers | `PAD L2`, `PAD R2`   |
+| `mouse.LEFT` and the others      | `MOUSE LEFT`         |
+| A finger                         | `TOUCH`              |
+| None, or one there is not        | `NONE`               |
+
+With `input.get` a prompt shows what the action is set to, also after it is changed:
+
+```js
+// "Press Z to start", or "Press PAD A to start" with a gamepad
+const all = input.get("start");
+const best =
+    all.find(
+        ({ type }) => pad.connected() === (type === input.PAD_BTN || type === input.PAD_AXIS),
+    ) ?? all[0];
+if (best) gfx.print(`Press ${input.name(best)} to start`, 4, 4, 7);
+```
+
+A phone has no keys to press. A game that is played there too can ask for a tap instead, for
+an action that has a binding of the type `input.TOUCH`.
+
+A player's own controls can be kept for the next time as they are:
+
+```js
+function setJump(bindings) {
+    input.map("jump", bindings);
+    cart.save("jump", JSON.stringify(input.get("jump")));
+}
+
+function _init() {
+    const kept = cart.load("jump");
+    if (kept) input.map("jump", JSON.parse(kept));
+}
+```
 
 ---
 

@@ -962,6 +962,103 @@ static void test_input_clear(void)
     DTR_PASS();
 }
 
+/** What an action is set to can be read, and given to input.map as it is */
+static void test_input_get(void)
+{
+    static const dtr_binding_t FROM_CART[] = {
+        {DTR_BIND_KEY, DTR_KEY_LEFT, 0.0f},
+        {DTR_BIND_PAD_AXIS, DTR_PAD_AXIS_LX, 0.25f},
+    };
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_input_api_register);
+    prv_register(tc, dtr_key_api_register);
+    prv_register(tc, dtr_pad_api_register);
+
+    // As cart.json gives them
+    dtr_input_map(tc->con.input, "left", FROM_CART, 2);
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "JSON.stringify(input.get('left')) === JSON.stringify(["
+                             "{ type: input.KEY, code: key.LEFT },"
+                             "{ type: input.PAD_AXIS, code: pad.LX, threshold: 0.25 }])"));
+
+    // None for an action with nothing, or that there is not
+    DTR_ASSERT(prv_eval_bool(tc, "input.get('jump').length === 0 && input.get().length === 0"));
+    prv_eval_void(tc, "input.map('jump', [])");
+    DTR_ASSERT(prv_eval_bool(tc, "input.get('jump').length === 0"));
+
+    // Kept as text and set again it is the same, for every type and up to the most there can be
+    prv_eval_void(tc,
+                  "var all = [input.KEY, input.PAD_BTN, input.PAD_AXIS, input.MOUSE_BTN,"
+                  "  input.TOUCH, input.KEY, input.KEY, input.PAD_AXIS]"
+                  "  .map((type, code) => ({ type, code }));"
+                  "input.map('jump', all);"
+                  "var kept = JSON.stringify(input.get('jump'));"
+                  "input.map('other', JSON.parse(kept))");
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "input.get('jump').length === 8 && input.get('jump').every("
+                             "(one, at) => one.type === all[at].type && one.code === at &&"
+                             "  one.threshold === (one.type === input.PAD_AXIS ? 0.5 : undefined))"
+                             " && JSON.stringify(input.get('other')) === kept"));
+
+    // The list is a copy
+    prv_eval_void(tc, "input.get('jump').length = 0; input.get('jump')[0].code = 7");
+    DTR_ASSERT(prv_eval_bool(tc, "JSON.stringify(input.get('jump')) === kept"));
+
+    // A threshold that JSON can't hold is the default
+    prv_eval_void(tc,
+                  "input.map('jump', [Infinity, -Infinity, NaN, 1e39, 1n, undefined, 0, 1].map("
+                  "  (threshold) => ({ type: input.PAD_AXIS, code: pad.LX, threshold })))");
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "input.get('jump').map((one) => one.threshold).join() ==="
+                             "  '0.5,0.5,0.5,0.5,0.5,0.5,0,1'"));
+
+    prv_eval_void(tc, "input.clear('jump')");
+    DTR_ASSERT(prv_eval_bool(tc, "input.get('jump').length === 0"));
+    prv_eval_void(tc, "input.clear()");
+    DTR_ASSERT(prv_eval_bool(tc, "input.get('other').length === 0"));
+    DTR_ASSERT(prv_eval_bool(
+        tc, "(() => { try { input.get(Symbol()); return false; } catch { return true; } })()"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+/** What a binding is called, whatever is given for one */
+static void test_input_name(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_input_api_register);
+    prv_register(tc, dtr_key_api_register);
+    prv_register(tc, dtr_pad_api_register);
+    prv_eval_void(
+        tc,
+        "input.map('jump', [{ type: input.KEY, code: key.Z },"
+        "  { type: input.PAD_BTN, code: pad.A }, { type: input.PAD_AXIS, code: pad.LX }])");
+    DTR_ASSERT(
+        prv_eval_bool(tc, "input.get('jump').map(input.name).join() === 'Z,PAD A,LEFT STICK'"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "[undefined, null, 5, 'Z', {}, [], { type: 9, code: 1 },"
+                             "  { type: input.KEY, code: NaN }]"
+                             "  .every((one) => input.name(one) === 'NONE') &&"
+                             "input.name() === 'NONE'"));
+
+    // A member that throws counts as 0, or as the default threshold
+    DTR_ASSERT(prv_eval_bool(
+        tc,
+        "input.name({ get type() { throw new Error('type'); }, code: key.X }) === 'X' &&"
+        "input.name({ type: input.KEY, code: Symbol() }) === 'NONE' &&"
+        "input.name({ type: input.KEY, code: key.X, threshold: 1n }) === 'X'"));
+
+    // Only objects are bindings
+    prv_eval_void(tc,
+                  "input.map('jump', [null, 5, 'Z', { get type() { throw 1; } },"
+                  "  { type: input.KEY, code: key.X }])");
+    DTR_ASSERT(prv_eval_bool(tc, "input.get('jump').map(input.name).join() === 'NONE,X'"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_input_no_args(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -4314,6 +4411,8 @@ int main(void)
     DTR_RUN_TEST(test_input_axis);
     DTR_RUN_TEST(test_input_axis_threshold);
     DTR_RUN_TEST(test_input_clear);
+    DTR_RUN_TEST(test_input_get);
+    DTR_RUN_TEST(test_input_name);
     DTR_RUN_TEST(test_input_no_args);
 
     // Collision API — 6 tests

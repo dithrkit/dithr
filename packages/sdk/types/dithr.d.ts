@@ -879,6 +879,18 @@ interface DithrInput {
     axis(action: string): number;
     /** Set the keys and the buttons of an action, in place of those it had. Up to 8. */
     map(action: string, bindings: DithrInputBinding[]): void;
+    /**
+     * The keys and the buttons an action is set to, in cart.json or with `input.map`, as `input.map`
+     * takes them. Empty for an action that has none. The list is a copy: to change them, use
+     * `input.map`.
+     */
+    get(action: string): DithrInputBinding[];
+    /**
+     * The name of a key or a button, to show to the player: `"Z"`, `"PAD A"`, `"LEFT STICK"`.
+     * `"NONE"` for no binding, as `input.get("jump")[0]` is for an action that has none, and for a
+     * key or a button there is not.
+     */
+    name(binding?: DithrInputBinding): string;
     /** Take the keys and the buttons from an action, or from every action with no argument. */
     clear(action?: string): void;
 

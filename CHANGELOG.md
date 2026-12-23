@@ -349,6 +349,10 @@ folder: update everyone who works on a project together.
   something larger than a tile, too.
 - **`map.flag` takes a layer.** It looked only at the first. **Breaking:** the layer is its
   fourth argument, as in `map.get`, and the map is its fifth.
+- **A game can read its controls**: `input.get("jump")` gives what the action is set to, as
+  `input.map` takes it, and `input.name` the name of a key or a button for the player, such
+  as `Z`, `PAD A` or `LEFT STICK`. So a prompt can say what to press, and a game's settings can
+  show the controls and keep them.
 - **The sounds and the music have a volume each**: `sfx.volume(0.5)` and `mus.volume(0.5)`,
   under `sys.volume`, which is still for both. A game's settings can have a slider for each.
   Changed while something plays, they don't click.

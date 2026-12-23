@@ -1775,6 +1775,28 @@ export const API_TEXT: Record<string, ApiPart> = {
                         text: '',
                     },
                     {
+                        name: 'get',
+                        ways: [
+                            {
+                                args: ['action: string'],
+                                gives: 'DithrInputBinding[]',
+                                text: 'The keys and the buttons an action is set to, in cart.json or with `input.map`, as `input.map` takes them. Empty for an action that has none. The list is a copy: to change them, use `input.map`.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'name',
+                        ways: [
+                            {
+                                args: ['binding?: DithrInputBinding'],
+                                gives: 'string',
+                                text: 'The name of a key or a button, to show to the player: `"Z"`, `"PAD A"`, `"LEFT STICK"`. `"NONE"` for no binding, as `input.get("jump")[0]` is for an action that has none, and for a key or a button there is not.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
                         name: 'clear',
                         ways: [
                             {

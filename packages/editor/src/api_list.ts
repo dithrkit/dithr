@@ -246,6 +246,8 @@ export const API: Record<string, string[]> = {
         'btnp(action)',
         'axis(action)',
         'map(action, bindings)',
+        'get(action)',
+        'name(binding?)',
         'clear(action?)',
         'KEY',
         'PAD_BTN',

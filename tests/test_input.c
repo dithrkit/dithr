@@ -6,6 +6,7 @@
 #include "gamepad.h"
 #include "input.h"
 #include "test_harness.h"
+#include "touch.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -147,6 +148,154 @@ static void test_parse_mouse_binding(void)
 
     assert(!dtr_input_parse_binding("MOUSE_BOGUS", &bind));
     printf("  PASS test_parse_mouse_binding\n");
+}
+
+/**
+ * The numbers of the bindings, which games keep in their players' saves: where a key or a button
+ * is in these lists. When one is added, add it at the end. Never move one.
+ */
+static void test_binding_numbers(void)
+{
+    static const char *const KEYS[] = {
+        "NONE",       "UP",       "DOWN",      "LEFT",   "RIGHT",  "Z",      "X",      "C",
+        "V",          "SPACE",    "ENTER",     "ESCAPE", "LSHIFT", "RSHIFT", "A",      "B",
+        "D",          "E",        "F",         "G",      "H",      "I",      "J",      "K",
+        "L",          "M",        "N",         "O",      "P",      "Q",      "R",      "S",
+        "T",          "U",        "W",         "Y",      "0",      "1",      "2",      "3",
+        "4",          "5",        "6",         "7",      "8",      "9",      "F1",     "F2",
+        "F3",         "F4",       "F5",        "F6",     "F7",     "F8",     "F9",     "F10",
+        "F11",        "F12",      "BACKSPACE", "DELETE", "TAB",    "HOME",   "END",    "PAGEUP",
+        "PAGEDOWN",   "LCTRL",    "RCTRL",     "LALT",   "RALT",   "GRAVE",  "SLASH",  "LGUI",
+        "RGUI",       "LBRACKET", "RBRACKET",  "MINUS",  "EQUALS", "COMMA",  "PERIOD", "SEMICOLON",
+        "APOSTROPHE", "BACKSLASH"};
+    static const char *const PADS[]  = {"UP",
+                                        "DOWN",
+                                        "LEFT",
+                                        "RIGHT",
+                                        "A",
+                                        "B",
+                                        "X",
+                                        "Y",
+                                        "L1",
+                                        "R1",
+                                        "L2",
+                                        "R2",
+                                        "L3",
+                                        "R3",
+                                        "START",
+                                        "SELECT",
+                                        "GUIDE"};
+    static const char *const AXES[]  = {"LX", "LY", "RX", "RY"};
+    static const char *const MOUSE[] = {"LEFT", "MIDDLE", "RIGHT"};
+    static const struct {
+        const char        *prefix;
+        const char *const *names;
+        int32_t            count;
+        int32_t            type;
+    } LISTS[] = {
+        {"KEY_", KEYS, DTR_KEY_COUNT, 0},
+        {"PAD_", PADS, DTR_PAD_BTN_COUNT, 1},
+        {"PAD_AXIS_", AXES, DTR_PAD_AXIS_L2, 2},
+        {"MOUSE_", MOUSE, DTR_MOUSE_BTN_COUNT, 3},
+    };
+    dtr_binding_t bind;
+    char          text[32];
+
+    DTR_ASSERT_EQ_INT((int32_t)(sizeof(KEYS) / sizeof(KEYS[0])), DTR_KEY_COUNT);
+    DTR_ASSERT_EQ_INT((int32_t)(sizeof(PADS) / sizeof(PADS[0])), DTR_PAD_BTN_COUNT);
+    DTR_ASSERT_EQ_INT((int32_t)(sizeof(MOUSE) / sizeof(MOUSE[0])), DTR_MOUSE_BTN_COUNT);
+    for (size_t list = 0; list < sizeof(LISTS) / sizeof(LISTS[0]); ++list) {
+        for (int32_t idx = 0; idx < LISTS[list].count; ++idx) {
+            SDL_snprintf(text, sizeof(text), "%s%s", LISTS[list].prefix, LISTS[list].names[idx]);
+            DTR_ASSERT(dtr_input_parse_binding(text, &bind));
+            DTR_ASSERT_EQ_INT((int32_t)bind.type, LISTS[list].type);
+            DTR_ASSERT_EQ_INT(bind.code, idx);
+        }
+    }
+
+    // The triggers and the fingers, which have no list
+    DTR_ASSERT_EQ_INT(DTR_PAD_AXIS_L2, 4);
+    DTR_ASSERT_EQ_INT(DTR_PAD_AXIS_R2, 5);
+    DTR_ASSERT_EQ_INT(DTR_BIND_TOUCH, 4);
+    DTR_PASS();
+}
+
+/** Each button, as cart.json names it and as the player reads it */
+static void test_binding_names(void)
+{
+    static const struct {
+        const char        *text;
+        const char        *name;
+        dtr_binding_type_t type;
+        int32_t            code;
+    } CASES[] = {
+        {"KEY_Z", "Z", DTR_BIND_KEY, DTR_KEY_Z},
+        {"KEY_SPACE", "SPACE", DTR_BIND_KEY, DTR_KEY_SPACE},
+        {"PAD_UP", "PAD UP", DTR_BIND_PAD_BTN, DTR_PAD_UP},
+        {"PAD_DOWN", "PAD DOWN", DTR_BIND_PAD_BTN, DTR_PAD_DOWN},
+        {"PAD_LEFT", "PAD LEFT", DTR_BIND_PAD_BTN, DTR_PAD_LEFT},
+        {"PAD_RIGHT", "PAD RIGHT", DTR_BIND_PAD_BTN, DTR_PAD_RIGHT},
+        {"PAD_A", "PAD A", DTR_BIND_PAD_BTN, DTR_PAD_A},
+        {"PAD_B", "PAD B", DTR_BIND_PAD_BTN, DTR_PAD_B},
+        {"PAD_X", "PAD X", DTR_BIND_PAD_BTN, DTR_PAD_X},
+        {"PAD_Y", "PAD Y", DTR_BIND_PAD_BTN, DTR_PAD_Y},
+        {"PAD_L1", "PAD L1", DTR_BIND_PAD_BTN, DTR_PAD_L1},
+        {"PAD_R1", "PAD R1", DTR_BIND_PAD_BTN, DTR_PAD_R1},
+        {"PAD_L2", "PAD L2", DTR_BIND_PAD_BTN, DTR_PAD_L2},
+        {"PAD_R2", "PAD R2", DTR_BIND_PAD_BTN, DTR_PAD_R2},
+        {"PAD_L3", "PAD L3", DTR_BIND_PAD_BTN, DTR_PAD_L3},
+        {"PAD_R3", "PAD R3", DTR_BIND_PAD_BTN, DTR_PAD_R3},
+        {"PAD_START", "PAD START", DTR_BIND_PAD_BTN, DTR_PAD_START},
+        {"PAD_SELECT", "PAD SELECT", DTR_BIND_PAD_BTN, DTR_PAD_SELECT},
+        {"PAD_GUIDE", "PAD GUIDE", DTR_BIND_PAD_BTN, DTR_PAD_GUIDE},
+        {"PAD_AXIS_LX", "LEFT STICK", DTR_BIND_PAD_AXIS, DTR_PAD_AXIS_LX},
+        {"PAD_AXIS_LY", "LEFT STICK", DTR_BIND_PAD_AXIS, DTR_PAD_AXIS_LY},
+        {"PAD_AXIS_RX", "RIGHT STICK", DTR_BIND_PAD_AXIS, DTR_PAD_AXIS_RX},
+        {"PAD_AXIS_RY", "RIGHT STICK", DTR_BIND_PAD_AXIS, DTR_PAD_AXIS_RY},
+        {"MOUSE_LEFT", "MOUSE LEFT", DTR_BIND_MOUSE_BTN, DTR_MOUSE_LEFT},
+        {"MOUSE_MIDDLE", "MOUSE MIDDLE", DTR_BIND_MOUSE_BTN, DTR_MOUSE_MIDDLE},
+        {"MOUSE_RIGHT", "MOUSE RIGHT", DTR_BIND_MOUSE_BTN, DTR_MOUSE_RIGHT},
+        {"TOUCH_0", "TOUCH", DTR_BIND_TOUCH, 0},
+        // cart.json has no name for these, but input.map takes them
+        {NULL, "PAD L2", DTR_BIND_PAD_AXIS, DTR_PAD_AXIS_L2},
+        {NULL, "PAD R2", DTR_BIND_PAD_AXIS, DTR_PAD_AXIS_R2},
+        // What there is not
+        {NULL, "NONE", DTR_BIND_KEY, DTR_KEY_NONE},
+        {NULL, "NONE", DTR_BIND_KEY, -1},
+        {NULL, "NONE", DTR_BIND_KEY, DTR_KEY_COUNT},
+        {NULL, "NONE", DTR_BIND_PAD_BTN, -1},
+        {NULL, "NONE", DTR_BIND_PAD_BTN, DTR_PAD_BTN_COUNT},
+        {NULL, "NONE", DTR_BIND_PAD_AXIS, -1},
+        {NULL, "NONE", DTR_BIND_PAD_AXIS, DTR_PAD_AXIS_COUNT},
+        {NULL, "NONE", DTR_BIND_MOUSE_BTN, -1},
+        {NULL, "NONE", DTR_BIND_MOUSE_BTN, DTR_MOUSE_BTN_COUNT},
+        {NULL, "NONE", DTR_BIND_TOUCH, -1},
+        {NULL, "NONE", DTR_BIND_TOUCH, DTR_MAX_FINGERS},
+        {NULL, "NONE", (dtr_binding_type_t)99, 1},
+    };
+    char longest[DTR_INPUT_NAME_LEN];
+
+    for (size_t idx = 0; idx < sizeof(CASES) / sizeof(CASES[0]); ++idx) {
+        dtr_binding_t bind = {CASES[idx].type, CASES[idx].code, 0.0f};
+        char          name[DTR_INPUT_NAME_LEN];
+
+        if (CASES[idx].text != NULL) {
+            DTR_ASSERT(dtr_input_parse_binding(CASES[idx].text, &bind));
+            DTR_ASSERT(bind.type == CASES[idx].type);
+            DTR_ASSERT(bind.code == CASES[idx].code);
+        }
+        dtr_input_binding_name(&bind, name, sizeof(name));
+        DTR_ASSERT(strcmp(name, CASES[idx].name) == 0);
+    }
+
+    // Every key's name fits
+    for (int32_t key = 0; key < DTR_KEY_COUNT; ++key) {
+        dtr_binding_t bind = {DTR_BIND_KEY, key, 0.0f};
+
+        dtr_input_binding_name(&bind, longest, sizeof(longest));
+        DTR_ASSERT(strcmp(longest, dtr_key_name((dtr_key_t)key)) == 0);
+    }
+    DTR_PASS();
 }
 
 static void test_parse_invalid_prefix(void)
@@ -807,6 +956,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_parse_axis_binding);
     DTR_RUN_TEST(test_parse_mouse_binding);
     DTR_RUN_TEST(test_parse_invalid_prefix);
+    DTR_RUN_TEST(test_binding_numbers);
+    DTR_RUN_TEST(test_binding_names);
 
     // Virtual input mapping
     DTR_RUN_TEST(test_input_map_and_query);

@@ -298,8 +298,14 @@ test("the editor names bindings as the engine does", () => {
         .filter((name) => !name.startsWith("AXIS"));
     assert.equal(buttons.length, 17);
     assert.deepEqual(list("PAD_NAMES"), buttons);
-    const parsed = [...engine.matchAll(/\{ "([A-Z0-9]+)", +DTR_PAD_/g)].map((found) => found[1]);
-    assert.deepEqual([...parsed].sort(), [...buttons].sort());
+    const named = (of) =>
+        [...engine.matchAll(new RegExp(`\\[DTR_${of}_([A-Z0-9]+)\\] *= "([A-Z0-9]+)"`, "g"))].map(
+            (found) => [found[1], found[2]],
+        );
+    assert.deepEqual(
+        named("PAD"),
+        buttons.map((name) => [name, name]),
+    );
     // The four axes of the sticks, and the mouse's buttons
     const axes = [...engine.matchAll(/SDL_strcmp\(name, "([LR][XY])"\)/g)].map((found) => found[1]);
     assert.equal(axes.length, 4);
@@ -309,6 +315,10 @@ test("the editor names bindings as the engine does", () => {
     );
     assert.equal(mice.length, 3);
     assert.deepEqual(list("MOUSE_NAMES"), mice);
+    assert.deepEqual(
+        named("MOUSE"),
+        mice.map((name) => [name, name]),
+    );
     // How many there may be
     const cart = read("src", "cart.h");
     assert.equal(number(editor, "MAX_BUTTONS"), number(cart, "DTR_CART_MAX_INPUT_ACTIONS"));

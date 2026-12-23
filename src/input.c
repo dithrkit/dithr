@@ -30,6 +30,36 @@ static const char *KEY_NAMES[DTR_KEY_COUNT] = {
 };
 
 // ------------------------------------------------------------------
+// Names of the gamepad's and the mouse's buttons
+// ------------------------------------------------------------------
+
+static const char *PAD_NAMES[DTR_PAD_BTN_COUNT] = {
+    [DTR_PAD_UP]     = "UP",
+    [DTR_PAD_DOWN]   = "DOWN",
+    [DTR_PAD_LEFT]   = "LEFT",
+    [DTR_PAD_RIGHT]  = "RIGHT",
+    [DTR_PAD_A]      = "A",
+    [DTR_PAD_B]      = "B",
+    [DTR_PAD_X]      = "X",
+    [DTR_PAD_Y]      = "Y",
+    [DTR_PAD_L1]     = "L1",
+    [DTR_PAD_R1]     = "R1",
+    [DTR_PAD_L2]     = "L2",
+    [DTR_PAD_R2]     = "R2",
+    [DTR_PAD_L3]     = "L3",
+    [DTR_PAD_R3]     = "R3",
+    [DTR_PAD_START]  = "START",
+    [DTR_PAD_SELECT] = "SELECT",
+    [DTR_PAD_GUIDE]  = "GUIDE",
+};
+
+static const char *MOUSE_NAMES[DTR_MOUSE_BTN_COUNT] = {
+    [DTR_MOUSE_LEFT]   = "LEFT",
+    [DTR_MOUSE_MIDDLE] = "MIDDLE",
+    [DTR_MOUSE_RIGHT]  = "RIGHT",
+};
+
+// ------------------------------------------------------------------
 // Scancode mapping
 // ------------------------------------------------------------------
 
@@ -528,6 +558,71 @@ void dtr_input_consume_presses(dtr_input_state_t *inp)
     }
 }
 
+const dtr_binding_t *dtr_input_bindings(dtr_input_state_t *inp, const char *action, int32_t *count)
+{
+    const dtr_input_action_t *act;
+
+    act    = prv_find_action(inp, action);
+    *count = act != NULL ? act->bind_count : 0;
+    return *count > 0 ? act->bindings : NULL;
+}
+
+/** What the player knows an axis by: its stick, or for a trigger the button it is too */
+static const char *prv_axis_name(int32_t axis)
+{
+    switch (axis) {
+        case DTR_PAD_AXIS_LX:
+        case DTR_PAD_AXIS_LY:
+            return "LEFT STICK";
+        case DTR_PAD_AXIS_RX:
+        case DTR_PAD_AXIS_RY:
+            return "RIGHT STICK";
+        case DTR_PAD_AXIS_L2:
+            return "PAD L2";
+        case DTR_PAD_AXIS_R2:
+            return "PAD R2";
+        default:
+            return "NONE";
+    }
+}
+
+void dtr_input_binding_name(const dtr_binding_t *bind, char *out, size_t size)
+{
+    const char *device;
+    const char *name;
+
+    device = "";
+    name   = "NONE";
+    switch (bind->type) {
+        case DTR_BIND_KEY:
+            name = dtr_key_name((dtr_key_t)bind->code);
+            break;
+        case DTR_BIND_PAD_BTN:
+            if (bind->code >= 0 && bind->code < DTR_PAD_BTN_COUNT) {
+                device = "PAD ";
+                name   = PAD_NAMES[bind->code];
+            }
+            break;
+        case DTR_BIND_PAD_AXIS:
+            name = prv_axis_name(bind->code);
+            break;
+        case DTR_BIND_MOUSE_BTN:
+            if (bind->code >= 0 && bind->code < DTR_MOUSE_BTN_COUNT) {
+                device = "MOUSE ";
+                name   = MOUSE_NAMES[bind->code];
+            }
+            break;
+        case DTR_BIND_TOUCH:
+            if (bind->code >= 0 && bind->code < DTR_MAX_FINGERS) {
+                name = "TOUCH";
+            }
+            break;
+        default:
+            break;
+    }
+    SDL_snprintf(out, size, "%s%s", device, name);
+}
+
 // ------------------------------------------------------------------
 // Binding string resolver
 // ------------------------------------------------------------------
@@ -579,24 +674,10 @@ bool dtr_input_parse_binding(const char *str, dtr_binding_t *out)
         const char *name;
 
         name = str + 4;
-        // clang-format off
-        struct { const char *nm; dtr_pad_btn_t btn; } pad_map[] = {
-            { "UP",     DTR_PAD_UP     }, { "DOWN",   DTR_PAD_DOWN   },
-            { "LEFT",   DTR_PAD_LEFT   }, { "RIGHT",  DTR_PAD_RIGHT  },
-            { "A",      DTR_PAD_A      }, { "B",      DTR_PAD_B      },
-            { "X",      DTR_PAD_X      }, { "Y",      DTR_PAD_Y      },
-            { "L1",     DTR_PAD_L1     }, { "R1",     DTR_PAD_R1     },
-            { "L2",     DTR_PAD_L2     }, { "R2",     DTR_PAD_R2     },
-            { "L3",     DTR_PAD_L3     }, { "R3",     DTR_PAD_R3     },
-            { "START",  DTR_PAD_START  }, { "SELECT", DTR_PAD_SELECT },
-            { "GUIDE",  DTR_PAD_GUIDE  },
-        };
-        // clang-format on
-
-        for (size_t idx = 0; idx < sizeof(pad_map) / sizeof(pad_map[0]); ++idx) {
-            if (SDL_strcmp(pad_map[idx].nm, name) == 0) {
+        for (int32_t idx = 0; idx < DTR_PAD_BTN_COUNT; ++idx) {
+            if (SDL_strcmp(PAD_NAMES[idx], name) == 0) {
                 out->type      = DTR_BIND_PAD_BTN;
-                out->code      = (int32_t)pad_map[idx].btn;
+                out->code      = idx;
                 out->threshold = 0.0f;
                 return true;
             }
@@ -609,18 +690,15 @@ bool dtr_input_parse_binding(const char *str, dtr_binding_t *out)
         const char *name;
 
         name = str + 6;
-        if (SDL_strcmp(name, "LEFT") == 0) {
-            out->code = DTR_MOUSE_LEFT;
-        } else if (SDL_strcmp(name, "MIDDLE") == 0) {
-            out->code = DTR_MOUSE_MIDDLE;
-        } else if (SDL_strcmp(name, "RIGHT") == 0) {
-            out->code = DTR_MOUSE_RIGHT;
-        } else {
-            return false;
+        for (int32_t idx = 0; idx < DTR_MOUSE_BTN_COUNT; ++idx) {
+            if (SDL_strcmp(MOUSE_NAMES[idx], name) == 0) {
+                out->type      = DTR_BIND_MOUSE_BTN;
+                out->code      = idx;
+                out->threshold = 0.0f;
+                return true;
+            }
         }
-        out->type      = DTR_BIND_MOUSE_BTN;
-        out->threshold = 0.0f;
-        return true;
+        return false;
     }
 
     // TOUCH_* → touch finger binding
