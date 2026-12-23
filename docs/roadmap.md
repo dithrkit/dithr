@@ -47,6 +47,9 @@ This is not a schedule. One item is agreed at a time, before it is begun.
   was the plan, and it is built: what remains is real use, a release or two in
   which the format doesn't have to change. [The promise](cart-format.md#the-promise)
   says what 1.0 will hold to.
+- **Controls for games.** The editor's buttons, lists, sliders and pop-ups, for
+  a game to import, with focus that a gamepad moves. [Controls for
+  games](uikit-for-games-design.md) is the plan, proposed in December 2026.
 
 ## What stays
 
