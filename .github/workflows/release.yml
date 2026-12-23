@@ -50,7 +50,8 @@ jobs:
             - name: Configure
               run: |
                   $VERSION = $env:GITHUB_REF_NAME.Substring(1)
-                  cmake --preset release -DDTR_VERSION_STR=$VERSION
+                  # Quoted, or PowerShell passes the variable's name and not what it holds
+                  cmake --preset release "-DDTR_VERSION_STR=$VERSION"
 
             - name: Build
               run: cmake --build build/release --config Release

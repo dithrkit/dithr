@@ -1,33 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Changed
-
-- **Cinderdeep has new art.** The knight, every creature, every item but the Ember, the
-  bones, floor, pebbles, rubble and rock are redrawn. The art now shows what the game says:
-  the ogre has its club, the Warden is a knight, and the cultist holds the blue light of the
-  blades it calls. Potions and staffs are shaded in their own colour, where the shade was
-  always dark red. The floor is laid in slabs, which makes its squares easy to count, and
-  now and then a slab is cracked, chipped or split.
-- **Cinderdeep has cover art.** Its cartridge picture (`dithrkit export --png`) shows the
-  Warden over the Eternal Ember, from `cover.png`.
-
-### Fixed
-
-- **Cinderdeep's magnifier shows the colours of potions and staffs.** Held under a finger,
-  every potion and every staff's orb was red.
-- **`pad.btnp` works for the triggers.** `pad.btnp(pad.L2)` and `pad.btnp(pad.R2)` were
-  never true, though `pad.btn` was. A trigger is also held from the frame it is pulled in,
-  where it was a frame late. It goes down past half way and up below 0.4, so one held near
-  half way is not pressed over and over.
-- **`pad.axis` keeps to the dead zone in every frame.** In a frame where a stick had moved
-  it gave the stick's own value, so one that drifts at rest was not at 0, and
-  pressed an `input` action with a `threshold` of 0. A new `pad.setDeadzone` counts at once
-  too, also for a stick that is held still.
-- **The error screen shows the line an error is on.** It has a place for it at the top
-  right, which stayed empty; the text that Ctrl+C copies starts with the line too.
-
 ## 0.15.0
 
 ### Migrating from 0.14
@@ -574,6 +546,14 @@ folder: update everyone who works on a project together.
 - **The first-game guide says what its reader has to find out.** Mistakes in the code
   are looked for when it is saved, and the game's title and buttons are on the CART
   page of SETTINGS.
+- **Cinderdeep has new art.** The knight, every creature, every item but the Ember, the
+  bones, floor, pebbles, rubble and rock are redrawn. The art now shows what the game says:
+  the ogre has its club, the Warden is a knight, and the cultist holds the blue light of the
+  blades it calls. Potions and staffs are shaded in their own colour, where the shade was
+  always dark red. The floor is laid in slabs, which makes its squares easy to count, and
+  now and then a slab is cracked, chipped or split.
+- **Cinderdeep has cover art.** Its cartridge picture (`dithrkit export --png`) shows the
+  Warden over the Eternal Ember, from `cover.png`.
 
 ### Fixed
 
@@ -716,6 +696,20 @@ folder: update everyone who works on a project together.
   memory access. `fuzz_graphics` also draws sprites, batches, maps, text, draw lists and
   the overlay, under any camera, clip and palette, where it drew only shapes, and
   `fuzz_synth` fills all eight of the cart's own waves.
+- **Cinderdeep's magnifier shows the colours of potions and staffs.** Held under a finger,
+  every potion and every staff's orb was red.
+- **`pad.btnp` works for the triggers.** `pad.btnp(pad.L2)` and `pad.btnp(pad.R2)` were
+  never true, though `pad.btn` was. A trigger is also held from the frame it is pulled in,
+  where it was a frame late. It goes down past half way and up below 0.4, so one held near
+  half way is not pressed over and over.
+- **`pad.axis` keeps to the dead zone in every frame.** In a frame where a stick had moved
+  it gave the stick's own value, so one that drifts at rest was not at 0, and
+  pressed an `input` action with a `threshold` of 0. A new `pad.setDeadzone` counts at once
+  too, also for a stick that is held still.
+- **The error screen shows the line an error is on.** It has a place for it at the top
+  right, which stayed empty; the text that Ctrl+C copies starts with the line too.
+- **On Windows, `dithr --version` gives the version.** The released players printed
+  `$VERSION` in its place.
 
 ### Performance
 
