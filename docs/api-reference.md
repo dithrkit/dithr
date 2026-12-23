@@ -1207,7 +1207,13 @@ particles.draw();
 ## `col` — Collision Helpers
 
 All functions return a boolean: `true` if the shapes overlap, `false`
-otherwise.
+otherwise. Two shapes that only touch, as two tiles side by side do, don't
+overlap. Fractions of a pixel count.
+
+A point on the left or the top edge of a rectangle is in it, and one on the right or
+the bottom edge is not, so a point is in one tile of a row, never in two. A shape
+with no size overlaps nothing, but a circle with a radius of 0 is a point: it can be in
+another shape, though not in another point.
 
 | Function    | Parameters                       | Returns | Description                                  |
 | ----------- | -------------------------------- | ------- | -------------------------------------------- |

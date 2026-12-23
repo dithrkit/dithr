@@ -2976,7 +2976,7 @@ export const API_TEXT: Record<string, ApiPart> = {
         ],
     },
     col: {
-        text: 'Whether two shapes touch. Each gives true or false.',
+        text: 'Whether two shapes overlap. Each gives true or false.',
         groups: [
             {
                 title: '',
@@ -2996,7 +2996,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'h2: number',
                                 ],
                                 gives: 'boolean',
-                                text: 'Whether two rectangles overlap, each with its top-left corner, its width and its height. Only whole pixels count: what is after the point is left off.',
+                                text: 'Whether two rectangles overlap, each with its top-left corner, its width and its height. Two that only touch, side by side, do not, and that goes for circles too.',
                             },
                         ],
                         text: '',
@@ -3032,7 +3032,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'rh: number',
                                 ],
                                 gives: 'boolean',
-                                text: 'Whether the point px, py is in a rectangle. Only whole pixels count: what is after the point is left off.',
+                                text: 'Whether the point px, py is in a rectangle. Its left and top edges are in it, its right and bottom ones are not: they are in the next one.',
                             },
                         ],
                         text: '',
