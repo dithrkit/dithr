@@ -12,9 +12,13 @@ import {
     appeared,
     blocked,
     control,
-    focus,
     setFocus,
     sideArrowsGone,
+    asParts,
+    endTyping,
+    focusLit,
+    stop,
+    takesText,
 } from './core.js';
 import { charW, cutText, drawingOnOn, edge, fill, print, textMid, textW } from './text.js';
 import { theme } from './theme.js';
@@ -179,7 +183,16 @@ export function textField(
 }
 
 function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): FieldResult {
+    const turn = stop(id, rect, opts);
+    const parts = asParts(true);
     const res = control(id, rect, opts);
+    asParts(parts);
+    // Pressed by a key or a button it is typed into from the next frame: that key is not text
+    const begun = turn !== null && turn.confirm;
+    if (begun) {
+        turn.confirm = false;
+        setFocus(id, true);
+    }
     const adv = charW();
     const warnW = opts.warn ? textW(opts.warn) + PAD : 0;
     const cols = Math.max(1, Math.floor((rect.w - 2 * PAD - warnW) / adv));
@@ -191,7 +204,7 @@ function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): 
 
     // A field that was not on screen is not being typed into, whatever it was when it left
     if (appeared(`field:${id}`) && editId === id) editId = '';
-    if (focus() === id && editId !== id) {
+    if (takesText(id) && editId !== id) {
         // Given the keys from outside
         editId = id;
         before = text;
@@ -222,10 +235,10 @@ function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): 
         caret = Math.max(0, Math.min(text.length, first + Math.round((res.x - PAD) / adv)));
     }
 
-    if (focus() === id && editId === id && !blocked()) {
+    if (takesText(id) && editId === id && !blocked()) {
         caret = Math.min(caret, text.length);
         anchor = Math.min(anchor, text.length);
-        if (!res.held) {
+        if (!res.held && !begun) {
             const edit = editKeys(text, opts);
             text = edit.text;
             entered = edit.entered;
@@ -233,17 +246,17 @@ function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): 
         }
         if (cancelled) text = before;
         if (cancelled || (entered && !opts.keepKeys)) {
-            setFocus(null);
+            endTyping(id);
             editId = '';
         }
-    } else if (editId === id && focus() !== id) {
+    } else if (editId === id && !takesText(id)) {
         // The keys went elsewhere
         editId = '';
     }
 
     const typed = editId === id;
     fill(rect, opts.disabled ? theme.raised : theme.back);
-    const calm = typed ? theme.focus : theme.edgeStrong;
+    const calm = typed || focusLit(id) ? theme.focus : theme.edgeStrong;
     if (!opts.disabled) {
         edge(rect, opts.invalid ? theme.error : opts.warn ? theme.warning : calm);
     }

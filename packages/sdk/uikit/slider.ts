@@ -4,7 +4,17 @@
 // squares lit up to the value, for the power given to a system in a game.
 
 import type { Changed } from './button.js';
-import { type ControlOpts, control, focus, setFocus } from './core.js';
+import {
+    type ControlOpts,
+    control,
+    focus,
+    setFocus,
+    asParts,
+    navigating,
+    ringAround,
+    ringed,
+    stop,
+} from './core.js';
 import { edge, fill } from './text.js';
 import { size, theme } from './theme.js';
 
@@ -41,6 +51,13 @@ function pips(id: string, rect: DithrRect, value: number, opts: SliderOpts): Cha
     const lit = Math.round((value - opts.min) / step);
     const top = rect.y + Math.floor((rect.h - size.pip) / 2);
     let next = lit;
+    const whole = { x: rect.x, y: top, w: pipsW(opts), h: size.pip };
+    const turn = stop(id, whole, opts);
+    if (turn !== null) {
+        next = Math.max(0, Math.min(stepCount(opts), lit + turn.dx));
+        turn.dx = 0;
+    }
+    const was = asParts(true);
     for (let at = 0; at < stepCount(opts); at++) {
         const pip = { x: rect.x + at * (size.pip + PIP_GAP), y: top, w: size.pip, h: size.pip };
         const res = control(`${id}:${at}`, pip, opts);
@@ -48,6 +65,8 @@ function pips(id: string, rect: DithrRect, value: number, opts: SliderOpts): Cha
         if (at < lit) fill(pip, opts.disabled ? theme.textOff : theme.ok);
         else edge(pip, res.hover && !opts.disabled ? theme.textDim : theme.held);
     }
+    asParts(was);
+    ringAround(id, whole);
     return { changed: next !== lit, value: opts.min + next * step };
 }
 
@@ -67,7 +86,10 @@ export function slider(
     const step = opts.step ?? 1;
     const count = stepCount(opts);
     const run = rect.w - THUMB_W;
+    const turn = stop(id, rect, opts);
+    const before = asParts(true);
     const res = control(id, rect, opts);
+    asParts(before);
     let at = Math.max(0, Math.min(count, Math.round((value - opts.min) / step)));
     const was = at;
 
@@ -76,7 +98,10 @@ export function slider(
         const share = (res.x - Math.floor(THUMB_W / 2)) / run;
         at = Math.max(0, Math.min(count, Math.round(share * count)));
     }
-    if (focus() === id) {
+    if (turn !== null) {
+        at = Math.max(0, Math.min(count, at + turn.dx));
+        turn.dx = 0;
+    } else if (!navigating() && focus() === id) {
         if (key.btnp(key.LEFT)) at = Math.max(0, at - 1);
         if (key.btnp(key.RIGHT)) at = Math.min(count, at + 1);
         if (key.btnp(key.ESCAPE) || key.btnp(key.ENTER)) setFocus(null);
@@ -95,6 +120,7 @@ export function slider(
         opts.disabled ? theme.textOff : theme.focus,
     );
     fill(thumb, opts.disabled ? theme.textOff : theme.text);
-    if (focus() === id) edge(thumb, theme.focus);
+    if (ringed(id)) edge(thumb, theme.focus);
+    ringAround(id, rect);
     return { changed: at !== was, value: at === was ? value : opts.min + at * step };
 }

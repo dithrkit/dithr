@@ -12,6 +12,9 @@
 // The caller places every control: a control is given its rect. The
 // functions ending in `W` give the width a control needs.
 //
+// A game's menus are used with the keys and a gamepad too when the frame
+// begins with `kit.begin({ nav: true })`: see core.ts.
+//
 // Menus are drawn by end(), over everything. Pop-ups and questions are drawn
 // where they are called, so call them last. While one of them is open, the
 // controls under it are told nothing.
@@ -19,6 +22,7 @@
 export * from './theme.js';
 export * from './text.js';
 export * from './core.js';
+export { navInput, type NavActions } from './nav.js';
 export * from './button.js';
 export * from './stepper.js';
 export * from './slider.js';

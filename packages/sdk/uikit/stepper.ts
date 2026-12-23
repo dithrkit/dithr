@@ -7,7 +7,21 @@
 // keeps the number, Esc puts the old one back.
 
 import type { Changed, Icon } from './button.js';
-import { type ControlOpts, appeared, covered, control, focus, setFocus } from './core.js';
+import {
+    type ControlOpts,
+    appeared,
+    covered,
+    control,
+    focus,
+    setFocus,
+    asParts,
+    endTyping,
+    navigating,
+    ringAround,
+    stop,
+    takesText,
+    typing,
+} from './core.js';
 import { modKey } from './field.js';
 import { charW, edge, fill, print, textMid, textW } from './text.js';
 import { size, theme } from './theme.js';
@@ -178,9 +192,18 @@ export function stepper(
     const field = { x: minus.x + minus.w, y: rect.y, w: plus.x - minus.x - minus.w, h: rect.h };
     const big = key.btn(key.LSHIFT) || key.btn(key.RSHIFT) ? (opts.big ?? 10) : 1;
     const midY = textMid(rect.y, rect.h);
+    const face = { x: rect.x, y: rect.y, w: rect.w - unitW, h: rect.h };
 
+    // The typing was ended from outside: the focus is on the stepper again
+    if (navigating() && focus() === valueId && !typing()) setFocus(id);
+    const turn = stop(id, face, opts);
+    const was = asParts(true);
     let steps = -big * stepButton(`${id}:minus`, minus, MINUS, opts, value <= opts.min);
     steps += big * stepButton(`${id}:plus`, plus, PLUS, opts, value >= opts.max);
+    if (turn !== null) {
+        steps += turn.dx;
+        turn.dx = 0;
+    }
     const stepped = (from: number): number => {
         if (steps === 0) return from;
         return opts.move ? opts.move(from, steps) : from + steps * (opts.step ?? 1);
@@ -194,6 +217,7 @@ export function stepper(
         if (leftId === valueId) leftId = '';
     }
     const res = control(valueId, field, opts);
+    asParts(was);
     if (leftId === valueId) {
         // Another stepper took the keys from this one: what was typed is kept
         leftId = '';
@@ -204,7 +228,7 @@ export function stepper(
         typingId !== valueId &&
         !opts.disabled &&
         !covered() &&
-        ((res.pressed && focus() !== valueId) || (focus() === valueId && !fresh))
+        ((res.pressed && !takesText(valueId)) || (takesText(valueId) && !fresh))
     ) {
         if (typingId !== '' && typingId !== valueId) {
             leftId = typingId;
@@ -222,11 +246,11 @@ export function stepper(
         caret = typed.length;
     }
     // Something lies over it now: the keys are no longer its own
-    if ((opts.disabled || covered()) && focus() === valueId) setFocus(null);
-    if (focus() === valueId && typingId === valueId) {
+    if ((opts.disabled || covered()) && focus() === valueId) endTyping(id);
+    if (takesText(valueId) && typingId === valueId) {
         const edit = typeKeys(opts.min, opts.max);
         if (edit.submitted || edit.cancelled) {
-            setFocus(null);
+            endTyping(id);
             typingId = '';
             if (edit.submitted) next = typedNumber(typed, next);
             else if (opts.live) next = typedFrom;
@@ -235,7 +259,7 @@ export function stepper(
         } else if (mouse.btnp(mouse.LEFT) && !res.hover) {
             // A press elsewhere ends the typing. What is pressed may use the number, as the
             // button of a pop-up does, so it is given back now and not in the next frame
-            setFocus(null);
+            endTyping(id);
             typingId = '';
             next = stepped(settle(typedNumber(typed, value), opts));
         }
@@ -265,6 +289,7 @@ export function stepper(
         const left = field.x + Math.floor((field.w - textW(text)) / 2);
         print(text, left, midY, opts.disabled ? theme.textOff : theme.text);
     }
+    ringAround(id, face);
     if (opts.unit) print(opts.unit, plus.x + plus.w + size.gap, midY, theme.textDim);
 
     // One that is not changed is left as it is, also past the limits

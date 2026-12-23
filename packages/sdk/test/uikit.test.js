@@ -101,7 +101,7 @@ test("the kit imports nothing from outside its folder", () => {
             ...source.matchAll(/^(?:import\b[^;]*?|export\b[^;]*?\bfrom\s*)['"]([^'"]+)['"]/gm),
             ...source.matchAll(/\bimport\s*\(\s*['"`]([^'"`]+)/g),
         ];
-        assert.ok(name === "theme.ts" || named.length > 0, name);
+        assert.ok(["nav.ts", "theme.ts"].includes(name) || named.length > 0, name);
         for (const [, from] of named) {
             assert.match(from, /^\.\/[a-z_]+\.js$/, `${name} imports ${from}`);
         }

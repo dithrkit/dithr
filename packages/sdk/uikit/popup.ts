@@ -9,7 +9,18 @@
 // they are called; when one lies over another, call the upper one last.
 
 import { type Icon, button, buttonW } from './button.js';
-import { appeared, blocked, enterLayer, focus, leaveLayer, setFocus } from './core.js';
+import {
+    appeared,
+    blocked,
+    enterLayer,
+    focus,
+    leaveLayer,
+    setFocus,
+    asParts,
+    layerTurn,
+    navigating,
+    startUnfocused,
+} from './core.js';
 import { label } from './label.js';
 import { edge, fill, print, textW, wrapText } from './text.js';
 import { size, theme } from './theme.js';
@@ -51,7 +62,7 @@ function middle(wide: number, tall: number): DithrRect {
 /**
  * A pop-up, `w` by `h`, open for as long as it is called. `draw` is given
  * the rect for what goes inside. `closed` says that its cross was pressed,
- * or Esc while no control in it had the keys: stop calling it. The press of
+ * or Esc while no control in it had the keys, or Back: stop calling it. The press of
  * its cross is `<id>:close`.
  */
 export function popup(
@@ -64,7 +75,11 @@ export function popup(
     const fresh = appeared(id);
     const prior = enterLayer(false);
     // Asked before its body: a field in it that Esc takes the keys from does not also close it
-    const esc = !fresh && !blocked() && focus() === null && key.btnp(key.ESCAPE);
+    const turn = fresh ? null : layerTurn();
+    const esc = navigating()
+        ? turn !== null && turn.back
+        : !fresh && !blocked() && focus() === null && key.btnp(key.ESCAPE);
+    if (turn !== null) turn.back = false;
     const box = middle(w, h);
     const cross = {
         x: box.x + box.w - size.ctrl - 2,
@@ -78,7 +93,10 @@ export function popup(
         { x: box.x + size.inner, y: box.y + 1, w: cross.x - box.x - size.inner, h: size.title },
         title,
     );
+    // The focus is never on the cross: Back closes the pop-up
+    const was = asParts(true);
     const close = button(`${id}:close`, cross, '', { icon: CROSS_ICON, name: 'Close', key: 'Esc' });
+    asParts(was);
     draw({
         x: box.x + size.inner,
         y: box.y + size.title + 1,
@@ -197,7 +215,19 @@ export function ask(
             // ... and what had them before the question gives them up
             setFocus(at < 0 ? null : (ids[at] ?? null));
         }
+        if (opts.unsafe) startUnfocused();
         if (!fresh) {
+            answers.forEach((answer, place) => {
+                if (typeof answer === 'string' || answer.code === undefined) return;
+                if (key.btnp(answer.code)) picked = place;
+            });
+        }
+        const turn = layerTurn();
+        if (turn !== null) {
+            // The focus goes from answer to answer as it does elsewhere
+            if (!fresh && turn.back && !opts.unsafe) picked = 0;
+            turn.back = false;
+        } else if (!fresh) {
             const back = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
             let step = 0;
             if (key.btnp(key.LEFT) || (key.btnp(key.TAB) && back)) step = -1;
@@ -207,10 +237,6 @@ export function ask(
                 else at = (at + step + ids.length) % ids.length;
                 setFocus(ids[at] ?? null);
             }
-            answers.forEach((answer, place) => {
-                if (typeof answer === 'string' || answer.code === undefined) return;
-                if (key.btnp(answer.code)) picked = place;
-            });
             if (key.btnp(key.ENTER) && at >= 0) picked = at;
             if (key.btnp(key.ESCAPE) && !opts.unsafe) picked = 0;
         }

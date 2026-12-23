@@ -5,7 +5,7 @@
 // keeps how far each area has been scrolled, by its id. Built on the
 // engine's ui.scroll.
 
-import { blocked, clipPop, clipPush, visible } from './core.js';
+import { blocked, clipPop, clipPush, inArea, visible } from './core.js';
 import { fill } from './text.js';
 import { size, theme } from './theme.js';
 
@@ -89,8 +89,19 @@ export function scrollArea(
     const bar = { x: view.x + view.w, y: rect.y, w: barW, h: rect.h };
     const pos = Math.min(scrollPos(id), Math.max(0, contentH - rect.h));
 
+    // A control that the focus goes to is brought into view
+    const was = inArea({
+        id,
+        show: (part) => {
+            if (part.y < view.y || part.h > view.h) scrollTo(id, pos + part.y - view.y);
+            else if (part.y + part.h > view.y + view.h) {
+                scrollTo(id, pos + part.y + part.h - view.y - view.h);
+            }
+        },
+    });
     clipPush(view);
     draw({ x: view.x, y: view.y - pos, w: view.w, h: contentH });
     clipPop();
+    inArea(was);
     return { pos: scrollBar(id, view, bar, contentH, 3 * size.line) };
 }

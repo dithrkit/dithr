@@ -4,8 +4,8 @@
 // caller draws each row, and only the rows in view are drawn, so a list of
 // thousands costs what a list of ten does. The wheel and its bar scroll it;
 // with the keys, Up and Down move the choice, Enter opens it and Esc gives
-// the keys back. A fold row
-// is a heading among the rows that opens and shuts the rows under it.
+// the keys back. With nav, Up and Down past its ends leave the list. A fold
+// row is a heading among the rows that opens and shuts the rows under it.
 
 import type { Changed } from './button.js';
 import {
@@ -18,6 +18,10 @@ import {
     focus,
     pointerIn,
     setFocus,
+    asParts,
+    focusLit,
+    navigating,
+    stop,
 } from './core.js';
 import { scrollBar, scrollPos, scrollTo } from './scroll.js';
 import {
@@ -127,7 +131,19 @@ export function list(
     }
     shown.set(id, chosen);
 
-    if (focus() === id && !opts.disabled && !blocked()) {
+    const turn = stop(id, rect, opts);
+    const parts = asParts(true);
+    if (turn !== null) {
+        const to = chosen + turn.dy;
+        if (turn.dy !== 0 && to >= 0 && to < count) {
+            next = to;
+            turn.dy = 0;
+        }
+        if (turn.confirm && chosen >= 0 && chosen < count) {
+            opened = true;
+            turn.confirm = false;
+        }
+    } else if (!navigating() && focus() === id && !opts.disabled && !blocked()) {
         const page = Math.max(1, Math.floor(view.h / rowH) - 1);
         if (key.btnr(key.UP) && !arrowsGone()) next--;
         if (key.btnr(key.DOWN) && !arrowsGone()) next++;
@@ -159,6 +175,7 @@ export function list(
 
     // Asked after its rows, whose own controls come first
     const res = control(id, view, opts);
+    asParts(parts);
     if (res.pressed) {
         const row = Math.floor((res.y + pos) / rowH);
         setFocus(id);
@@ -233,6 +250,7 @@ export function list(
     }
 
     scrollBar(id, view, bar, content, 3 * rowH);
+    if (focusLit(id)) edge(rect, theme.focus);
     return {
         changed: next !== chosen,
         chosen: next,
@@ -276,13 +294,14 @@ export function foldRow(
     opts: FoldOpts = {},
 ): Changed<boolean> {
     const res = control(id, rect, opts, label);
-    const lit = (res.hover || res.held) && !opts.disabled;
+    const lit = (res.hover || res.held || focusLit(id)) && !opts.disabled;
     const midY = textMid(rect.y, rect.h);
     const count = opts.count === undefined ? '' : String(opts.count);
     const pillW = count ? textW(count) + 6 : 0;
     let left = rect.x + 3;
 
     fill(rect, lit ? theme.over : theme.raised);
+    if (focusLit(id)) edge(rect, theme.focus);
     drawRuns(open ? OPEN : SHUT, left, rect.y + Math.floor((rect.h - 5) / 2), theme.textDim);
     left += 8;
     if (opts.kind) {
