@@ -32,7 +32,10 @@ if (NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
     return()
 endif()
 
-set(FUZZ_FLAGS -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer)
+# Undefined behaviour stops the run, as a bad memory access does: UBSan alone only
+# prints it, and the target would still pass
+set(FUZZ_FLAGS -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined
+    -fno-omit-frame-pointer)
 
 # The engine code under test needs coverage and sanitizers too, not only the
 # harnesses: without them libFuzzer can't see which inputs reach new code.
@@ -41,7 +44,8 @@ set(FUZZ_FLAGS -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer)
 foreach(_lib dithr_core_obj dithr_core dithr_core_dev quickjs)
     if (TARGET ${_lib})
         target_compile_options(${_lib} PRIVATE
-            -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
+            -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined
+            -fno-omit-frame-pointer)
         get_target_property(_type ${_lib} TYPE)
         if (NOT _type STREQUAL "OBJECT_LIBRARY")
             target_link_options(${_lib} INTERFACE -fsanitize=address,undefined)

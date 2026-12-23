@@ -283,7 +283,7 @@ reads input a cart or a player is given (Clang only, Linux/macOS). See
 | `fuzz_synth_json`   | Sound and music JSON                          |
 | `fuzz_font_json`    | Font files, and drawing with them             |
 | `fuzz_synth`        | The synth, from random sound and music data   |
-| `fuzz_graphics`     | Drawing calls with random arguments           |
+| `fuzz_graphics`     | Every kind of drawing call, random arguments  |
 | `fuzz_runtime`      | JavaScript evaluated by the runtime           |
 | `fuzz_ui_text`      | Text fields, from random keys and typed text  |
 | `fuzz_ui_flex`      | UI layout, from random trees                  |
