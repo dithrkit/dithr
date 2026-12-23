@@ -91,8 +91,8 @@ folder: update everyone who works on a project together.
   `dithrkit build` with the game's own code. With `uikit.begin({ nav: true })` the arrows or a
   gamepad move from control to control, and a button presses the one that has the focus;
   `uikit.navInput` names the game's own actions for it. The kit follows the game's font, and
-  `uikit.setTheme` takes six colours of its palette, `uikit.setSizes` its sizes. The docs
-  follow ([the plan](docs/uikit-for-games-design.md)). Gravebell's title and pause box, and
+  `uikit.setTheme` takes six colours of its palette, `uikit.setSizes` its sizes. [Menus
+  and Controls](docs/uikit.md) is the guide, with a pause menu to copy. Gravebell's title and pause box, and
   Cinderdeep's title and pack, are made with it.
 
 - **Sprite cells the engine doesn't draw.** A sprite sheet can have more cells than the

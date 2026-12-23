@@ -942,8 +942,9 @@ as `@dithrkit/sdk/uikit` for games, and the editor imports it from there. The
 docs name it `uikit`; the editor's own code imports it as `kit`. It
 imports nothing from outside its folder, and an SDK test
 (`packages/sdk/test/uikit.test.js`) checks that, and that a new project can
-import it, type-check it and build it. [Controls for
-games](uikit-for-games-design.md) is the plan for what games still need. The shell, the
+import it, type-check it and build it. [Menus and Controls](uikit.md) is the guide
+for games, and [Controls for games](uikit-for-games-design.md) says why the kit is as it
+is there. The shell, the
 panes, the pop-ups and the settings page are made of it. What a tab edits (the
 code, the canvas, the map, the notes, the lanes) the tab draws itself. The
 design is `docs/editor-redesign-design.md`.

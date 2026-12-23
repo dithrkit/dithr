@@ -141,6 +141,10 @@ code editors, such as VS Code, complete and check every call:
 See the full [API Reference](api-reference.md) for every function and
 constant.
 
+For a title, a pause menu or settings, the SDK has ready-made controls that work
+with the keys, a gamepad, the mouse and touch. [Menus and Controls](uikit.md) has a
+pause menu to copy.
+
 ### A minimal example
 
 ```ts
@@ -396,6 +400,7 @@ Everyone who works on the project should update at the same time.
 
 - Make a small game from start to finish with [Your first game](first-game.md)
 - See what each tab of [the editor](editor.md) does
+- Add a pause menu with [Menus and Controls](uikit.md)
 - Browse the [API Reference](api-reference.md) for all drawing, input, audio,
   and system functions
 - Study the [examples](https://github.com/dithrkit/dithr/tree/main/examples)

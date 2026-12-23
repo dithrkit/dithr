@@ -1231,6 +1231,9 @@ if (col.rect(player.x, player.y, 8, 8, coin.x, coin.y, 8, 8)) {
 Rectangle-based layout utilities for building menus, HUDs, and dialog
 boxes. Rects are `{x, y, w, h}` objects.
 
+For ready-made buttons, sliders, lists and pop-ups, built on these functions, use the
+SDK's `uikit`: see [Menus and Controls](uikit.md).
+
 | Function    | Parameters                     | Returns                   | Description                                             |
 | ----------- | ------------------------------ | ------------------------- | ------------------------------------------------------- |
 | `rect`      | `x, y, w, h`                   | `{x, y, w, h}`            | Create a rect from position and size                    |

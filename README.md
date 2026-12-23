@@ -230,6 +230,7 @@ executable if there is one, and otherwise `cart.json` in the current directory.
 | [Your First Game](docs/first-game.md)      | A small game from nothing, made in the editor            |
 | [The Editor](docs/editor.md)               | What is on each tab, and how to use it                   |
 | [API Reference](docs/api-reference.md)     | All 19 JS namespaces with every function and constant    |
+| [Menus and Controls](docs/uikit.md)        | Buttons, lists and pop-ups for a game's menus: `uikit`   |
 | [CLI Reference](docs/cli.md)               | SDK CLI commands and workflows                           |
 | [Cart Format](docs/cart-format.md)         | `cart.json` schema and asset conventions                 |
 | [Architecture](docs/architecture.md)       | Engine lifecycle, subsystem overview, design decisions   |
