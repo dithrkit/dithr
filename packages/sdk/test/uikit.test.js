@@ -67,16 +67,16 @@ function typeErrors(dir, options = {}) {
 }
 
 /** A game that draws a button and a slider with the kit. */
-const GAME = `import * as kit from '@dithrkit/sdk/uikit';
+const GAME = `import * as uikit from '@dithrkit/sdk/uikit';
 
 let volume = 3;
 
 function _draw(): void {
     gfx.cls(0);
-    kit.begin();
-    if (kit.button('go', { x: 10, y: 10, w: 60, h: 14 }, 'GO').pressed) sys.log('go');
-    volume = kit.slider('vol', { x: 10, y: 30, w: 60, h: 14 }, volume, { min: 0, max: 6 }).value;
-    kit.end();
+    uikit.begin();
+    if (uikit.button('go', { x: 10, y: 10, w: 60, h: 14 }, 'GO').pressed) sys.log('go');
+    volume = uikit.slider('vol', { x: 10, y: 30, w: 60, h: 14 }, volume, { min: 0, max: 6 }).value;
+    uikit.end();
 }
 
 export { _draw };

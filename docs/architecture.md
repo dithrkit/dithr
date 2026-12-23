@@ -511,19 +511,19 @@ The editor's screen is its shell around the tab shown
   for controls of the editor's own, written with `uikit`. A part that has no
   room or is hidden has no card, and one folded away has its card on the strip.
   When a tab changes, its cards are to be changed too. The tab and the panel are
-  drawn under the tour inside `kit.cover`, and not as disabled, so that the part
+  drawn under the tour inside `uikit.cover`, and not as disabled, so that the part
   that is lit looks as it does when it is used. Pictures:
   [the SFX tab's](editor-redesign/help-1.png),
   [the map tab's](editor-redesign/help-2.png), and
   [the open panel's](editor-redesign/help-3.png).
 - **The list of keys** (`help.ts`) is the other page of the help, ALL KEYS. A key
   that a button, a field or a line of a menu stands for is listed from what
-  that control declares (`kit.keysSoFar()`), so a new button needs no line in
+  that control declares (`uikit.keysSoFar()`), so a new button needs no line in
   the list. Keys with no control, such as the code's editing keys and what the
   mouse does, are in tables in `help.ts`; a line of a table gives way to a
   control on screen that declares its key. The tables also have the keys of
   controls that may be folded away, or have no room: those keys work then too. The tab is still drawn under the
-  list, inside `kit.cover`, so that its controls declare their keys and keep
+  list, inside `uikit.cover`, so that its controls declare their keys and keep
   the keyboard, but take no press. Pictures:
   [the code tab's](editor-redesign/keys-1.png),
   [the map tab's](editor-redesign/keys-2.png),
@@ -540,7 +540,7 @@ The editor's screen is its shell around the tab shown
   link to the place its stack names first, RESTART, and SHOW CONSOLE). The
   tab's label carries a green mark while the game plays and a red one for the
   last two.
-- **A tab with nothing to show** says so with `kit.emptyState`: a line, and at
+- **A tab with nothing to show** says so with `uikit.emptyState`: a line, and at
   most the one button that mends it. They are
   [no file open](editor-redesign/empty-code.png),
   [no match](editor-redesign/empty-search.png),
@@ -570,7 +570,7 @@ The editor's screen is its shell around the tab shown
   file the code shows is in it (once for each file shown, so that it can be
   shut again by hand); the open ones are `st.filesOpen`, kept with the
   project's personal settings. Ctrl+O
-  gives the tree the keys (`kit.setFocus('files')`); while a control of the
+  gives the tree the keys (`uikit.setFocus('files')`); while a control of the
   kit has them the code takes none, and a press in the code takes them back.
   `+ NEW` under the tree, the three dots at the pane's head and a row dragged
   onto a folder make, rename, duplicate, move and delete files and folders
@@ -743,7 +743,7 @@ is not seen. The game then stands still (`settleGame` in `game.ts`, through
 `dev.pause`) until it is on screen again. PAUSE (F6) makes it stand still on
 its tab too, and STEP (F7) runs a frame of it. A game in its own window is
 always on screen, so only PAUSE stops it. A tip of the editor's keeps clear of the game
-(`kit.tipAvoid`). Play (F5) shows the GAME tab,
+(`uikit.tipAvoid`). Play (F5) shows the GAME tab,
 unless the game is in its own window, and asks the host to start the
 game once the frame ends (`dtr_host_request_game`). The host makes a fresh
 program from the project's `cart.json`, as the player would, records it as the
@@ -936,7 +936,8 @@ palette colour shares its cell of the quantising lookup table.
 
 The editor is drawn from one set of controls. `uikit` is that set, written in
 TypeScript on the engine's `ui` functions. It lives in the SDK, which exports it
-as `@dithrkit/sdk/uikit` for games, and the editor imports it from there. It
+as `@dithrkit/sdk/uikit` for games, and the editor imports it from there. The
+docs name it `uikit`; the editor's own code imports it as `kit`. It
 imports nothing from outside its folder, and an SDK test
 (`packages/sdk/test/uikit.test.js`) checks that, and that a new project can
 import it, type-check it and build it. [Controls for
@@ -946,10 +947,10 @@ code, the canvas, the map, the notes, the lanes) the tab draws itself. The
 design is `docs/editor-redesign-design.md`.
 
 ```ts
-kit.begin();
-if (kit.button("save", rect, "SAVE", { key: "Ctrl+S" }).pressed) save();
-zoom = kit.stepper("zoom", zoomRect, zoom, { min: 1, max: 8 }).value;
-kit.end();
+uikit.begin();
+if (uikit.button("save", rect, "SAVE", { key: "Ctrl+S" }).pressed) save();
+zoom = uikit.stepper("zoom", zoomRect, zoom, { min: 1, max: 8 }).value;
+uikit.end();
 ```
 
 - **A frame** is `begin()`, one call for each control, then `end()`. A
