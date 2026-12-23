@@ -21,6 +21,7 @@ import {
 import { drawItemSprite } from './pack';
 import {
     F_DOOR,
+    FLOOR_SPRITES,
     H,
     idx,
     isWall,
@@ -34,6 +35,7 @@ import {
     S_FIRE,
     S_HEARTH_2,
     S_PLAYER,
+    S_ROCK_2,
     S_SHACKLES,
     S_WARDEN_DOUSED,
     S_WALL_FACE,
@@ -46,6 +48,7 @@ import {
     T_DOOR,
     T_DOWN,
     T_EXIT,
+    T_FLOOR,
     T_GRASS,
     T_GRASS2,
     T_HEARTH,
@@ -243,9 +246,10 @@ function edgeInset(r: DithrRect, edge: 'left' | 'right'): DithrRect {
 function spriteFor(x: number, y: number, tile: number): number {
     const f = floor();
     if (tile === T_WALL) {
-        if (isWall(tileAt(f, x, y + 1))) return T_WALL - 1;
+        if (isWall(tileAt(f, x, y + 1))) return hashCell(x, y, 7) % 2 === 0 ? T_WALL - 1 : S_ROCK_2;
         return hashCell(x, y, f.depth) % 6 === 0 ? S_WALL_MOSS : S_WALL_FACE;
     }
+    if (tile === T_FLOOR) return FLOOR_SPRITES[hashCell(x, y, 9) % FLOOR_SPRITES.length];
     if (tileHas(tile, F_DOOR) && x === game.x && y === game.y) return S_DOOR_OPEN;
     // Deep water moves: each cell between two frames, out of step with its neighbours
     if (tile === T_DEEP && (math.flr(sys.time() * 1.5) + hashCell(x, y, 3)) % 2 === 1)
