@@ -140,13 +140,31 @@ static void test_cam_follow_past_a_hud(void)
     dtr_gfx_camera(gfx, 0, 0);
     dtr_gfx_camera_follow(gfx, 15.0, -15.0, 0.1); // 4.065
     DTR_ASSERT_EQ_INT(gfx->camera_x, 4);
-    DTR_ASSERT_EQ_INT(gfx->camera_y, -4);
+    DTR_ASSERT_EQ_INT(gfx->camera_y, -5);
     for (int frame = 0; frame < 100; ++frame) {
         dtr_gfx_camera(gfx, 0, 0);
         dtr_gfx_camera_follow(gfx, 15.0, -15.0, 0.1);
     }
     DTR_ASSERT_EQ_INT(gfx->camera_x, 15);
     DTR_ASSERT_EQ_INT(gfx->camera_y, -15);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// Past 0 it goes at the pace it has elsewhere: rounding toward 0 would keep it there twice as long
+static void test_cam_follow_past_zero(void)
+{
+    dtr_graphics_t *gfx;
+
+    gfx = dtr_gfx_create(TW, TH);
+    dtr_gfx_camera_set(gfx, -3, 3);
+    for (int step = 1; step <= 24; ++step) {
+        double way = 0.25 * step;
+
+        dtr_gfx_camera_follow(gfx, -3.0 + way, 3.0 - way, 1.0);
+        DTR_ASSERT_EQ_INT(gfx->camera_x, -3 + step / 4);
+        DTR_ASSERT_EQ_INT(gfx->camera_y, 3 - (step + 3) / 4);
+    }
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
@@ -164,6 +182,17 @@ static void test_cam_follow_set_at_its_pixel(void)
     DTR_ASSERT_EQ_INT(gfx->camera_y, 5);
     DTR_ASSERT_NEAR(gfx->follow_x, 1.5, 1e-9);
     DTR_ASSERT_NEAR(gfx->follow_y, 5.0, 1e-9);
+    // Below 0 the pixel it is on is the one below its place: -1.5 is on -2
+    dtr_gfx_camera_set(gfx, 0, 0);
+    dtr_gfx_camera_follow(gfx, -15.0, -15.0, 0.1);
+    DTR_ASSERT_EQ_INT(gfx->camera_x, -2);
+    dtr_gfx_camera_set(gfx, -2, -2);
+    DTR_ASSERT_NEAR(gfx->follow_x, -1.5, 1e-9);
+    DTR_ASSERT_NEAR(gfx->follow_y, -1.5, 1e-9);
+    // One that is no place leaves it there
+    dtr_gfx_camera_follow(gfx, (double)NAN, (double)NAN, 0.1);
+    DTR_ASSERT_EQ_INT(gfx->camera_x, -2);
+    DTR_ASSERT_EQ_INT(gfx->camera_y, -2);
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
@@ -194,7 +223,7 @@ static void test_cam_follow_speed_one(void)
     gfx = dtr_gfx_create(TW, TH);
     dtr_gfx_camera_follow(gfx, 80.9, -60.9, 1.0);
     DTR_ASSERT_EQ_INT(gfx->camera_x, 80);
-    DTR_ASSERT_EQ_INT(gfx->camera_y, -60);
+    DTR_ASSERT_EQ_INT(gfx->camera_y, -61);
     dtr_gfx_destroy(gfx);
     DTR_PASS();
 }
@@ -346,6 +375,7 @@ int main(void)
     DTR_RUN_TEST(test_cam_follow_lerp);
     DTR_RUN_TEST(test_cam_follow_arrives);
     DTR_RUN_TEST(test_cam_follow_past_a_hud);
+    DTR_RUN_TEST(test_cam_follow_past_zero);
     DTR_RUN_TEST(test_cam_follow_set_at_its_pixel);
     DTR_RUN_TEST(test_cam_follow_from_where_it_is_set);
     DTR_RUN_TEST(test_cam_follow_odd_places);

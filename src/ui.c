@@ -248,8 +248,8 @@ dtr_ui_rect_t dtr_ui_anchor(double  anc_x,
 {
     dtr_ui_rect_t out;
 
-    out.pos_x  = prv_dbl_i32(anc_x * (double)((int64_t)scr_w - width));
-    out.pos_y  = prv_dbl_i32(anc_y * (double)((int64_t)scr_h - height));
+    out.pos_x  = dtr_gfx_pixel(anc_x * (double)((int64_t)scr_w - width));
+    out.pos_y  = dtr_gfx_pixel(anc_y * (double)((int64_t)scr_h - height));
     out.width  = width;
     out.height = height;
     return out;
@@ -365,9 +365,9 @@ dtr_ui_place(dtr_ui_rect_t parent, double anc_x, double anc_y, int32_t width, in
     dtr_ui_rect_t out;
 
     out.pos_x  = prv_sat((int64_t)parent.pos_x +
-                         prv_dbl_i32(anc_x * (double)((int64_t)parent.width - width)));
+                         dtr_gfx_pixel(anc_x * (double)((int64_t)parent.width - width)));
     out.pos_y  = prv_sat((int64_t)parent.pos_y +
-                         prv_dbl_i32(anc_y * (double)((int64_t)parent.height - height)));
+                         dtr_gfx_pixel(anc_y * (double)((int64_t)parent.height - height)));
     out.width  = width;
     out.height = height;
     return out;

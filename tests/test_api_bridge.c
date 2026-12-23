@@ -1289,6 +1289,11 @@ static void test_mouse_pos_set(void)
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "mouse.y()"), 50);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "mouse.dx()"), 5);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "mouse.dy()"), -3);
+    // Half a pixel off the screen is not its first pixel
+    tc->con.mouse->x = -0.5f;
+    tc->con.mouse->y = -1.5f;
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "mouse.x()"), -1);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "mouse.y()"), -2);
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -3537,6 +3542,37 @@ static void test_particles_draw_extreme_positions(void)
     DTR_PASS();
 }
 
+/** A particle between two pixels is at the one to the left and above, on both sides of 0 */
+static void test_particles_draw_rounds_down(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    tc->con.particles = dtr_particles_create();
+    DTR_ASSERT_NOT_NULL(tc->con.particles);
+    tc->con.graphics = dtr_gfx_create(16, 16);
+    DTR_ASSERT_NOT_NULL(tc->con.graphics);
+    prv_register(tc, dtr_particles_api_register);
+
+    dtr_gfx_cls(tc->con.graphics, 0);
+    dtr_gfx_camera(tc->con.graphics, -4, -4);
+    prv_eval_void(tc,
+                  "particles.emit({x: -0.5, y: -1.5, life: 1, size: 1, kind: particles.RECT, "
+                  "color: 7});"
+                  "particles.emit({x: 2.5, y: 3.9, life: 1, size: 1, kind: particles.RECT, "
+                  "color: 8});"
+                  "particles.draw();");
+    dtr_gfx_camera(tc->con.graphics, 0, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(tc->con.graphics, 3, 2), 7);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(tc->con.graphics, 6, 7), 8);
+
+    dtr_gfx_destroy(tc->con.graphics);
+    tc->con.graphics = NULL;
+    dtr_particles_destroy(tc->con.particles);
+    tc->con.particles = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_particles_emit_update(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -4182,6 +4218,7 @@ int main(void)
     DTR_RUN_TEST(test_col_rect_int_edge);
     DTR_RUN_TEST(test_particles_emit_update);
     DTR_RUN_TEST(test_particles_draw_extreme_positions);
+    DTR_RUN_TEST(test_particles_draw_rounds_down);
 
     // Cart API — 4 tests
     DTR_RUN_TEST(test_cart_dset_dget);

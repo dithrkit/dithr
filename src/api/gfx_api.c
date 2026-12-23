@@ -92,8 +92,8 @@ static JSValue js_gfx_pset(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 {
     (void)this_val;
     dtr_gfx_pset(DRAW(ctx),
-                 dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 1, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
                  prv_resolve_col(ctx, argc, argv, 2));
     return JS_UNDEFINED;
 }
@@ -103,18 +103,18 @@ static JSValue js_gfx_pget(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     (void)this_val;
     return JS_NewInt32(ctx,
                        dtr_gfx_pget(DRAW(ctx),
-                                    dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                                    dtr_api_opt_int(ctx, argc, argv, 1, 0)));
+                                    dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                                    dtr_api_opt_pixel(ctx, argc, argv, 1, 0)));
 }
 
 static JSValue js_gfx_line(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
     dtr_gfx_line(DRAW(ctx),
-                 dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 2, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 3, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 3, 0),
                  prv_resolve_col(ctx, argc, argv, 4));
     return JS_UNDEFINED;
 }
@@ -123,10 +123,10 @@ static JSValue js_gfx_rect(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 {
     (void)this_val;
     dtr_gfx_rect(DRAW(ctx),
-                 dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 2, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 3, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 3, 0),
                  prv_resolve_col(ctx, argc, argv, 4));
     return JS_UNDEFINED;
 }
@@ -135,10 +135,10 @@ static JSValue js_gfx_rectfill(JSContext *ctx, JSValueConst this_val, int argc, 
 {
     (void)this_val;
     dtr_gfx_rectfill(DRAW(ctx),
-                     dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                     dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                     dtr_api_opt_int(ctx, argc, argv, 2, 0),
-                     dtr_api_opt_int(ctx, argc, argv, 3, 0),
+                     dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                     dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
+                     dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
+                     dtr_api_opt_pixel(ctx, argc, argv, 3, 0),
                      prv_resolve_col(ctx, argc, argv, 4));
     return JS_UNDEFINED;
 }
@@ -270,8 +270,8 @@ static JSValue js_gfx_circ(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 {
     (void)this_val;
     dtr_gfx_circ(DRAW(ctx),
-                 dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 1, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
                  dtr_api_opt_int(ctx, argc, argv, 2, 4),
                  prv_resolve_col(ctx, argc, argv, 3));
     return JS_UNDEFINED;
@@ -281,8 +281,8 @@ static JSValue js_gfx_circfill(JSContext *ctx, JSValueConst this_val, int argc, 
 {
     (void)this_val;
     dtr_gfx_circfill(DRAW(ctx),
-                     dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                     dtr_api_opt_int(ctx, argc, argv, 1, 0),
+                     dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                     dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
                      dtr_api_opt_int(ctx, argc, argv, 2, 4),
                      prv_resolve_col(ctx, argc, argv, 3));
     return JS_UNDEFINED;
@@ -292,12 +292,12 @@ static JSValue js_gfx_tri(JSContext *ctx, JSValueConst this_val, int argc, JSVal
 {
     (void)this_val;
     dtr_gfx_tri(DRAW(ctx),
-                dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                dtr_api_opt_int(ctx, argc, argv, 2, 0),
-                dtr_api_opt_int(ctx, argc, argv, 3, 0),
-                dtr_api_opt_int(ctx, argc, argv, 4, 0),
-                dtr_api_opt_int(ctx, argc, argv, 5, 0),
+                dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
+                dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
+                dtr_api_opt_pixel(ctx, argc, argv, 3, 0),
+                dtr_api_opt_pixel(ctx, argc, argv, 4, 0),
+                dtr_api_opt_pixel(ctx, argc, argv, 5, 0),
                 prv_resolve_col(ctx, argc, argv, 6));
     return JS_UNDEFINED;
 }
@@ -306,12 +306,12 @@ static JSValue js_gfx_trifill(JSContext *ctx, JSValueConst this_val, int argc, J
 {
     (void)this_val;
     dtr_gfx_trifill(DRAW(ctx),
-                    dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                    dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                    dtr_api_opt_int(ctx, argc, argv, 2, 0),
-                    dtr_api_opt_int(ctx, argc, argv, 3, 0),
-                    dtr_api_opt_int(ctx, argc, argv, 4, 0),
-                    dtr_api_opt_int(ctx, argc, argv, 5, 0),
+                    dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                    dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
+                    dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
+                    dtr_api_opt_pixel(ctx, argc, argv, 3, 0),
+                    dtr_api_opt_pixel(ctx, argc, argv, 4, 0),
+                    dtr_api_opt_pixel(ctx, argc, argv, 5, 0),
                     prv_resolve_col(ctx, argc, argv, 6));
     return JS_UNDEFINED;
 }
@@ -320,10 +320,10 @@ static JSValue js_gfx_trifill(JSContext *ctx, JSValueConst this_val, int argc, J
 #define PRV_MAX_POLY_PTS 64
 
 /**
- * \\brief  Read a JS array of numbers into a stack-allocated int32 array
+ * \\brief  Read a JS array of places into a stack-allocated int32 array, rounded down
  * \\return Number of elements read, or 0 on failure
  */
-static int32_t prv_read_int_array(JSContext *ctx, JSValueConst arr, int32_t *out, int32_t max)
+static int32_t prv_read_pixels(JSContext *ctx, JSValueConst arr, int32_t *out, int32_t max)
 {
     int32_t len;
     JSValue len_val;
@@ -343,8 +343,8 @@ static int32_t prv_read_int_array(JSContext *ctx, JSValueConst arr, int32_t *out
     for (int32_t idx = 0; idx < len; ++idx) {
         JSValue elem;
 
-        elem = JS_GetPropertyUint32(ctx, arr, (uint32_t)idx);
-        JS_ToInt32(ctx, &out[idx], elem);
+        elem     = JS_GetPropertyUint32(ctx, arr, (uint32_t)idx);
+        out[idx] = dtr_api_opt_pixel(ctx, 1, &elem, 0, 0);
         JS_FreeValue(ctx, elem);
     }
     return len;
@@ -361,7 +361,7 @@ static JSValue js_gfx_poly(JSContext *ctx, JSValueConst this_val, int argc, JSVa
         return JS_UNDEFINED;
     }
 
-    n          = prv_read_int_array(ctx, argv[0], pts, PRV_MAX_POLY_PTS * 2);
+    n          = prv_read_pixels(ctx, argv[0], pts, PRV_MAX_POLY_PTS * 2);
     vert_count = n / 2;
 
     if (vert_count >= 2) {
@@ -381,7 +381,7 @@ static JSValue js_gfx_polyfill(JSContext *ctx, JSValueConst this_val, int argc, 
         return JS_UNDEFINED;
     }
 
-    n          = prv_read_int_array(ctx, argv[0], pts, PRV_MAX_POLY_PTS * 2);
+    n          = prv_read_pixels(ctx, argv[0], pts, PRV_MAX_POLY_PTS * 2);
     vert_count = n / 2;
 
     if (vert_count >= 3) {
@@ -428,8 +428,8 @@ static JSValue js_gfx_print(JSContext *ctx, JSValueConst this_val, int argc, JSV
     }
 
     // The text cursor's, for each that is left out
-    x   = dtr_api_opt_int(ctx, argc, argv, 1, DRAW(ctx)->cursor_x);
-    y   = dtr_api_opt_int(ctx, argc, argv, 2, DRAW(ctx)->cursor_y);
+    x   = dtr_api_opt_pixel(ctx, argc, argv, 1, DRAW(ctx)->cursor_x);
+    y   = dtr_api_opt_pixel(ctx, argc, argv, 2, DRAW(ctx)->cursor_y);
     col = prv_resolve_col(ctx, argc, argv, 3);
     dtr_gfx_print_scaled(DRAW(ctx), text, x, y, col, scale);
 
@@ -493,8 +493,8 @@ js_gfx_print_wrapped(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     if (text == NULL) {
         return JS_NewInt32(ctx, 0);
     }
-    x     = dtr_api_opt_int(ctx, argc, argv, 1, 0);
-    y     = dtr_api_opt_int(ctx, argc, argv, 2, 0);
+    x     = dtr_api_opt_pixel(ctx, argc, argv, 1, 0);
+    y     = dtr_api_opt_pixel(ctx, argc, argv, 2, 0);
     max_w = dtr_api_opt_int(ctx, argc, argv, 3, 320);
     col   = prv_resolve_col(ctx, argc, argv, 4);
     h     = dtr_gfx_print_wrapped(DRAW(ctx), text, x, y, max_w, col);
@@ -530,8 +530,8 @@ static JSValue js_gfx_spr(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     (void)this_val;
     dtr_gfx_spr(GFX(ctx),
                 dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                dtr_api_opt_int(ctx, argc, argv, 2, 0),
+                dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
+                dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
                 dtr_api_opt_int(ctx, argc, argv, 3, 1),
                 dtr_api_opt_int(ctx, argc, argv, 4, 1),
                 dtr_api_opt_int(ctx, argc, argv, 5, 0) != 0,
@@ -631,8 +631,8 @@ static JSValue js_gfx_sspr(JSContext *ctx, JSValueConst this_val, int argc, JSVa
                  dtr_api_opt_int(ctx, argc, argv, 1, 0),
                  dtr_api_opt_int(ctx, argc, argv, 2, 8),
                  dtr_api_opt_int(ctx, argc, argv, 3, 8),
-                 dtr_api_opt_int(ctx, argc, argv, 4, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 5, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 4, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 5, 0),
                  dtr_api_opt_int(ctx, argc, argv, 6, 8),
                  dtr_api_opt_int(ctx, argc, argv, 7, 8));
     return JS_UNDEFINED;
@@ -647,8 +647,8 @@ js_gfx_nine_slice(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
                        dtr_api_opt_int(ctx, argc, argv, 1, 0),
                        dtr_api_opt_int(ctx, argc, argv, 2, 8),
                        dtr_api_opt_int(ctx, argc, argv, 3, 8),
-                       dtr_api_opt_int(ctx, argc, argv, 4, 0),
-                       dtr_api_opt_int(ctx, argc, argv, 5, 0),
+                       dtr_api_opt_pixel(ctx, argc, argv, 4, 0),
+                       dtr_api_opt_pixel(ctx, argc, argv, 5, 0),
                        dtr_api_opt_int(ctx, argc, argv, 6, 8),
                        dtr_api_opt_int(ctx, argc, argv, 7, 8),
                        dtr_api_opt_int(ctx, argc, argv, 8, 2));
@@ -660,11 +660,11 @@ static JSValue js_gfx_spr_rot(JSContext *ctx, JSValueConst this_val, int argc, J
     (void)this_val;
     dtr_gfx_spr_rot(GFX(ctx),
                     dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                    dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                    dtr_api_opt_int(ctx, argc, argv, 2, 0),
+                    dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
+                    dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
                     (float)dtr_api_opt_float(ctx, argc, argv, 3, 0.0),
-                    dtr_api_opt_int(ctx, argc, argv, 4, DTR_GFX_PIVOT_CENTRE),
-                    dtr_api_opt_int(ctx, argc, argv, 5, DTR_GFX_PIVOT_CENTRE));
+                    dtr_api_opt_pixel(ctx, argc, argv, 4, DTR_GFX_PIVOT_CENTRE),
+                    dtr_api_opt_pixel(ctx, argc, argv, 5, DTR_GFX_PIVOT_CENTRE));
     return JS_UNDEFINED;
 }
 
@@ -674,8 +674,8 @@ js_gfx_spr_affine(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     (void)this_val;
     dtr_gfx_spr_affine(GFX(ctx),
                        dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                       dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                       dtr_api_opt_int(ctx, argc, argv, 2, 0),
+                       dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
+                       dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
                        (float)dtr_api_opt_float(ctx, argc, argv, 3, 0.0),
                        (float)dtr_api_opt_float(ctx, argc, argv, 4, 0.0),
                        (float)dtr_api_opt_float(ctx, argc, argv, 5, 1.0),
@@ -771,8 +771,9 @@ static JSValue js_gfx_palt(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 static JSValue js_gfx_camera(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
-    dtr_gfx_camera(
-        DRAW(ctx), dtr_api_opt_int(ctx, argc, argv, 0, 0), dtr_api_opt_int(ctx, argc, argv, 1, 0));
+    dtr_gfx_camera(DRAW(ctx),
+                   dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                   dtr_api_opt_pixel(ctx, argc, argv, 1, 0));
     return JS_UNDEFINED;
 }
 
@@ -783,8 +784,8 @@ static JSValue js_gfx_clip(JSContext *ctx, JSValueConst this_val, int argc, JSVa
         dtr_gfx_clip(DRAW(ctx), 0, 0, DRAW(ctx)->width, DRAW(ctx)->height);
     } else {
         dtr_gfx_clip(DRAW(ctx),
-                     dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                     dtr_api_opt_int(ctx, argc, argv, 1, 0),
+                     dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                     dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
                      dtr_api_opt_int(ctx, argc, argv, 2, 0),
                      dtr_api_opt_int(ctx, argc, argv, 3, 0));
     }
@@ -808,8 +809,9 @@ static JSValue js_gfx_color(JSContext *ctx, JSValueConst this_val, int argc, JSV
 static JSValue js_gfx_cursor(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
-    dtr_gfx_cursor(
-        DRAW(ctx), dtr_api_opt_int(ctx, argc, argv, 0, 0), dtr_api_opt_int(ctx, argc, argv, 1, 0));
+    dtr_gfx_cursor(DRAW(ctx),
+                   dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                   dtr_api_opt_pixel(ctx, argc, argv, 1, 0));
     return JS_UNDEFINED;
 }
 
@@ -1020,8 +1022,8 @@ static JSValue js_gfx_dl_spr(JSContext *ctx, JSValueConst this_val, int argc, JS
     dtr_gfx_dl_spr(GFX(ctx),
                    dtr_api_opt_int(ctx, argc, argv, 0, 0),
                    dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                   dtr_api_opt_int(ctx, argc, argv, 2, 0),
-                   dtr_api_opt_int(ctx, argc, argv, 3, 0),
+                   dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
+                   dtr_api_opt_pixel(ctx, argc, argv, 3, 0),
                    dtr_api_opt_int(ctx, argc, argv, 4, 1),
                    dtr_api_opt_int(ctx, argc, argv, 5, 1),
                    dtr_api_opt_int(ctx, argc, argv, 6, 0) != 0,
@@ -1038,8 +1040,8 @@ static JSValue js_gfx_dl_sspr(JSContext *ctx, JSValueConst this_val, int argc, J
                     dtr_api_opt_int(ctx, argc, argv, 2, 0),
                     dtr_api_opt_int(ctx, argc, argv, 3, 0),
                     dtr_api_opt_int(ctx, argc, argv, 4, 0),
-                    dtr_api_opt_int(ctx, argc, argv, 5, 0),
-                    dtr_api_opt_int(ctx, argc, argv, 6, 0),
+                    dtr_api_opt_pixel(ctx, argc, argv, 5, 0),
+                    dtr_api_opt_pixel(ctx, argc, argv, 6, 0),
                     dtr_api_opt_int(ctx, argc, argv, 7, 0),
                     dtr_api_opt_int(ctx, argc, argv, 8, 0));
     return JS_UNDEFINED;
@@ -1055,8 +1057,8 @@ js_gfx_dl_nine_slice(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
                           dtr_api_opt_int(ctx, argc, argv, 2, 0),
                           dtr_api_opt_int(ctx, argc, argv, 3, 8),
                           dtr_api_opt_int(ctx, argc, argv, 4, 8),
-                          dtr_api_opt_int(ctx, argc, argv, 5, 0),
-                          dtr_api_opt_int(ctx, argc, argv, 6, 0),
+                          dtr_api_opt_pixel(ctx, argc, argv, 5, 0),
+                          dtr_api_opt_pixel(ctx, argc, argv, 6, 0),
                           dtr_api_opt_int(ctx, argc, argv, 7, 8),
                           dtr_api_opt_int(ctx, argc, argv, 8, 8),
                           dtr_api_opt_int(ctx, argc, argv, 9, 2));
@@ -1070,11 +1072,11 @@ js_gfx_dl_spr_rot(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     dtr_gfx_dl_spr_rot(GFX(ctx),
                        dtr_api_opt_int(ctx, argc, argv, 0, 0),
                        dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                       dtr_api_opt_int(ctx, argc, argv, 2, 0),
-                       dtr_api_opt_int(ctx, argc, argv, 3, 0),
+                       dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
+                       dtr_api_opt_pixel(ctx, argc, argv, 3, 0),
                        (float)dtr_api_opt_float(ctx, argc, argv, 4, 0.0),
-                       dtr_api_opt_int(ctx, argc, argv, 5, DTR_GFX_PIVOT_CENTRE),
-                       dtr_api_opt_int(ctx, argc, argv, 6, DTR_GFX_PIVOT_CENTRE));
+                       dtr_api_opt_pixel(ctx, argc, argv, 5, DTR_GFX_PIVOT_CENTRE),
+                       dtr_api_opt_pixel(ctx, argc, argv, 6, DTR_GFX_PIVOT_CENTRE));
     return JS_UNDEFINED;
 }
 
@@ -1085,8 +1087,8 @@ js_gfx_dl_spr_affine(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     dtr_gfx_dl_spr_affine(GFX(ctx),
                           dtr_api_opt_int(ctx, argc, argv, 0, 0),
                           dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                          dtr_api_opt_int(ctx, argc, argv, 2, 0),
-                          dtr_api_opt_int(ctx, argc, argv, 3, 0),
+                          dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
+                          dtr_api_opt_pixel(ctx, argc, argv, 3, 0),
                           (float)dtr_api_opt_float(ctx, argc, argv, 4, 0.0),
                           (float)dtr_api_opt_float(ctx, argc, argv, 5, 0.0),
                           (float)dtr_api_opt_float(ctx, argc, argv, 6, 1.0),
@@ -1101,16 +1103,16 @@ static JSValue js_gfx_sget(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     (void)this_val;
     return JS_NewInt32(ctx,
                        dtr_gfx_sget(GFX(ctx),
-                                    dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                                    dtr_api_opt_int(ctx, argc, argv, 1, 0)));
+                                    dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                                    dtr_api_opt_pixel(ctx, argc, argv, 1, 0)));
 }
 
 static JSValue js_gfx_sset(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
     dtr_gfx_sset(GFX(ctx),
-                 dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 1, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
                  prv_resolve_col(ctx, argc, argv, 2));
     return JS_UNDEFINED;
 }
