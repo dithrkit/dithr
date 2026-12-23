@@ -72,7 +72,8 @@ export const API: Record<string, string[]> = {
     map: [
         'get(cx, cy, layer?, slot?)',
         'set(cx, cy, tile, layer?, slot?)',
-        'flag(cx, cy, f, slot?)',
+        'flag(cx, cy, f, layer?, slot?)',
+        'hits(x, y, w, h, f, layer?, slot?)',
         'draw(sx, sy, dx, dy, tw?, th?, layer?, slot?)',
         'width(slot?)',
         'height(slot?)',
