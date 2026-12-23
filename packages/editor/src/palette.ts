@@ -6,10 +6,11 @@
 // per colour, like the other assets.
 //
 // A PNG sprite sheet stores colours, not numbers: an edited or removed colour
-// changes its pixels, so the sheet is saved again too. A PNG sheet loaded
-// again with colours the palette does not have brings up a question: add
-// them to the palette, or use the nearest colours.
+// changes its pixels, so the sheet is saved again too. A PNG sheet with colours
+// the palette does not have brings up a question, when it is loaded again and as
+// the Sprites tab first opens: add them to the palette, or use the nearest colours.
 
+import { TAB_SPRITES } from './config.js';
 import { writeText } from './fileio.js';
 import { st } from './state.js';
 import { files, sheetIsHex } from './project.js';
@@ -110,9 +111,21 @@ export function loadPaletteText(text: string): boolean {
 /** Colours of the PNG sheet just loaded that the palette does not have. */
 let newColors: number[] = [];
 
+/** Whether the colours of the sheet the project opened with are still to be asked about. */
+let askOnSprites = false;
+
 /** After a PNG sheet loaded again: ask about its colours the palette does not have. */
 export function checkSheetColors(): void {
+    askOnSprites = false;
     newColors = sheetIsHex() ? [] : dev.sheetNewColors();
+}
+
+/**
+ * Ask about the sheet's colours once the Sprites tab is shown: before anything can
+ * be drawn, as a save writes the palette's colours, and not over code being typed.
+ */
+export function askSheetColorsLater(): void {
+    askOnSprites = true;
 }
 
 /**
@@ -121,6 +134,7 @@ export function checkSheetColors(): void {
  * on disk too, are no longer asked about.
  */
 export function newColorsOpen(): boolean {
+    if (askOnSprites && st.activeTab === TAB_SPRITES) checkSheetColors();
     if (newColors.length > 0) {
         const have = new Set(dev.palette());
         newColors = newColors.filter((rgb) => !have.has(rgb));

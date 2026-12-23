@@ -70,7 +70,12 @@ import { TRY_MAX } from './font_panes.js';
 import { clearSfxHistory, loadSfxFromDisk, saveSfxToDisk } from './sfx_data.js';
 import { clearSongHistory, loadMusFromDisk, saveMusToDisk } from './music_data.js';
 import { GAME_SCALES } from './game.js';
-import { checkSheetColors, loadPaletteText, savePaletteToDisk } from './palette.js';
+import {
+    askSheetColorsLater,
+    checkSheetColors,
+    loadPaletteText,
+    savePaletteToDisk,
+} from './palette.js';
 import { loadSharedSettings } from './settings.js';
 import { STRIP_MAX_ZOOM } from './sheet_strip.js';
 import { clearUnloaded, isUnloaded, markUnloaded } from './unloaded.js';
@@ -375,6 +380,11 @@ export function saveAssets(quitting = false, missing = false): boolean {
     // A project that was opened and closed is left as it was
     if (saved || !quitting) nameFiles();
     return all;
+}
+
+/** The files of the assets whose edits are not saved. */
+export function unsavedAssets(): string[] {
+    return KINDS.filter(isDirty).map(ownFile);
 }
 
 // ─── The editor's settings ───────────────────────────────────────────────────
@@ -685,6 +695,11 @@ function reloadAsset(
     // and ask about a reloaded sheet's colours the palette does not have
     if (kind === 'palette' && !sheetIsHex() && !isDirty('sheet') && dev.loadSheet(files.sheet)) {
         pushAsset('sheet');
+        // One held back for want of its palette
+        if (isUnloaded(files.sheet)) {
+            clearUnloaded(files.sheet);
+            askSheetColorsLater();
+        }
     }
     if (kind === 'sheet') checkSheetColors();
     const clash = kind === 'font' ? fontClash(path) : '';
