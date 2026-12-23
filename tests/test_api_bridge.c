@@ -2806,6 +2806,198 @@ static void test_synth_own_waves(void)
     DTR_PASS();
 }
 
+/** The peak of the next quarter of a note on a voice, after some code has run */
+static int32_t prv_peak_after(test_ctx_t *tc, const char *code, int32_t channel)
+{
+    enum { COUNT = 8 * (DTR_SYNTH_SAMPLE_RATE / 128) };
+    static int16_t s_pcm[COUNT];
+
+    prv_eval_void(tc, code);
+    dtr_synth_voice_read(tc->con.synth, channel, s_pcm, COUNT);
+    return prv_peak(s_pcm, COUNT);
+}
+
+/** Set and read back, with no audio device too */
+static void test_volume_values(void)
+{
+    static const char *const NAMES[] = {"sfx", "mus"};
+    test_ctx_t              *tc;
+
+    tc = prv_setup();
+    prv_register(tc, dtr_sfx_api_register);
+    prv_register(tc, dtr_mus_api_register);
+    for (size_t idx = 0; idx < sizeof(NAMES) / sizeof(NAMES[0]); ++idx) {
+        char code[256];
+
+        SDL_snprintf(code,
+                     sizeof(code),
+                     "var v = %s.volume;"
+                     "v() === 1 && v(0.25) === 0.25 && v() === 0.25 && v(undefined) === 0.25 &&"
+                     "v(7) === 1 && v(-1) === 0 && v(0.5) === 0.5 && v(NaN) === 0 && v(0.75)"
+                     "=== 0.75",
+                     NAMES[idx]);
+        DTR_ASSERT(prv_eval_bool(tc, code));
+    }
+    // Each has its own, and so has the next console
+    DTR_ASSERT(prv_eval_bool(tc, "sfx.volume(0.5) === 0.5 && mus.volume() === 0.75"));
+    prv_teardown(tc);
+
+    tc = prv_setup();
+    prv_register(tc, dtr_sfx_api_register);
+    DTR_ASSERT(prv_eval_bool(tc, "sfx.volume() === 1"));
+    prv_release_synth(tc);
+    dtr_synth_set_volume(NULL, true, 0.5f);
+    DTR_ASSERT(prv_eval_bool(tc, "sfx.volume(0.5) === 0"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+/** The sounds and the music are as loud as each is set to be, and a change does not click */
+static void test_volume_heard(void)
+{
+    enum {
+        NOTE    = 32 * (DTR_SYNTH_SAMPLE_RATE / 128),
+        PATTERN = 8 * DTR_SYNTH_SAMPLE_RATE, // speed 32
+        SMOOTH  = 300,
+        RAMP    = 128,
+        SLACK   = 4,
+        // The note is three octaves higher, and moves faster
+        NOTE_STEP = 700
+    };
+    static int16_t s_pcm[NOTE];
+    test_ctx_t    *tc;
+    int32_t        full;
+    int16_t        last;
+
+    tc            = prv_setup();
+    tc->con.audio = dtr_audio_create();
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+    prv_register(tc, dtr_synth_api_register);
+    prv_register(tc, dtr_sfx_api_register);
+    prv_register(tc, dtr_mus_api_register);
+    SDL_PauseAudioDevice(tc->con.audio->synth_device); // the test reads the voices itself
+    // Sound 1 is a low triangle. The music plays it on channel 0 twice, and then on channel 1
+    prv_eval_void(tc,
+                  "synth.set(1, Array.from({ length: 32 }, () => "
+                  "({ pitch: 13, waveform: 0, volume: 7 })), 32);"
+                  "mus.set(0, { sfx: [1], flags: 0 });"
+                  "mus.set(1, { sfx: [1], flags: 0 });"
+                  "mus.set(2, { sfx: [-1, 1], flags: 3 });");
+
+    // A sound follows the sounds' volume alone, however it is played
+    full = prv_peak_after(tc, "sfx.play(1, 3)", 3);
+    DTR_ASSERT(full > 10000);
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "mus.volume(0); sfx.play(1, 3)", 3), full);
+    DTR_ASSERT_NEAR(prv_peak_after(tc, "sfx.volume(0.5); sfx.play(1, 3)", 3), full / 2, SLACK);
+    DTR_ASSERT_NEAR(prv_peak_after(tc, "synth.play(1, 3)", 3), full / 2, SLACK);
+
+    // The note of playNote too, set before its first or after. It starts at the volume at once ...
+    DTR_ASSERT_EQ_INT(
+        prv_peak_after(tc, "sfx.volume(0); synth.playNote(49, 0, 7, 0, 32)", DTR_SYNTH_CHANNELS),
+        0);
+    // ... and one that is silent is not heard as it stops
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "synth.stop(); sfx.volume(0.5)", DTR_SYNTH_CHANNELS), 0);
+    full = prv_peak_after(tc, "synth.playNote(49, 0, 7, 0, 32)", DTR_SYNTH_CHANNELS);
+    DTR_ASSERT_NEAR(
+        prv_peak_after(tc, "sfx.volume(1); synth.playNote(49, 0, 7, 0, 32)", DTR_SYNTH_CHANNELS),
+        2 * full,
+        SLACK);
+    dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE / 4);
+    last = s_pcm[(NOTE / 4) - 1];
+    prv_eval_void(tc, "sfx.volume(0)");
+    dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE / 4);
+    DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 4, last) < NOTE_STEP);
+    DTR_ASSERT_EQ_INT(prv_peak(s_pcm + RAMP, (NOTE / 4) - RAMP), 0);
+    // A note over one that plays goes on from the gain of that one
+    prv_eval_void(tc, "sfx.volume(1); synth.playNote(49, 0, 7, 0, 32)");
+    dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE / 4);
+    prv_eval_void(tc, "sfx.volume(0); synth.playNote(49, 0, 7, 0, 32)");
+    dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE / 4);
+    DTR_ASSERT(prv_peak(s_pcm, RAMP) > 0);
+    DTR_ASSERT_EQ_INT(prv_peak(s_pcm + RAMP, (NOTE / 4) - RAMP), 0);
+
+    // Changed as it plays: over to the new volume within the ramp, with no click
+    prv_eval_void(tc, "sfx.volume(1); sfx.play(1, 3)");
+    dtr_synth_voice_read(tc->con.synth, 3, s_pcm, NOTE * 3 / 8);
+    last = s_pcm[(NOTE * 3 / 8) - 1];
+    DTR_ASSERT(abs(last) > 1000);
+    prv_eval_void(tc, "sfx.volume(0)");
+    dtr_synth_voice_read(tc->con.synth, 3, s_pcm, NOTE / 4);
+    DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 4, last) < SMOOTH);
+    DTR_ASSERT(prv_peak(s_pcm, RAMP / 2) > 0);
+    DTR_ASSERT_EQ_INT(prv_peak(s_pcm + RAMP, (NOTE / 4) - RAMP), 0);
+    prv_eval_void(tc, "sfx.volume(1)");
+    dtr_synth_voice_read(tc->con.synth, 3, s_pcm, NOTE / 4);
+    DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 4, 0) < SMOOTH);
+    DTR_ASSERT(prv_peak(s_pcm, NOTE / 4) > 10000);
+
+    // The ramp ends at the new volume, from above and from below: then it is as if set before
+    for (int32_t from = 0; from < 2; ++from) {
+        static int16_t s_ramped[NOTE];
+
+        prv_eval_void(tc, "sfx.volume(0.3); sfx.play(1, 3)");
+        dtr_synth_voice_read(tc->con.synth, 3, s_pcm, NOTE / 2);
+        prv_eval_void(
+            tc, from == 0 ? "sfx.volume(0); sfx.play(1, 3)" : "sfx.volume(1); sfx.play(1, 3)");
+        dtr_synth_voice_read(tc->con.synth, 3, s_ramped, NOTE / 4);
+        prv_eval_void(tc, "sfx.volume(0.3)");
+        dtr_synth_voice_read(tc->con.synth, 3, s_ramped, NOTE / 4);
+        DTR_ASSERT(memcmp(s_ramped + RAMP,
+                          s_pcm + (NOTE / 4) + RAMP,
+                          ((NOTE / 4) - RAMP) * sizeof(int16_t)) == 0);
+    }
+
+    // The music has its own, from pattern to pattern
+    full = prv_peak_after(tc, "sfx.volume(0); mus.volume(1); mus.play(0)", 0);
+    DTR_ASSERT(full > 10000);
+    DTR_ASSERT_NEAR(prv_peak_after(tc, "mus.volume(0.5); mus.play(0)", 0), full / 2, SLACK);
+    dtr_synth_music_pump(tc->con.synth, -1, PATTERN);
+    dtr_synth_music_update(tc->con.synth, tc->con.audio, 0.0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "mus.current()"), 1);
+    DTR_ASSERT_NEAR(prv_peak_after(tc, "", 0), full / 2, SLACK);
+    // Changed as it plays, with no click; a muted channel is silent whatever the volume
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 4);
+    last = s_pcm[(NOTE / 4) - 1];
+    prv_eval_void(tc, "mus.volume(1)");
+    dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE / 4);
+    DTR_ASSERT(prv_largest_step(s_pcm, NOTE / 4, last) < SMOOTH);
+    DTR_ASSERT_NEAR(prv_peak(s_pcm, NOTE / 4), full, SLACK);
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "mus.mute(0); mus.play(1)", 0), 0);
+    DTR_ASSERT_NEAR(prv_peak_after(tc, "mus.mute(0, false); mus.play(1)", 0), full, SLACK);
+    // A sound on a channel of the music is still a sound
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "sfx.play(1, 0)", 0), 0);
+
+    // What stops fades out at its own volume: silent music is not heard as it ends ...
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "sfx.volume(1); mus.volume(0); mus.play(0)", 0), 0);
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "mus.stop()", 0), 0);
+    // ... nor when the volume is turned up for what plays next
+    prv_eval_void(tc, "mus.play(0)");
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "mus.stop(); mus.volume(1)", 0), 0);
+    DTR_ASSERT(prv_peak_after(tc, "mus.play(0)", 0) > 10000);
+    prv_eval_void(tc, "mus.volume(0); mus.play(0)");
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "mus.volume(1); mus.play(2)", 0), 0);
+    prv_eval_void(tc, "mus.stop(); sfx.volume(0); sfx.play(1, 3)");
+    dtr_synth_voice_read(tc->con.synth, 3, s_pcm, NOTE / 4);
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "sfx.stop(3); sfx.volume(1)", 3), 0);
+    prv_eval_void(tc, "mus.volume(0)");
+    // ... nor where the next pattern leaves its channel free
+    prv_eval_void(tc, "mus.play(1)");
+    dtr_synth_music_pump(tc->con.synth, 0, PATTERN);
+    DTR_ASSERT_EQ_INT(prv_peak_after(tc, "", 0), 0);
+    DTR_ASSERT(!prv_eval_bool(tc, "sfx.playing(0)"));
+
+    prv_release_synth(tc);
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_synth_env_zero_default(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -3828,9 +4020,7 @@ static void test_sfx_mus_without_device(void)
 
     // Removed with file-based audio
     DTR_ASSERT(prv_eval_bool(tc,
-                             "typeof sfx.volume === 'undefined' && "
                              "typeof sfx.getVolume === 'undefined' && "
-                             "typeof mus.volume === 'undefined' && "
                              "typeof mus.getVolume === 'undefined'"));
     prv_teardown(tc);
     DTR_PASS();
@@ -4236,6 +4426,8 @@ int main(void)
     DTR_RUN_TEST(test_sfx_mus_play_synth);
     DTR_RUN_TEST(test_sfx_skips_silent_music_channel);
     DTR_RUN_TEST(test_mus_mute_keeps_time);
+    DTR_RUN_TEST(test_volume_values);
+    DTR_RUN_TEST(test_volume_heard);
     DTR_RUN_TEST(test_mus_set_while_playing);
 
     DTR_TEST_END();

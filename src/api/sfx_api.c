@@ -43,10 +43,21 @@ static JSValue js_sfx_playing(JSContext *ctx, JSValueConst this_val, int argc, J
     return JS_NewBool(ctx, dtr_synth_sfx_playing(SYNTH(ctx), prv_channel_arg(ctx, argc, argv, 0)));
 }
 
+// sfx.volume(vol?) → how loud the sounds are, 0 to 1
+static JSValue js_sfx_volume(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    if (dtr_api_has_arg(argc, argv, 0)) {
+        dtr_synth_set_volume(SYNTH(ctx), false, (float)dtr_api_opt_float(ctx, argc, argv, 0, 1.0));
+    }
+    return JS_NewFloat64(ctx, (double)dtr_synth_volume(SYNTH(ctx), false));
+}
+
 static const JSCFunctionListEntry js_sfx_funcs[] = {
     JS_CFUNC_DEF("play", 2, js_sfx_play),
     JS_CFUNC_DEF("stop", 1, js_sfx_stop),
     JS_CFUNC_DEF("playing", 1, js_sfx_playing),
+    JS_CFUNC_DEF("volume", 1, js_sfx_volume),
 };
 
 void dtr_sfx_api_register(JSContext *ctx, JSValue global)

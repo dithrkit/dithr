@@ -60,6 +60,10 @@ typedef struct dtr_synth_voice {
     // Muted music channel (mus.mute): it plays on silently, to stay in time
     bool  muted;
     float mute_gain; // 1 = heard, 0 = silent; ramps to the muted state
+    // How loud the sounds or the music are (sfx.volume, mus.volume)
+    const float *volumes;  // the store's own two
+    bool         is_music; // what it plays is the music's, also while that fades out
+    float        gain;     // ramps to the volume of what it plays
     /*
      * Music clock, counted on the audio thread so the next pattern starts on the sample the
      * last one ends, in every channel alike. The main thread readies the next pattern
@@ -92,6 +96,9 @@ typedef struct dtr_synth_note_voice {
     float   last_out;   // last output sample (S16 scale)
     float   xfade_base; // output at start of crossfade
     int32_t xfade_rem;  // remaining crossfade samples
+    // How loud it is: one of the sounds (sfx.volume)
+    const float *volumes; // the store's own two
+    float        gain;    // ramps to the sounds' volume
 } dtr_synth_note_voice_t;
 
 // ------------------------------------------------------------------
@@ -117,6 +124,9 @@ struct dtr_synth_store {
     dtr_synth_pattern_t mus_next_pat;                 // it, as readied
     uint32_t            mus_gen;                      // voices' mus_gen as last seen
 
+    // How loud the sounds and the music are; changed under all the streams' locks
+    float volumes[2];
+
     // What sfx.play and mus.play can call them
     dtr_synth_name_t sfx_names[DTR_SYNTH_MAX_SFX];
     dtr_synth_name_t mus_names[DTR_SYNTH_MAX_PATTERNS];
@@ -134,9 +144,13 @@ dtr_synth_store_t *dtr_synth_store_create(void)
         SDL_memset(store->patterns[idx].sfx, -1, sizeof(store->patterns[idx].sfx));
     }
     for (int32_t idx = 0; idx < (int32_t)countof(store->play); ++idx) {
-        store->play[idx].waves = &store->waves;
+        store->play[idx].waves   = &store->waves;
+        store->play[idx].volumes = store->volumes;
     }
-    store->mus_pattern = -1;
+    store->note.volumes = store->volumes;
+    store->volumes[0]   = 1.0f;
+    store->volumes[1]   = 1.0f;
+    store->mus_pattern  = -1;
     return store;
 }
 
@@ -444,7 +458,27 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
     return (int16_t)output;
 }
 
-/** The voice's next sample, after its mute and fade-out ramps */
+/** How loud what a voice plays is set to be: the music, or a sound */
+static float prv_voice_volume(const dtr_synth_voice_t *v)
+{
+    return v->volumes[v->is_music ? 1 : 0];
+}
+
+/**
+ * The gain of the next sample, on its way to \p volume, without a click. What fades out gets no
+ * louder: a volume that is turned up as silent music stops is for what plays next
+ */
+static float prv_ramp_gain(float gain, float volume, bool fade_out)
+{
+    const float step = 1.0f / (float)FADE_SAMPLES;
+
+    if (gain > volume) {
+        return SDL_max(gain - step, volume);
+    }
+    return fade_out ? gain : SDL_min(gain + step, volume);
+}
+
+/** The voice's next sample, after its volume and its mute and fade-out ramps */
 static int16_t prv_voice_out(dtr_synth_voice_t *v)
 {
     int16_t s;
@@ -463,7 +497,9 @@ static int16_t prv_voice_out(dtr_synth_voice_t *v)
             v->mute_gain = 1.0f;
         }
     }
-    s = (int16_t)((float)s * v->mute_gain);
+
+    v->gain = prv_ramp_gain(v->gain, prv_voice_volume(v), v->fade_out);
+    s       = (int16_t)((float)s * v->mute_gain * v->gain);
 
     // Apply fade-out if requested
     if (v->fade_out && v->fade_rem > 0) {
@@ -531,6 +567,32 @@ static void SDLCALL prv_voice_get(void            *userdata,
 
         SDL_PutAudioStreamData(stream, tmp, chunk * (int)sizeof(int16_t));
         need -= chunk;
+    }
+}
+
+/** The note's next sample, after its volume */
+static int16_t prv_note_out(dtr_synth_note_voice_t *nv, int16_t sample)
+{
+    nv->gain = prv_ramp_gain(nv->gain, nv->volumes[0], nv->fade_out);
+    return (int16_t)((float)sample * nv->gain);
+}
+
+/** Give the stream some of the note, at its volume */
+static void
+prv_note_put(dtr_synth_note_voice_t *nv, SDL_AudioStream *stream, const int16_t *pcm, int count)
+{
+    int16_t tmp[512];
+
+    while (count > 0) {
+        int chunk;
+
+        chunk = SDL_min(count, 512);
+        for (int ci = 0; ci < chunk; ++ci) {
+            tmp[ci] = prv_note_out(nv, pcm[ci]);
+        }
+        SDL_PutAudioStreamData(stream, tmp, chunk * (int)sizeof(int16_t));
+        pcm += chunk;
+        count -= chunk;
     }
 }
 
@@ -604,7 +666,7 @@ static void SDLCALL prv_note_get(void *userdata, SDL_AudioStream *stream, int ad
                     tmp[ri] = (int16_t)((float)tmp[ri] * t);
                 }
                 nv->last_out = (float)tmp[seg - 1];
-                SDL_PutAudioStreamData(stream, tmp, seg * (int)sizeof(int16_t));
+                prv_note_put(nv, stream, tmp, seg);
                 nv->pos += (size_t)seg;
                 need -= seg;
                 nv->fade_rem -= seg;
@@ -651,13 +713,13 @@ static void SDLCALL prv_note_get(void *userdata, SDL_AudioStream *stream, int ad
                     tmp[ri] = (int16_t)out;
                 }
                 nv->last_out = (float)tmp[seg - 1];
-                SDL_PutAudioStreamData(stream, tmp, seg * (int)sizeof(int16_t));
+                prv_note_put(nv, stream, tmp, seg);
                 nv->pos += (size_t)seg;
                 need -= seg;
                 nv->xfade_rem -= seg;
             } else {
                 nv->last_out = (float)nv->buf[nv->pos + (size_t)chunk - 1];
-                SDL_PutAudioStreamData(stream, nv->buf + nv->pos, chunk * (int)sizeof(int16_t));
+                prv_note_put(nv, stream, nv->buf + nv->pos, chunk);
                 nv->pos += (size_t)chunk;
                 need -= chunk;
             }
@@ -793,8 +855,12 @@ static void prv_ensure_note_voice(dtr_synth_note_voice_t *nv, dtr_audio_t *aud)
     nv->stream = prv_open_stream(aud, &spec, prv_note_get, nv);
 }
 
-/** Set a voice to play \p def from its start; the caller holds the stream lock */
-static void prv_voice_reset(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bool muted)
+/**
+ * Set a voice to play \p def from its start, for the music (muted or not) or as a sound; the
+ * caller holds the stream lock
+ */
+static void
+prv_voice_reset(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bool is_music, bool muted)
 {
     v->def         = def;
     v->phase       = 0.0f;
@@ -817,11 +883,13 @@ static void prv_voice_reset(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bo
     v->xfade_rem   = 0;
     v->muted       = muted;
     v->mute_gain   = muted ? 0.0f : 1.0f;
+    v->is_music    = is_music;
+    v->gain        = prv_voice_volume(v);
     v->env_off     = 0.0f;
 }
 
-/** Start \p def on a voice, muted (at once, for music) or not */
-static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bool muted)
+/** Start \p def on a voice, as a sound */
+static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def)
 {
     SDL_LockAudioStream(v->stream);
     /*
@@ -831,7 +899,7 @@ static void prv_voice_start(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bo
     if (!v->mus_on) {
         SDL_ClearAudioStream(v->stream);
     }
-    prv_voice_reset(v, def, muted);
+    prv_voice_reset(v, def, false, false);
     SDL_UnlockAudioStream(v->stream);
 }
 
@@ -861,7 +929,7 @@ static void prv_voice_music_tick(dtr_synth_voice_t *v)
         v->mus_on  = false;
         v->mus_cur = false;
     } else if (v->mus_next_def != NULL) {
-        prv_voice_reset(v, v->mus_next_def, v->mus_next_muted);
+        prv_voice_reset(v, v->mus_next_def, true, v->mus_next_muted);
         v->mus_cur  = true;
         v->mus_left = v->mus_next_len;
         v->mus_len  = v->mus_next_len;
@@ -1251,7 +1319,7 @@ static JSValue js_synth_play(JSContext *ctx, JSValueConst this_val, int argc, JS
     }
 
     // Fresh start
-    prv_voice_start(&store->play[channel], &store->defs[idx], false);
+    prv_voice_start(&store->play[channel], &store->defs[idx]);
 
     return JS_UNDEFINED;
 }
@@ -1351,13 +1419,16 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         // Capture previous amplitude for crossfade
         store->note.xfade_base = store->note.last_out;
         store->note.xfade_rem  = store->note.playing ? NOTE_XFADE : 0;
-        old_buf                = store->note.buf;
-        store->note.buf        = pcm;
-        store->note.buf_len    = pcm_len;
-        store->note.pos        = 0;
-        store->note.playing    = true;
-        store->note.fade_out   = false;
-        store->note.fade_rem   = 0;
+        if (!store->note.playing) {
+            store->note.gain = store->volumes[0];
+        }
+        old_buf              = store->note.buf;
+        store->note.buf      = pcm;
+        store->note.buf_len  = pcm_len;
+        store->note.pos      = 0;
+        store->note.playing  = true;
+        store->note.fade_out = false;
+        store->note.fade_rem = 0;
         SDL_UnlockAudioStream(store->note.stream);
 
         // Now safe to free — callback can no longer access old_buf
@@ -2135,7 +2206,7 @@ static void prv_pattern_start(dtr_synth_store_t *store, dtr_audio_t *aud, int32_
             SDL_ClearAudioStream(voice->stream);
         }
         if (pat->sfx[ci] >= 0) {
-            prv_voice_reset(voice, &store->defs[pat->sfx[ci]], store->mus_mute[ci]);
+            prv_voice_reset(voice, &store->defs[pat->sfx[ci]], true, store->mus_mute[ci]);
         } else if (prv_music_used(store, ci, was_clock)) {
             // Free the channel if the last pattern had it; leave a sound effect alone
             prv_voice_fade(voice);
@@ -2259,6 +2330,33 @@ void dtr_synth_music_mute(dtr_synth_store_t *store, int32_t channel, bool muted)
     SDL_UnlockAudioStream(voice->stream);
 }
 
+void dtr_synth_set_volume(dtr_synth_store_t *store, bool music, float vol)
+{
+    if (store == NULL) {
+        return;
+    }
+    if (!(vol >= 0.0f)) {
+        vol = 0.0f; // also catches NaN
+    }
+    if (vol > 1.0f) {
+        vol = 1.0f;
+    }
+    prv_lock_voices(store);
+    if (store->note.stream != NULL) {
+        SDL_LockAudioStream(store->note.stream);
+    }
+    store->volumes[music ? 1 : 0] = vol;
+    if (store->note.stream != NULL) {
+        SDL_UnlockAudioStream(store->note.stream);
+    }
+    prv_unlock_voices(store);
+}
+
+float dtr_synth_volume(const dtr_synth_store_t *store, bool music)
+{
+    return store != NULL ? store->volumes[music ? 1 : 0] : 0.0f;
+}
+
 double dtr_synth_music_time(dtr_synth_store_t *store)
 {
     dtr_synth_voice_t *voice;
@@ -2366,7 +2464,7 @@ void dtr_synth_voice_read(dtr_synth_store_t *store, int32_t channel, int16_t *ou
                 out[idx] = prv_voice_out(&store->play[channel]);
             }
         } else if (store->note.playing && store->note.pos < store->note.buf_len) {
-            out[idx] = store->note.buf[store->note.pos++];
+            out[idx] = prv_note_out(&store->note, store->note.buf[store->note.pos++]);
         }
     }
     SDL_UnlockAudioStream(stream);
@@ -2445,7 +2543,7 @@ bool dtr_synth_sfx_play_from(dtr_synth_store_t *store,
 
     // The lock nests: nothing is played between the start and the move to the note
     SDL_LockAudioStream(v->stream);
-    prv_voice_start(v, def, false);
+    prv_voice_start(v, def);
     v->note_idx    = note;
     v->latch_pitch = def->notes[note].pitch;
     v->latch_wave  = def->notes[note].waveform;
@@ -2467,7 +2565,7 @@ int32_t dtr_synth_sfx_play(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t i
         if (store->play[channel].stream == NULL) {
             return -1;
         }
-        prv_voice_start(&store->play[channel], &store->defs[idx], false);
+        prv_voice_start(&store->play[channel], &store->defs[idx]);
         return channel;
     }
 
@@ -2495,7 +2593,7 @@ int32_t dtr_synth_sfx_play(dtr_synth_store_t *store, dtr_audio_t *aud, int32_t i
         }
     }
     if (channel >= 0) {
-        prv_voice_start(&store->play[channel], &store->defs[idx], false);
+        prv_voice_start(&store->play[channel], &store->defs[idx]);
     }
     prv_unlock_voices(store);
     return channel;
