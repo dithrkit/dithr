@@ -161,6 +161,16 @@ static JSValue js_mus_mute(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_UNDEFINED;
 }
 
+// mus.volume(vol?) → how loud the music is, 0 to 1
+static JSValue js_mus_volume(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    if (dtr_api_has_arg(argc, argv, 0)) {
+        dtr_synth_set_volume(SYNTH(ctx), true, (float)dtr_api_opt_float(ctx, argc, argv, 0, 1.0));
+    }
+    return JS_NewFloat64(ctx, (double)dtr_synth_volume(SYNTH(ctx), true));
+}
+
 static const JSCFunctionListEntry js_mus_funcs[] = {
     JS_CFUNC_DEF("play", 1, js_mus_play),
     JS_CFUNC_DEF("stop", 0, js_mus_stop),
@@ -169,6 +179,7 @@ static const JSCFunctionListEntry js_mus_funcs[] = {
     JS_CFUNC_DEF("set", 2, js_mus_set),
     JS_CFUNC_DEF("get", 1, js_mus_get),
     JS_CFUNC_DEF("mute", 2, js_mus_mute),
+    JS_CFUNC_DEF("volume", 1, js_mus_volume),
 };
 
 void dtr_mus_api_register(JSContext *ctx, JSValue global)

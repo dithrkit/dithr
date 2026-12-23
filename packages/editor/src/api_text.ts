@@ -1907,6 +1907,17 @@ export const API_TEXT: Record<string, ApiPart> = {
                         ],
                         text: '',
                     },
+                    {
+                        name: 'volume',
+                        ways: [
+                            {
+                                args: ['vol?: number'],
+                                gives: 'number',
+                                text: 'How loud the sounds are, 0 to 1: everything but the music, also what `synth` plays. With `vol` it is set first. `sys.volume` makes all of it quieter.',
+                            },
+                        ],
+                        text: '',
+                    },
                 ],
             },
         ],
@@ -1978,6 +1989,17 @@ export const API_TEXT: Record<string, ApiPart> = {
                                 args: ['channel: number', 'muted?: boolean'],
                                 gives: 'void',
                                 text: 'Silence one of the four channels of the music, or with `muted` false, restore it. A muted channel plays on silently, so it is back in time when restored. The setting lasts until changed. Sound effects on a channel the music is not using are not muted.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'volume',
+                        ways: [
+                            {
+                                args: ['vol?: number'],
+                                gives: 'number',
+                                text: 'How loud the music is, 0 to 1. With `vol` it is set first. At 0 it plays on silently. `sys.volume` makes it quieter together with the sounds.',
                             },
                         ],
                         text: '',
@@ -2636,7 +2658,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['vol?: number'],
                                 gives: 'number',
-                                text: 'How loud everything is, 0 to 1. With `vol` it is set first.',
+                                text: 'How loud everything is, 0 to 1. With `vol` it is set first. `sfx.volume` and `mus.volume` are for the sounds and the music alone.',
                             },
                         ],
                         text: '',

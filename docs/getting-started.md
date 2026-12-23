@@ -271,7 +271,8 @@ Make sound effects and music on the editor's SFX and Music tabs. It saves
 ```js
 sfx.play("jump"); // play the sound you named "jump", on a free channel
 mus.play("theme"); // play the music from the pattern you named "theme"
-sys.volume(0.5); // set the master volume
+sys.volume(0.5); // everything at half the volume
+mus.volume(0.5); // the music alone; sfx.volume is for the sounds
 ```
 
 Both take a number too: `sfx.play(0)` plays sound 0.
