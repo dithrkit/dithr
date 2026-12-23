@@ -5,7 +5,7 @@
 // sprite_panes.ts and sprite_anim.ts draw them. Here are the canvas and its
 // tools, the undo history, and everything that changes the sheet.
 
-import { writeText, writeWith } from './fileio.js';
+import { fileExists, writeText, writeWith } from './fileio.js';
 import { drawFooterText, hint, hintOver } from './hint.js';
 import { files, sheetIsHex } from './project.js';
 import { st } from './state.js';
@@ -13,7 +13,7 @@ import { pushAsset } from './live.js';
 import { FG, GRIDC, TAB_SPRITES } from './config.js';
 import { clamp, hexLines, modKey, status, tileW, tileH, MOD_NAME, statusError } from './helpers.js';
 import { assetSaved } from './save.js';
-import { refuseSave } from './unloaded.js';
+import { isUnloaded, refuseSave } from './unloaded.js';
 import { screenRect, inRect, beginContent, endContent, clipRect } from './layout.js';
 import { justOpened } from './fold.js';
 import { drawFolded } from './fold_pane.js';
@@ -918,10 +918,20 @@ export function saveFlagsToDisk(quiet = false, path = files.flags): boolean {
     return ok;
 }
 
-/** Save the sprite sheet and its flags. */
+/** Whether a save has something to write to a file, or to say of it: that it did not load. */
+function toSave(dirty: boolean, path: string): boolean {
+    return dirty || !fileExists(path) || isUnloaded(path);
+}
+
+/**
+ * Save the sprite sheet and its flags. One with no edits is as its file is, and is not
+ * written: a PNG sheet with colours the palette does not have would lose them.
+ */
 export function saveSpritesToDisk(quiet = false) {
     settleSprites();
-    const ok = saveSheetToDisk(true) && saveFlagsToDisk(true);
+    const ok =
+        (!toSave(st.sprDirty, files.sheet) || saveSheetToDisk(true)) &&
+        (!toSave(st.flagsDirty, files.flags) || saveFlagsToDisk(true));
     if (!quiet && ok) status('Sprites saved');
 }
 
