@@ -102,6 +102,8 @@ interface Left {
     x: number;
     y: number;
     time: number;
+    /** A candle of the map: it does not go out, and waits until a flame is wanting. */
+    lasting?: boolean;
 }
 
 const KINDS: Record<Kind, { health: number; speed: number; flies: boolean }> = {
@@ -197,6 +199,10 @@ export function raiseEnemies(things: DithrMapObject[], sliding = false): void {
     flames = [];
 
     for (const thing of things) {
+        if (thing.type === 'candle') {
+            flames.push({ x: thing.x, y: thing.y, time: 0, lasting: true });
+            continue;
+        }
         const kind = textOf(thing, 'kind');
         if (thing.type !== 'enemy' || !isKind(kind)) continue;
         const stage = typeof thing.props.stage === 'number' ? thing.props.stage : 0;
@@ -512,7 +518,10 @@ function updateLeft(dt: number): void {
 
     flames = flames.filter((flame) => {
         flame.time += dt;
-        if (math.dist(flame.x, flame.y, player.x, player.y) > FLAME_NEAR) {
+        const near = math.dist(flame.x, flame.y, player.x, player.y) <= FLAME_NEAR;
+        if (flame.lasting) {
+            if (!near || player.health >= player.healthMax) return true;
+        } else if (!near) {
             return flame.time < FLAME_LIES;
         }
         player.health = Math.min(player.healthMax, player.health + 1);
@@ -696,7 +705,8 @@ export function drawEnemiesUnder(): void {
     for (const enemy of enemies) if (!KINDS[enemy.kind].flies) drawEnemy(enemy);
     for (const flame of flames) {
         // About to go out: it flickers
-        if (flame.time > FLAME_LIES - 2 && math.flr(flame.time * 10) % 2 === 0) continue;
+        if (!flame.lasting && flame.time > FLAME_LIES - 2 && math.flr(flame.time * 10) % 2 === 0)
+            continue;
         gfx.spr(S_FLAME, math.flr(flame.x), math.flr(flame.y));
     }
     for (const spit of spits) gfx.spr(S_SPIT, math.flr(spit.x), math.flr(spit.y));
