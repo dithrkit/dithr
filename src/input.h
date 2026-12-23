@@ -12,6 +12,10 @@
 extern "C" {
 #endif // __cplusplus
 
+// Games keep bindings in their players' saves (see input.get), so the numbers of the keys, the
+// buttons, the axes and the binding types never change: add a new one at the end of its enum.
+// test_binding_numbers holds them.
+
 // Key constants (matching SDL scancodes conceptually)
 typedef enum dtr_key {
     DTR_KEY_NONE = 0,
@@ -242,6 +246,26 @@ bool               dtr_input_btn(dtr_input_state_t *inp, const char *action);
 bool               dtr_input_btnp(dtr_input_state_t *inp, const char *action);
 float              dtr_input_axis(dtr_input_state_t *inp, const char *action);
 void               dtr_input_consume_presses(dtr_input_state_t *inp);
+
+/**
+ * \brief           What an action is set to
+ * \param[in]       inp: Virtual input state
+ * \param[in]       action: Name of the action
+ * \param[out]      count: Gets how many there are, 0 for an action that has none or is unknown
+ * \return          Its bindings, until it is mapped again; NULL when \p count is 0
+ */
+const dtr_binding_t *dtr_input_bindings(dtr_input_state_t *inp, const char *action, int32_t *count);
+
+/** Room for the name of any binding, with its NUL */
+#define DTR_INPUT_NAME_LEN 24
+
+/**
+ * \brief           The name of what a binding is to, for the player: "Z", "PAD A", "LEFT STICK"
+ * \param[in]       bind: The binding
+ * \param[out]      out: Gets the name, "NONE" for a key or a button there is not
+ * \param[in]       size: Size of \p out, DTR_INPUT_NAME_LEN for a whole name
+ */
+void dtr_input_binding_name(const dtr_binding_t *bind, char *out, size_t size);
 
 /**
  * \brief           Parse a binding string like "KEY_LEFT", "PAD_A", "MOUSE_LEFT"
