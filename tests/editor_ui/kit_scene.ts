@@ -3,7 +3,7 @@
 // draw them: entry.ts shows one in place of the editor while `kitScene.on` is
 // set, the second when `kitScene.page` is 2.
 
-import * as kit from "../../packages/editor/src/uikit/index.js";
+import * as kit from "../../packages/sdk/uikit/index.js";
 
 /** The pen of the editor's tool rail, as a kit icon. */
 const PEN: kit.Icon = [

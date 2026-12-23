@@ -8,7 +8,7 @@
 import { clamp } from './helpers.js';
 import { shownTile } from './map_layout.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The fewest pixels between two lines of the minimap: with less, they are left out. */
 const MINI_GAP = 4;

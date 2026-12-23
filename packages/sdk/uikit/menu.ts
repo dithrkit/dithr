@@ -5,7 +5,7 @@
 // under it is pressed. A press on a line picks it; a press anywhere else, or
 // Esc, closes it. Up and Down move along its lines and Enter picks.
 
-import { ButtonOpts, button } from './button.js';
+import { type ButtonOpts, button } from './button.js';
 import {
     appeared,
     control,
@@ -157,6 +157,7 @@ export function menu(id: string, anchor: DithrRect, items: MenuItem[]): MenuResu
         edge(box, theme.edgeStrong);
         items.forEach((item, at) => {
             const row = rows[at];
+            if (row === undefined) return;
             const midY = textMid(row.y, row.h);
             let left = row.x + size.pad;
             if (item === 'line') {

@@ -5,7 +5,7 @@
 // mark at their left while they are on. The rail lies on the background, not
 // in a pane. Each button's tip names it and its key.
 
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** A button of the rail; its press is `<rail>:<id>`. */
 export interface RailButton {

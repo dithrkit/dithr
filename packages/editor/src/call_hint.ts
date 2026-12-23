@@ -12,7 +12,7 @@ import { CODE_CW, LINE_H } from './config.js';
 import { clamp } from './helpers.js';
 import { codeShell } from './layout.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The hint while it is up. */
 interface Hint {

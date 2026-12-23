@@ -17,7 +17,7 @@ import type { Shell } from './layout.js';
 import { GAP, sideNodes } from './pane_layout.js';
 import { columnW, defineColumns, widthKey } from './pane_width.js';
 import { railW } from './rail.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The widths of the two side columns: LETTERS has twelve letters across. */
 const SIDE_W = 171;

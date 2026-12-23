@@ -70,7 +70,7 @@ import { askFlagNames } from './flag_names.js';
 import { flagLabel } from './flags.js';
 import { askNumber } from './tab_ask.js';
 import { jumpMade } from './way_back.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 // ─── Sprite op type ──────────────────────────────────────────────────────────
 

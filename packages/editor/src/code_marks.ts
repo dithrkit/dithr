@@ -14,7 +14,7 @@ import { mover, wordAt } from './mark_text.js';
 import type { Span } from './mark_text.js';
 import { problems } from './problems.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** A problem, and where it is in the text as that is now. */
 export interface CodeMark extends Span {

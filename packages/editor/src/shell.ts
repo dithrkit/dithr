@@ -30,7 +30,7 @@ import { MOD_NAME } from './helpers.js';
 import { tabBar } from './layout.js';
 import { somethingToSave } from './save.js';
 import { questionOpen, toggleSettings } from './settings_screen.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { backMark, forwardMark, goBack, goForward, markName, wayLists } from './way_back.js';
 
 /** Between the buttons of a group on the bar, and how wide a button with a picture alone is. */

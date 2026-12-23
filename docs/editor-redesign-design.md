@@ -281,7 +281,7 @@ functions, not a tree of nodes; the editor first, games later.
 
 - **Where it lives.** `packages/editor/src/uikit/`. It imports nothing from
   the rest of the editor, so it can move to the SDK for games later without
-  being rewritten. Controls only the editor wants (the find field, the key
+  being rewritten. (It has: it is `packages/sdk/uikit/` since December 2026.) Controls only the editor wants (the find field, the key
   field, the drawer, later the suggest list and help tour) live in
   `packages/editor/src/editui/` and call `uikit`.
 - **A frame.** `uikit.begin()`, then one call for each control, then

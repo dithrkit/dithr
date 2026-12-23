@@ -6,7 +6,7 @@
 // follow them. A role's number never changes, so a theme changes the whole
 // editor without anything being drawn differently.
 
-import { FIRST_OWN, ROLES, Role } from './uikit/index.js';
+import { FIRST_OWN, ROLES, Role } from '../../sdk/uikit/index.js';
 
 /** A theme: the colour of each role, as 0xrrggbb. */
 export type ThemeColours = Record<Role, number>;

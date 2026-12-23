@@ -3,8 +3,8 @@
 // A value on a line, set by a press or a drag, or shown as pips: a row of
 // squares lit up to the value, for the power given to a system in a game.
 
-import { Changed } from './button.js';
-import { ControlOpts, control, focus, setFocus } from './core.js';
+import type { Changed } from './button.js';
+import { type ControlOpts, control, focus, setFocus } from './core.js';
 import { edge, fill } from './text.js';
 import { size, theme } from './theme.js';
 

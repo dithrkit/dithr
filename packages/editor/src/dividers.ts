@@ -19,8 +19,8 @@ import { panelHeightFor, panelRect } from './layout.js';
 import { GAP } from './pane_layout.js';
 import { columnW, dragColumn, resetColumnW, setColumnW } from './pane_width.js';
 import { questionOpen } from './settings_screen.js';
-import * as kit from './uikit/index.js';
-import { size } from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
+import { size } from '../../sdk/uikit/index.js';
 
 const SIDES: Side[] = ['left', 'right'];
 

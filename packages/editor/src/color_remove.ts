@@ -6,7 +6,7 @@
 
 import { beginContent, endContent } from './layout.js';
 import { askWith } from './tab_ask.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 const POP_W = 300;
 /** The sizes a swatch may have, and the room there is for them all. */

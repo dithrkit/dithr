@@ -74,6 +74,11 @@ folder: update everyone who works on a project together.
 
 ### Added
 
+- **The editor's controls, for games.** `import * as kit from '@dithrkit/sdk/uikit'` gives a
+  game the buttons, lists, sliders, menus and pop-ups the editor is made of, bundled by
+  `dithrkit build` with the game's own code. A first step: gamepad focus, fitting a game's
+  screen and the docs follow ([the plan](docs/uikit-for-games-design.md)).
+
 - **Sprite cells the engine doesn't draw.** A sprite sheet can have more cells than the
   1024 sprites the engine draws, as a 1024×1024 sheet of 8×8 tiles does. The sheet in
   the SPRITES and MAP tabs shades the cells past the limit, and the box over one says

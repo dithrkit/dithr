@@ -194,7 +194,8 @@ if (NOT EMSCRIPTEN)
         set(_js_real_dir "${CMAKE_CURRENT_BINARY_DIR}/js_real")
         set(_js_real_outputs "")
         # A module in a folder (uikit/index) is bundled under the folder's name,
-        # and built again when any file of the folder changes
+        # and built again when any file of the folder changes. The kit's folder
+        # is the SDK's (packages/sdk/uikit), which games import too
         foreach (_pair "search_text=SearchText" "mark_text=MarkText" "sprite_frames=SpriteFrames" "sfx_notes=SfxNotes"
                 "waves=Waves" "json_text=JsonText" "fonts=Fonts" "complete=Complete" "code_text=CodeText"
                 "call_args=CallArgs" "api_page=ApiPage" "outline_text=OutlineText" "object_props=ObjectProps"
@@ -205,14 +206,16 @@ if (NOT EMSCRIPTEN)
             string(REPLACE "=" ";" _parts "${_pair}")
             list(GET _parts 0 _src)
             list(GET _parts 1 _global)
+            set(_src_dir "${PROJECT_SOURCE_DIR}/packages/editor/src")
+            if (_src STREQUAL "uikit/index")
+                set(_src_dir "${PROJECT_SOURCE_DIR}/packages/sdk")
+            endif()
             get_filename_component(_mod "${_src}" DIRECTORY)
             if (_mod)
-                file(GLOB _mod_sources CONFIGURE_DEPENDS
-                    "${PROJECT_SOURCE_DIR}/packages/editor/src/${_mod}/*.ts"
-                )
+                file(GLOB _mod_sources CONFIGURE_DEPENDS "${_src_dir}/${_mod}/*.ts")
             else()
                 set(_mod "${_src}")
-                set(_mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/${_src}.ts")
+                set(_mod_sources "${_src_dir}/${_src}.ts")
             endif()
             if (_mod STREQUAL "complete" OR _mod STREQUAL "call_args")
                 list(APPEND _mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/complete.ts"
@@ -223,7 +226,7 @@ if (NOT EMSCRIPTEN)
                 list(APPEND _mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/code_text.ts")
             endif()
             if (_mod STREQUAL "theme_files")
-                file(GLOB _kit_sources CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/packages/editor/src/uikit/*.ts")
+                file(GLOB _kit_sources CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/packages/sdk/uikit/*.ts")
                 list(APPEND _mod_sources "${PROJECT_SOURCE_DIR}/packages/editor/src/contrast.ts"
                                          "${PROJECT_SOURCE_DIR}/packages/editor/src/themes.ts"
                                          ${_kit_sources})
@@ -237,7 +240,7 @@ if (NOT EMSCRIPTEN)
             endif()
             add_custom_command(
                 OUTPUT "${_js_real_dir}/${_mod}.js"
-                COMMAND "${DTR_ESBUILD_JS}" "${PROJECT_SOURCE_DIR}/packages/editor/src/${_src}.ts"
+                COMMAND "${DTR_ESBUILD_JS}" "${_src_dir}/${_src}.ts"
                         --bundle --format=iife "--global-name=${_global}" --target=es2020
                         --log-level=warning "--outfile=${_js_real_dir}/${_mod}.js"
                 DEPENDS ${_mod_sources}
@@ -291,6 +294,7 @@ if (NOT EMSCRIPTEN)
         set(_editor_ui_dir "${CMAKE_CURRENT_BINARY_DIR}/editor_ui")
         file(GLOB_RECURSE _editor_ui_sources CONFIGURE_DEPENDS
             "${PROJECT_SOURCE_DIR}/packages/editor/src/*.ts"
+            "${PROJECT_SOURCE_DIR}/packages/sdk/uikit/*.ts"
             "${CMAKE_CURRENT_SOURCE_DIR}/editor_ui/*.ts"
         )
         add_custom_command(

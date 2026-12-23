@@ -47,7 +47,7 @@ import { drawOutlinePane, splitSide } from './outline_pane.js';
 import { drawSearchPane, searchMarks } from './search_pane.js';
 import { SIDE_SEARCH, drawSideShut } from './side.js';
 import { tourOpen } from './help_tour.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────
 

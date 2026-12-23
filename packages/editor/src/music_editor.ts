@@ -60,7 +60,7 @@ import { drawSounds } from './sounds_list.js';
 import { tellClash } from './sound_names.js';
 import { st } from './state.js';
 import { askSure } from './tab_ask.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /**
  * Whether the keys are a control's: a name or a number is typed into a pane,

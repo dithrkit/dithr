@@ -25,7 +25,7 @@ import { FilterPage, filterLines, filtering, pickFilter } from './panel_filter.j
 import { drawPerformance, measurePerf, perfMeasuring, resetPerf } from './perf_page.js';
 import { drawProblemList, goToPlace, problemCounts } from './problems.js';
 import { questionOpen } from './settings_screen.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { PAGE_USES, drawUses } from './uses_page.js';
 import { PAGE_LIMITS, drawLimits } from './limits_page.js';
 

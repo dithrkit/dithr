@@ -9,7 +9,7 @@ import { isShut, setShut } from './fold.js';
 import { FOLD_ICON, drawFolded } from './fold_pane.js';
 import { MOD_NAME } from './helpers.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** What Mod+B does, for the list of keys. */
 const FOLD_DOES = 'Hide FILES and SEARCH, or show them';

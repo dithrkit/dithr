@@ -7,7 +7,7 @@
 import { SIDE_SHUT_W, TAB_FONT, TAB_MAP, TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js';
 import { askShut, canFold, isShut } from './fold.js';
 import type { Side } from './fold.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The arrow that folds a column at the left away, or opens one at the right; and the other. */
 export const FOLD_ICON: kit.Icon = [

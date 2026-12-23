@@ -932,11 +932,15 @@ add them; declined, those pixels keep the nearest colour. A pixel whose colour
 is in the palette always loads as that colour's number, even when a nearby
 palette colour shares its cell of the quantising lookup table.
 
-### The control kit (`packages/editor/src/uikit/`)
+### The control kit (`packages/sdk/uikit/`)
 
 The editor is drawn from one set of controls. `uikit` is that set, written in
-TypeScript on the engine's `ui` functions. It imports nothing from the rest of
-the editor, so that it can be given to games later as it is. The shell, the
+TypeScript on the engine's `ui` functions. It lives in the SDK, which exports it
+as `@dithrkit/sdk/uikit` for games, and the editor imports it from there. It
+imports nothing from outside its folder, and an SDK test
+(`packages/sdk/test/uikit.test.js`) checks that, and that a new project can
+import it, type-check it and build it. [Controls for
+games](uikit-for-games-design.md) is the plan for what games still need. The shell, the
 panes, the pop-ups and the settings page are made of it. What a tab edits (the
 code, the canvas, the map, the notes, the lanes) the tab draws itself. The
 design is `docs/editor-redesign-design.md`.

@@ -22,20 +22,20 @@ import { charW, fill, print, wrapText } from './text.js';
 /** What every control takes besides its own options. */
 export interface ControlOpts {
     /** What the control does, for its tip. It wraps; `\n` starts a new line. */
-    tip?: string;
+    tip?: string | undefined;
     /** Its key as text, `B` or `Ctrl+S`: shown in its tip and listed by keys(). */
-    key?: string;
+    key?: string | undefined;
     /** A second key that does the same: shown after the first in its tip, and listed with it. */
-    key2?: string;
+    key2?: string | undefined;
     /**
      * What its key does, in the list of keys, where its name does not say it. With `''`
      * the key is not listed.
      */
-    does?: string;
+    does?: string | undefined;
     /** Its name in its tip and in the list of keys, when its label is not one. */
-    name?: string;
+    name?: string | undefined;
     /** It cannot be used: it is drawn dim and takes no press. */
-    disabled?: boolean;
+    disabled?: boolean | undefined;
 }
 
 /** A key that a control on screen declared, and what it does. */
@@ -300,7 +300,7 @@ function tipTitle(name: string, key: string): string {
 }
 
 /** The key, or the two keys, of a control or of a line of a menu, as text. */
-function keyText(opts: { key?: string; key2?: string }): string {
+function keyText(opts: Pick<ControlOpts, 'key' | 'key2'>): string {
     return [opts.key, opts.key2].filter(Boolean).join(' · ');
 }
 

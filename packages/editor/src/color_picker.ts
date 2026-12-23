@@ -15,7 +15,7 @@ import { statusError } from './helpers.js';
 import { colorHex, parseColor, setColor } from './palette.js';
 import { askWith } from './tab_ask.js';
 import { FIRST_FREE, useColoursAfter } from './themes.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The square: cells across and down, and how large one is. */
 const CELLS = 13;

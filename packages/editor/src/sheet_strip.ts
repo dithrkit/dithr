@@ -53,8 +53,8 @@ import type { Column } from './fold_pane.js';
 import { columnW, isDragged } from './pane_width.js';
 import type { ColumnSpec } from './pane_width.js';
 import { titleRight } from './pane_layout.js';
-import * as kit from './uikit/index.js';
-import { size } from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
+import { size } from '../../sdk/uikit/index.js';
 
 /** The largest zoom of the strip's sprites. */
 export const STRIP_MAX_ZOOM = 8;

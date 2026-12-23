@@ -4,7 +4,7 @@
 // 12 and one colour, drawn here in code: the editor has no sprite sheet of its
 // own, and its palette is fixed.
 
-import type { Icon } from './uikit/button.js';
+import type { Icon } from '../../sdk/uikit/button.js';
 
 /** An icon from its picture: `#` is a lit pixel. */
 function icon(...rows: string[]): Icon {

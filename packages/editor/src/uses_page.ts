@@ -33,7 +33,7 @@ import { sheetCols } from './sheet_strip.js';
 import { showTab } from './shell.js';
 import { showSprite } from './sprite_editor.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { Consts, UseKind, blockSprites, codeUses, constsOf, usesText } from './uses_rules.js';
 import { jumpMade } from './way_back.js';
 

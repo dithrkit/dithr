@@ -21,7 +21,7 @@ import { columnW, defineColumns, widthKey } from './pane_width.js';
 import { railW } from './rail.js';
 import { sheetColumn, sheetNode, sheetPaneKey } from './sheet_strip.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The width of MAPS and LAYERS, and the most it is dragged to. */
 const SIDE_W = 150;

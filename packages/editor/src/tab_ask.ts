@@ -9,7 +9,7 @@
 import { mapSizeMax } from './map_files.js';
 import { roomsIn } from './map_rooms.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** What is asked: for a name or a number, with a size or without, or before a delete. */
 interface FormAsk {

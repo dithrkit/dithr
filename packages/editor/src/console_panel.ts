@@ -12,7 +12,7 @@ import { BG, FG, GUTFG, SCROLLBAR_W, SCROLLBG, SCROLLFG } from './config.js';
 import { buildEnded, settleBuild } from './build_wait.js';
 import { fillRect } from './layout.js';
 import { drawLeftOut, filterStamp, lists } from './panel_filter.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** Messages kept; the oldest from the game and the dev runtime go first. */
 const MAX_ENTRIES = 500;

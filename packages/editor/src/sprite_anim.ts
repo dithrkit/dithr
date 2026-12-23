@@ -25,7 +25,7 @@ import {
 } from './sprite_frames.js';
 import { animFolded, blocks } from './sprite_layout.js';
 import { ICONS } from './icons.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** How many frames Play gives an animation that has only one. */
 const FRAMES_FIRST = 4;

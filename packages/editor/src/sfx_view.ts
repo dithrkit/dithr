@@ -24,7 +24,7 @@ import {
 import type { SfxData, SfxNote } from './sfx_notes.js';
 import { st } from './state.js';
 import { OWN_FIRST } from './waves.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The colour of each wave: its picture in BRUSH, and the cap of its notes. */
 const WAVE_COLORS = [

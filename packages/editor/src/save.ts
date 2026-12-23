@@ -74,7 +74,7 @@ import { checkSheetColors, loadPaletteText, savePaletteToDisk } from './palette.
 import { loadSharedSettings } from './settings.js';
 import { STRIP_MAX_ZOOM } from './sheet_strip.js';
 import { clearUnloaded, isUnloaded, markUnloaded } from './unloaded.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** Seconds after an asset's last edit that it is saved. */
 export const AUTOSAVE_DELAY = 0.5;

@@ -7,7 +7,7 @@
 
 import { FLAGS, flagLabel } from './flags.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** Every flag shown. */
 export const ALL_FLAGS = (1 << FLAGS) - 1;

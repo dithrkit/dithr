@@ -10,7 +10,7 @@ import { setFlagNames } from './json_edit.js';
 import { FLAG_NAME_MAX, files, flagNamesIn } from './project.js';
 import { rewriteFile } from './save.js';
 import { askWith } from './tab_ask.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 const POP_W = 600;
 const COLS = 2;

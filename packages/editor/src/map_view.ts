@@ -16,7 +16,7 @@ import { fitTile, flagRoom, mapShell, shownTile, zoomRungs, zoomTile } from './m
 import { drawGuides, drawMiniRooms, roomsShown } from './map_rooms.js';
 import { TOOL_PEN, brushCell, brushInHand, tileToSpr } from './map_tiles.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** Whether a press that began on the view goes on: it then goes on under what lies over it. */
 let holding = false;

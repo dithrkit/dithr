@@ -1,6 +1,6 @@
 # Controls for games: design and order of work
 
-Status: **proposed**, December 2026. Nothing is built yet.
+Status: **agreed** in December 2026, and being built: part 1 of five is done.
 
 The aim: a game gets the editor's buttons, lists, sliders and pop-ups by importing
 them, and a player can use them with a gamepad, the keyboard, the mouse or a
@@ -169,6 +169,10 @@ One PR each, each opened after the one before is merged:
 1. **The kit moves into the SDK** (section 2). The editor imports it from
    there, `@dithrkit/sdk/uikit` is exported, and an SDK test makes a project
    that imports it, type-checks it and builds it. The editor doesn't change.
+   Done: the kit also type-checks under the stricter settings `tsc --init`
+   suggests (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
+   `verbatimModuleSyntax` in a `"type": "module"` project), and `dithrkit build`
+   takes the kit of an SDK that `npm link` put outside the project.
 2. **Focus with a pad** (sections 3 and 5), with tests in `tests/js/` that move
    focus through a frame of controls by key and by pad button, and the touch
    check.

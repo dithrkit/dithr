@@ -5,9 +5,9 @@
 // is a label with the rect of its control, so that the labels of a form line
 // up. The empty state is the line a pane shows when it has nothing to show.
 
-import { ButtonOpts, Icon, button, buttonW } from './button.js';
+import { type ButtonOpts, type Icon, button, buttonW } from './button.js';
 import { label } from './label.js';
-import { MenuItem, menuButton } from './menu.js';
+import { type MenuItem, menuButton } from './menu.js';
 import { control } from './core.js';
 import { charW, cutText, fill, print, textMid, textW, wrapText } from './text.js';
 import { size, theme } from './theme.js';

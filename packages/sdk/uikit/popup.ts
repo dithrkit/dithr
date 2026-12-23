@@ -8,7 +8,7 @@
 // Call them after everything else of the screen, since they are drawn when
 // they are called; when one lies over another, call the upper one last.
 
-import { Icon, button, buttonW } from './button.js';
+import { type Icon, button, buttonW } from './button.js';
 import { appeared, blocked, enterLayer, focus, leaveLayer, setFocus } from './core.js';
 import { label } from './label.js';
 import { edge, fill, print, textW, wrapText } from './text.js';
@@ -195,7 +195,7 @@ export function ask(
             const first = opts.unsafe ? -1 : 0;
             at = !fresh && askId === id && askAt < ids.length ? askAt : first;
             // ... and what had them before the question gives them up
-            setFocus(at < 0 ? null : ids[at]);
+            setFocus(at < 0 ? null : (ids[at] ?? null));
         }
         if (!fresh) {
             const back = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
@@ -205,7 +205,7 @@ export function ask(
             if (step !== 0) {
                 if (at < 0) at = step > 0 ? 0 : ids.length - 1;
                 else at = (at + step + ids.length) % ids.length;
-                setFocus(ids[at]);
+                setFocus(ids[at] ?? null);
             }
             answers.forEach((answer, place) => {
                 if (typeof answer === 'string' || answer.code === undefined) return;
@@ -218,7 +218,8 @@ export function ask(
         askAt = at;
     }
     answers.forEach((answer, place) => {
-        const wide = buttonW(labels[place]);
+        const text = labels[place] ?? '';
+        const wide = buttonW(text);
         const rect = {
             x: left,
             y: box.y + box.h - ASK_PAD - size.ctrl,
@@ -226,7 +227,7 @@ export function ask(
             h: size.ctrl,
         };
         const look = typeof answer === 'string' ? {} : { kind: answer.kind, key: answer.key };
-        if (button(ids[place], rect, labels[place], look).pressed) picked = place;
+        if (button(ids[place] ?? '', rect, text, look).pressed) picked = place;
         left += wide + size.gap;
     });
     leaveLayer(prior);

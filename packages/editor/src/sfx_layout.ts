@@ -18,7 +18,7 @@ import { GAP, sideNodes } from './pane_layout.js';
 import { columnW, defineColumns, widthKey } from './pane_width.js';
 import { railW } from './rail.js';
 import { NUM_NOTES } from './sfx_notes.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The widths of the two side columns, and the most they are dragged to. */
 const SIDE_W = 156;

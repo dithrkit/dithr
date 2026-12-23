@@ -17,7 +17,7 @@ import type { Shell } from './layout.js';
 import { NUM_CHANNELS, NUM_ENDS } from './music_song.js';
 import { GAP, sideNodes } from './pane_layout.js';
 import { columnW, defineColumns, widthKey } from './pane_width.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The widths of the two side columns, and the most they are dragged to. */
 const SONG_W = 224;

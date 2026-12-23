@@ -11,7 +11,7 @@
 
 import { TAB_CODE, TAB_FONT, TAB_MAP, TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The side of a tab that a column is at. */
 export type Side = 'left' | 'right';

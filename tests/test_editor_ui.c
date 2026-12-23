@@ -18999,7 +18999,7 @@ static void test_sprite_flag_tiles(void)
 }
 
 /*
- * The control kit (packages/editor/src/uikit) in the engine: entry.ts shows a
+ * The control kit (packages/sdk/uikit) in the engine: entry.ts shows a
  * screen of its controls, kit_scene.ts, in place of the editor. Each control
  * is found by the name of its press, as the editor's own areas are.
  */

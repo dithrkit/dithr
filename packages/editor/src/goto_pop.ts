@@ -42,7 +42,7 @@ import { NUM_SFX } from './sfx_notes.js';
 import { st } from './state.js';
 import { askWith } from './tab_ask.js';
 import { jumpMade } from './way_back.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /**
  * A thing GO TO can go to: its tab, its name, where it is, and how to go

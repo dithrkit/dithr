@@ -41,7 +41,7 @@ import {
     rewriteFile,
     whenDeleted,
 } from './save.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { clearUnloaded, isUnloaded, markUnloaded } from './unloaded.js';
 
 /** A name asked for: of a new file or folder, or another for one there is. */

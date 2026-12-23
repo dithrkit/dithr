@@ -59,7 +59,7 @@ import { hasConflict } from './save.js';
 import { SEARCH_FIELD, SIDE_SEARCH, showSide, sideHead } from './side.js';
 import { tourOpen } from './help_tour.js';
 import { jumpMade } from './way_back.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** A file with matches: its lines that have one, each with its text when it was searched. */
 interface FileHits {

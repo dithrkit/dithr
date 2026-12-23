@@ -6,8 +6,8 @@
 // its place, and a second press or an arrow key leaves it to be changed. Enter
 // keeps the number, Esc puts the old one back.
 
-import { Changed, Icon } from './button.js';
-import { ControlOpts, appeared, covered, control, focus, setFocus } from './core.js';
+import type { Changed, Icon } from './button.js';
+import { type ControlOpts, appeared, covered, control, focus, setFocus } from './core.js';
 import { modKey } from './field.js';
 import { charW, edge, fill, print, textMid, textW } from './text.js';
 import { size, theme } from './theme.js';
@@ -147,7 +147,7 @@ function stepButton(
     let count = 0;
 
     fill(rect, res.held ? theme.held : res.hover && !disabled ? theme.over : theme.raised);
-    for (const [runX, runY, len] of icon) {
+    for (const [runX = 0, runY = 0, len = 0] of icon) {
         gfx.line(left + runX, top + runY, left + runX + len - 1, top + runY, col);
     }
     if (res.pressed) {
