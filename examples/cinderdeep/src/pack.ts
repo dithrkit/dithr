@@ -279,9 +279,18 @@ function drawList(p: Pack, box: DithrRect, rowH: number, touching: boolean): voi
 
 /** An item's sprite: a potion's liquid and a staff's orb drawn in their own colour. */
 export function drawItemSprite(it: Item, x: number, y: number): void {
+    withItemColours(it, () => gfx.spr(it.kind.sprite, x, y));
+}
+
+/** Draw with an item's own colour, and its darker shade, in place of the sheet's two reds. */
+export function withItemColours(it: Item, draw: () => void): void {
     const k = it.kind;
-    if (k.category === 'potion') gfx.pal(C.RED, game.looks[k.id].colour);
-    if (k.category === 'staff') gfx.pal(C.RED, k.colour);
-    gfx.spr(k.sprite, x, y);
+    const colour = k.category === 'potion' ? game.looks[k.id].colour : k.colour;
+    if (colour !== undefined) {
+        gfx.pal(C.RED, colour);
+        gfx.pal(C.DARK_RED, C.DIM[colour]);
+    }
+    draw();
     gfx.pal(C.RED, C.RED);
+    gfx.pal(C.DARK_RED, C.DARK_RED);
 }

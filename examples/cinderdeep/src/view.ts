@@ -18,7 +18,7 @@ import {
     playerArmour,
     weaponDamage,
 } from './items';
-import { drawItemSprite } from './pack';
+import { drawItemSprite, withItemColours } from './pack';
 import {
     F_DOOR,
     FLOOR_SPRITES,
@@ -915,8 +915,13 @@ export function drawLoupe(lay: Layout, cell: Point, fx: number, fy: number, sw: 
                     drawScaled(S_PLAYER, x + (i + half) * step, y + (j + half) * step);
                 }
                 const fi = itemAt(f, cx, cy);
-                if (fi !== undefined && fi.spotted)
-                    drawScaled(fi.item.kind.sprite, x + (i + half) * step, y + (j + half) * step);
+                if (fi !== undefined && fi.spotted) {
+                    const [sx, sy] = [x + (i + half) * step, y + (j + half) * step];
+                    const draw = () => drawScaled(fi.item.kind.sprite, sx, sy);
+                    // A remembered item keeps memory's blues
+                    if (pass === 1) withItemColours(fi.item, draw);
+                    else draw();
+                }
                 const m = pass === 1 ? monsterAt(f, cx, cy) : undefined;
                 if (m !== undefined)
                     drawScaled(seenAs(m).sprite, x + (i + half) * step, y + (j + half) * step);
