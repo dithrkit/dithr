@@ -38,6 +38,7 @@ export const T_HEARTH = 26 + 1;
 // Sprites drawn in place of a tile's own
 export const S_WALL_FACE = 2;
 export const S_WALL_MOSS = 13;
+export const S_ROCK_2 = 68;
 export const S_DOOR_OPEN = 6;
 export const S_PLAYER = 32;
 export const S_DEEP_2 = 18;
@@ -49,6 +50,9 @@ export const S_EMBERS = 28;
 export const S_SHACKLES = 29;
 export const S_ALLY = 30;
 export const S_WARDEN_DOUSED = 45;
+
+/** What a cell of bare floor shows: mostly plain slabs, now and then a worn one. */
+export const FLOOR_SPRITES = [3, 3, 3, 3, 3, 64, 65, 69];
 
 // Sprite flags, as named in cart.json
 export const F_SOLID = 0;
