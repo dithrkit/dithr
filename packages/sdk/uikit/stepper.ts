@@ -278,18 +278,13 @@ export function stepper(
     fill(field, theme.back);
     if (typingId === valueId) {
         const left = field.x + Math.floor((field.w - textW(typed)) / 2);
+        const caretX = left + textW(typed.slice(0, caret));
         edge(field, theme.focus);
         if (whole && typed !== '') {
             fill({ x: left, y: field.y + 2, w: textW(typed), h: field.h - 4 }, theme.held);
         }
         print(typed, left, midY, theme.text);
-        gfx.line(
-            left + caret * charW(),
-            field.y + 2,
-            left + caret * charW(),
-            field.y + field.h - 3,
-            theme.text,
-        );
+        gfx.line(caretX, field.y + 2, caretX, field.y + field.h - 3, theme.text);
     } else {
         const text = String(value);
         const left = field.x + Math.floor((field.w - textW(text)) / 2);

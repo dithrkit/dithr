@@ -44,7 +44,8 @@ export function label(rect: DithrRect, text: string, opts: LabelOpts = {}): void
     if (!shown) return;
     print(shown, left, top, col);
     if (opts.kind === 'link') {
-        const under = top + caps.top + caps.h + 1;
+        const sits = caps();
+        const under = top + sits.top + sits.h + 1;
         gfx.line(left, under, left + textW(shown) - 2, under, ink(col));
     }
     if (shown !== text) tipOver(rect, text);

@@ -47,9 +47,18 @@ var board = ""; // the clipboard
 var keysDown = {};
 var keysHit = {};
 
+var lineH = 9; // how tall a line of the font in use is
+var spare = 0; // the space after a letter, which the width of a text leaves out at its end
+var narrow = 6; // how wide its i and l are; every other letter is 6 wide
+
 var gfx = {
     textWidth: function (text) {
-        return text.length * 6;
+        return (
+            text.length * 6 - (text.match(/[il]/g) || []).length * (6 - narrow) - (text ? spare : 0)
+        );
+    },
+    textHeight: function () {
+        return lineH;
     },
     print: function (text, x, y, col) {
         drawn.push(["print", text, x, y, col]);
@@ -956,12 +965,12 @@ var R = ui.rect(10, 10, 60, 14);
     assertEq(kit.focus(), "save", "a press on the control itself leaves them");
     kit.setFocus(null);
 
-    // The colours can be changed by role
-    kit.setTheme({ raised: 5 });
+    // The colours are read by role
+    kit.theme.raised = 5;
     point(500, 400);
     frame(scene);
     assertEq(fillAt(102, 12), 5);
-    kit.setTheme({ raised: 3 });
+    kit.theme.raised = 3;
 })();
 
 // Left and Right that the caller took leave a field's caret where it is, in that frame alone
@@ -3225,4 +3234,173 @@ function away() {
     lit = -1;
     navFrame(scene);
     assertEq(lit, -1, "a pointer that rests lights no row");
+})();
+
+// ─── Fitting a game's screen ─────────────────────────────────────────────────
+
+/** The first print of a text in this frame: its x and its y, or null. */
+function printAt(text) {
+    for (var at = 0; at < drawn.length; at++) {
+        if (drawn[at][0] === "print" && drawn[at][1] === text) {
+            return { x: drawn[at][2], y: drawn[at][3], col: drawn[at][4] };
+        }
+    }
+    return null;
+}
+
+(function testFitCaps() {
+    var draw = function () {
+        kit.button("b", { x: 10, y: 100, w: 60, h: 20 }, "GO");
+        return printAt("GO").y;
+    };
+    // The rows above the capitals and their height, by how tall a line is
+    [
+        [6, 0, 5],
+        [9, 1, 6],
+        [13, 2, 9],
+        [15, 2, 10],
+        [20, 3, 13],
+    ].forEach(function (font) {
+        lineH = font[0];
+        assertEq(frame(draw), 100 + Math.floor((20 - font[2]) / 2) - font[1], "line " + font[0]);
+    });
+    // A font of the game's own
+    lineH = 11;
+    kit.setCaps(4, 6);
+    assertEq(frame(draw), 100 + 7 - 4);
+    kit.setCaps();
+    lineH = 9;
+    assertEq(frame(draw), 100 + 7 - 1, "with nothing, the engine's again");
+})();
+
+(function testFitSizes() {
+    var was = Object.assign({}, kit.size);
+    var items = [{ label: "ONE" }, { label: "TWO" }];
+    kit.setSizes({ ctrl: 20, pad: 8 });
+    assertEq(kit.buttonW("GO"), 2 * 8 + 12);
+    assertEq(kit.size.gap, was.gap, "one left out stays");
+    frames += 10;
+    frame(function () {
+        kit.menu("m", { x: 10, y: 10, w: 40, h: 14 }, items);
+    });
+    assertEq(printAt("TWO").y - printAt("ONE").y, 20, "a menu's lines are as tall as a button");
+    kit.setSizes(was);
+    assertEq(kit.size.ctrl, 14);
+    frame(function () {});
+})();
+
+(function testFitTheme() {
+    var was = Object.assign({}, kit.theme);
+    var main = { back: 1, panel: 2, raised: 3, text: 4, textDim: 5, focus: 6 };
+    var items = [{ label: "ONE", tick: true }, { label: "TWO" }];
+    kit.setTheme(Object.assign({ error: 9 }, main));
+    assertEq(kit.theme.error, 9);
+    kit.setTheme(main);
+    assertEq(kit.theme.error, 6, "one left out is taken from the six again");
+    kit.ROLES.forEach(function (role) {
+        assert(kit.theme[role] >= 1 && kit.theme[role] <= 6, role);
+    });
+    assertEq(kit.theme.onText, 1);
+    assertEq(kit.theme.on, 4);
+
+    // With no colour for what the pointer is on, it is shown all the same
+    away();
+    point(20, 15, false);
+    frame(function () {
+        kit.button("b", { x: 10, y: 10, w: 60, h: 14 }, "GO");
+    });
+    assertEq(edgeCol(), 5);
+    away();
+    var scene = function () {
+        kit.menuButton("more", { x: 10, y: 10, w: 40, h: 14 }, "M", items);
+    };
+    navFrame(scene);
+    navFrame(scene);
+    padTap(pad.A, scene);
+    if (!kit.overlayOpen()) padTap(pad.A, scene);
+    navFrame(scene);
+    assertEq(printAt("ONE").col, 1, "the line the keys are on is drawn on a fill of on");
+    assertEq(printAt("TWO").col, 4);
+    padTap(pad.B, scene);
+    navFrame(scene);
+    Object.assign(kit.theme, was);
+})();
+
+(function testFitShade() {
+    var shaded = function (shade) {
+        frames += 10;
+        frame(function () {
+            kit.popup("pop", "POP", 100, 60, function () {}, { shade: shade });
+        });
+        var popup = drawn.some(isDither);
+        frame(function () {});
+        frame(function () {
+            kit.ask("ask", "Sure?", ["NO"], { shade: shade });
+        });
+        assertEq(drawn.some(isDither), popup);
+        frame(function () {});
+        frame(function () {});
+        return popup;
+    };
+    var isDither = function (op) {
+        return op[0] === "fillp";
+    };
+    assert(shaded(undefined));
+    assert(shaded(true));
+    assert(!shaded(false), "the game dims what it likes");
+})();
+
+(function testFitLetterGap() {
+    // As in xs: 5 pixels of a letter and one of space
+    spare = 1;
+    assertEq(kit.charW(), 6);
+    assertEq(kit.textW("GO"), 12);
+    spare = 0;
+})();
+
+(function testFitLetterWidths() {
+    // As in mavee, where an i is not as wide as a W
+    narrow = 2;
+    assertEq(kit.textW("Will"), 6 + 2 + 2 + 2);
+    assertEq(kit.textW("il·"), 2 + 2 + 6);
+    assertEq(kit.cutText("illilli", 14), "illilli", "all of it fits");
+    assertEq(kit.cutText("WillWill", 20), "Will…");
+    frame(function () {
+        kit.button("b", { x: 10, y: 10, w: 60, h: 14 }, "ill");
+        kit.print("il·Z", 100, 40, 7);
+    });
+    assertEq(printAt("ill").x, 10 + 27, "in the middle by its own width");
+    assertEq(printAt("Z").x, 100 + 4 + 6);
+
+    // The caret goes where the letters are, and so does a press
+    var text = "iiiiWW";
+    var scene = function () {
+        text = kit.textField("f", { x: 10, y: 10, w: 100, h: 14 }, text).text;
+    };
+    frames += 10;
+    point(10 + 4 + 8, 15, true);
+    frame(scene);
+    point(10 + 4 + 8, 15, false);
+    typing.push({ text: "Z" });
+    frame(scene);
+    typing = [];
+    assertEq(text, "iiiiZWW");
+    frame(scene);
+    var caretX = drawn.filter(function (op) {
+        return op[0] === "line" && op[1] === op[3];
+    })[0][1];
+    assertEq(caretX, 10 + 4 + 8 + 6);
+    // More text than fits: the end is in view, and no more than fits is drawn
+    text = "iiiiWWWWiiiiWWWWiiiiWWWW";
+    keysHit[key.END] = true;
+    frame(scene);
+    frame(scene);
+    var shown = drawn.filter(function (op) {
+        return op[0] === "print";
+    })[0][1];
+    assert(kit.textW(shown) <= 92 && kit.textW(shown) > 92 - 6, shown);
+    assertEq(shown.slice(-4), "WWWW");
+    kit.setFocus(null);
+    narrow = 6;
+    frame(function () {});
 })();

@@ -5,7 +5,7 @@
 
 import { asParts, type ControlOpts, control, focusLit, ringAround, ringed, stop } from './core.js';
 import { drawingOnOn, edge, fill, ink, print, textMid, textW } from './text.js';
-import { size, theme } from './theme.js';
+import { plainOver, size, theme } from './theme.js';
 
 /** A picture of one colour, `size.icon` square, as rows of lit pixels: [x, y, length]. */
 export type Icon = number[][];
@@ -91,6 +91,7 @@ export function drawButton(
     if (back >= 0) fill(rect, back);
     else drawingOnOn(was);
     if (ringed(id)) edge(rect, theme.focus);
+    else if (lit && !opts.disabled && plainOver()) edge(rect, theme.edgeStrong);
 
     const iconW = opts.icon ? size.icon : 0;
     const wide = iconW + (opts.icon && shown ? size.gap : 0) + textW(shown);
@@ -219,11 +220,14 @@ export function check(
     fill(box, theme.back);
     edge(box, opts.disabled ? theme.textOff : lit ? theme.text : theme.textDim);
     if (ringed(id)) edge(box, theme.focus);
+    // The mark is drawn for a box of 9, and lies in the middle of a larger one
+    const markX = box.x + ((size.box - 9) >> 1);
+    const markY = box.y + ((size.box - 9) >> 1);
     if (state === 'mixed') {
-        gfx.line(box.x + 2, box.y + 4, box.x + 6, box.y + 4, col);
+        gfx.line(markX + 2, markY + 4, markX + 6, markY + 4, col);
     } else if (state) {
-        gfx.line(box.x + 2, box.y + 4, box.x + 3, box.y + 5, col);
-        gfx.line(box.x + 3, box.y + 5, box.x + 6, box.y + 2, col);
+        gfx.line(markX + 2, markY + 4, markX + 3, markY + 5, col);
+        gfx.line(markX + 3, markY + 5, markX + 6, markY + 2, col);
     }
     if (label) print(label, box.x + size.box + size.pad, textMid(rect.y, rect.h), col);
     return { changed: res.pressed, value: res.pressed ? state !== true : state === true };

@@ -10,7 +10,7 @@ import { label } from './label.js';
 import { type MenuItem, menuButton } from './menu.js';
 import { control, focusLit } from './core.js';
 import { charW, cutText, edge, fill, print, textMid, textW, wrapText } from './text.js';
-import { size, theme } from './theme.js';
+import { caps, size, theme } from './theme.js';
 
 /** A button in a pane's title. Its press is `<pane id>:<id>`. */
 export interface PaneButton extends ButtonOpts {
@@ -222,8 +222,10 @@ export function emptyState(
         );
     }
     if (tick) {
-        gfx.line(left, top + 4, left + 2, top + 6, col);
-        gfx.line(left + 2, top + 6, left + 6, top + 2, col);
+        const sits = caps();
+        const mid = top + sits.top + (sits.h >> 1);
+        gfx.line(left, mid, left + 2, mid + 2, col);
+        gfx.line(left + 2, mid + 2, left + 6, mid - 2, col);
         left += tick;
     }
     print(shown, left, top, col);

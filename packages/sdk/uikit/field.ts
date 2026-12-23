@@ -73,6 +73,17 @@ export function modKey(): boolean {
     return (ctrl && !alt) || key.btn(key.LGUI) || key.btn(key.RGUI);
 }
 
+/** The place between two characters that is nearest to `x`, from where the text in view starts. */
+function placeAt(text: string, x: number): number {
+    let at = first;
+    // How far from the start of the view a place is, to its left or to its right
+    const off = (to: number): number =>
+        textW(to < first ? text.slice(to, first) : text.slice(first, to));
+    while (x < 0 && at > 0 && -x > (off(at) + off(at - 1)) / 2) at--;
+    while (x >= 0 && at < text.length && x >= (off(at) + off(at + 1)) / 2) at++;
+    return at;
+}
+
 /** The characters a field may be given. */
 function allowOf(opts: FieldOpts): string | undefined {
     return opts.numeric ? '0123456789' : opts.allow;
@@ -192,9 +203,8 @@ function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): 
         turn.confirm = false;
         setFocus(id, true);
     }
-    const adv = charW();
     const warnW = opts.warn ? textW(opts.warn) + PAD : 0;
-    const cols = Math.max(1, Math.floor((rect.w - 2 * PAD - warnW) / adv));
+    const room = Math.max(charW(), rect.w - 2 * PAD - warnW);
     const given = text;
     const midY = textMid(rect.y, rect.h);
     const left = rect.x + PAD;
@@ -215,7 +225,7 @@ function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): 
         const fresh = editId !== id;
         // The first character in view is that of the field typed into before, until now
         if (fresh) first = 0;
-        const at = Math.max(0, Math.min(text.length, first + Math.round((res.x - PAD) / adv)));
+        const at = placeAt(text, res.x - PAD);
         if (fresh) {
             setFocus(id, true);
             editId = id;
@@ -231,7 +241,7 @@ function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): 
         }
     } else if (res.held && editId === id && res.clicks < 2) {
         // A drag chooses from where the press was
-        caret = Math.max(0, Math.min(text.length, first + Math.round((res.x - PAD) / adv)));
+        caret = placeAt(text, res.x - PAD);
     }
 
     if (takesText(id) && editId === id && !blocked()) {
@@ -269,33 +279,32 @@ function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): 
         const upto = Math.max(caret, anchor);
         // The caret stays in view
         if (caret < first) first = caret;
-        if (caret > first + cols) first = caret - cols;
-        first = Math.max(0, Math.min(first, text.length - cols));
+        while (first < caret && textW(text.slice(first, caret)) > room) first++;
+        // ... and no room is left at the end that more of the text would fit in
+        first = Math.min(first, text.length);
+        while (first > 0 && textW(text.slice(first - 1)) <= room) first--;
+        let last = text.length;
+        while (last > first + 1 && textW(text.slice(first, last)) > room) last--;
+        const xOf = (at: number): number => left + textW(text.slice(first, at));
         const selFrom = Math.max(from, first);
-        const selUpto = Math.min(upto, first + cols);
+        const selUpto = Math.min(upto, last);
         if (selUpto > selFrom) {
             fill(
                 {
-                    x: left + (selFrom - first) * adv,
+                    x: xOf(selFrom),
                     y: rect.y + 2,
-                    w: (selUpto - selFrom) * adv,
+                    w: xOf(selUpto) - xOf(selFrom),
                     h: rect.h - 4,
                 },
                 theme.held,
             );
         }
-        print(text.slice(first, first + cols), left, midY, theme.text);
-        gfx.line(
-            left + (caret - first) * adv,
-            rect.y + 2,
-            left + (caret - first) * adv,
-            rect.y + rect.h - 3,
-            theme.text,
-        );
+        print(text.slice(first, last), left, midY, theme.text);
+        gfx.line(xOf(caret), rect.y + 2, xOf(caret), rect.y + rect.h - 3, theme.text);
     } else if (text === '') {
-        if (opts.hint) print(cutText(opts.hint, cols * adv), left, midY, theme.textOff);
+        if (opts.hint) print(cutText(opts.hint, room), left, midY, theme.textOff);
     } else {
-        print(cutText(text, cols * adv), left, midY, opts.disabled ? theme.textOff : theme.text);
+        print(cutText(text, room), left, midY, opts.disabled ? theme.textOff : theme.text);
     }
     return { changed: text !== given, text, entered, cancelled, focused: typed };
 }

@@ -25,7 +25,7 @@
 
 import { type NavArea, type NavStop, type NavTurn, dropHeld, nearest, readNav } from './nav.js';
 import { size, theme } from './theme.js';
-import { charW, edge, fill, print, wrapText } from './text.js';
+import { edge, fill, print, textW, wrapText } from './text.js';
 
 /** What every control takes besides its own options. */
 export interface ControlOpts {
@@ -684,8 +684,7 @@ export function tipShown(): TipShown | null {
 function drawTip(source: TipSource): TipShown {
     const body = source.body ? wrapText(source.body, size.tipChars) : [];
     const lines = source.title ? [source.title, ...body] : body;
-    const adv = charW();
-    const boxW = Math.max(...lines.map((line) => line.length)) * adv + 8;
+    const boxW = Math.max(...lines.map(textW)) + 8;
     const boxH = lines.length * size.line + 3;
     const below = source.rect.y + source.rect.h + 3;
     const box = {

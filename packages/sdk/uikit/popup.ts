@@ -39,11 +39,13 @@ export const CROSS_ICON: Icon = [
     [8, 8, 1],
 ];
 
-/** Dim the screen, and draw the box of a pop-up with its shadow. */
-function drawBox(box: DithrRect): void {
-    gfx.fillp(0xa5a5);
-    gfx.rectfill(0, 0, sys.width() - 1, sys.height() - 1, theme.shadow);
-    gfx.fillp(0);
+/** Dim the screen unless `shade` is false, and draw the box of a pop-up with its shadow. */
+function drawBox(box: DithrRect, shade = true): void {
+    if (shade) {
+        gfx.fillp(0xa5a5);
+        gfx.rectfill(0, 0, sys.width() - 1, sys.height() - 1, theme.shadow);
+        gfx.fillp(0);
+    }
     fill({ x: box.x + 3, y: box.y + 3, w: box.w, h: box.h }, theme.shadow);
     fill(box, theme.panel);
     edge(box, theme.edgeStrong);
@@ -59,6 +61,15 @@ function middle(wide: number, tall: number): DithrRect {
     };
 }
 
+/** What a pop-up takes. */
+export interface PopupOpts {
+    /**
+     * Dim the whole screen behind it. Default true; with false the game dims
+     * what it likes before the pop-up, or nothing.
+     */
+    shade?: boolean | undefined;
+}
+
 /**
  * A pop-up, `w` by `h`, open for as long as it is called. `draw` is given
  * the rect for what goes inside. `closed` says that its cross was pressed,
@@ -71,6 +82,7 @@ export function popup(
     w: number,
     h: number,
     draw: (body: DithrRect) => void,
+    opts: PopupOpts = {},
 ): { closed: boolean } {
     const fresh = appeared(id);
     const prior = enterLayer(false);
@@ -88,7 +100,7 @@ export function popup(
         h: size.ctrl,
     };
 
-    drawBox(box);
+    drawBox(box, opts.shade);
     label(
         { x: box.x + size.inner, y: box.y + 1, w: cross.x - box.x - size.inner, h: size.title },
         title,
@@ -155,7 +167,7 @@ export type Answer =
       };
 
 /** What a question takes. */
-export interface AskOpts {
+export interface AskOpts extends PopupOpts {
     /**
      * No answer is safe: none has the keys until an arrow key or Tab chooses
      * one, and Esc gives none. Enter pressed by someone who was typing as the
@@ -203,7 +215,7 @@ export function ask(
     let at = ids.indexOf(focus() ?? '');
     let left = box.x + box.w - ASK_PAD - buttonsW;
 
-    drawBox(box);
+    drawBox(box, opts.shade);
     lines.forEach((line, row) => {
         print(line, box.x + ASK_PAD, box.y + ASK_PAD + row * size.line, theme.text);
     });

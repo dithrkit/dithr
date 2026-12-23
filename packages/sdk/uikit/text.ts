@@ -28,46 +28,70 @@ export function ink(col: number): number {
         : col;
 }
 
-/** A character's advance in the font in use: the fonts are fixed-width. */
+/** The advance of a digit in the font in use, and of every character where they are all as wide. */
 export function charW(): number {
-    return gfx.textWidth('0');
+    // The width of one alone leaves out the space after it, as xs has
+    return gfx.textWidth('00') - gfx.textWidth('0');
 }
 
-/** The width of a line of text. */
+/** Whether every character of the font in use is as wide: not so in `mavee`. */
+function evenW(): boolean {
+    return gfx.textWidth('i') === gfx.textWidth('W');
+}
+
+/** The width of a line of text. The kit's own marks are as wide as a digit. */
 export function textW(text: string): number {
-    return text.length * charW();
+    if (evenW()) return text.length * charW();
+    const plain = text.replace(/[…·]/g, '');
+    return gfx.textWidth(plain) + (text.length - plain.length) * charW();
 }
 
 /** The y to print a line at so that its capitals are centred in a row at `y`, `h` tall. */
 export function textMid(y: number, h: number): number {
-    return y + Math.floor((h - caps.h) / 2) - caps.top;
+    const at = caps();
+    return y + Math.floor((h - at.h) / 2) - at.top;
 }
 
 /** Print a line of text, drawing the kit's own marks. */
 export function print(text: string, x: number, y: number, colour: number): void {
     const col = ink(colour);
-    const adv = charW();
     let from = 0;
+    let left = x;
     for (let at = 0; at <= text.length; at++) {
         const mark = text[at];
         if (at < text.length && mark !== '…' && mark !== '·') continue;
-        if (at > from) gfx.print(text.slice(from, at), x + from * adv, y, col);
+        if (at > from) {
+            const part = text.slice(from, at);
+            gfx.print(part, left, y, col);
+            if (at < text.length) left += textW(part);
+        }
         from = at + 1;
+        if (at === text.length) break;
+        const { top, h } = caps();
         if (mark === '…') {
             // Three dots on the line the letters stand on
-            const base = y + caps.top + caps.h - 1;
-            for (let dot = 0; dot < 3; dot++) gfx.pset(x + at * adv + dot * 2, base, col);
+            const base = y + top + h - 1;
+            for (let dot = 0; dot < 3; dot++) gfx.pset(left + dot * 2, base, col);
         } else if (mark === '·') {
             // A dot at half the height of a capital
-            const mid = y + caps.top + Math.floor(caps.h / 2) - 1;
-            const left = x + at * adv + Math.floor(adv / 2) - 1;
-            gfx.rectfill(left, mid, left + 1, mid + 1, col);
+            const mid = y + top + Math.floor(h / 2) - 1;
+            const dotX = left + Math.floor(charW() / 2) - 1;
+            gfx.rectfill(dotX, mid, dotX + 1, mid + 1, col);
         }
+        left += charW();
     }
 }
 
 /** Text cut to `w` pixels: as it is when it fits, or its start and `…`. */
 export function cutText(text: string, w: number): string {
+    if (!evenW()) {
+        if (textW(text) <= w) return text;
+        for (let upto = text.length - 1; upto >= 0; upto--) {
+            const cut = `${text.slice(0, upto).trimEnd()}…`;
+            if (textW(cut) <= w) return cut;
+        }
+        return '';
+    }
     const fits = Math.floor(w / charW());
     if (text.length <= fits) return text;
     if (fits <= 0) return '';
