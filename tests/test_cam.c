@@ -110,7 +110,7 @@ static void test_cam_follow_arrives(void)
 
     gfx = dtr_gfx_create(TW, TH);
     for (size_t idx = 0; idx < sizeof(speeds) / sizeof(speeds[0]); ++idx) {
-        dtr_gfx_camera(gfx, 0, 100);
+        dtr_gfx_camera_set(gfx, 0, 100);
         for (int frame = 0; frame < 400; ++frame) {
             int32_t was_x = gfx->camera_x;
             int32_t was_y = gfx->camera_y;
@@ -127,21 +127,58 @@ static void test_cam_follow_arrives(void)
     DTR_PASS();
 }
 
-// Moved by something else, it is followed from there, and put back it goes on
-static void test_cam_follow_from_the_camera(void)
+// A HUD, drawn with the camera at 0, 0 in every frame, is not where it goes on from
+static void test_cam_follow_past_a_hud(void)
 {
     dtr_graphics_t *gfx;
 
     gfx = dtr_gfx_create(TW, TH);
-    dtr_gfx_camera_follow(gfx, 15.0, 15.0, 0.1); // 1.5
+    dtr_gfx_camera_follow(gfx, 15.0, -15.0, 0.1); // 1.5
     DTR_ASSERT_EQ_INT(gfx->camera_x, 1);
-    // As around a HUD, drawn with the camera at 0, 0
     dtr_gfx_camera(gfx, 0, 0);
-    dtr_gfx_camera(gfx, 1, 1);
-    dtr_gfx_camera_follow(gfx, 15.0, 15.0, 0.1); // 2.85
-    dtr_gfx_camera_follow(gfx, 15.0, 15.0, 0.1); // 4.065
+    dtr_gfx_camera_follow(gfx, 15.0, -15.0, 0.1); // 2.85
+    dtr_gfx_camera(gfx, 0, 0);
+    dtr_gfx_camera_follow(gfx, 15.0, -15.0, 0.1); // 4.065
     DTR_ASSERT_EQ_INT(gfx->camera_x, 4);
-    dtr_gfx_camera(gfx, 50, 50);
+    DTR_ASSERT_EQ_INT(gfx->camera_y, -4);
+    for (int frame = 0; frame < 100; ++frame) {
+        dtr_gfx_camera(gfx, 0, 0);
+        dtr_gfx_camera_follow(gfx, 15.0, -15.0, 0.1);
+    }
+    DTR_ASSERT_EQ_INT(gfx->camera_x, 15);
+    DTR_ASSERT_EQ_INT(gfx->camera_y, -15);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// Set at the pixel it is on, it keeps the way it made past that pixel, on each axis by itself
+static void test_cam_follow_set_at_its_pixel(void)
+{
+    dtr_graphics_t *gfx;
+
+    gfx = dtr_gfx_create(TW, TH);
+    dtr_gfx_camera_follow(gfx, 15.0, -15.0, 0.1); // 1.5
+    dtr_gfx_camera(gfx, 0, 0);
+    dtr_gfx_camera_set(gfx, 1, 5);
+    DTR_ASSERT_EQ_INT(gfx->camera_x, 1);
+    DTR_ASSERT_EQ_INT(gfx->camera_y, 5);
+    DTR_ASSERT_NEAR(gfx->follow_x, 1.5, 1e-9);
+    DTR_ASSERT_NEAR(gfx->follow_y, 5.0, 1e-9);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// Set at a place, as at the start of a level, it goes on from there
+static void test_cam_follow_from_where_it_is_set(void)
+{
+    dtr_graphics_t *gfx;
+
+    gfx = dtr_gfx_create(TW, TH);
+    dtr_gfx_camera_follow(gfx, 15.0, 15.0, 1.0);
+    dtr_gfx_camera_set(gfx, 50, 50);
+    DTR_ASSERT_EQ_INT(gfx->camera_x, 50);
+    DTR_ASSERT_EQ_INT(gfx->camera_y, 50);
+    dtr_gfx_camera(gfx, 0, 0);
     dtr_gfx_camera_follow(gfx, 100.0, 100.0, 0.5);
     DTR_ASSERT_EQ_INT(gfx->camera_x, 75);
     DTR_ASSERT_EQ_INT(gfx->camera_y, 75);
@@ -167,7 +204,7 @@ static void test_cam_follow_speed_zero(void)
     dtr_graphics_t *gfx;
 
     gfx = dtr_gfx_create(TW, TH);
-    dtr_gfx_camera(gfx, 30, 40);
+    dtr_gfx_camera_set(gfx, 30, 40);
     dtr_gfx_camera_follow(gfx, 200.0, 39.6, 0.0);
     DTR_ASSERT_EQ_INT(gfx->camera_x, 30);
     DTR_ASSERT_EQ_INT(gfx->camera_y, 40);
@@ -181,7 +218,7 @@ static void test_cam_follow_odd_places(void)
     dtr_graphics_t *gfx;
 
     gfx = dtr_gfx_create(TW, TH);
-    dtr_gfx_camera(gfx, 30, 40);
+    dtr_gfx_camera_set(gfx, 30, 40);
     dtr_gfx_camera_follow(gfx, (double)NAN, (double)INFINITY, 0.5);
     DTR_ASSERT_EQ_INT(gfx->camera_x, 30);
     DTR_ASSERT_EQ_INT(gfx->camera_y, 40);
@@ -308,7 +345,9 @@ int main(void)
     // follow (lerp)
     DTR_RUN_TEST(test_cam_follow_lerp);
     DTR_RUN_TEST(test_cam_follow_arrives);
-    DTR_RUN_TEST(test_cam_follow_from_the_camera);
+    DTR_RUN_TEST(test_cam_follow_past_a_hud);
+    DTR_RUN_TEST(test_cam_follow_set_at_its_pixel);
+    DTR_RUN_TEST(test_cam_follow_from_where_it_is_set);
     DTR_RUN_TEST(test_cam_follow_odd_places);
     DTR_RUN_TEST(test_cam_follow_speed_one);
     DTR_RUN_TEST(test_cam_follow_speed_zero);

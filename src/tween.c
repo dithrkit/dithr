@@ -520,6 +520,17 @@ double dtr_tween_seq_val(dtr_tween_t *twn, int32_t seq_idx)
     return dtr_tween_val(twn, twn->seqs[seq_idx].steps[step]);
 }
 
+int32_t dtr_tween_seq_vals(dtr_tween_t *twn, int32_t seq_idx, double *vals)
+{
+    if (seq_idx < 0 || seq_idx >= CONSOLE_MAX_TWEEN_SEQS || !twn->seqs[seq_idx].active) {
+        return 0;
+    }
+    for (int32_t step = 0; step < twn->seqs[seq_idx].step_count; ++step) {
+        vals[step] = dtr_tween_val(twn, twn->seqs[seq_idx].steps[step]);
+    }
+    return twn->seqs[seq_idx].step_count;
+}
+
 bool dtr_tween_seq_done(dtr_tween_t *twn, int32_t seq_idx)
 {
     int32_t step;
@@ -530,6 +541,16 @@ bool dtr_tween_seq_done(dtr_tween_t *twn, int32_t seq_idx)
 
     for (step = 0; step < twn->seqs[seq_idx].step_count; ++step) {
         if (!dtr_tween_done(twn, twn->seqs[seq_idx].steps[step])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool dtr_tween_seqs_full(const dtr_tween_t *twn)
+{
+    for (int32_t idx = 0; idx < CONSOLE_MAX_TWEEN_SEQS; ++idx) {
+        if (!twn->seqs[idx].active) {
             return false;
         }
     }

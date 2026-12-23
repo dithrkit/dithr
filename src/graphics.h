@@ -264,7 +264,7 @@ struct dtr_graphics {
     // Camera offset
     int32_t camera_x;
     int32_t camera_y;
-    // Where dtr_gfx_camera_follow has it, between the pixels
+    // Where dtr_gfx_camera_set or dtr_gfx_camera_follow last put it, between the pixels
     double follow_x;
     double follow_y;
 
@@ -625,6 +625,10 @@ void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
                         int32_t         dw,
                         int32_t         dh,
                         int32_t         border);
+
+/** \brief           For a pivot of dtr_gfx_spr_rot: the middle of the sprite, along that axis */
+#define DTR_GFX_PIVOT_CENTRE INT32_MIN
+
 void dtr_gfx_spr_rot(dtr_graphics_t *gfx,
                      int32_t         idx,
                      int32_t         x,
@@ -717,11 +721,22 @@ void dtr_gfx_pal_sync(dtr_graphics_t *gfx);
 // State
 // ------------------------------------------------------------------------
 
+/** \brief           Move the view; dtr_gfx_camera_follow doesn't take it for a move of its own */
 void dtr_gfx_camera(dtr_graphics_t *gfx, int32_t x, int32_t y);
 
 /**
- * \brief           Move the camera a part of the way to a place, from where the last call left it
- *                  between the pixels: however slow, it gets there
+ * \brief           Move the view to a place dtr_gfx_camera_follow goes on from
+ *
+ * On an axis where that is the pixel the follow is at, the follow goes on as if not moved.
+ */
+void dtr_gfx_camera_set(dtr_graphics_t *gfx, int32_t x, int32_t y);
+
+/**
+ * \brief           Move the camera a part of the way to a place, from where the last call, or
+ *                  dtr_gfx_camera_set, left it between the pixels: however slow, it gets there
+ *
+ * Where dtr_gfx_camera has the view meanwhile doesn't matter: a game puts it at 0, 0 in every
+ * frame to draw what doesn't move with the world.
  * \param[in]       speed: The part of the way, 0 to 1
  */
 void dtr_gfx_camera_follow(dtr_graphics_t *gfx, double tx, double ty, double speed);

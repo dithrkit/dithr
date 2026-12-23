@@ -1675,6 +1675,8 @@ bool dtr_console_reload(dtr_console_t *con)
     // Camera / draw state snapshot
     int32_t  saved_cam_x    = 0;
     int32_t  saved_cam_y    = 0;
+    double   saved_follow_x = 0.0;
+    double   saved_follow_y = 0.0;
     uint8_t  saved_color    = 0;
     int32_t  saved_clip_x   = 0;
     int32_t  saved_clip_y   = 0;
@@ -1777,6 +1779,8 @@ bool dtr_console_reload(dtr_console_t *con)
     if (con->graphics != NULL) {
         saved_cam_x    = con->graphics->camera_x;
         saved_cam_y    = con->graphics->camera_y;
+        saved_follow_x = con->graphics->follow_x;
+        saved_follow_y = con->graphics->follow_y;
         saved_color    = con->graphics->color;
         saved_clip_x   = con->graphics->clip_x;
         saved_clip_y   = con->graphics->clip_y;
@@ -1944,6 +1948,8 @@ bool dtr_console_reload(dtr_console_t *con)
     if (con->graphics != NULL) {
         con->graphics->camera_x     = saved_cam_x;
         con->graphics->camera_y     = saved_cam_y;
+        con->graphics->follow_x     = saved_follow_x;
+        con->graphics->follow_y     = saved_follow_y;
         con->graphics->color        = saved_color;
         con->graphics->clip_x       = saved_clip_x;
         con->graphics->clip_y       = saved_clip_y;

@@ -82,7 +82,7 @@ interface DithrSynthSfx {
 }
 
 interface DithrTweenHandle {
-    /** Its number, which `tween.val` takes in place of the handle. */
+    /** Its number, which `tween.val` takes in place of the handle. -1 for one that did not start. */
     id: number;
     /** A Promise for its end, rejected when it is canceled. */
     done: Promise<void>;
@@ -187,7 +187,7 @@ interface DithrGfx {
 
     // Text
     /**
-     * Print text at x, y, or at the text cursor when both are left out.
+     * Print text at x, y. Where one of them is left out, it is the text cursor's.
      * `scale` is a whole number from 1 to 16, default 1: each font pixel is
      * drawn as `scale` by `scale` pixels, and the letters and lines are
      * spaced that much further apart. Throws a RangeError for any other
@@ -423,7 +423,7 @@ interface DithrGfx {
     // Draw list (sprite batch)
     /**
      * Start a list of sprites to draw by layer. The `dl` functions put sprites in it, and `dlEnd`
-     * draws them. It has room for 1024: more are left out.
+     * draws them.
      */
     dlBegin(): void;
     /**
@@ -505,7 +505,7 @@ interface DithrMap {
      * 0. `layer` is 0, the first, unless given. Outside the map, or on a layer of objects, it gives
      * undefined.
      */
-    get(cx: number, cy: number, layer?: number, slot?: number): number;
+    get(cx: number, cy: number, layer?: number, slot?: number): number | undefined;
     /**
      * Put a tile in a cell, while the game runs: 0 empties it, and 1 is sprite 0. `layer` is 0, the
      * first, unless given.
@@ -1268,7 +1268,7 @@ interface DithrSys {
      * `usage` counts: `"max_draw_cmds"`, `"max_tweens"`, `"max_particles"`, `"max_save_keys"` or
      * `"max_save_value"`.
      */
-    limit(key: string): number;
+    limit(key: DithrLimit): number;
     /**
      * How much of a limit the game uses while it runs, and the most it has: `"max_draw_cmds"`
      * (sprites in one `dlBegin` to `dlEnd` list), `"max_tweens"` (running at once),
@@ -1344,14 +1344,6 @@ interface DithrCol {
 // ui — UI Layout Helpers
 // ---------------------------------------------------------------------------
 
-/** Handle returned by ui.group() — call .end() when drawing is complete. */
-interface DithrUiGroup {
-    /** The rect this group was pushed with. */
-    readonly rect: DithrRect;
-    /** Pop the group (and restore clip if clip was requested). */
-    end(): void;
-}
-
 // The string unions below are marked prettier-ignore because this file is also
 // copied into scaffolded carts, whose Prettier config prefers the other quote.
 
@@ -1366,6 +1358,14 @@ type DithrFontFamily = "mavee mono" | "mavee";
 /** A style of a font, for `gfx.font`. */
 // prettier-ignore
 type DithrFontStyle = "regular" | "bold" | "italic" | "bold italic";
+
+/** The name of one of dithr's limits, for `sys.limit`. */
+// prettier-ignore
+type DithrLimit =
+    | "fb_width" | "fb_height" | "palette_size" | "max_sprites" | "max_maps" | "max_map_size"
+    | "max_map_layers" | "max_map_objects" | "max_fonts" | "max_font_size" | "max_channels"
+    | "max_draw_cmds" | "max_tweens" | "max_particles" | "max_save_keys" | "max_save_value"
+    | "js_heap_mb" | "js_stack_kb" | "targetFps";
 
 /** Direction a `ui.layout` node lays its children out in. */
 // prettier-ignore
@@ -1716,7 +1716,8 @@ interface DithrTweenStepConfig {
 
 /**
  * Numbers that go from one value to another over time. Call `tween.tick(dt)` once in each
- * `_update`. There are 256 at once; past that `start` gives an id of -1.
+ * `_update`. There are 256 at once, and 16 sequences and parallels. One past that does not start:
+ * its id is -1, and it counts as done at once.
  */
 interface DithrTween {
     /**
@@ -1728,12 +1729,21 @@ interface DithrTween {
     /** Move every tween on by `dt` seconds. Call it once in each `_update`. */
     tick(dt: number): void;
     /**
-     * The number a tween is at now. `defaultVal`, 0 unless given, is for a tween that is no more.
+     * The number a tween is at now, or the step that a sequence is at. For a parallel, use `vals`.
+     * `defaultVal`, 0 unless given, is for a tween that is no more.
      */
     val(handle_or_id: DithrTweenHandle | number, defaultVal?: number): number;
-    /** Whether a tween has reached its end, or was canceled. */
+    /**
+     * The numbers that all the steps of a parallel or a sequence are at, in the order they were
+     * given: `const [x, y] = tween.vals(move)`. An empty list for one that is no more.
+     */
+    vals(handle_or_id: DithrTweenHandle | number): number[];
+    /**
+     * Whether a tween has reached its end, or was canceled. A sequence and a parallel have when all
+     * their steps have.
+     */
     done(handle_or_id: DithrTweenHandle | number): boolean;
-    /** Stop a tween. Its Promise is rejected. */
+    /** Stop a tween, a sequence or a parallel. Its Promise is rejected. */
     cancel(handle_or_id: DithrTweenHandle | number): void;
     /** Stop every tween. */
     cancelAll(): void;
@@ -1743,15 +1753,15 @@ interface DithrTween {
      * can have `Quad` or `Cubic` after them, as `"easeInCubic"`. Any other name is `"linear"`.
      */
     ease(t: number, name: string): number;
-    /** Run up to 8 tweens one after the other. Read the number with `seqVal`. */
+    /** Run up to 8 tweens one after the other. Read the number with `val`. */
     sequence(steps: DithrTweenStepConfig[]): DithrTweenHandle;
-    /** Run up to 8 tweens at the same time. */
+    /** Run up to 8 tweens at the same time. Read the numbers with `vals`. */
     parallel(steps: DithrTweenStepConfig[]): DithrTweenHandle;
-    /** The number a sequence is at now. */
+    /** The same as `val`, which takes a sequence too. */
     seqVal(handle_or_id: DithrTweenHandle | number): number;
-    /** Whether a sequence has reached its end. */
+    /** The same as `done`, which takes a sequence too. */
     seqDone(handle_or_id: DithrTweenHandle | number): boolean;
-    /** Stop a sequence. */
+    /** The same as `cancel`, which takes a sequence too. */
     seqCancel(handle_or_id: DithrTweenHandle | number): void;
 }
 
@@ -1761,15 +1771,22 @@ interface DithrTween {
 
 /** The camera: which place of your world is at the top left of the screen. */
 interface DithrCam {
-    /** Put the place x, y at the top left of the screen, as `gfx.camera` does. */
+    /**
+     * Put the place x, y at the top left of the screen, as `gfx.camera` does. `follow` goes on from
+     * there.
+     */
     set(x: number, y: number): void;
     /** Where the camera is. */
     get(): { x: number; y: number };
-    /** Put the camera back at 0, 0. */
+    /**
+     * Put the camera back at 0, 0, to draw what does not move with the world, such as a score.
+     * `follow` still goes on from where it was: to start it from 0, 0, use `set`. A frame without a
+     * `follow` draws the world from 0, 0 then: `follow(0, 0, 0)` puts the camera back where it was.
+     */
     reset(): void;
     /**
-     * Move the camera a part of the way to tx, ty. Call it in each `_update`. `speed` is that part,
-     * 0.1 unless given: 1 goes there at once.
+     * Move the camera a part of the way to tx, ty, from where the last `follow` or `set` put it.
+     * Call it in each `_update`. `speed` is that part, 0.1 unless given: 1 goes there at once.
      */
     follow(tx: number, ty: number, speed?: number): void;
 }

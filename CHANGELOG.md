@@ -57,6 +57,18 @@ export function _fixedUpdate(_dt: number): void {
 Esc makes a poor pause key on the web, where it also leaves fullscreen, and on the
 editor's GAME tab, where it gives the keyboard back to the editor.
 
+`cam.follow` goes on from where the last `cam.follow` or `cam.set` put the camera, not from
+wherever it is. A game that put the camera at a place with `gfx.camera` or `cam.reset` for
+`cam.follow` to start from uses `cam.set(x, y)` for that.
+
+`-1` is a place like any other. A game that gave `gfx.print` `-1, -1` to print at the text
+cursor, or gave `gfx.sprRot` and `gfx.dlSprRot` a pivot of `-1` for the middle of the
+sprite, leaves them out, or gives `undefined`.
+
+The type of `map.get` says that it gives `undefined` outside the map, as it always did, and
+`sys.limit` takes only the names it knows. Where a type check now stops at a `map.get`, use
+`map.get(cx, cy) ?? 0` for a cell that is empty outside the map.
+
 Two members of `cart.json` have new names: `input.default_mappings` is `input.mappings`,
 and `audio.channels` is `audio.enabled`, `true` or `false`. The old names still load,
 and the editor writes the new ones the next time it changes `cart.json` itself (the CART
@@ -315,8 +327,15 @@ folder: update everyone who works on a project together.
   (`sys:focus_lost`). Paused, nothing moves and the clock stops; the music plays on. The
   title screens say P pauses. Esc is left alone, as on the web it leaves fullscreen.
 
+- **`tween.vals` reads every step of a parallel**, or of a sequence, as a list in the order
+  they were given: `const [x, y] = tween.vals(move)`. `tween.seqVal` gave only the first
+  that had not finished.
+
 ### Changed
 
+- **`tween.val`, `tween.done` and `tween.cancel` take a sequence or a parallel too.** They
+  took its handle without a word, but `done` was true while it ran, `val` gave the default
+  and `cancel` did nothing. `seqVal`, `seqDone` and `seqCancel` still work, and do the same.
 - **`input.mappings` and `audio.enabled` in `cart.json`**, which were
   `input.default_mappings`, the one name in snake case, and `audio.channels`, a number
   of which only 0 meant anything (off): the synth always has 4 channels. The old names
@@ -433,6 +452,20 @@ folder: update everyone who works on a project together.
 
 ### Fixed
 
+- **`cam.follow` in a game with a HUD.** It went on from wherever the camera was, so putting
+  the camera back at 0, 0 to draw a score started it again in every frame, and it never got
+  further than the first step. It keeps its own place now. **Breaking:** `gfx.camera` and
+  `cam.reset` no longer say where it starts from; `cam.set` does.
+- **`gfx.print` at -1, -1** printed at the text cursor, so text that moved over the corner of
+  the screen jumped away. A pivot of -1 for `gfx.sprRot` and `gfx.dlSprRot` was the middle of
+  the sprite in the same way. **Breaking:** only leaving them out means those now. `x` and `y`
+  of `gfx.print` can be left out one at a time.
+- **`done` of a tween that did not start** was `undefined` when all 256 were running, so
+  `tween.start(...).done.then(...)` threw. It is a Promise that is resolved already, for
+  `tween.sequence` and `tween.parallel` too, which now warn in the log as `tween.start` does.
+- **The types of `map.get` and `sys.limit`** said they always give a number. `map.get` gives
+  `undefined` outside the map, and the type says so; `sys.limit` takes only the names it knows.
+  `DithrUiGroup`, the type of a `ui.group()` there never was, is gone.
 - **Marks on the MAP tab keep all four sides with the grid on.** The grid was drawn
   over the outlines of objects on another layer, of tiles' flags and of a selection,
   so where they lay on a tile's edges only their right and bottom sides showed. The
