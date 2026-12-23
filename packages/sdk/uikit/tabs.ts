@@ -159,7 +159,7 @@ export function tabs(
             cross = control(`${id}:${at}:close`, hit, { ...opts, name: `Close ${tab.label}` });
             if (cross.pressed) closed = at;
         }
-        const res = control(`${id}:${at}`, box, { ...tabOpts, name: opts.name ?? tab.label });
+        const res = control(`${id}:${at}`, box, tabOpts, tab.label);
         const lit = (res.hover || res.held) && !opts.disabled;
         const on = at === index;
         if (res.pressed) value = at;

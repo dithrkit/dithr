@@ -9,11 +9,12 @@
 // the next, world.ts for the layers of a map, things.ts for the doors between maps, what
 // can be read and what a key, a peal or a flame opens, enemies.ts for what the night raises
 // in each room, light.ts for the dark of a dark room, boss.ts for what keeps a dungeon's
-// den, sound.ts for what is heard, and intro.ts for the pages a new game opens with.
+// den, sound.ts for what is heard, menus.ts for the title's buttons and the pause box, and
+// intro.ts for the pages a new game opens with.
 //
 // Arrows or WASD walk, Z swings the spade or uses what is faced, X rings the bell hammer,
-// M turns the music off or on. On a touch screen a drag on the left walks, and Z and X are
-// buttons at the right: see controls.ts.
+// P pauses, and M turns the music off or on. On a touch screen a drag on the left walks, and
+// Z and X are buttons at the right: see controls.ts.
 //
 // Everything the game shows is in the editor's files beside cart.json, so the whole cart
 // can be opened and changed in `dithr-dev --editor`:
@@ -71,6 +72,15 @@ import {
 import { drawIntro, startIntro, updateIntro } from './intro';
 import { drawDarkness, Light, setLights } from './light';
 import {
+    drawPauseMenu,
+    drawTitleMenu,
+    initMenus,
+    openPause,
+    startChoice,
+    type PauseChoice,
+    type TitleChoice,
+} from './menus';
+import {
     drawPlayer,
     facesWeeds,
     PEAL_REACH,
@@ -97,7 +107,7 @@ import {
     readSave,
     writeSave,
 } from './save';
-import { initSound, musicIsOn, play, setTune, toggleMusic, Tune } from './sound';
+import { initSound, play, setTune, toggleMusic, Tune } from './sound';
 import {
     COL_AMBER,
     COL_DEEP_NAVY,
@@ -108,7 +118,6 @@ import {
     COL_PALE,
     COL_PALE_FLAME,
     COL_RED,
-    COL_SLATE,
     COL_SPECTRAL,
     COL_WHITE,
     S_BIG_KEY,
@@ -157,13 +166,6 @@ import { enterMap, firstMap, hourLayer, readMaps, resetWorld, world } from './wo
 const SCREEN_W = 320;
 const SCREEN_H = 180;
 
-/** The lines of the title to choose from: the top of the first, and from one to the next. */
-const TITLE_LINES_Y = 144;
-const TITLE_LINE_STEP = 14;
-/** How wide a line of the title is to a finger, and the line of the music at its foot. */
-const TITLE_LINE_W = 120;
-const MUSIC_LINE_W = 100;
-const MUSIC_LINE_H = 16;
 /** Seconds the screen stays dark on the far side of a door. */
 const DOOR_DARK = 0.2;
 /** Seconds the screen is pale after the hour bell. */
@@ -258,8 +260,9 @@ interface Bit {
 
 let mode: Mode = 'title';
 let modeTime = 0;
-/** The line of the title the marker is on: 0 is CONTINUE, when there is a game kept. */
-let titleLine = 0;
+/** What was chosen in a menu as it was drawn, which the next update does. */
+let titleChoice: TitleChoice | null = null;
+let pauseChoice: PauseChoice | null = null;
 let runTime = 0;
 /** Whether the clock runs: it starts at the first step out of the hut. */
 let clockRuns = false;
@@ -303,12 +306,13 @@ export function _init(): void {
     readMaps();
     countFlags();
     initSound();
+    initMenus();
     const spade = map.object('spade');
     if (spade) spadeHome = { x: spade.x, y: spade.y };
 
     // Going to another window or tab pauses a game in play
     evt.on('sys:focus_lost', () => {
-        if (mode === 'play') paused = true;
+        if (mode === 'play') pause();
     });
 }
 
@@ -427,6 +431,16 @@ function setMode(next: Mode): void {
     mode = next;
     modeTime = 0;
     paused = false;
+    titleChoice = null;
+    pauseChoice = null;
+}
+
+function pause(): void {
+    // The night is over once the last grave is filled: there is nothing to leave or go on with
+    if (ending) return;
+    if (!paused) openPause();
+    paused = true;
+    pauseChoice = null;
 }
 
 function keepGame(): void {
@@ -462,10 +476,11 @@ export function _update(dt: number): void {
     updateControls(dt, mode === 'play' && !paused && !saying() && fallen <= 0, player.hasHammer);
     if (input.btnp('music')) toggleMusic();
     if (mode === 'play' && paused) {
-        // P or START again, or a tap anywhere, goes on
-        if (pausePressed() || tap()) paused = false;
+        // P or START again goes on, as RESUME does
+        if (pauseChoice === 'quit') setMode('title');
+        else if (pausePressed() || pauseChoice === 'resume') paused = false;
     } else if (mode === 'play' && pausePressed()) {
-        paused = true;
+        pause();
     } else if (mode === 'title') updateTitle();
     else if (mode === 'intro') updateBefore(dt);
     else if (mode === 'end') updateEnd(dt);
@@ -484,27 +499,11 @@ function tuneWanted(): Tune | null {
 }
 
 function updateTitle(): void {
-    const lines = hasSave() ? 2 : 1;
-    if (lines > 1 && (input.btnp('up') || input.btnp('down'))) {
-        titleLine = (titleLine + 1) % lines;
-        play('move');
-    }
-    if (titleLine >= lines) titleLine = 0;
-
-    // A tap on the line of the music turns it off or on, and one on a line chooses it
-    const at = tap();
-    if (at && at.x < MUSIC_LINE_W && at.y >= SCREEN_H - MUSIC_LINE_H && at.y < SCREEN_H) {
-        toggleMusic();
-        return;
-    }
-    if (at && lines > 1 && Math.abs(at.x - SCREEN_W / 2) < TITLE_LINE_W / 2) {
-        const line = math.flr((at.y - TITLE_LINES_Y + 3) / TITLE_LINE_STEP);
-        if (line >= 0 && line < lines) titleLine = line;
-    }
-    if (!startPressed()) return;
+    if (pad.btnp(pad.START)) titleChoice ??= startChoice();
+    if (!titleChoice) return;
     play('start');
 
-    if (lines === 2 && titleLine === 0) {
+    if (titleChoice === 'continue') {
         continueGame();
         return;
     }
@@ -531,7 +530,6 @@ function updateEnd(dt: number): void {
     }
     if (modeTime > TOLLING + 1.5 && startPressed()) {
         play('next');
-        titleLine = 0;
         setMode('title');
     }
 }
@@ -1118,7 +1116,7 @@ export function _draw(): void {
         graveFilled(creature) ? 'filled' : (goods & (1 << i)) !== 0 ? 'held' : 'open',
     );
     drawHud(runTime, graves, namesFound(), namesToFind(), keysHeld(), holdsBigKey());
-    if (paused) drawPaused();
+    if (paused) pauseChoice = drawPauseMenu();
     drawControls();
 }
 
@@ -1127,17 +1125,6 @@ function dimRoom(): void {
     gfx.fillp(0x5a5a);
     gfx.rectfill(0, HUD_H, SCREEN_W - 1, SCREEN_H - 1, COL_NIGHT);
     gfx.fillp(0);
-}
-
-// The box that says how to go on, in the hour's colours
-function drawPaused(): void {
-    const w = 140;
-    const left = (SCREEN_W - w) / 2;
-    const top = 80;
-    gfx.rectfill(left, top, left + w - 1, top + 32, COL_NIGHT);
-    gfx.rect(left, top, left + w - 1, top + 32, COL_SLATE);
-    printCentred('PAUSED', top + 8, COL_PALE, 1);
-    printCentred(onTouch() ? 'Tap to go on' : 'Press P to go on', top + 20, COL_GREY_BLUE, 1);
 }
 
 function drawWorld(): void {
@@ -1236,29 +1223,13 @@ function drawTitle(): void {
         const found = readKeeperFound() ? ', keeper found' : '';
         printCentred(`Best night ${formatTime(best)}${found}`, 104, COL_GREY_BLUE, 1);
     }
-    const music = `${onTouch() ? 'Music' : 'M: music'} ${musicIsOn() ? 'on' : 'off'}`;
-    gfx.print(music, 4, SCREEN_H - 10, COL_GREY_BLUE);
-
     if (!hasSave()) {
         const how = onTouch()
             ? 'Drag on the left to walk, Z to swing the spade'
             : 'Arrows or WASD to walk, Z to swing, P to pause';
-        printCentred(how, 144, COL_GREY_BLUE, 1);
-        const start = onTouch() ? 'Tap to start' : 'Press Z to start';
-        if (math.flr(modeTime * 2) % 2 === 0) printCentred(start, 160, COL_WHITE, 1);
-        return;
+        printCentred(how, 166, COL_GREY_BLUE, 1);
     }
-    const lines = ['CONTINUE', 'NEW GAME'];
-    for (let i = 0; i < lines.length; i++) {
-        const chosen = i === titleLine;
-        const text = chosen ? `> ${lines[i]} <` : lines[i];
-        printCentred(
-            text,
-            TITLE_LINES_Y + i * TITLE_LINE_STEP,
-            chosen ? COL_WHITE : COL_GREY_BLUE,
-            1,
-        );
-    }
+    titleChoice = drawTitleMenu();
 }
 
 function drawEnd(): void {
