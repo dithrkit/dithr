@@ -252,8 +252,8 @@ lists them in `cart.json`:
 Draw and query the map in code:
 
 ```js
-// The first two arguments are the first cell to draw, not pixels
-map.draw(math.flr(cam.get().x / 8), math.flr(cam.get().y / 8), 0, 0);
+// The whole map from its first cell, at 0, 0 in the world: the camera scrolls it
+map.draw(0, 0, 0, 0);
 const spawn = map.object("player_spawn");
 ```
 
