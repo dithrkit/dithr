@@ -119,6 +119,9 @@ export function limitText(count: LimitCount): string {
     if (count.none !== undefined) return '-';
     if (count.kind === 'cartFile') return `${mibText(count.used)} of ${count.most / MIB} MiB`;
     if (count.kind === 'memory') return `${tenths(count.used)} of ${count.most} MiB`;
+    if (count.kind === 'sprites' && count.used > count.most) {
+        return `${count.used} cells, ${count.most} drawn`;
+    }
     const unit = count.kind === 'mapSize' ? ' tiles' : count.kind === 'saveValue' ? ' bytes' : '';
     return `${count.used} of ${count.most}${unit}`;
 }
@@ -152,7 +155,10 @@ export function limitTip(count: LimitCount): string {
         case 'memory':
             return `What the game's code holds, of runtime.memoryLimitMB${nowText(count)}`;
         case 'sprites':
-            return 'Sprites the sprite sheet holds, of the most there can be';
+            return count.used > count.most
+                ? `Cells of the sprite sheet: the engine draws the first ${count.most} as sprites. ` +
+                      'The rest are shaded on the sheet'
+                : 'Sprites the sprite sheet holds, of the most there can be';
         case 'maps':
             return 'Maps in cart.json';
         case 'mapSize':
@@ -191,7 +197,9 @@ export function limitProblemText(count: LimitCount): string {
 
     switch (count.kind) {
         case 'sprites':
-            return `The sprite sheet holds ${used} of the ${most} sprites there can be`;
+            return used > most
+                ? `The sprite sheet has ${used} cells, and the engine draws the first ${most}`
+                : `The sprite sheet holds ${used} of the ${most} sprites there can be`;
         case 'maps':
             return `The cart has ${used} of the ${most} maps it can have`;
         case 'mapSize':

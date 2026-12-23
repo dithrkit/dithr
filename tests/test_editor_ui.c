@@ -369,9 +369,23 @@ static void prv_text(dtr_console_t *con, const char *str)
 }
 
 // Press and release a key, a frame for each
+/*
+ * The editor's frames take wall-clock time: a test slow between two, as under ASan, would
+ * count a key just pressed as held past the repeat delay, and press it twice. The time since
+ * the last frame goes to the editor's clock now, so a pause still counts, and not to the key
+ */
+static void prv_hold_afresh(dtr_console_t *con)
+{
+    uint64_t now = SDL_GetPerformanceCounter();
+
+    con->time += (double)(now - con->time_prev) / (double)SDL_GetPerformanceFrequency();
+    con->time_prev = now;
+}
+
 static void prv_tap(dtr_console_t *con, SDL_Scancode code)
 {
     prv_key(con, code, true);
+    prv_hold_afresh(con);
     prv_frames(con, 1);
     prv_key(con, code, false);
     prv_frames(con, 1);
@@ -10753,6 +10767,84 @@ static void test_sheet_strip_hover(void)
     DTR_PASS();
 }
 
+/** The pixels of the shade over sprite `sprite` of the sheet in `area`, in the interface layer */
+static int prv_shade_in(dtr_console_t *con, const char *area, int sprite)
+{
+    int cell[4];
+    int pos_x;
+    int pos_y;
+
+    cell[2] = SDL_atoi(prv_js(con, "sheetStrip.stripCellW()"));
+    cell[3] = SDL_atoi(prv_js(con, "sheetStrip.stripCellH()"));
+    prv_strip_cell(con, area, sprite, &pos_x, &pos_y);
+    cell[0] = pos_x - (cell[2] >> 1);
+    cell[1] = pos_y - (cell[3] >> 1);
+    return prv_count_in(con->graphics->overlay, cell, SDL_atoi(prv_js(con, "config.PANELBG")));
+}
+
+/*
+ * A sheet with more cells than the engine draws as sprites: those past the limit are shaded,
+ * half over, in the SPRITES and MAP tabs, and the box of one says it is not drawn
+ */
+static void test_sheet_shades_past_limit(void)
+{
+    dtr_console_t *con  = prv_open_tiled(8, 8, 128, 64);
+    const char    *said = "(() => { const t = printed.join(' '); const at = t.indexOf('Not drawn');"
+                          " return at < 0 ? '' : t.slice(at, at + 43); })()";
+    int            pos_x;
+    int            pos_y;
+    int            cell_w;
+    int            cell_h;
+    int            tab;
+
+    prv_give_map(con);
+    (void)prv_js(con,
+                 "globalThis.printed = []; { const print = gfx.print; gfx.print = (...args) =>"
+                 " { printed.push(String(args[0])); return print(...args); }; } 0");
+    // 128 cells: all drawn, nothing shaded
+    prv_ctrl(con, SDL_SCANCODE_3);
+    prv_frames(con, 2);
+    cell_w = SDL_atoi(prv_js(con, "sheetStrip.stripCellW()"));
+    cell_h = SDL_atoi(prv_js(con, "sheetStrip.stripCellH()"));
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(sheetStrip.firstNotDrawn())"), "-1");
+    DTR_ASSERT_EQ_INT(prv_shade_in(con, "sprGrid", 120), 0);
+
+    // An engine that draws 100: sprite 100 on are shaded, 99 is not
+    (void)prv_js(con,
+                 "globalThis.keptLimit = sys.limit; sys.limit = (name) => (name === "
+                 "'max_sprites' ? 100 : globalThis.keptLimit(name)); 0");
+    for (tab = 2; tab <= 3; ++tab) {
+        const char *area = tab == 2 ? "sprGrid" : "mapTiles";
+
+        prv_ctrl(con, tab == 2 ? SDL_SCANCODE_3 : SDL_SCANCODE_4);
+        prv_move(con, 4, 4);
+        prv_frames(con, 2);
+        DTR_ASSERT_EQ_STR(prv_js(con, "String(sheetStrip.firstNotDrawn())"), "100");
+        DTR_ASSERT_EQ_INT(prv_shade_in(con, area, 99), 0);
+        DTR_ASSERT_EQ_INT(prv_shade_in(con, area, 100), cell_w * cell_h / 2);
+        DTR_ASSERT_EQ_INT(prv_shade_in(con, area, 127), cell_w * cell_h / 2);
+
+        // The box of one past the limit says so; of one before it, not
+        prv_strip_cell(con, area, 100, &pos_x, &pos_y);
+        prv_move(con, pos_x, pos_y);
+        prv_frames(con, 1);
+        (void)prv_js(con, "printed.length = 0; 0");
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "100");
+        DTR_ASSERT_EQ_STR(prv_js(con, said), "Not drawn: the engine draws sprites 0 to 99");
+        prv_strip_cell(con, area, 99, &pos_x, &pos_y);
+        prv_move(con, pos_x, pos_y);
+        prv_frames(con, 1);
+        (void)prv_js(con, "printed.length = 0; 0");
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.stripHover.index"), "99");
+        DTR_ASSERT_EQ_STR(prv_js(con, said), "");
+    }
+    (void)prv_js(con, "sys.limit = globalThis.keptLimit; 0");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // Tab opens the sheet view: the strip alone, filling the tab at a zoom that shows the whole
 // sheet. A sprite, tile or stamp chosen there closes it, and so do Tab and Escape.
 static void test_sheet_view(void)
@@ -14417,10 +14509,10 @@ static void test_limits_page(void)
                             "return t.slice(t.indexOf('PROJECT'), t.indexOf('PROJECT') + 19)"
                             ".join('|'); })()";
     const char    *amber  = "printed.filter((one) => one[1] === uikit.theme.warning && "
-                            "one[0].includes(' of '))"
+                            "/ of | drawn$/.test(one[0]))"
                             ".map((one) => one[0]).join('|')";
     const char    *red    = "printed.filter((one) => one[1] === uikit.theme.error && "
-                            "one[0].includes(' of '))"
+                            "/ of | drawn$/.test(one[0]))"
                             ".map((one) => one[0]).join('|')";
     const char    *listed = "problems.problems().filter((p) => problems.kindOf(p) === 'LIMIT')"
                             ".map((p) => [problems.placeText(p), p.text].join('|')).join('\\n')";
@@ -14460,10 +14552,10 @@ static void test_limits_page(void)
     (void)prv_js(con, "printed.length = 0; 0");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, amber), "1 of 1");
-    DTR_ASSERT_EQ_STR(prv_js(con, red), "128 of 100|64 of 32 tiles");
+    DTR_ASSERT_EQ_STR(prv_js(con, red), "128 cells, 100 drawn|64 of 32 tiles");
     DTR_ASSERT_EQ_STR(
         prv_js(con, listed),
-        "Sprites|The sprite sheet holds 128 of the 100 sprites there can be\n"
+        "Sprites|The sprite sheet has 128 cells, and the engine draws the first 100\n"
         "Largest map \xc2\xb7 default|Map default is 64 tiles long, of the 32 a map can be");
 
     // A press on the sheet's row shows this page; on the map's, the map
@@ -22656,6 +22748,7 @@ int main(void)
     DTR_RUN_TEST(test_map_objects_snap_to_the_tile_size);
     DTR_RUN_TEST(test_sprite_strip_picks_scrolls_and_zooms);
     DTR_RUN_TEST(test_sheet_strip_hover);
+    DTR_RUN_TEST(test_sheet_shades_past_limit);
     DTR_RUN_TEST(test_sheet_view);
     DTR_RUN_TEST(test_tool_buttons);
     DTR_RUN_TEST(test_map_recent_tiles);
