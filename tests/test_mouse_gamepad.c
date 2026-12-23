@@ -452,20 +452,41 @@ static void test_gamepad_name_default(void)
     DTR_PASS();
 }
 
-static void test_gamepad_update_deadzone(void)
+static void test_gamepad_deadzone_applies_at_once(void)
 {
+    static const struct {
+        SDL_GamepadAxis sdl;
+        dtr_pad_axis_t  axis;
+    } STICKS[] = {
+        {SDL_GAMEPAD_AXIS_LEFTX, DTR_PAD_AXIS_LX},
+        {SDL_GAMEPAD_AXIS_RIGHTY, DTR_PAD_AXIS_RY},
+    };
     dtr_gamepad_state_t *gp;
 
     gp                    = dtr_gamepad_create();
     gp->pads[0].connected = true;
-    gp->pads[0].handle    = NULL; // update skips pads without handle
+    gp->pads[0].joy_id    = 5;
     gp->count             = 1;
 
-    // Axis below deadzone should be zeroed — but update skips NULL handle
-    gp->pads[0].axes[DTR_PAD_AXIS_LX] = 0.1f;
-    dtr_gamepad_update(gp);
-    // With NULL handle, update skips this pad
-    DTR_ASSERT_NEAR(gp->pads[0].axes[DTR_PAD_AXIS_LX], 0.1f, 0.001f);
+    for (size_t idx = 0; idx < sizeof(STICKS) / sizeof(STICKS[0]); ++idx) {
+        const dtr_pad_axis_t axis = STICKS[idx].axis;
+
+        // Drift is none in the frame it comes, before any update
+        dtr_gamepad_set_deadzone(gp, 0.15f, 0);
+        dtr_gamepad_on_axis(gp, 5, STICKS[idx].sdl, 3000);
+        DTR_ASSERT(dtr_gamepad_axis(gp, axis, 0) == 0.0f);
+        dtr_gamepad_on_axis(gp, 5, STICKS[idx].sdl, -3000);
+        DTR_ASSERT(dtr_gamepad_axis(gp, axis, 0) == 0.0f);
+
+        // A stick held still sends no events, and follows the dead zone up and down
+        dtr_gamepad_on_axis(gp, 5, STICKS[idx].sdl, -9830);
+        DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, axis, 0), -0.3f, 0.001f);
+        dtr_gamepad_set_deadzone(gp, 0.5f, 0);
+        DTR_ASSERT(dtr_gamepad_axis(gp, axis, 0) == 0.0f);
+        dtr_gamepad_update(gp);
+        dtr_gamepad_set_deadzone(gp, 0.2f, 0);
+        DTR_ASSERT_NEAR(dtr_gamepad_axis(gp, axis, 0), -0.3f, 0.001f);
+    }
 
     dtr_gamepad_destroy(gp);
     DTR_PASS();
@@ -828,7 +849,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gamepad_axis_set_and_query);
     DTR_RUN_TEST(test_gamepad_connected_index_out_of_range);
     DTR_RUN_TEST(test_gamepad_name_default);
-    DTR_RUN_TEST(test_gamepad_update_deadzone);
+    DTR_RUN_TEST(test_gamepad_deadzone_applies_at_once);
     DTR_RUN_TEST(test_gamepad_deadzone_out_of_range);
     DTR_RUN_TEST(test_gamepad_rumble_not_connected);
     DTR_RUN_TEST(test_gamepad_rumble_triggers_not_connected);

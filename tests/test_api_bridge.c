@@ -930,7 +930,7 @@ static void test_input_axis_threshold(void)
         {", threshold: 'far'", 0.45f, 0.55f},
         {", threshold: Symbol()", 0.45f, 0.55f},
         {", threshold: 0.8", 0.75f, 0.85f},
-        {", threshold: 0", 0.0f, 0.05f},
+        {", threshold: 0", 0.1f, 0.2f}, // past the dead zone, 0.15: drift does not press it
     };
     test_ctx_t *tc = prv_setup();
     char        code[128];
