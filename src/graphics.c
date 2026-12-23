@@ -1573,8 +1573,9 @@ void dtr_gfx_circfill(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t r, uint
             int64_t left;
             int64_t right;
 
-            dy_f  = (double)row - (double)y;
-            half  = (int64_t)sqrt(((double)r * (double)r) - (dy_f * dy_f));
+            dy_f = (double)row - (double)y;
+            // Not r * r - dy * dy: rounding can take that below 0 on the first and last row
+            half  = (int64_t)sqrt(((double)r - dy_f) * ((double)r + dy_f));
             left  = (int64_t)x - half;
             right = (int64_t)x + half;
             prv_hline(gfx, left, right, row, col);
@@ -1761,8 +1762,8 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
     dtr_custom_font_t  *font;
     dtr_sprite_sheet_t *sht;
     int32_t             glyph_idx;
-    int32_t             gx;
-    int32_t             gy;
+    int64_t             gx;
+    int64_t             gy;
     int32_t             clip_l;
     int32_t             clip_t;
     int32_t             clip_r;
@@ -1788,8 +1789,9 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
         return;
     }
 
-    gx = font->sx + (glyph_idx % font->cols) * font->char_w;
-    gy = font->sy + (glyph_idx / font->cols) * font->char_h;
+    // In 64 bits: a huge cell must not bring a glyph past the sheet back onto it
+    gx = font->sx + (int64_t)(glyph_idx % font->cols) * font->char_w;
+    gy = font->sy + (int64_t)(glyph_idx / font->cols) * font->char_h;
 
     prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
 
@@ -1823,7 +1825,7 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
         // Each font pixel is a scale-by-scale block
         for (int64_t out_y = first_y; out_y < end_y; ++out_y) {
             int32_t scr_y = prv_screen_y(gfx, (int64_t)y + out_y);
-            int64_t src_y = (int64_t)gy + (out_y / scale);
+            int64_t src_y = gy + (out_y / scale);
 
             if (scr_y < clip_t || scr_y > clip_b || src_y < 0 || src_y >= sht->height) {
                 continue;
@@ -1834,7 +1836,7 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
                 uint16_t row_pat = prv_row_pattern(pat, scr_y);
 
                 for (int64_t px = first_px; px < end_px; ++px) {
-                    int64_t src_x = (int64_t)gx + px;
+                    int64_t src_x = gx + px;
 
                     if (src_x < 0 || src_x >= sht->width ||
                         gfx->transparent[sht->pixels[(src_y * sht->width) + src_x]]) {
@@ -2506,12 +2508,9 @@ void dtr_gfx_font(dtr_graphics_t *gfx,
 
     // Compute columns from sheet width
     if (gfx->sheet.pixels != NULL && gfx->sheet.width > 0) {
-        font->cols = (gfx->sheet.width - sx) / char_w;
+        font->cols = (int32_t)prv_clamp64(((int64_t)gfx->sheet.width - sx) / char_w, 1, INT32_MAX);
     } else {
         font->cols = count; // single row fallback
-    }
-    if (font->cols < 1) {
-        font->cols = 1;
     }
 
     font->active = true;

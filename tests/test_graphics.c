@@ -1648,6 +1648,40 @@ DTR_GFX_TEST(test_gfx_print_scaled_custom_font, 32, 32)
     DTR_PASS();
 }
 
+// Found by fuzz_graphics: a huge cell put a later glyph's place past int32, back onto the sheet
+DTR_GFX_TEST(test_gfx_custom_font_far_glyph, 32, 32)
+{
+    uint8_t sheet_data[2 * 2] = {5, 5, 5, 5};
+
+    gfx->sheet.pixels = sheet_data;
+    gfx->sheet.width  = 2;
+    gfx->sheet.height = 2;
+
+    // One glyph to a row: the fifth is 4 * 2^30 rows down, where the sheet has nothing
+    dtr_gfx_font(gfx, 0, 0, 2, 1 << 30, '!', 8);
+    dtr_gfx_cls(gfx, 0);
+    (void)dtr_gfx_print(gfx, "%", 0, 0, 9);
+    for (int32_t idx = 0; idx < 32 * 32; ++idx) {
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[idx], 0);
+    }
+    // The first one is on the sheet
+    (void)dtr_gfx_print(gfx, "!", 0, 0, 9);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[0], 9);
+
+    // As far left of the sheet as there is: a row there holds more glyphs than int32 counts
+    dtr_gfx_font(gfx, INT32_MIN, 0, 1, 1, '!', 8);
+    DTR_ASSERT_EQ_INT(gfx->custom_font.cols, INT32_MAX);
+    dtr_gfx_cls(gfx, 0);
+    (void)dtr_gfx_print(gfx, "!%", 0, 0, 9);
+    for (int32_t idx = 0; idx < 32 * 32; ++idx) {
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[idx], 0);
+    }
+
+    dtr_gfx_font_reset(gfx);
+    gfx->sheet.pixels = NULL;
+    DTR_PASS();
+}
+
 /** Each built-in size: its cells, the gap after each, its glyph rows and how italic moves them */
 typedef struct test_face {
     const char     *name;
@@ -4478,6 +4512,35 @@ static void test_gfx_fill_huge_extents(void)
     DTR_PASS();
 }
 
+// Found by fuzz_graphics: r * r - dy * dy rounded below 0 at the top of such a circle
+static void test_gfx_circfill_huge_top_rows(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+    const int32_t   rad = 2112305005;
+    // The row under the top one reaches this far each way: the root of 2 * rad - 1
+    const int32_t half = 64997;
+
+    // The top row is on row 4 of the screen, and is one pixel wide
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_circfill(gfx, 8, rad + 4, rad, 7);
+    for (int32_t x = 0; x < TW; ++x) {
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[(3 * TW) + x], 0);
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[(4 * TW) + x], x == 8 ? 7 : 0);
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[(5 * TW) + x], 7);
+    }
+
+    // The left end of the row under it, on column 8
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_circfill(gfx, 8 + half, rad + 4, rad, 7);
+    for (int32_t x = 0; x < TW; ++x) {
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[(4 * TW) + x], 0);
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[(5 * TW) + x], x >= 8 ? 7 : 0);
+    }
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 static void test_gfx_map_draw_partial_clip(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
@@ -5012,6 +5075,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_print_scaled);
     DTR_RUN_TEST(test_gfx_print_scaled_matches_model);
     DTR_RUN_TEST(test_gfx_print_scaled_custom_font);
+    DTR_RUN_TEST(test_gfx_custom_font_far_glyph);
     DTR_RUN_TEST(test_gfx_font_sizes);
     DTR_RUN_TEST(test_gfx_font_styles);
     DTR_RUN_TEST(test_gfx_font_variable);
@@ -5079,6 +5143,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_map_draw_with_pattern);
     DTR_RUN_TEST(test_gfx_map_draw_pattern_second_column);
     DTR_RUN_TEST(test_gfx_fill_huge_extents);
+    DTR_RUN_TEST(test_gfx_circfill_huge_top_rows);
     DTR_RUN_TEST(test_gfx_map_draw_partial_clip);
     DTR_RUN_TEST(test_gfx_print_with_camera);
     DTR_RUN_TEST(test_gfx_print_offscreen);
