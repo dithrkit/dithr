@@ -517,6 +517,18 @@ folder: update everyone who works on a project together.
 - **FLAG NAMES gave `gfx.fget(n, 1)` as its example whichever flag was named.** The note
   under the names now follows the flag that has the keys, and has the question a map
   is asked too: `gfx.fget(n, 3), or map.flag(cx, cy, 3) on a map`.
+- **A font on the sprite sheet with a huge cell drew the wrong letters.** With a cell
+  so large that a letter's place on the sheet did not fit in 32 bits, `gfx.font` wrapped
+  round and drew pixels from elsewhere on the sheet. Such a letter is past the sheet, and
+  now draws nothing.
+- **The edge of a filled circle of a huge radius could be a pixel off.** `gfx.circfill`
+  with a radius past 16384 lost the last digits when it worked out how wide a row is,
+  which showed on the rows by the top and bottom of the circle.
+- **The fuzz jobs did not fail on undefined behaviour.** The sanitizer printed an integer
+  overflow and went on, and the job passed. It now stops there, as it does on a bad
+  memory access. `fuzz_graphics` also draws sprites, batches, maps, text, draw lists and
+  the overlay, under any camera, clip and palette, where it drew only shapes, and
+  `fuzz_synth` fills all eight of the cart's own waves.
 
 ### Performance
 
