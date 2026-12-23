@@ -21,7 +21,7 @@ import type { NotePoint } from './sfx_notes.js';
 import { waveColor } from './sfx_view.js';
 import { st } from './state.js';
 import { askWith } from './tab_ask.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { SHAPES, STEP_MAX, WAVE_STEPS, sameWave, shapeSteps, smooth, toStep } from './waves.js';
 import type { Wave } from './waves.js';
 

@@ -16,7 +16,7 @@ import { CW, FOOTBG, FOOTFG, textMid } from './config.js';
 import { inRect } from './layout.js';
 import { askAgain, failedText } from './save_fail.js';
 import { questionOpen } from './settings_screen.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The hint named this frame, or '' when the pointer is on nothing that has one. */
 let hintText = '';

@@ -37,7 +37,7 @@ import { MUSIC_MARK } from './sounds_list.js';
 import { st } from './state.js';
 import { ICONS } from './icons.js';
 import { OWN_FIRST, wavePicture } from './waves.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { usesOf } from './uses_page.js';
 
 // ─── KEYS ────────────────────────────────────────────────────────────────────

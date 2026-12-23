@@ -13,7 +13,7 @@
 
 import { faintText, faintestText } from './contrast.js';
 import { BUILT_IN, DARK, NamedTheme, ThemeColours } from './themes.js';
-import { ROLES, Role } from './uikit/index.js';
+import { ROLES, Role } from '../../sdk/uikit/index.js';
 
 /** A theme from a file: its name and colours, and the first thing wrong with it, or ''. */
 export interface OwnTheme extends NamedTheme {

@@ -108,7 +108,7 @@ import { askSure } from './tab_ask.js';
 import { ICONS } from './icons.js';
 import { askWave } from './wave_editor.js';
 import { OWN_COUNT, OWN_FIRST } from './waves.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The engine's waves and the cart's own. */
 const NUM_WAVES = OWN_FIRST + OWN_COUNT;

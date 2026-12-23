@@ -7,10 +7,10 @@
 // the keys back. A fold row
 // is a heading among the rows that opens and shuts the rows under it.
 
-import { Changed } from './button.js';
+import type { Changed } from './button.js';
 import {
     arrowsGone,
-    ControlOpts,
+    type ControlOpts,
     blocked,
     clipPop,
     clipPush,

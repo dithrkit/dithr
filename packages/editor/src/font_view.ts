@@ -8,7 +8,7 @@
 import { ITALIC, lettersOf, slantOf } from './fonts.js';
 import type { Font, Letter, Style } from './fonts.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 // ─── A letter as it is, small ────────────────────────────────────────────────
 

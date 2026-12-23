@@ -18,7 +18,7 @@
 // says so. RESET counts the averages and the worst from now.
 
 import { PARTS, Perf, fpsText, memoryText, msText } from './perf_data.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The colour of each part of a frame, in the order of PARTS. */
 const PART_COLS = [kit.theme.mark2, kit.theme.mark4, kit.theme.mark1];

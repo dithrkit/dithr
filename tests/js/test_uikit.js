@@ -1,6 +1,6 @@
 // ─── uikit — the editor's controls ───────────────────────────────────────────
 //
-// The kit itself (packages/editor/src/uikit, bundled as `Uikit`) runs here on
+// The kit itself (packages/sdk/uikit, bundled as `Uikit`) runs here on
 // a stand-in for the engine: a pointer, a keyboard and a list of what was
 // drawn. test_editor_ui presses the same controls in the real editor.
 

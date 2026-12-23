@@ -39,7 +39,7 @@ import { st } from './state.js';
 import { tabAskOpen } from './tab_ask.js';
 import { allThemes, ownThemes, themeFor, themeProblem, themesFolder } from './theme_files.js';
 import { BUILT_IN } from './themes.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The file the shared settings are kept in. */
 const CART_FILE = 'cart.json';

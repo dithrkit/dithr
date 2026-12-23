@@ -19,7 +19,7 @@ import { sheetCols, sheetRows } from './sheet_strip.js';
 import { nextBlock, prevBlock, rowsOn } from './sprite_frames.js';
 import { SWATCH_NAMES, blocks, paletteView, palGrid, swatchSize } from './sprite_layout.js';
 import { ICONS } from './icons.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { usesOf } from './uses_page.js';
 
 /** Between two swatches. */

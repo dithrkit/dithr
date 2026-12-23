@@ -84,7 +84,7 @@ import { plotCircle, plotLine, plotRect } from './raster.js';
 import { showTab } from './shell.js';
 import { st } from './state.js';
 import { askChar, askSure } from './tab_ask.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { isUnloaded } from './unloaded.js';
 import { jumpMade } from './way_back.js';
 

@@ -32,7 +32,7 @@ import { LOOP_MARK } from './sfx_view.js';
 import { nameClash } from './sound_names.js';
 import { st } from './state.js';
 import { ICONS } from './icons.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { usesOf } from './uses_page.js';
 
 // ─── SONG ────────────────────────────────────────────────────────────────────

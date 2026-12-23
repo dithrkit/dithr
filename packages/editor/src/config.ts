@@ -5,7 +5,7 @@
 // The keys are declared by the controls they belong to, and F1 lists them
 // (help.ts).
 
-import { theme } from './uikit/theme.js';
+import { theme } from '../../sdk/uikit/theme.js';
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 //

@@ -141,7 +141,7 @@ import { showSprite } from './sprite_editor.js';
 import { st } from './state.js';
 import { record, redo, undo } from './stroke_history.js';
 import { ICONS } from './icons.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { assetSaved } from './save.js';
 import { clearUnloaded, isUnloaded, markUnloaded, refuseSave } from './unloaded.js';
 

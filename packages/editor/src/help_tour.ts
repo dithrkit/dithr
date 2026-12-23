@@ -16,7 +16,7 @@ import { tourCards } from './help_cards.js';
 import { modKey } from './helpers.js';
 import { drawFooterText } from './hint.js';
 import { screenRect, statusEnd } from './layout.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /**
  * The card each tab's tour is at, by its title and its place: a part can come and go, as the

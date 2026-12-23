@@ -30,7 +30,7 @@ import {
     without,
 } from './object_props.js';
 import type { Props, PropsOwner } from './object_props.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The scroll area the rows are in. */
 const AREA = 'mapObjProps';

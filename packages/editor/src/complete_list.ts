@@ -19,7 +19,7 @@ import { clamp, ensureVisible, modKey, resetBlink, wordEnd } from './helpers.js'
 import { codeShell } from './layout.js';
 import { isGameCode, linesOf, textStamp } from './project_text.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The list while it is open. */
 interface List {

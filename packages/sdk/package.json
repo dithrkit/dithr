@@ -35,7 +35,8 @@
     "./lib/commands/create.js": "./lib/commands/create.js",
     "./lib/node-version.js": "./lib/node-version.js",
     "./schema/*": "./schema/*",
-    "./types/*": "./types/*"
+    "./types/*": "./types/*",
+    "./uikit": "./uikit/index.ts"
   },
   "files": [
     "bin/",
@@ -43,6 +44,7 @@
     "schema/",
     "templates/",
     "types/",
+    "uikit/",
     "editor/",
     "configs/"
   ],

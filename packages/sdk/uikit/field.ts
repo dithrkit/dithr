@@ -8,7 +8,7 @@
 // knows nothing of chosen text or of the clipboard: those are added here.
 
 import {
-    ControlOpts,
+    type ControlOpts,
     appeared,
     blocked,
     control,

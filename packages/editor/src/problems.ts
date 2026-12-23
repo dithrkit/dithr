@@ -23,7 +23,7 @@ import { fileExists, normalPath } from './fileio.js';
 import { filesFocused } from './files_pane.js';
 import { clamp, ensureVisible, modKey, resetBlink, snapCol, status } from './helpers.js';
 import { drawLeftOut, filterStamp, lists } from './panel_filter.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 import { jumpMade } from './way_back.js';
 
 /** The longest place a row shows whole, in characters: longer ones are cut. */

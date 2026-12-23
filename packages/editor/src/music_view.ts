@@ -16,7 +16,7 @@ import { MAX_PITCH, MIN_PITCH, hasLoop, isHeard, playLength } from './sfx_notes.
 import type { SfxData } from './sfx_notes.js';
 import { LOOP_MARK } from './sfx_view.js';
 import { st } from './state.js';
-import * as kit from './uikit/index.js';
+import * as kit from '../../sdk/uikit/index.js';
 
 /** The colour of each channel, and of its notes when they are heard again. */
 export const CHANNEL_COLORS = [kit.theme.mark1, kit.theme.mark4, kit.theme.mark2, kit.theme.mark6];
