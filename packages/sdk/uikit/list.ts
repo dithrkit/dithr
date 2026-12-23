@@ -36,7 +36,7 @@ import {
     textMid,
     textW,
 } from './text.js';
-import { size, theme } from './theme.js';
+import { caps, plainOver, size, theme } from './theme.js';
 
 /** What a row is told when it is drawn. */
 export interface RowState {
@@ -298,11 +298,13 @@ export function foldRow(
     const lit = (res.hover || res.held || focusLit(id)) && !opts.disabled;
     const midY = textMid(rect.y, rect.h);
     const count = opts.count === undefined ? '' : String(opts.count);
+    const pillH = caps().h + 4;
     const pillW = count ? textW(count) + 6 : 0;
     let left = rect.x + 3;
 
     fill(rect, lit ? theme.over : theme.raised);
     if (focusLit(id)) edge(rect, theme.focus);
+    else if (lit && plainOver()) edge(rect, theme.edgeStrong);
     drawRuns(open ? OPEN : SHUT, left, rect.y + Math.floor((rect.h - 5) / 2), theme.textDim);
     left += 8;
     if (opts.kind) {
@@ -316,9 +318,9 @@ export function foldRow(
         // Its count, in a pill
         const pill = {
             x: left + textW(text) + size.gap,
-            y: rect.y + Math.floor((rect.h - 10) / 2),
+            y: rect.y + Math.floor((rect.h - pillH) / 2),
             w: pillW,
-            h: 10,
+            h: pillH,
         };
         fill({ x: pill.x + 1, y: pill.y, w: pill.w - 2, h: pill.h }, theme.held);
         fill({ x: pill.x, y: pill.y + 1, w: pill.w, h: pill.h - 2 }, theme.held);

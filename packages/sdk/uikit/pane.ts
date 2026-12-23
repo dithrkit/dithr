@@ -10,7 +10,7 @@ import { label } from './label.js';
 import { type MenuItem, menuButton } from './menu.js';
 import { control, focusLit } from './core.js';
 import { charW, cutText, edge, fill, print, textMid, textW, wrapText } from './text.js';
-import { size, theme } from './theme.js';
+import { caps, size, theme, titleH } from './theme.js';
 
 /** A button in a pane's title. Its press is `<pane id>:<id>`. */
 export interface PaneButton extends ButtonOpts {
@@ -67,7 +67,7 @@ export const DOTS_ICON: Icon = [
  * `<id>:more:menu:<n>`.
  */
 export function pane(id: string, rect: DithrRect, title: string, opts: PaneOpts = {}): PaneResult {
-    const top = rect.y + ((size.title - size.ctrl) >> 1);
+    const top = rect.y + ((titleH() - size.ctrl) >> 1);
     let right = rect.x + rect.w - 2;
     let pressed: string | null = null;
     let picked: number | null = null;
@@ -105,7 +105,7 @@ export function pane(id: string, rect: DithrRect, title: string, opts: PaneOpts 
         // The one chosen is underlined, the others are dim until the pointer is over them
         let left = rect.x + size.inner;
         opts.tabs.forEach((name, at) => {
-            const box = { x: left - 2, y: rect.y, w: textW(name) + 3, h: size.title };
+            const box = { x: left - 2, y: rect.y, w: textW(name) + 3, h: titleH() };
             const res = control(`${id}:tab:${at}`, box, { name });
             const on = at === opts.tab;
             if (res.pressed) {
@@ -115,20 +115,17 @@ export function pane(id: string, rect: DithrRect, title: string, opts: PaneOpts 
             print(
                 name,
                 left,
-                textMid(rect.y, size.title),
+                textMid(rect.y, titleH()),
                 on ? theme.text : res.hover ? theme.textDim : theme.textDim,
             );
             if (focusLit(`${id}:tab:${at}`)) edge(box, theme.focus);
             if (on)
-                fill(
-                    { x: left, y: rect.y + size.title - 2, w: textW(name) - 1, h: 1 },
-                    theme.focus,
-                );
+                fill({ x: left, y: rect.y + titleH() - 2, w: textW(name) - 1, h: 1 }, theme.focus);
             left += textW(name) + 2 * size.gap;
         });
     } else {
         label(
-            { x: rect.x + size.inner, y: rect.y, w: right - rect.x - size.inner, h: size.title },
+            { x: rect.x + size.inner, y: rect.y, w: right - rect.x - size.inner, h: titleH() },
             title,
             { kind: 'heading' },
         );
@@ -136,9 +133,9 @@ export function pane(id: string, rect: DithrRect, title: string, opts: PaneOpts 
     return {
         body: {
             x: rect.x + size.inner,
-            y: rect.y + size.title,
+            y: rect.y + titleH(),
             w: rect.w - 2 * size.inner,
-            h: rect.h - size.title - size.inner,
+            h: rect.h - titleH() - size.inner,
         },
         pressed,
         picked,
@@ -222,8 +219,10 @@ export function emptyState(
         );
     }
     if (tick) {
-        gfx.line(left, top + 4, left + 2, top + 6, col);
-        gfx.line(left + 2, top + 6, left + 6, top + 2, col);
+        const sits = caps();
+        const mid = top + sits.top + (sits.h >> 1);
+        gfx.line(left, mid, left + 2, mid + 2, col);
+        gfx.line(left + 2, mid + 2, left + 6, mid - 2, col);
         left += tick;
     }
     print(shown, left, top, col);

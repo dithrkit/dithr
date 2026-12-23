@@ -1,6 +1,6 @@
 # Controls for games: design and order of work
 
-Status: **agreed** in December 2026, and being built: parts 1 and 2 of five are done.
+Status: **agreed** in December 2026, and being built: parts 1 to 3 of five are done.
 
 The aim: a game gets the editor's buttons, lists, sliders and pop-ups by importing
 them, and a player can use them with a gamepad, the keyboard, the mouse or a
@@ -114,7 +114,7 @@ A row of sound steps with the focus, and a pop-up that has taken it:
 - **The game's font.** The kit draws in the font in use and measures with
   `gfx.textWidth`, so it already follows `gfx.font`. To centre text in a control
   it needs where the font's capitals sit, which is fixed now for the editor's
-  font. The kit gets a table for the built-in fonts, and `uikit.setCaps(top, h)`
+  font. The kit gets a table for the built-in fonts, and `uikit.setCaps({ top, h })`
   for a cart's own.
 - **Sizes.** `uikit.size` (how tall a control is, its padding, the gaps) is
   already one table. `uikit.setSizes({ ... })` changes it for a game. The
@@ -127,6 +127,13 @@ A row of sound steps with the focus, and a pop-up that has taken it:
 - **The shade under a pop-up** dims the whole screen, the game's status line
   too (see the pause picture). A pop-up can be given `shade: false`, and the
   game dims what it likes.
+
+Six colours and the `mavee` font at `sm`, then `mavee mono` at `lg` with larger
+sizes and no shade:
+
+![A menu in six colours, in the mavee font](uikit-design/fit-menu.png)
+
+![A pop-up in a larger font, without a shade](uikit-design/fit-large.png)
 
 ## 5. Touch
 
@@ -202,7 +209,22 @@ One PR each, each opened after the one before is merged:
     - A tap reaches the kit as the mouse in the web player, checked upright and
       sideways in a phone-sized Chromium. It wasn't tried on a real phone.
 3. **Fitting a game's screen** (section 4): caps for each built-in font,
-   `setSizes`, the roles a game must give, `shade: false`.
+   `setSizes`, the roles a game must give, `shade: false`. Done. Decided on the way:
+    - The kit tells the engine's fonts apart by how tall their lines are, so it
+      follows `gfx.font` by itself. A game that uses `setCaps` for a font of its
+      own calls `setCaps(null)` when it goes back to the engine's.
+    - Text is measured letter by letter where a font needs it: the kit took every
+      letter to be as wide, which `mavee` letters are not.
+    - `setTheme` always starts from its six roles, so a role given once and left
+      out the next time is taken from them again.
+    - Where the theme has no colour of its own for `over`, a button under the
+      pointer gets an edge, and a menu's line is drawn as one that is on.
+    - `on` is taken from `text` and `onText` from `back`; `ok`, `error` and
+      `warning` from `focus`. A game that has fields with names that aren't
+      allowed, or buttons that delete, does well to give `error` too.
+    - A menu's lines are as tall as a button. The kit's own pictures, as the cross
+      of a pop-up, don't grow, so `setSizes` doesn't take the size of an icon.
+    - A question takes `shade: false` too.
 4. **The examples** (section 6), with lint and type checks, and pictures in the
    PR. Gravebell's waiting playtest fixes go in before it, since both change
    its `main.ts`.

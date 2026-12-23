@@ -964,6 +964,10 @@ uikit.end();
   left. A control made of several parts is one stop, and asks about its parts
   between `asParts`. The editor calls `begin()` without it, and keeps its keys.
   `nav.ts` reads the input and finds the nearest control.
+- **Fitting a game** is `setTheme` (six colours, the rest taken from them),
+  `setSizes`, and `setCaps` for a font of its own: `caps()` knows where the
+  capitals of the engine's fonts sit by the height of a line, and an SDK test
+  holds its table to `src/fonts`. `textW` measures; no control counts letters.
 - **Placing** is the caller's, with `ui.layout` as elsewhere. The functions
   ending in `W` (`buttonW`, `choiceW`, `stepperW`, …) give the width a control
   needs.
