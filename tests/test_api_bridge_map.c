@@ -1,6 +1,6 @@
 /**
  * \file            test_api_bridge_map.c
- * \brief           Unit tests for the JS map API bridge (26 endpoints)
+ * \brief           Unit tests for the JS map API bridge (27 endpoints)
  *
  * Needs a graphics context for map.draw / map.flag, so follows the
  * same pattern as test_api_bridge_gfx.c.
@@ -1117,6 +1117,148 @@ static void test_map_flag(void)
     DTR_PASS();
 }
 
+/** Each layer has flags of its own, and the map comes after the layer, as for map.get */
+static void test_map_flag_layer(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup_with_map();
+    prv_register(tc, dtr_map_api_register);
+    prv_register(tc, dtr_gfx_api_register);
+
+    prv_eval_void(tc,
+                  "gfx.fset(19, 3, true);"
+                  "map.addLayer('over'); map.addObjectLayer('things');"
+                  "map.set(2, 1, 20, 1)");
+    DTR_ASSERT(prv_eval_bool(tc, "map.flag(2, 1, 3, 1)"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.flag(2, 1, 3, 1, 0)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.flag(2, 1, 3)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.flag(2, 1, 3, 0)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.flag(1, 1, 3, 1)"));
+    // With no such layer, one of objects, or no such map
+    DTR_ASSERT(!prv_eval_bool(tc, "map.flag(2, 1, 3, -1)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.flag(2, 1, 3, 2)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.flag(2, 1, 3, 3)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.flag(2, 1, 3, 1, 1)"));
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+/** A cell between two is the one to the left and above: -0.5 is outside the map, not in cell 0 */
+static void test_map_cells_round_down(void)
+{
+    test_ctx_t *tc;
+
+    tc = prv_setup_with_map();
+    prv_register(tc, dtr_map_api_register);
+    prv_register(tc, dtr_gfx_api_register);
+
+    // The tiles are 1 to 16, four to a row
+    prv_eval_void(tc, "gfx.fset(0, 0, true)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(2.9, 1.9)"), 7);
+    DTR_ASSERT(
+        prv_eval_bool(tc, "map.get(-0.5, 0) === undefined && map.get(0, -0.1) === undefined"));
+    DTR_ASSERT(prv_eval_bool(tc, "map.flag(0.9, 0.9, 0)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.flag(-0.5, 0, 0) || map.flag(0, -0.5, 0)"));
+    prv_eval_void(tc, "map.set(-0.5, 0, 9); map.set(0, -0.5, 9); map.set(3.5, 0.5, 11)");
+    DTR_ASSERT(prv_eval_bool(tc, "map.get(0, 0) === 1 && map.get(3, 0) === 11"));
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+/** A rectangle hits the tiles under the pixels it covers, and no other */
+static void test_map_hits(void)
+{
+    static const struct {
+        const char *call;
+        bool        hits;
+    } CASES[] = {
+        // Beside the tile, which is at 16, 8 to 23, 15, and a pixel nearer, from each side
+        {"map.hits(8, 8, 8, 8, 0)", false},
+        {"map.hits(9, 8, 8, 8, 0)", true},
+        {"map.hits(24, 8, 8, 8, 0)", false},
+        {"map.hits(23, 8, 8, 8, 0)", true},
+        {"map.hits(16, 0, 8, 8, 0)", false},
+        {"map.hits(16, 1, 8, 8, 0)", true},
+        {"map.hits(16, 16, 8, 8, 0)", false},
+        {"map.hits(16, 15, 8, 8, 0)", true},
+        // The pixels that are drawn: a part of one is not one more
+        {"map.hits(8.9, 8, 8, 8, 0)", false},
+        {"map.hits(23.9, 15.9, 1, 1, 0)", true},
+        {"map.hits(8, 8, 8.9, 8, 0)", false},
+        // All of a large one, and not only its corners
+        {"map.hits(8, 0, 24, 24, 0)", true},
+        {"map.hits(0, 0, 32, 32, 0)", true},
+        {"map.hits(-100, -100, 1000, 1000, 0)", true},
+        {"map.hits(-2147483648, -2147483648, 2147483647, 2147483647, 0)", false},
+        {"map.hits(-10, -10, 2147483647, 2147483647, 0)", true},
+        {"map.hits(2147483647, 0, 2147483647, 32, 0)", false},
+        {"map.hits(10, 0, 2147483647, 32, 0)", true},
+        {"map.hits(0, 10, 32, 2147483647, 0)", true},
+        {"map.hits(-Infinity, NaN, 8, 32, 0)", false},
+        // Outside the map there are no tiles: cell 3, 3 has the flag too
+        {"map.hits(31, 31, 8, 8, 0)", true},
+        {"map.hits(32, 24, 8, 8, 0)", false},
+        {"map.hits(24, 32, 8, 8, 0)", false},
+        {"map.hits(-8, 0, 8, 8, 0, 1)", false},
+        {"map.hits(0, -8, 8, 8, 0, 1)", false},
+        {"map.hits(-7.5, 0, 8, 8, 0, 1)", false},
+        {"map.hits(0, -7.5, 8, 8, 0, 1)", false},
+        {"map.hits(-7, -7, 8, 8, 0, 1)", true},
+        // With no size there is nothing to hit with
+        {"map.hits(18, 10, 0, 4, 0)", false},
+        {"map.hits(18, 10, 4, 0, 0)", false},
+        {"map.hits(18, 10, -4, 4, 0)", false},
+        {"map.hits(18, 10)", false},
+        // Another flag, layer and map
+        {"map.hits(16, 8, 8, 8, 1)", false},
+        {"map.hits(16, 8, 8, 8, 99)", false},
+        {"map.hits(16, 8, 8, 8, 0, 0, 0)", true},
+        {"map.hits(16, 8, 8, 8, 0, 1)", false},
+        {"map.hits(0, 0, 8, 8, 0, 1)", true},
+        {"map.hits(16, 8, 8, 8, 0, 2)", false},
+        {"map.hits(16, 8, 8, 8, 0, 0, 1)", false},
+    };
+    test_ctx_t *tc;
+
+    tc                           = prv_setup_with_map();
+    tc->con.cart->sprites.tile_w = 8;
+    tc->con.cart->sprites.tile_h = 8;
+    prv_register(tc, dtr_map_api_register);
+    prv_register(tc, dtr_gfx_api_register);
+    prv_eval_void(tc,
+                  "gfx.fset(6, 0, true); gfx.fset(15, 0, true);" // cells 2, 1 and 3, 3
+                  "map.addLayer('over'); map.addObjectLayer('things'); map.set(0, 0, 7, 1)");
+    for (size_t idx = 0; idx < SDL_arraysize(CASES); ++idx) {
+        if (prv_eval_bool(tc, CASES[idx].call) != CASES[idx].hits) {
+            (void)printf("%s\n", CASES[idx].call);
+            DTR_ASSERT(false);
+        }
+    }
+
+    // Cells as large as the sprites are: 16 by 4 puts cell 2, 1 at 32, 4
+    tc->con.cart->sprites.tile_w = 16;
+    tc->con.cart->sprites.tile_h = 4;
+    DTR_ASSERT(prv_eval_bool(tc, "map.hits(47, 7, 1, 1, 0) && map.hits(32, 4, 1, 1, 0)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.hits(31, 4, 1, 1, 0) || map.hits(48, 4, 1, 4, 0)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.hits(32, 3, 1, 1, 0) || map.hits(32, 8, 1, 1, 0)"));
+
+    // A map wider than it is tall, with the flag on its last tile alone
+    prv_eval_void(tc, "map.create(7, 3); map.set(6, 2, 7)");
+    DTR_ASSERT(prv_eval_bool(tc, "map.hits(96, 8, 16, 4, 0) && map.hits(0, 0, 999, 999, 0)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.hits(0, 0, 96, 999, 0) || map.hits(0, 0, 999, 8, 0)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.hits(112, 0, 99, 99, 0) || map.hits(0, 12, 999, 99, 0)"));
+    // and one taller than it is wide
+    prv_eval_void(tc, "map.create(3, 7); map.set(2, 6, 7)");
+    DTR_ASSERT(prv_eval_bool(tc, "map.hits(0, 0, 999, 999, 0) && map.hits(47, 27, 1, 1, 0)"));
+    DTR_ASSERT(!prv_eval_bool(tc, "map.hits(0, 0, 32, 999, 0) || map.hits(0, 0, 999, 24, 0)"));
+
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 // ==================================================================
 // map.draw (no crash)
 // ==================================================================
@@ -1175,6 +1317,10 @@ static void test_map_draw_size_defaults_to_the_map(void)
     // None and fewer than none are sizes given, not sizes left out
     DTR_ASSERT_EQ_INT(prv_drawn_pixels(tc, "map.draw(0, 0, 0, 0, 0, 0)"), 0);
     DTR_ASSERT_EQ_INT(prv_drawn_pixels(tc, "map.draw(0, 0, 0, 0, -1, -1)"), 0);
+    // Half a pixel or half a tile to the left is the next one
+    DTR_ASSERT_EQ_INT(prv_drawn_pixels(tc, "map.draw(0, 0, -0.5, -0.5, 1, 1)"), 7 * 7);
+    DTR_ASSERT_EQ_INT(prv_drawn_pixels(tc, "map.draw(-0.5, 0, 0, 0, 1, 1)"), 0);
+    DTR_ASSERT_EQ_INT(prv_drawn_pixels(tc, "map.draw(0, -0.5, 0, 0, 1, 1)"), 0);
 
     prv_teardown(tc);
     DTR_PASS();
@@ -1304,6 +1450,9 @@ int main(void)
 
     // map.flag — 1 test
     DTR_RUN_TEST(test_map_flag);
+    DTR_RUN_TEST(test_map_flag_layer);
+    DTR_RUN_TEST(test_map_cells_round_down);
+    DTR_RUN_TEST(test_map_hits);
 
     // map.draw — 1 test
     DTR_RUN_TEST(test_map_draw_no_crash);

@@ -142,7 +142,7 @@ function _restore(s) {
 ## `gfx` — Drawing, Palette, Sprites
 
 A place between two pixels is rounded down: a sprite at `x` 3.7 is drawn at 3, and one at
--0.3 at -1. The camera, the clip rectangle, particles, the mouse and the rectangles of `ui` go by the
+-0.3 at -1. The camera, the clip rectangle, `map.draw`, particles, the mouse and the rectangles of `ui` go by the
 same rule, so things that move together stay together, on both sides of 0.
 
 ### Drawing primitives
@@ -415,7 +415,8 @@ games).
 | ---------------- | ----------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `get`            | `cx, cy, layer?, slot?`                   | `int` or `undefined`    | The tile in a cell: 0 for an empty cell, and otherwise the sprite's number plus one, so sprite 0 is tile 1. `undefined` outside the map, on a layer of objects, or with no such layer or map                                                                               |
 | `set`            | `cx, cy, tile, layer?, slot?`             | —                       | Put a tile in a cell: 0 empties it, and a sprite's number plus one puts that sprite there                                                                                                                                                                                  |
-| `flag`           | `cx, cy, f, slot?`                        | `bool`                  | Test sprite flag `f` on tile at (cx, cy)                                                                                                                                                                                                                                   |
+| `flag`           | `cx, cy, f, layer?, slot?`                | `bool`                  | Whether the sprite in a cell has flag `f`. `false` for an empty cell and outside the map                                                                                                                                                                                   |
+| `hits`           | `x, y, w, h, f, layer?, slot?`            | `bool`                  | Whether a rectangle, in pixels, is over a tile whose sprite has flag `f` (see below)                                                                                                                                                                                       |
 | `draw`           | `sx, sy, dx, dy, tw?, th?, layer?, slot?` | —                       | Draw a map region. `tw`/`th` default to the full map size                                                                                                                                                                                                                  |
 | `width`          | `slot?`                                   | `int`                   | Map width in tiles                                                                                                                                                                                                                                                         |
 | `height`         | `slot?`                                   | `int`                   | Map height in tiles                                                                                                                                                                                                                                                        |
@@ -442,8 +443,35 @@ games).
 
 A cell holds a tile number: 0 for an empty cell, and otherwise the number of a
 sprite plus one. The editor's Map tab names a tile by its sprite, so what it
-calls tile 3 is 4 to `map.get` and `map.set`. `map.flag` and `map.draw` take
-care of the difference themselves.
+calls tile 3 is 4 to `map.get` and `map.set`. `map.flag`, `map.hits` and
+`map.draw` take care of the difference themselves. A place between two cells is
+rounded down, so `map.get(x / 8, y / 8)` is the tile under a pixel, on both sides
+of 0. `layer` is 0, the first, where it is left out.
+
+`map.hits` is for walls: ask it whether something would be in one where it is about to
+go, one direction at a time, so that it slides along the wall.
+
+```js
+const SOLID = 0; // the flag of the sprites that are walls
+
+function _update(dt) {
+    const step = 60 * dt;
+    let dx = 0;
+    let dy = 0;
+    if (input.btn("left")) dx -= step;
+    if (input.btn("right")) dx += step;
+    if (input.btn("up")) dy -= step;
+    if (input.btn("down")) dy += step;
+
+    if (!map.hits(x + dx, y, 8, 8, SOLID)) x += dx;
+    if (!map.hits(x, y + dy, 8, 8, SOLID)) y += dy;
+}
+```
+
+Its rectangle is the pixels that a sprite of that size covers when it is drawn at
+`x, y`, so something 8 pixels wide fits through a gap of one tile of 8. Outside the
+map there are no tiles, and nothing to hit: put walls around it, or check that with
+`map.width` and `map.height`.
 
 An object's `props` are plain data. A hot reload (and Play in the editor)
 copies them to the new code as JSON would, but without running any code: own

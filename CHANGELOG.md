@@ -80,6 +80,9 @@ it, leaves that out. One that rounds places itself, with `math.flr` or `math.rou
 what it drew. For `gfx.sprBatch`, use `math.flr` on what goes into its `Int32Array`, which
 rounds toward 0 itself.
 
+`map.flag` takes a layer as its fourth argument, as `map.get` does, and the map after it. A
+game that gave it a map passes 0 before that: `map.flag(cx, cy, f, 0, slot)`.
+
 Two members of `cart.json` have new names: `input.default_mappings` is `input.mappings`,
 and `audio.channels` is `audio.enabled`, `true` or `false`. The old names still load,
 and the editor writes the new ones the next time it changes `cart.json` itself (the CART
@@ -340,6 +343,12 @@ folder: update everyone who works on a project together.
   (`sys:focus_lost`). Paused, nothing moves and the clock stops; the music plays on. The
   title screens say P pauses. Esc is left alone, as on the web it leaves fullscreen.
 
+- **`map.hits` tells whether something is in a wall.** `map.hits(x, y, w, h, f)` is true where
+  a rectangle of pixels is over a tile whose sprite has flag `f`. It takes the place of the
+  corners that each game worked out for itself, and it finds a tile between the corners of
+  something larger than a tile, too.
+- **`map.flag` takes a layer.** It looked only at the first. **Breaking:** the layer is its
+  fourth argument, as in `map.get`, and the map is its fifth.
 - **`tween.vals` reads every step of a parallel**, or of a sequence, as a list in the order
   they were given: `const [x, y] = tween.vals(move)`. `tween.seqVal` gave only the first
   that had not finished.
@@ -474,9 +483,11 @@ folder: update everyone who works on a project together.
 - **What moves past 0 keeps its pace.** A place between two pixels was rounded toward 0, so
   everything from -0.9 to 0.9 was drawn at 0: a sprite, a camera or a particle that crossed the
   left or the top edge of the world stood still for twice as long there, and one that moved
-  with the camera shook by a pixel. **Breaking:** `gfx`, `cam`, `mouse`, particles and the
-  rectangles of `ui` round down everywhere. A place too far out for 32 bits is off the
-  screen, where it could come round to the middle of it.
+  with the camera shook by a pixel. **Breaking:** `gfx`, `cam`, `map`, `mouse`, particles
+  and the rectangles of `ui` round down everywhere, and so do the cells of `map.get`,
+  `map.set` and `map.flag`: the cell left of the first is outside the map, where it was the
+  first. A place too far out for 32 bits is off the screen, where it could come round to the
+  middle of it.
 - **`cam.follow` in a game with a HUD.** It went on from wherever the camera was, so putting
   the camera back at 0, 0 to draw a score started it again in every frame, and it never got
   further than the first step. It keeps its own place now. **Breaking:** `gfx.camera` and
