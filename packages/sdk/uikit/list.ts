@@ -36,7 +36,7 @@ import {
     textMid,
     textW,
 } from './text.js';
-import { caps, size, theme } from './theme.js';
+import { caps, plainOver, size, theme } from './theme.js';
 
 /** What a row is told when it is drawn. */
 export interface RowState {
@@ -304,6 +304,7 @@ export function foldRow(
 
     fill(rect, lit ? theme.over : theme.raised);
     if (focusLit(id)) edge(rect, theme.focus);
+    else if (lit && plainOver()) edge(rect, theme.edgeStrong);
     drawRuns(open ? OPEN : SHUT, left, rect.y + Math.floor((rect.h - 5) / 2), theme.textDim);
     left += 8;
     if (opts.kind) {

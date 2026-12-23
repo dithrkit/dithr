@@ -36,14 +36,34 @@ export function charW(): number {
 
 /** Whether every character of the font in use is as wide: not so in `mavee`. */
 function evenW(): boolean {
-    return gfx.textWidth('i') === gfx.textWidth('W');
+    return (
+        gfx.textWidth('i1:.') === gfx.textWidth('0000') && gfx.textWidth('W') === gfx.textWidth('0')
+    );
 }
 
-/** The width of a line of text. The kit's own marks are as wide as a digit. */
+/**
+ * The width of a line of text, with the space after its last letter: what
+ * is printed next goes there. The kit's own marks are as wide as a digit.
+ */
 export function textW(text: string): number {
     if (evenW()) return text.length * charW();
     const plain = text.replace(/[…·]/g, '');
-    return gfx.textWidth(plain) + (text.length - plain.length) * charW();
+    const marks = (text.length - plain.length) * charW();
+    return gfx.textWidth(`${plain}0`) - gfx.textWidth('0') + marks;
+}
+
+/** How many characters of a text fit in `w` pixels, from its start or, with `atEnd`, from its end. */
+export function fitting(text: string, w: number, atEnd = false): number {
+    if (evenW()) return Math.max(0, Math.min(text.length, Math.floor(w / charW())));
+    let fits = 0;
+    let over = text.length + 1;
+    while (over - fits > 1) {
+        const mid = (fits + over) >> 1;
+        const part = atEnd ? text.slice(text.length - mid) : text.slice(0, mid);
+        if (textW(part) <= w) fits = mid;
+        else over = mid;
+    }
+    return fits;
 }
 
 /** The y to print a line at so that its capitals are centred in a row at `y`, `h` tall. */
@@ -84,22 +104,14 @@ export function print(text: string, x: number, y: number, colour: number): void 
 
 /** Text cut to `w` pixels: as it is when it fits, or its start and `…`. */
 export function cutText(text: string, w: number): string {
-    if (!evenW()) {
-        if (textW(text) <= w) return text;
-        for (let upto = text.length - 1; upto >= 0; upto--) {
-            const cut = `${text.slice(0, upto).trimEnd()}…`;
-            if (textW(cut) <= w) return cut;
-        }
-        return '';
-    }
-    const fits = Math.floor(w / charW());
-    if (text.length <= fits) return text;
-    if (fits <= 0) return '';
-    return `${text.slice(0, fits - 1).trimEnd()}…`;
+    if (fitting(text, w) === text.length) return text;
+    if (w < charW()) return '';
+    return `${text.slice(0, fitting(text, w - charW())).trimEnd()}…`;
 }
 
 /** Text wrapped at spaces into lines of at most `chars` characters. */
 export function wrapText(text: string, chars: number): string[] {
+    chars = Math.max(1, Math.floor(chars));
     const lines: string[] = [];
     for (const para of text.split('\n')) {
         let line = '';

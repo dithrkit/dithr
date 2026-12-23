@@ -21,7 +21,7 @@ import {
     stop,
     takesText,
 } from './core.js';
-import { charW, cutText, drawingOnOn, edge, fill, print, textMid, textW } from './text.js';
+import { charW, cutText, drawingOnOn, edge, fill, fitting, print, textMid, textW } from './text.js';
 import { theme } from './theme.js';
 
 /** What a text field takes. */
@@ -270,6 +270,10 @@ function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): 
     if (!opts.disabled) {
         edge(rect, opts.invalid ? theme.error : opts.warn ? theme.warning : calm);
     }
+    // In a theme with one colour for both, a second edge tells it from one typed into
+    if (opts.invalid && typed && theme.error === theme.focus) {
+        edge({ x: rect.x + 1, y: rect.y + 1, w: rect.w - 2, h: rect.h - 2 }, theme.error);
+    }
     if (opts.warn) {
         const at = rect.x + rect.w - textW(opts.warn) - PAD;
         print(opts.warn, at, midY, opts.disabled ? theme.textOff : theme.warning);
@@ -278,13 +282,11 @@ function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): 
         const from = Math.min(caret, anchor);
         const upto = Math.max(caret, anchor);
         // The caret stays in view
-        if (caret < first) first = caret;
-        while (first < caret && textW(text.slice(first, caret)) > room) first++;
+        const sees = fitting(text.slice(0, caret), room, true);
+        first = Math.max(caret - sees, Math.min(first, caret));
         // ... and no room is left at the end that more of the text would fit in
-        first = Math.min(first, text.length);
-        while (first > 0 && textW(text.slice(first - 1)) <= room) first--;
-        let last = text.length;
-        while (last > first + 1 && textW(text.slice(first, last)) > room) last--;
+        first = Math.min(first, text.length - fitting(text, room, true));
+        const last = first + Math.max(1, fitting(text.slice(first), room));
         const xOf = (at: number): number => left + textW(text.slice(first, at));
         const selFrom = Math.max(from, first);
         const selUpto = Math.min(upto, last);

@@ -90,7 +90,8 @@ export function drawButton(
     const was = drawingOnOn(false);
     if (back >= 0) fill(rect, back);
     else drawingOnOn(was);
-    if (ringed(id)) edge(rect, theme.focus);
+    // On a fill of the same colour the focus is shown in that of text
+    if (ringed(id)) edge(rect, back === theme.focus ? theme.text : theme.focus);
     else if (lit && !opts.disabled && plainOver()) edge(rect, theme.edgeStrong);
 
     const iconW = opts.icon ? size.icon : 0;

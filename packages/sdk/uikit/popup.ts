@@ -23,7 +23,7 @@ import {
 } from './core.js';
 import { label } from './label.js';
 import { edge, fill, print, textW, wrapText } from './text.js';
-import { size, theme } from './theme.js';
+import { size, theme, titleH } from './theme.js';
 
 /** The cross that closes a pop-up. */
 export const CROSS_ICON: Icon = [
@@ -102,7 +102,7 @@ export function popup(
 
     drawBox(box, opts.shade);
     label(
-        { x: box.x + size.inner, y: box.y + 1, w: cross.x - box.x - size.inner, h: size.title },
+        { x: box.x + size.inner, y: box.y + 1, w: cross.x - box.x - size.inner, h: titleH() },
         title,
     );
     // The focus is never on the cross: Back closes the pop-up
@@ -111,9 +111,9 @@ export function popup(
     asParts(was);
     draw({
         x: box.x + size.inner,
-        y: box.y + size.title + 1,
+        y: box.y + titleH() + 1,
         w: box.w - 2 * size.inner,
-        h: box.h - size.title - size.inner - 1,
+        h: box.h - titleH() - size.inner - 1,
     });
     leaveLayer(prior);
     return { closed: esc || close.pressed };

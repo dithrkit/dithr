@@ -25,7 +25,7 @@ import {
 } from './core.js';
 import { modKey } from './field.js';
 import { charW, edge, fill, print, textMid, textW } from './text.js';
-import { size, theme } from './theme.js';
+import { plainOver, size, theme } from './theme.js';
 
 /** What a stepper takes. */
 export interface StepperOpts extends ControlOpts {
@@ -162,6 +162,7 @@ function stepButton(
     let count = 0;
 
     fill(rect, res.held ? theme.held : res.hover && !disabled ? theme.over : theme.raised);
+    if ((res.hover || res.held) && !disabled && plainOver()) edge(rect, theme.edgeStrong);
     for (const [runX = 0, runY = 0, len = 0] of icon) {
         gfx.line(left + runX, top + runY, left + runX + len - 1, top + runY, col);
     }

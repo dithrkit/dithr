@@ -97,7 +97,9 @@ const FROM: Record<Exclude<Role, MainRole>, MainRole> = {
 /**
  * Draw the controls in a game's own colours, by their numbers in its
  * palette. Six roles must be given; each one left out takes the colour of
- * the one of those it is most like, also when it was given before.
+ * the one of those it is most like, also when it was given before. Give
+ * `error` too when a field can be `invalid` or a button is `danger`: it is
+ * the colour of `focus` otherwise.
  */
 export function setTheme(colors: GameTheme): void {
     const given: Partial<Theme> = colors;
@@ -152,12 +154,17 @@ export const size = {
     askChars: 36,
 };
 
-/** The sizes that setSizes takes. */
-export type Sizes = typeof size;
+/** The sizes that setSizes takes: all but an icon's, since the kit's own pictures are 12 pixels. */
+export type Sizes = Omit<typeof size, 'icon'>;
 
-/** Change some of the sizes, for a larger font or a smaller screen: `setSizes({ ctrl: 20 })`. */
+/** Change some of the sizes, for a larger font or a smaller screen: `setSizes({ ctrl: 20, line: 16 })`. */
 export function setSizes(sizes: Partial<Sizes>): void {
-    Object.assign(size, sizes);
+    for (const name of Object.keys(size) as (keyof Sizes)[]) size[name] = sizes[name] ?? size[name];
+}
+
+/** How tall the title of a pane or a pop-up is: its buttons fit in it, whatever the sizes. */
+export function titleH(): number {
+    return Math.max(size.title, size.ctrl + 4);
 }
 
 /**
@@ -182,12 +189,11 @@ const BUILT_IN = new Map<number, Caps>([
 let ownCaps: Caps | null = null;
 
 /**
- * Say where the capitals of a font of the game's own sit: `top` rows down in
- * a line, and `h` tall. It holds until it is called with nothing, which is
- * for the engine's fonts: the kit knows those.
+ * Say where the capitals of a font of the game's own sit: `setCaps({ top: 2, h: 7 })`.
+ * It holds until setCaps(null), which is for the engine's fonts: the kit knows those.
  */
-export function setCaps(top?: number, h?: number): void {
-    ownCaps = top === undefined || h === undefined ? null : { top, h };
+export function setCaps(own: Caps | null): void {
+    ownCaps = own === null ? null : { ...own };
 }
 
 /** Where the capitals of the font in use sit. For a font it does not know it is a guess. */

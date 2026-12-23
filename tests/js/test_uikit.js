@@ -3266,9 +3266,9 @@ function printAt(text) {
     });
     // A font of the game's own
     lineH = 11;
-    kit.setCaps(4, 6);
+    kit.setCaps({ top: 4, h: 6 });
     assertEq(frame(draw), 100 + 7 - 4);
-    kit.setCaps();
+    kit.setCaps(null);
     lineH = 9;
     assertEq(frame(draw), 100 + 7 - 1, "with nothing, the engine's again");
 })();
@@ -3278,7 +3278,17 @@ function printAt(text) {
     var items = [{ label: "ONE" }, { label: "TWO" }];
     kit.setSizes({ ctrl: 20, pad: 8 });
     assertEq(kit.buttonW("GO"), 2 * 8 + 12);
+    kit.setSizes({ gap: undefined });
     assertEq(kit.size.gap, was.gap, "one left out stays");
+    frames += 10;
+    frame(function () {
+        kit.popup("pop", "POP", 100, 80, function (body) {
+            var cross = kit.titleH() + 1;
+            assertEq(body.y, 210 + cross);
+            assert(cross >= 2 + kit.size.ctrl, "the cross is above the body");
+        });
+    });
+    frame(function () {});
     frames += 10;
     frame(function () {
         kit.menu("m", { x: 10, y: 10, w: 40, h: 14 }, items);
@@ -3310,6 +3320,60 @@ function printAt(text) {
         kit.button("b", { x: 10, y: 10, w: 60, h: 14 }, "GO");
     });
     assertEq(edgeCol(), 5);
+    [
+        function () {
+            kit.stepper("st", { x: 10, y: 10, w: 80, h: 14 }, 5, { min: 0, max: 9 });
+        },
+        function () {
+            kit.foldRow("fo", { x: 10, y: 10, w: 80, h: 14 }, "F", true);
+        },
+    ].forEach(function (control) {
+        frame(control);
+        assertEq(edgeCol(), 5);
+    });
+
+    // The answer that has the focus is told from the other, whatever their kinds
+    var answers = [
+        { label: "STAY", kind: "accent" },
+        { label: "QUIT", kind: "danger" },
+    ];
+    var asking = function () {
+        kit.ask("q", "Quit?", answers);
+    };
+    var ringOf = function () {
+        return drawn
+            .filter(function (op) {
+                return op[0] === "edge";
+            })
+            .slice(1) // the question's own
+            .map(function (op) {
+                return op[5];
+            })
+            .join();
+    };
+    away();
+    navFrame(asking);
+    padTap(pad.UP, asking);
+    navFrame(asking);
+    assertEq(kit.focus(), "q:0");
+    assert(ringOf() !== "", "the first has an edge");
+    padTap(pad.RIGHT, asking);
+    navFrame(asking);
+    assertEq(kit.focus(), "q:1");
+    assertEq(ringOf(), "4", "an edge that shows on a fill of the focus");
+
+    // A name that is not allowed is told while it is typed
+    var edges = function (invalid) {
+        kit.setFocus("bad", true);
+        frame(function () {
+            kit.textField("bad", { x: 10, y: 10, w: 60, h: 14 }, "x", { invalid: invalid });
+        });
+        return drawn.filter(function (op) {
+            return op[0] === "edge";
+        }).length;
+    };
+    assert(edges(true) > edges(false));
+    kit.setFocus(null);
     away();
     var scene = function () {
         kit.menuButton("more", { x: 10, y: 10, w: 40, h: 14 }, "M", items);
@@ -3372,6 +3436,15 @@ function printAt(text) {
     assertEq(printAt("ill").x, 10 + 27, "in the middle by its own width");
     assertEq(printAt("Z").x, 100 + 4 + 6);
 
+    // With a space after each letter, as mavee has: the next piece starts after it
+    spare = 1;
+    assertEq(kit.textW("il"), 4);
+    frame(function () {
+        kit.print("il·Z", 100, 40, 7);
+    });
+    assertEq(printAt("Z").x, 100 + 4 + 6);
+    spare = 0;
+
     // The caret goes where the letters are, and so does a press
     var text = "iiiiWW";
     var scene = function () {
@@ -3403,4 +3476,8 @@ function printAt(text) {
     kit.setFocus(null);
     narrow = 6;
     frame(function () {});
+})();
+
+(function testWrapNothing() {
+    assertEq(kit.wrapText("ab", 0).join(), "a,b", "a line has a character at least");
 })();
