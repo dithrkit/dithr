@@ -1,6 +1,6 @@
 // ─── Editor entry point (ES module) ──────────────────────────────────────────
 
-import { fileExists, readText } from './fileio.js';
+import { fileExists, fileThere, readText } from './fileio.js';
 import { files, loadProjectFiles, sheetIsHex } from './project.js';
 import { st } from './state.js';
 import {
@@ -67,7 +67,7 @@ import {
 } from './save.js';
 import { drawFileTabs, drawEditor } from './draw.js';
 import { updateFolds } from './fold.js';
-import { drawNewColors, loadPaletteText, newColorsOpen } from './palette.js';
+import { askSheetColorsLater, drawNewColors, loadPaletteText, newColorsOpen } from './palette.js';
 import {
     followThemeFiles,
     loadSharedSettings,
@@ -87,7 +87,7 @@ import { drawTabAsk, dropTabAsk, tabAskOpen } from './tab_ask.js';
 import { openGoto } from './goto_pop.js';
 import { updateWayKeys, watchWay, wayArrowsTaken, wayListOpen } from './way_back.js';
 import { showLoaded } from './map_files.js';
-import { updateMapEditor, drawMapEditor, loadMapFromDisk, settleMap } from './map_editor.js';
+import { updateMapEditor, drawMapEditor, loadFirstMap, settleMap } from './map_editor.js';
 import { listFonts } from './font_data.js';
 import { drawFontEditor, leaveFonts, updateFontEditor } from './font_editor.js';
 import { loadSfxFromDisk } from './sfx_data.js';
@@ -98,7 +98,7 @@ import { drawMusicEditor, updateMusicEditor, watchMusic } from './music_editor.j
 import { syncMusic } from './music_play.js';
 import { syncNames } from './sound_names.js';
 
-import { markUnloaded, unloadedPaths } from './unloaded.js';
+import { isUnloaded, markUnloaded, unloadedPaths } from './unloaded.js';
 import { DARK, useTheme } from './themes.js';
 
 // ─── Text input event handler ────────────────────────────────────────────────
@@ -185,6 +185,12 @@ function notLoaded(path: string): void {
     statusError(`Could not load ${path}: the editor will not save over it`);
 }
 
+/** Whether there is anything in a project file to lose: one that cannot be read may have. */
+function holdsSomething(path: string): boolean {
+    const text = readText(path);
+    return text === undefined ? fileThere(path) : text.trim() !== '';
+}
+
 function initEditor(): void {
     // Text is measured in the font, so it is chosen first, with the settings
     // that size the code's text and the window
@@ -236,20 +242,25 @@ function initEditor(): void {
             // A PNG sheet is the engine's to load, and it did not
             notLoaded(files.sheet);
         }
+        if (!sheetIsHex()) {
+            // In another palette than its own the sheet has lost its colours: a save would write that
+            if (isUnloaded(files.palette) && fileExists(files.sheet)) notLoaded(files.sheet);
+            else askSheetColorsLater();
+        }
         const flags = readText(files.flags);
         if (flags?.trim() && !gfx.flagsLoad(flags)) notLoaded(files.flags);
         listFonts();
         loadSfxFromDisk();
         loadMusFromDisk();
-        if (map.width() === 0) {
-            if (map.list()[0] === undefined) {
-                loadMapFromDisk();
-            } else {
-                // The one the game starts on did not load, and the first did
-                if (fileExists(files.startMap)) notLoaded(files.startMap);
-                showLoaded();
-            }
-        }
+        if (map.list()[0] === undefined) loadFirstMap();
+        // Each that did not load is marked, shown or not: another map may have its name, and
+        // be saved to its file
+        const levels = map.list();
+        files.maps.forEach((path, slot) => {
+            if (levels[slot] === undefined && holdsSomething(path)) notLoaded(path);
+        });
+        // The one the game starts on did not load, and another may have
+        if (map.width() === 0) showLoaded();
         // Of two maps of one name the first is the one edited, as its file is found by the name
         map.load(map.current());
         // The map view opens with tiles of a size to see; the zoom last chosen is in the settings

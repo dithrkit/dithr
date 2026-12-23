@@ -548,6 +548,22 @@ folder: update everyone who works on a project together.
 - **Two samples in the guides did not work.** The one for a scrolling map moved the map
   twice as far as the camera, and the `_save` and `_restore` of a hot reload were not
   exported, so they were never called.
+- **The editor could save a map with parts missing over its file.** When the project's first
+  map was one that dithr refuses, as with more than 2048 objects in a layer or a layer of a
+  kind it doesn't know, the editor read the file again in a way that kept what it could,
+  and the next save wrote only that. Such a map is not shown now: the status bar says that
+  it did not load, the file is left as it is, and the project's next map is shown if there
+  is one. The same goes for a refused map that is not the first, whose file could be
+  written over when another map had its name.
+- **The first save of a PNG sheet could change its colors without a word.** A sheet with
+  colors that the palette doesn't have is drawn in the nearest ones, and a save writes
+  those. The editor asked about them only when the file changed while it was open. It now
+  asks when the Sprites tab is first shown too, and Ctrl+S there writes the sheet and the
+  flags only when they have edits. While `palette.hex` does not load, a PNG sheet is not
+  saved.
+- **EXPORT could leave out edits that were not saved.** When a sheet, a map or a sound
+  could not be saved, the export was made without its last edits and said it was done. It
+  now stops, and says which file could not be saved.
 - **`col` goes by one rule.** `col.rect` and `col.pointRect` dropped the fractions of what
   they were given, so a small box could miss what it was on, and a point just outside was
   in; the other three counted them. **Breaking:** they all count them now, and shapes that only

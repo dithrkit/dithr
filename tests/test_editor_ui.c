@@ -3842,6 +3842,20 @@ static void test_cart_page_export(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "cartPage.cartExportShown().split('|')[1]"),
                       "png:done:build/coins.dithr.png, 812 bytes");
 
+    // Edits that cannot be saved (a folder has the file's name): nothing is asked for, as the
+    // export would be made without them
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sfx.json"));
+    (void)prv_js(editor, "st.sfxDirty = true; 0");
+    prv_click_button(editor, "cart:export:cart");
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:failed:Not exported: could not save sfx.json");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Not exported: could not save sfx.json");
+    DTR_ASSERT(strstr(prv_last_written(output), "\"do\":\"can-export\"") != NULL);
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/sfx.json"));
+    prv_click_button(editor, "cart:export:cart");
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:working:Exporting\xE2\x80\xA6");
+    prv_reply(host, "{\"reply\":{\"id\":19,\"ok\":false,\"error\":\"none\"}}");
+    DTR_ASSERT_EQ_STR(prv_js(editor, cart), "cart:failed:Not exported: none");
+
     // dithrkit dev gone, so that the request cannot be written: the row says so at once
     dtr_host_ask_on(host, NULL);
     prv_click_button(editor, "cart:export:cart");
@@ -5804,6 +5818,104 @@ static void test_png_sheet_new_colors(void)
     DTR_ASSERT_EQ_INT((int32_t)game->graphics->colors[33], (int32_t)0xABCDEFFFu);
 
     dtr_host_destroy(host);
+
+    // Opened with a palette.hex that does not load, the sheet is held back until it is mended
+    prv_save("palette.hex", "<<<<<<< ours\n");
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "saveSheetToDisk()"), "false");
+    SDL_Delay(20);
+    prv_write_palette(32);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.paletteSize() + ',' + gfx.sget(2, 0)"), "32,5");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "newColorsOpen()"), "false");
+    prv_host_ctrl(host, SDL_SCANCODE_3, false);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "newColorsOpen()"), "true");
+    prv_host_tap(host, SDL_SCANCODE_N);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "saveSheetToDisk()"), "true");
+
+    dtr_host_destroy(host);
+    prv_remove_project_dir("sheet.png");
+    DTR_PASS();
+}
+
+// The bytes of sheet.png; to be freed
+static void *prv_sheet_png(size_t *len)
+{
+    void *data = SDL_LoadFile(EDITOR_UI_CART_DIR "/sheet.png", len);
+
+    DTR_ASSERT_NOT_NULL(data);
+    return data;
+}
+
+// Colours the palette does not have are asked about as the project opens, and a save with
+// no edits does not write the PNG without them
+static void test_png_sheet_new_colors_at_open(void)
+{
+    static const char *const JSON = "{ \"code\": \"dist/main.js\", \"display\": { \"palette\": "
+                                    "\"palette.hex\" }, \"sprites\": { \"sheet\": "
+                                    "\"sheet.png\" } }\n";
+    dtr_console_t           *con;
+    void                    *before;
+    void                    *after;
+    size_t                   len;
+    size_t                   len_after;
+
+    con = prv_open_project(JSON);
+    (void)prv_js(con,
+                 "dev.setPalette([...dev.palette(), 0x123456, 0xabcdef]); "
+                 "gfx.sset(0, 0, 32); gfx.sset(1, 0, 33); gfx.sset(2, 0, 5); "
+                 "gfx.exportPNG('sheet.png'); "
+                 "dev.loadPalette(sys.readFile('palette.hex')); 0");
+    prv_close(con);
+    before = prv_sheet_png(&len);
+
+    // Not over the code, where a key typed would answer it
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "newColorsOpen() + ',' + dev.sheetNewColors()"),
+                      "false,1193046,11259375");
+    prv_ctrl(con, SDL_SCANCODE_3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab + ',' + newColorsOpen()"), "2,true");
+    prv_tap(con, SDL_SCANCODE_N);
+    DTR_ASSERT_EQ_STR(prv_js(con, "newColorsOpen() + ',' + st.sprDirty"), "false,false");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    after = prv_sheet_png(&len_after);
+    DTR_ASSERT(len == len_after && memcmp(before, after, len) == 0);
+    SDL_free(after);
+
+    // An edit is saved, now that it was asked
+    (void)prv_js(con, "gfx.sset(3, 0, 7); st.sprDirty = true; 0");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    after = prv_sheet_png(&len_after);
+    DTR_ASSERT(len != len_after || memcmp(before, after, len) != 0);
+    SDL_free(after);
+    SDL_free(before);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sprDirty"), "false");
+    prv_close(con);
+
+    // All its colours are the palette's now: nothing is asked
+    con = prv_open_written();
+    prv_ctrl(con, SDL_SCANCODE_3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab + ',' + newColorsOpen()"), "2,false");
+    prv_close(con);
+
+    // Its palette did not load: the sheet is not in its colours, and is not saved
+    before = prv_sheet_png(&len);
+    prv_save("palette.hex", "<<<<<<< ours\n");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"),
+                      "Could not load palette.hex, sheet.png: the editor will not save over them");
+    prv_ctrl(con, SDL_SCANCODE_3);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab + ',' + newColorsOpen()"), "2,false");
+    (void)prv_js(con, "gfx.sset(4, 0, 1); st.sprDirty = true; 0");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    after = prv_sheet_png(&len_after);
+    DTR_ASSERT(len == len_after && memcmp(before, after, len) == 0);
+    SDL_free(after);
+    SDL_free(before);
+    prv_close(con);
     prv_remove_project_dir("sheet.png");
     DTR_PASS();
 }
@@ -7515,7 +7627,7 @@ static void test_sprite_undo_escape_and_float(void)
 // Write a.json as an empty level of the size given, and open the editor on it
 static dtr_console_t *prv_open_level(const char *name, int width, int height)
 {
-    static char json[8192];
+    static char json[262144];
     int         len;
     int         idx;
 
@@ -7529,6 +7641,7 @@ static dtr_console_t *prv_open_level(const char *name, int width, int height)
     for (idx = 0; idx < width * height && len < (int)sizeof(json) - 16; ++idx) {
         len += snprintf(json + len, sizeof(json) - (size_t)len, idx > 0 ? ",0" : "0");
     }
+    DTR_ASSERT_EQ_INT(idx, width * height);
     snprintf(json + len, sizeof(json) - (size_t)len, "]}]}");
     prv_write_project("{\"code\": \"dist/main.js\", \"maps\": [\"a.json\"]}");
     prv_save("a.json", json);
@@ -8940,6 +9053,81 @@ static void test_cart_json_strange_keys(void)
 
 // The map's layer 0 in a file of the project
 #define TILES_IN(path) "JSON.parse(fileio.readText('" path "')).layers[0].data.join()"
+
+/*
+ * A first map that the engine refuses is not shown with parts missing, which a save would
+ * then write over its file: a layer of a kind it does not know, or with too many objects
+ */
+static void test_refused_first_map_is_kept(void)
+{
+    static const char IMAGE_LAYER[] =
+        "{\"name\":\"one\",\"width\":2,\"height\":1,\"layers\":["
+        "{\"name\":\"only\",\"type\":\"tilelayer\",\"data\":[5,0]},"
+        "{\"name\":\"sky\",\"type\":\"imagelayer\",\"image\":\"sky.png\"}]}";
+    static char    crowded[CONSOLE_MAX_MAP_OBJECTS * 4];
+    const char    *refused[] = {IMAGE_LAYER, crowded};
+    dtr_console_t *con;
+    size_t         used;
+
+    used = (size_t)snprintf(crowded,
+                            sizeof(crowded),
+                            "{\"name\":\"one\",\"width\":2,\"height\":1,\"layers\":["
+                            "{\"name\":\"all\",\"type\":\"objectgroup\",\"objects\":[{}");
+    for (int idx = 0; idx < CONSOLE_MAX_MAP_OBJECTS; ++idx) {
+        used += (size_t)snprintf(crowded + used, sizeof(crowded) - used, ",{}");
+    }
+    (void)snprintf(crowded + used, sizeof(crowded) - used, "]}]}");
+
+    for (size_t idx = 0; idx < SDL_arraysize(refused); ++idx) {
+        // Alone: no map is shown, and nothing is saved over it
+        prv_write_project("{\"maps\": [\"a.json\"]}");
+        prv_save("a.json", refused[idx]);
+        con = prv_open_written();
+        DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"),
+                          "Could not load a.json: the editor will not save over it");
+        DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), map.list().filter(Boolean).length].join()"),
+                          "0,0");
+        (void)prv_js(con, "st.activeTab = 2; 0");
+        prv_frames(con, 2);
+        prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_S);
+        DTR_ASSERT(strcmp(prv_file("a.json"), refused[idx]) == 0);
+        prv_close(con);
+
+        // With another: that one is shown, and edited in its own file
+        prv_write_project("{\"maps\": [\"a.json\", \"b.json\"]}");
+        prv_save("a.json", refused[idx]);
+        prv_save("b.json", NAMED_MAP("two"));
+        con = prv_open_written();
+        prv_map_tab(con);
+        DTR_ASSERT_EQ_STR(prv_js(con, "map.current()"), "two");
+        (void)prv_js(con, "map.set(1, 0, 9); st.mapDirty = true; saveMapToDisk(true); 0");
+        DTR_ASSERT_EQ_STR(prv_js(con, TILES_IN("b.json")), "5,9");
+        DTR_ASSERT(strcmp(prv_file("a.json"), refused[idx]) == 0);
+        prv_close(con);
+    }
+
+    // One that is not shown, with the name of another: that one is saved to its own file
+    prv_write_project("{\"maps\": [\"a.json\", \"b.json\"], \"startMap\": \"b.json\"}");
+    prv_save("a.json", IMAGE_LAYER);
+    prv_save("b.json", NAMED_MAP("one"));
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"),
+                      "Could not load a.json: the editor will not save over it");
+    (void)prv_js(con, "map.set(1, 0, 9); st.mapDirty = true; saveMapToDisk(true); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, TILES_IN("b.json")), "5,9");
+    DTR_ASSERT(strcmp(prv_file("a.json"), IMAGE_LAYER) == 0);
+    prv_close(con);
+
+    // One that cart.json does not list is read by its default name, as before
+    prv_write_project("{}");
+    prv_save("map.json", NAMED_MAP("one"));
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.current(), map.width(), map.get(0, 0)].join()"), "one,2,5");
+    (void)prv_js(con, "map.set(1, 0, 9); st.mapDirty = true; saveMapToDisk(true); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, TILES_IN("map.json")), "5,9");
+    prv_close(con);
+    DTR_PASS();
+}
 
 // A start map that cannot be shown, or shares its name, puts no map in another's file
 static void test_start_map_keeps_files(void)
@@ -22777,6 +22965,7 @@ int main(void)
     DTR_RUN_TEST(test_marks_in_the_code);
     DTR_RUN_TEST(test_music_through_engine);
     DTR_RUN_TEST(test_png_sheet_new_colors);
+    DTR_RUN_TEST(test_png_sheet_new_colors_at_open);
     DTR_RUN_TEST(test_dividers);
     DTR_RUN_TEST(test_screen_follows_window);
     DTR_RUN_TEST(test_editor_on_shrunk_display);
@@ -22792,6 +22981,7 @@ int main(void)
     DTR_RUN_TEST(test_cart_json_strange_keys);
     DTR_RUN_TEST(test_oldest_format_saved);
     DTR_RUN_TEST(test_start_map_keeps_files);
+    DTR_RUN_TEST(test_refused_first_map_is_kept);
     DTR_RUN_TEST(test_start_map_after_cart_edit);
     DTR_RUN_TEST(test_cart_json_start_map);
     DTR_RUN_TEST(test_map_delete_keeps_files);

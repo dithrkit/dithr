@@ -12,7 +12,8 @@
 import { saveAllCode } from './buffer.js';
 import { ask, canAsk, forgetAsked, type DevReply } from './dev_ask.js';
 import { IS_MAC, status, statusError } from './helpers.js';
-import { saveAssets } from './save.js';
+import { saveAssets, unsavedAssets } from './save.js';
+import { isUnloaded } from './unloaded.js';
 
 /** One thing that can be exported: a row of the pane. */
 export interface ExportRow {
@@ -156,12 +157,23 @@ function ended(row: ExportRow, reply: DevReply): void {
 /**
  * Export what a row names: everything is saved first, as RUN does, since the
  * export is made from the project's files. Nothing is asked when a code file
- * could not be saved, which says so or asks about it itself.
+ * could not be saved, which says so or asks about it itself, nor when an asset
+ * could not: the export would have its last saved version, and look like this one.
  */
 export function startExport(row: ExportRow): void {
     if (working !== null || !canExport() || exportState(row).phase === 'needs') return;
     if (saveAllCode() < 0) return;
-    saveAssets();
+    if (!saveAssets()) {
+        const paths = unsavedAssets();
+        const broken = paths.find(isUnloaded);
+        const text = broken
+            ? `Not exported: ${broken} did not load, so it is not saved over`
+            : `Not exported: could not save ${paths.join(', ')}`;
+
+        shown.set(row.target, { phase: 'failed', text });
+        statusError(text);
+        return;
+    }
     const id = ask('export', { target: row.target }, (reply) => ended(row, reply));
 
     if (id === 0) {

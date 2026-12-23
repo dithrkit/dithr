@@ -8,7 +8,7 @@
 import { dropButtons, stepButtons, twoButtons } from './buttons.js';
 import { command } from './commands.js';
 import { MAP_ZOOM_MAX, TAB_MAP, TAB_SPRITES } from './config.js';
-import { fileThere, readText, writeWith } from './fileio.js';
+import { readText, writeWith } from './fileio.js';
 import { MOD_NAME, mapOpenZoom, modKey, status, statusError } from './helpers.js';
 import { drawFooterText, hint, hintOver } from './hint.js';
 import { bodyRect, inRect } from './layout.js';
@@ -143,7 +143,7 @@ import { record, redo, undo } from './stroke_history.js';
 import { ICONS } from './icons.js';
 import * as kit from '../../sdk/uikit/index.js';
 import { assetSaved } from './save.js';
-import { clearUnloaded, isUnloaded, markUnloaded, refuseSave } from './unloaded.js';
+import { isUnloaded, refuseSave } from './unloaded.js';
 
 /** The tools, in the order of their numbers. */
 const MAP_TOOLS: Omit<RailButton, 'on'>[] = [
@@ -536,80 +536,12 @@ export function saveMapToDisk(quiet = false, path?: string): boolean {
 }
 
 /**
- * Load map data from disk JSON saved by saveMapToDisk(). A file that is there
- * but is not a map, or does not fit, is not saved over (see unloaded.ts).
+ * Load the first map's file when the engine has no map from it, as when cart.json does
+ * not list it. Only the engine's own loader reads it: a second one that takes more would
+ * show a map with parts missing, and the first save would write that over the file.
  */
-export function loadMapFromDisk() {
-    clearUnloaded(files.map);
-    const json = readText(files.map);
-    if (json === undefined && fileThere(files.map)) {
-        markUnloaded(files.map);
-        statusError(`Could not read ${files.map}: the editor will not save over it`);
-        return;
-    }
-    if (!json || json.trim() === '') return;
-    let data;
-    try {
-        data = JSON.parse(json);
-    } catch {
-        data = null;
-    }
-    if (!data || !data.width || !data.height) {
-        markUnloaded(files.map);
-        statusError(`Bad ${files.map}: the editor will not save over it`);
-        return;
-    }
-
-    // Create the level (includes one default tile layer)
-    if (!map.create(data.width, data.height, data.name || 'map_0')) {
-        markUnloaded(files.map);
-        statusError(`${files.map} is too large to load`);
-        return;
-    }
-    if (data.roomW && data.roomH) dev.setRoomSize(data.roomW, data.roomH);
-
-    const { layers } = data;
-    if (!layers || !layers.length) return;
-
-    // First layer was created by map.create — rename and populate it
-    // Additional layers need to be added
-    for (let li = 0; li < layers.length; li++) {
-        const layer = layers[li];
-        if (li === 0) {
-            // Rename the default layer created by map.create
-            if (layer.name) map.renameLayer(0, layer.name);
-        } else {
-            // Add additional layers
-            const added =
-                layer.type === 'objectgroup'
-                    ? map.addObjectLayer(layer.name || `Objects ${li + 1}`)
-                    : map.addLayer(layer.name || `Layer ${li + 1}`);
-            if (added < 0) {
-                // Out of room (too many layers, or too many tiles): keep nothing half-loaded
-                markUnloaded(files.map);
-                statusError(`${files.map} has more than fits: layer ${li + 1} not loaded`);
-                return;
-            }
-        }
-
-        // Populate tile data
-        if (layer.type !== 'objectgroup' && layer.data) {
-            for (let idx = 0; idx < layer.data.length; idx++) {
-                if (layer.data[idx] !== 0) {
-                    const tx = idx % data.width;
-                    const ty = Math.floor(idx / data.width);
-                    map.set(tx, ty, layer.data[idx], li);
-                }
-            }
-        }
-
-        // Populate objects
-        if (layer.type === 'objectgroup' && layer.objects) {
-            for (let oi = 0; oi < layer.objects.length; oi++) {
-                map.addObject(li, layer.objects[oi]);
-            }
-        }
-    }
+export function loadFirstMap(): void {
+    if (readText(files.map)?.trim()) dev.loadMap(files.map, 0);
 }
 
 // ─── The map's size ──────────────────────────────────────────────────────────
