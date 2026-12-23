@@ -10,6 +10,8 @@
   blades it calls. Potions and staffs are shaded in their own colour, where the shade was
   always dark red. The floor is laid in slabs, which makes its squares easy to count, and
   now and then a slab is cracked, chipped or split.
+- **Cinderdeep has cover art.** Its cartridge picture (`dithrkit export --png`) shows the
+  Warden over the Eternal Ember, from `cover.png`.
 
 ### Fixed
 
