@@ -337,20 +337,7 @@ function movePlayer(dt: number): void {
 
 // The player's feet: a 6x5 box at the bottom of the sprite
 function blocked(x: number, y: number): boolean {
-    const left = x + 1;
-    const right = x + 6;
-    const top = y + 3;
-    const bottom = y + 7;
-    return (
-        solidAt(left, top) || solidAt(right, top) || solidAt(left, bottom) || solidAt(right, bottom)
-    );
-}
-
-function solidAt(px: number, py: number): boolean {
-    const cx = math.flr(px / TILE);
-    const cy = math.flr(py / TILE);
-    if (cx < 0 || cy < 0 || cx >= mapW || cy >= mapH) return true;
-    return map.flag(cx, cy, FLAG_SOLID);
+    return map.hits(x + 1, y + 3, 6, 5, FLAG_SOLID);
 }
 
 function touchTiles(): void {

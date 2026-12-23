@@ -918,9 +918,34 @@ export const API_TEXT: Record<string, ApiPart> = {
                         name: 'flag',
                         ways: [
                             {
-                                args: ['cx: number', 'cy: number', 'f: number', 'slot?: number'],
+                                args: [
+                                    'cx: number',
+                                    'cy: number',
+                                    'f: number',
+                                    'layer?: number',
+                                    'slot?: number',
+                                ],
                                 gives: 'boolean',
-                                text: 'Whether the sprite in a cell of the first layer has flag `f`, 0 to 15. False for an empty cell and outside the map.',
+                                text: 'Whether the sprite in a cell has flag `f`, 0 to 15. False for an empty cell and outside the map. `layer` is 0, the first, unless given.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'hits',
+                        ways: [
+                            {
+                                args: [
+                                    'x: number',
+                                    'y: number',
+                                    'w: number',
+                                    'h: number',
+                                    'f: number',
+                                    'layer?: number',
+                                    'slot?: number',
+                                ],
+                                gives: 'boolean',
+                                text: 'Whether a rectangle is over a tile whose sprite has flag `f`. `x, y, w, h` are pixels: 8 by 8 for a sprite of that size. Ask it where something is about to go, to stop it at a wall. There are no tiles outside the map. `layer` is 0, the first, unless given.',
                             },
                         ],
                         text: '',

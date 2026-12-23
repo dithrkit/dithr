@@ -513,10 +513,24 @@ interface DithrMap {
      */
     set(cx: number, cy: number, tile: number, layer?: number, slot?: number): void;
     /**
-     * Whether the sprite in a cell of the first layer has flag `f`, 0 to 15. False for an empty
-     * cell and outside the map.
+     * Whether the sprite in a cell has flag `f`, 0 to 15. False for an empty cell and outside the
+     * map. `layer` is 0, the first, unless given.
      */
-    flag(cx: number, cy: number, f: number, slot?: number): boolean;
+    flag(cx: number, cy: number, f: number, layer?: number, slot?: number): boolean;
+    /**
+     * Whether a rectangle is over a tile whose sprite has flag `f`. `x, y, w, h` are pixels: 8 by 8
+     * for a sprite of that size. Ask it where something is about to go, to stop it at a wall. There
+     * are no tiles outside the map. `layer` is 0, the first, unless given.
+     */
+    hits(
+        x: number,
+        y: number,
+        w: number,
+        h: number,
+        f: number,
+        layer?: number,
+        slot?: number,
+    ): boolean;
     /**
      * Draw a part of a layer. `sx, sy` is its first cell, in tiles, and `dx, dy` where that goes,
      * in pixels. `tw` and `th` are how many tiles across and down, the size of the map unless

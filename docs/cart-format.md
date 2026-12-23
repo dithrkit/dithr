@@ -604,8 +604,8 @@ numbers, not colours, so it needs no matching:
 
 ### Sprite flags
 
-Each sprite has 16 flags, numbered from 0, which `gfx.fget`, `gfx.fset` and
-`map.flag` use. `sprites.flags` names the file they are in, saved by the editor
+Each sprite has 16 flags, numbered from 0, which `gfx.fget`, `gfx.fset`,
+`map.flag` and `map.hits` use. `sprites.flags` names the file they are in, saved by the editor
 as `flags.hex`:
 
 - Four hex digits for each of the 1024 sprites of the default build, in sprite

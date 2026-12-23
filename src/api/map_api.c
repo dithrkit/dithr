@@ -67,6 +67,12 @@ static double prv_arg_float(JSContext *ctx, int argc, JSValueConst *argv, int id
     return val;
 }
 
+/** Read a cell or a pixel: a place between two is rounded down, as gfx does it */
+static int32_t prv_arg_place(JSContext *ctx, int argc, JSValueConst *argv, int idx, int32_t dflt)
+{
+    return dtr_gfx_pixel(prv_arg_float(ctx, argc, argv, idx, (double)dflt));
+}
+
 /*
  * Property writers for result objects. Defining (rather than setting) a
  * property never calls a setter, so a cart that installs setters on
@@ -140,6 +146,28 @@ static dtr_map_level_t *prv_get_level(JSContext *ctx, int argc, JSValueConst *ar
     return con->cart->maps[slot];
 }
 
+/** Layer \p idx of a level, or NULL when it has none, or one of objects */
+static const dtr_map_layer_t *prv_tile_layer(const dtr_map_level_t *level, int32_t idx)
+{
+    if (level == NULL || idx < 0 || idx >= level->layer_count ||
+        !level->layers[idx].is_tile_layer || level->layers[idx].tiles == NULL) {
+        return NULL;
+    }
+    return &level->layers[idx];
+}
+
+/** Whether the sprite in a cell of the layer has a flag; an empty cell has none */
+static bool prv_cell_flag(dtr_graphics_t        *gfx,
+                          const dtr_map_layer_t *layer,
+                          int32_t                cx,
+                          int32_t                cy,
+                          int32_t                flag)
+{
+    int32_t tile = layer->tiles[cy * layer->width + cx];
+
+    return tile > 0 && tile <= CONSOLE_MAX_SPRITES && dtr_gfx_fget_bit(gfx, tile - 1, flag);
+}
+
 // ------------------------------------------------------------------
 // map.get(cx, cy, layer?)
 // ------------------------------------------------------------------
@@ -153,8 +181,8 @@ static JSValue js_map_get(JSContext *ctx, JSValueConst this_val, int argc, JSVal
 
     (void)this_val;
 
-    x         = prv_arg_int(ctx, argc, argv, 0, 0);
-    y         = prv_arg_int(ctx, argc, argv, 1, 0);
+    x         = prv_arg_place(ctx, argc, argv, 0, 0);
+    y         = prv_arg_place(ctx, argc, argv, 1, 0);
     layer_idx = prv_arg_int(ctx, argc, argv, 2, 0);
 
     level = prv_get_level(ctx, argc, argv, 3);
@@ -194,8 +222,8 @@ static JSValue js_map_set(JSContext *ctx, JSValueConst this_val, int argc, JSVal
 
     (void)this_val;
 
-    x         = prv_arg_int(ctx, argc, argv, 0, 0);
-    y         = prv_arg_int(ctx, argc, argv, 1, 0);
+    x         = prv_arg_place(ctx, argc, argv, 0, 0);
+    y         = prv_arg_place(ctx, argc, argv, 1, 0);
     tile      = prv_arg_int(ctx, argc, argv, 2, 0);
     layer_idx = prv_arg_int(ctx, argc, argv, 3, 0);
 
@@ -224,47 +252,86 @@ static JSValue js_map_set(JSContext *ctx, JSValueConst this_val, int argc, JSVal
 }
 
 // ------------------------------------------------------------------
-// map.flag(cx, cy, f)
+// map.flag(cx, cy, f, layer?)
 // ------------------------------------------------------------------
 
 static JSValue js_map_flag(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    dtr_console_t   *con;
-    dtr_map_level_t *level;
-    int32_t          cx;
-    int32_t          cy;
-    int32_t          f;
-    int32_t          tile;
+    const dtr_map_layer_t *layer;
+    int32_t                cx;
+    int32_t                cy;
+    int32_t                flag;
+    int32_t                layer_idx;
 
     (void)this_val;
-    con = dtr_api_get_console(ctx);
-    cx  = prv_arg_int(ctx, argc, argv, 0, 0);
-    cy  = prv_arg_int(ctx, argc, argv, 1, 0);
-    f   = prv_arg_int(ctx, argc, argv, 2, 0);
+    cx        = prv_arg_place(ctx, argc, argv, 0, 0);
+    cy        = prv_arg_place(ctx, argc, argv, 1, 0);
+    flag      = prv_arg_int(ctx, argc, argv, 2, 0);
+    layer_idx = prv_arg_int(ctx, argc, argv, 3, 0);
 
-    level = prv_get_level(ctx, argc, argv, 3);
-    if (level == NULL || level->layer_count == 0) {
+    layer = prv_tile_layer(prv_get_level(ctx, argc, argv, 4), layer_idx);
+    if (layer == NULL || cx < 0 || cx >= layer->width || cy < 0 || cy >= layer->height) {
+        return JS_FALSE;
+    }
+    return JS_NewBool(ctx, prv_cell_flag(dtr_api_get_console(ctx)->graphics, layer, cx, cy, flag));
+}
+
+// ------------------------------------------------------------------
+// map.hits(x, y, w, h, f, layer?)
+// ------------------------------------------------------------------
+
+/*
+ * Whether a tile with a flag is under a rectangle, in pixels. The rectangle is the pixels a
+ * sprite drawn at x, y covers, so one that is as wide as a gap fits in it wherever it is drawn
+ * in it, and not only when its place is a whole number.
+ */
+static JSValue js_map_hits(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_console_t         *con;
+    const dtr_map_layer_t *layer;
+    int32_t                left;
+    int32_t                top;
+    int32_t                width;
+    int32_t                height;
+    int32_t                flag;
+    int32_t                layer_idx;
+    int32_t                tile_w;
+    int32_t                tile_h;
+    int64_t                last_cx;
+    int64_t                last_cy;
+
+    (void)this_val;
+    left      = prv_arg_place(ctx, argc, argv, 0, 0);
+    top       = prv_arg_place(ctx, argc, argv, 1, 0);
+    width     = prv_arg_int(ctx, argc, argv, 2, 0);
+    height    = prv_arg_int(ctx, argc, argv, 3, 0);
+    flag      = prv_arg_int(ctx, argc, argv, 4, 0);
+    layer_idx = prv_arg_int(ctx, argc, argv, 5, 0);
+
+    con    = dtr_api_get_console(ctx);
+    layer  = prv_tile_layer(prv_get_level(ctx, argc, argv, 6), layer_idx);
+    tile_w = con->cart->sprites.tile_w;
+    tile_h = con->cart->sprites.tile_h;
+    if (layer == NULL || width <= 0 || height <= 0 || tile_w <= 0 || tile_h <= 0) {
         return JS_FALSE;
     }
 
-    {
-        dtr_map_layer_t *layer;
-
-        layer = &level->layers[0];
-        if (!layer->is_tile_layer || layer->tiles == NULL) {
-            return JS_FALSE;
-        }
-        if (cx < 0 || cx >= layer->width || cy < 0 || cy >= layer->height) {
-            return JS_FALSE;
-        }
-        tile = layer->tiles[cy * layer->width + cx];
-    }
-
-    if (tile <= 0 || tile > CONSOLE_MAX_SPRITES) {
+    // The last pixel in 64 bits: a rectangle may end past what 32 hold
+    last_cx = (int64_t)left + width - 1;
+    last_cy = (int64_t)top + height - 1;
+    if (last_cx < 0 || last_cy < 0) {
         return JS_FALSE;
     }
-
-    return JS_NewBool(ctx, dtr_gfx_fget_bit(con->graphics, tile - 1, f));
+    last_cx = SDL_min(last_cx / tile_w, layer->width - 1);
+    last_cy = SDL_min(last_cy / tile_h, layer->height - 1);
+    for (int32_t cy = SDL_max(top, 0) / tile_h; cy <= last_cy; ++cy) {
+        for (int32_t cx = SDL_max(left, 0) / tile_w; cx <= last_cx; ++cx) {
+            if (prv_cell_flag(con->graphics, layer, cx, cy, flag)) {
+                return JS_TRUE;
+            }
+        }
+    }
+    return JS_FALSE;
 }
 
 // ------------------------------------------------------------------
@@ -290,10 +357,10 @@ static JSValue js_map_draw(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     con       = dtr_api_get_console(ctx);
     tw        = 0;
     th        = 0;
-    sx        = prv_arg_int(ctx, argc, argv, 0, 0);
-    sy        = prv_arg_int(ctx, argc, argv, 1, 0);
-    dx        = prv_arg_int(ctx, argc, argv, 2, 0);
-    dy        = prv_arg_int(ctx, argc, argv, 3, 0);
+    sx        = prv_arg_place(ctx, argc, argv, 0, 0);
+    sy        = prv_arg_place(ctx, argc, argv, 1, 0);
+    dx        = prv_arg_place(ctx, argc, argv, 2, 0);
+    dy        = prv_arg_place(ctx, argc, argv, 3, 0);
     has_tw    = prv_read_int(ctx, argc, argv, 4, &tw);
     has_th    = prv_read_int(ctx, argc, argv, 5, &th);
     layer_idx = prv_arg_int(ctx, argc, argv, 6, 0);
@@ -1619,6 +1686,7 @@ static const JSCFunctionListEntry js_map_funcs[] = {
     JS_CFUNC_DEF("get", 3, js_map_get),
     JS_CFUNC_DEF("set", 4, js_map_set),
     JS_CFUNC_DEF("flag", 3, js_map_flag),
+    JS_CFUNC_DEF("hits", 5, js_map_hits),
     JS_CFUNC_DEF("draw", 8, js_map_draw),
     JS_CFUNC_DEF("width", 0, js_map_width),
     JS_CFUNC_DEF("height", 0, js_map_height),

@@ -122,9 +122,7 @@ export function spriteAt(cx: number, cy: number, layer: number): number {
 
 /** Whether a sprite flag is set on what stands in a cell: the props or the hour's layer. */
 export function standingFlag(cx: number, cy: number, flag: number): boolean {
-    const prop = spriteAt(cx, cy, world.props);
-    const timed = spriteAt(cx, cy, hourLayer());
-    return (prop >= 0 && gfx.fget(prop, flag)) || (timed >= 0 && gfx.fget(timed, flag));
+    return map.flag(cx, cy, flag, world.props) || map.flag(cx, cy, flag, hourLayer());
 }
 
 /** Whether a cell cannot be walked on. */

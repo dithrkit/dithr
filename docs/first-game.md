@@ -103,17 +103,7 @@ let coins = 0;
 
 /** Whether the player, 8 by 8 pixels with its corner at (px, py), touches no wall. */
 function free(px: number, py: number): boolean {
-    const x0 = math.flr(px / TILE);
-    const y0 = math.flr(py / TILE);
-    const x1 = math.flr((px + TILE - 1) / TILE);
-    const y1 = math.flr((py + TILE - 1) / TILE);
-
-    return (
-        !map.flag(x0, y0, SOLID) &&
-        !map.flag(x1, y0, SOLID) &&
-        !map.flag(x0, y1, SOLID) &&
-        !map.flag(x1, y1, SOLID)
-    );
+    return !map.hits(px, py, TILE, TILE, SOLID);
 }
 
 export function _init(): void {
@@ -182,9 +172,9 @@ What the code does:
 - **`input.btn('left')`** is true while a control for `left` is held. Which keys
   and buttons that means is under BUTTONS on the CART page of SETTINGS
   (Ctrl+,): a new project maps the arrow keys, WASD and a gamepad.
-- **`map.flag(cx, cy, SOLID)`** asks whether the sprite in a cell of the map has
-  flag 0, which you set on the wall. `free` asks it for the four corners of the
-  player.
+- **`map.hits(px, py, TILE, TILE, SOLID)`** asks whether a box of 8 by 8 pixels is
+  over a sprite on the map that has flag 0, which you set on the wall. `free` asks it
+  about the place where the player is about to go.
 - **`map.get(cx, cy)`** gives the tile in a cell. It is the sprite's number
   **plus one**, because 0 means an empty cell: the coin, sprite 3, reads as 4.
   The Map tab calls it tile 3, after the sprite.
