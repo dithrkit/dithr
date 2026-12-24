@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "rootDir": "../..",
+    "paths": { "@dithrkit/sdk/uikit": ["../../packages/sdk/uikit/index.ts"] },
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noImplicitAny": true
+  },
+  "include": ["src/**/*.ts", "../../packages/sdk/types/**/*.d.ts"]
+}

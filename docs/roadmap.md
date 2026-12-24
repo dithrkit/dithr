@@ -73,9 +73,9 @@ These left in `0.10.0` and do not come back.
   comes from the built-in synth.
 - **Plain JavaScript carts.** TypeScript is the only language.
 - **Vim mode** in the code editor.
-- **Example carts that each showed one feature.** Seven examples stay:
-  `lamplighter`, `cinderdeep`, `gravebell`, `hello_world`, `spritemark` (the
-  benchmark), `synth_demo` and `touch_demo`.
+- **Example carts that each showed one feature.** Eight examples stay:
+  `lamplighter`, `cinderdeep`, `gravebell`, `ritekeeper`, `hello_world`,
+  `spritemark` (the benchmark), `synth_demo` and `touch_demo`.
 
 ## Not planned
 

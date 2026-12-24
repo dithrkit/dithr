@@ -8,9 +8,13 @@
 #   hello_world        - Minimal starter cart
 #   cinderdeep         - A Brogue-style roguelike of eight made floors
 #   gravebell          - Top-down adventure: a village map of rooms, one a screen
+#   ritekeeper         - Survivors-like: a ten-minute rite among hundreds of monsters
 #   spritemark         - Bunnymark-style sprite benchmark
 #   synth_demo         - Procedural sound synthesis with the synth API
 #   touch_demo         - Multi-touch input: finger trails and taps
+
+# The licenses of the examples' code and art
+install(FILES LICENSE.md DESTINATION examples)
 
 # Install example carts alongside the executable
 install(DIRECTORY
@@ -18,6 +22,7 @@ install(DIRECTORY
     hello_world
     cinderdeep
     gravebell
+    ritekeeper
     spritemark
     synth_demo
     touch_demo
