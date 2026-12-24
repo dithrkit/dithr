@@ -121,6 +121,8 @@ const CHOICES = [
     ['quit', 'Quit'],
 ] as const;
 const CHOICE_W = 116;
+/** From one to the next where they are below each other. */
+const CHOICE_H = 26;
 
 /** Draw the title and what can be chosen, or the page that is open. Gives whether to begin. */
 export function drawTitle(clock: number): boolean {
@@ -136,9 +138,12 @@ export function drawTitle(clock: number): boolean {
     beginControls();
     largeLetters();
     const { ctrl } = uikit.size;
-    const y = choicesY();
+    // Below each other in a window that is too narrow
+    const inRow = choices.length * CHOICE_W <= view.w;
     choices.forEach(([id, name], i) => {
-        const mid = math.flr(view.w / 2 + (i - (choices.length - 1) / 2) * CHOICE_W);
+        const across = inRow ? (i - (choices.length - 1) / 2) * CHOICE_W : 0;
+        const mid = math.flr(view.w / 2 + across);
+        const y = choicesY() + (inRow ? 0 : i * CHOICE_H);
         const rect = { x: mid - CHOICE_W / 2 + 2, y: y - ctrl / 2, w: CHOICE_W - 4, h: ctrl };
         const press = uikit.control(id, rect, {}, name);
         if (press.pressed) chosen = id;
@@ -170,7 +175,10 @@ const HOW_TO = 7;
 export function drawHowTo(): void {
     if (run.time > HOW_TO || readBest()) return;
     const how = onTouch() ? 'Drag a finger to walk' : 'Arrows, WASD or a stick to walk';
-    centred(`${how}. The lantern swings by itself.`, view.h - 22, COL_PALE);
+    const lines = [`${how}.`, 'The lantern swings by itself.'];
+    const text = lines.join(' ');
+    if (gfx.textWidth(text) < view.w - 8) centred(text, view.h - 22, COL_PALE);
+    else lines.forEach((line, i) => centred(line, view.h - 34 + i * 12, COL_PALE));
 }
 
 /** Draw the pause. Gives what was chosen, or undefined. */

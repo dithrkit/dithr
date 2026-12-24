@@ -55,9 +55,39 @@ for (let i = 0; i < FLAME_COUNT; i++) {
     });
 }
 
+/** The name in one line, and in two for a window that is too narrow, as on a phone held upright. */
+const ONE_LINE = [{ x: 0, y: 0, parts: [{ from: 0, to: LOGO.w, top: 0, foot: LOGO.h }] }];
+/** How much higher the first of two lines stands. */
+const LINE_UP = 54;
+/** Between the two lines the head of the k stands over the end of the e. */
+const [CUT_LEFT, CUT_RIGHT, CUT_Y] = [127, 131, 20];
+const TWO_LINES = [
+    {
+        x: 82,
+        y: -LINE_UP,
+        parts: [
+            { from: 0, to: CUT_LEFT, top: 0, foot: LOGO.h },
+            { from: CUT_LEFT, to: CUT_RIGHT, top: CUT_Y, foot: LOGO.h },
+        ],
+    },
+    {
+        x: -61,
+        y: 0,
+        parts: [
+            { from: CUT_LEFT, to: CUT_RIGHT, top: 0, foot: CUT_Y },
+            { from: CUT_RIGHT, to: LOGO.w, top: 0, foot: LOGO.h },
+        ],
+    },
+];
+
+function isNarrow(): boolean {
+    return view.w < LOGO.w + 8;
+}
+
 /** The top of what the title draws: all of it is in the middle of the window. */
 function top(): number {
-    return math.flr((view.h - HIGH) / 2);
+    const more = isNarrow() ? LINE_UP : 0;
+    return math.flr((view.h - HIGH - more) / 2) + more;
 }
 
 /** Where the row of choices is, by its middle line. */
@@ -133,21 +163,34 @@ function drawSparks(x: number, y: number, clock: number): void {
 export function drawLogo(clock: number): void {
     const part = math.clamp((clock - BURNS_AT) / BURNS, 0, 1);
     if (part === 0) return;
-    const { sx, sy, w, h } = LOGO;
-    const x = math.flr((view.w - w) / 2);
+    const { h } = LOGO;
     const from = math.flr(h * (1 - part));
-    gfx.sspr(sx, sy + from, w, h - from, x, top() + from, w, h - from);
+    drawName(from, h);
     if (part === 1) return;
     // The line that burns
     for (const [rows, blue] of [
         [7, BLUES[2]],
         [4, BLUES[4]],
     ]) {
-        const high = math.min(rows, h - from);
         for (const col of NAME_COLS) gfx.pal(col, blue);
-        gfx.sspr(sx, sy + from, w, high, x, top() + from, w, high);
+        drawName(from, math.min(from + rows, h));
     }
     gfx.pal();
+}
+
+/** Draw the rows of the name between two heights, in each of its lines. */
+function drawName(from: number, to: number): void {
+    const left = math.flr((view.w - LOGO.w) / 2);
+    for (const line of isNarrow() ? TWO_LINES : ONE_LINE) {
+        for (const part of line.parts) {
+            const y = math.max(from, part.top);
+            const w = part.to - part.from;
+            const h = math.min(to, part.foot) - y;
+            if (h <= 0) continue;
+            const x = left + line.x + part.from;
+            gfx.sspr(LOGO.sx + part.from, LOGO.sy + y, w, h, x, top() + line.y + y, w, h);
+        }
+    }
 }
 
 /** Draw the little flame that marks a choice, by the middle of its foot. */

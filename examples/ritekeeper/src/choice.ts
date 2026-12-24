@@ -25,6 +25,8 @@ import { describe, drawOffers, take, UPGRADES, type Offer } from './upgrades';
 import { play } from './sound';
 
 const GAP = 14;
+/** How many cards are side by side where three have no room, as on a phone held upright. */
+const FEW = 2;
 /** Seconds the cards take to rise, and until one can be chosen: whoever fights presses a lot. */
 const RISES = 0.2;
 const READY = 0.35;
@@ -59,11 +61,18 @@ function choose(offer: Offer): void {
     else run.gifts--;
 }
 
+/** How wide or high so many cards are together, by the width or height of one. */
+function room(count: number, size: number): number {
+    return count * size + (count - 1) * GAP;
+}
+
 /** Draw the cards over the picture. */
 export function drawChoice(): void {
     if (offers.length === 0) return;
 
-    const y = math.flr((view.h - PAGE.h) / 2) + 16;
+    const most = room(offers.length, PAGE.w) <= view.w ? offers.length : FEW;
+    const rows = math.ceil(offers.length / most);
+    const y = math.flr((view.h - room(rows, PAGE.h)) / 2) + 16;
     // With two levels at once, the first choice is for the lower one
     largeLetters();
     if (run.picks > 0) centred(`Level ${run.level - run.picks + 1}`, y - 50, COL_CYAN);
@@ -78,18 +87,25 @@ export function drawChoice(): void {
     }
     uikit.begin({ nav: true });
     const rise = math.flr(30 * math.max(0, 1 - clock / RISES) ** 2);
-    let x = math.flr((view.w - offers.length * PAGE.w - (offers.length - 1) * GAP) / 2);
     let chosen: Offer | undefined;
     offers.forEach((offer, i) => {
         // The kit says what is pressed, and the page is drawn here in place of a button
         const id = `card${i}`;
-        const card = { x, y: y + rise, w: PAGE.w, h: PAGE.h };
+        const row = math.flr(i / most);
+        // A last row that is not full stands in the middle too
+        const inRow = math.min(most, offers.length - row * most);
+        const left = math.flr((view.w - room(inRow, PAGE.w)) / 2);
+        const card = {
+            x: left + (i % most) * (PAGE.w + GAP),
+            y: y + row * (PAGE.h + GAP) + rise,
+            w: PAGE.w,
+            h: PAGE.h,
+        };
         const press = uikit.control(id, card, { disabled: !ready }, describe(offer).name);
         if (press.pressed) chosen = offer;
         followMouse(id, ready && press.hover);
         const focused = uikit.focusShown() && uikit.focus() === id;
         drawCard(offer, card, ready && (press.hover || focused));
-        x += PAGE.w + GAP;
     });
     uikit.end();
     if (uikit.focusMoved()) play('move');
