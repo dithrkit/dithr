@@ -95,6 +95,8 @@ const ORBS: Sound[] = ['orb 1', 'orb 2', 'orb 3', 'orb 4', 'orb 5'];
 const ORBS_AFTER = 0.07;
 const ORBS_TOGETHER = 0.45;
 
+/** How loud the sounds are at most, as a share: a fight has many, and the music is to be heard too. */
+const SOUNDS_MOST = 0.85;
 /** How loud the music is behind a menu, as a share. */
 const BEHIND_MENU = 0.45;
 
@@ -110,7 +112,7 @@ let quiet = false;
 
 /** Make the sounds and the music as loud as they are set. Call it when that changes. */
 export function setVolumes(): void {
-    sfx.setVolume(settings.sound / VOLUME_MOST);
+    sfx.setVolume((settings.sound / VOLUME_MOST) * SOUNDS_MOST);
     mus.setVolume((settings.music / VOLUME_MOST) * (quiet ? BEHIND_MENU : 1));
 }
 
