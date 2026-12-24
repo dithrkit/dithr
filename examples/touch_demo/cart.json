@@ -3,6 +3,7 @@
   "author": "dithr",
   "version": "1.0.0",
   "description": "Demonstrates multi-touch input: finger positions, movement and taps",
+  "label": "cover.png",
   "display": {
     "palette": "palette.hex",
     "width": 320,

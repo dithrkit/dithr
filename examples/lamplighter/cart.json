@@ -3,6 +3,7 @@
   "author": "dithr",
   "version": "1.0.0",
   "description": "Light every lamp in the cavern before your oil runs out. Moths are drawn to your light.",
+  "label": "cover.png",
   "display": {
     "palette": "palette.hex",
     "width": 320,

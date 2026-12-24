@@ -173,7 +173,8 @@ When adding or changing a function in a namespace (or a new namespace):
 - Follow `docs/ts-code-style.md`. Engine globals are typed by
   `packages/sdk/types/dithr.d.ts`.
 - New examples must also be listed in `examples/CMakeLists.txt` (install list),
-  the Pages export loop in `.github/workflows/pages.yml`, and the README table.
+  the Pages export loop in `.github/workflows/pages.yml`, and the README table. They need
+  a 16:9 cover for the list on that site, named as `label` in `cart.json`.
 - `examples/lamplighter` is the flagship. Its `sprites.hex`, `flags.hex`,
   `map.json`, `sfx.json` and `music.json` are the editor's own files, and
   `test_editor_ui` checks that the editor saves them back unchanged: change

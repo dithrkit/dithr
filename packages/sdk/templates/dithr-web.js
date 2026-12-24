@@ -522,7 +522,7 @@
     }
 
     /**
-     * The cartridge selector: each listed cart's title, to choose from. The
+     * The cartridge selector: each listed cart's cover and title, to choose from. The
      * click that chooses one starts it. Going back reloads the page, so
      * nothing of one cart is left in memory for the next.
      */
@@ -539,6 +539,14 @@
             var button = document.createElement("button");
             button.type = "button";
             button.className = "dithr-cart";
+            if (typeof cart.cover === "string" && cart.cover) {
+                var cover = document.createElement("img");
+                cover.className = "dithr-cart-cover";
+                cover.src = cart.cover;
+                // The title is right below it
+                cover.alt = "";
+                button.appendChild(cover);
+            }
             var title = document.createElement("span");
             title.className = "dithr-cart-title";
             title.textContent =

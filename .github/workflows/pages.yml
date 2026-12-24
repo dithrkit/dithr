@@ -41,6 +41,7 @@ jobs:
                       npm ci --ignore-scripts
                       node ../../packages/sdk/bin/dithrkit.js export --cart --out ../../site/carts
                     )
+                    node tools/copy-cover.js "examples/$example" site/carts
                   done
 
             - name: Install Ninja
