@@ -14,6 +14,10 @@ examples/lamplighter/sfx.json
 # In the editor's format too, so that saving them in the editor changes nothing
 examples/cinderdeep/music.json
 examples/cinderdeep/sfx.json
+examples/ritekeeper/arena.json
+examples/ritekeeper/fonts/
+examples/ritekeeper/music.json
+examples/ritekeeper/sfx.json
 examples/gravebell/village.json
 examples/gravebell/indoors.json
 examples/gravebell/barrow.json

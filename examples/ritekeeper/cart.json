@@ -1,0 +1,42 @@
+{
+  "title": "Ritekeeper",
+  "author": "dithr",
+  "version": "0.1.0",
+  "description": "Hold out for ten minutes while the seal closes, and banish what comes through it.",
+  "label": "cover.png",
+  "display": {
+    "palette": "palette.hex",
+    "width": 480,
+    "height": 270,
+    "windowWidth": 960,
+    "windowHeight": 540,
+    "scaleMode": "expand"
+  },
+  "timing": {
+    "fps": 60
+  },
+  "sprites": {
+    "sheet": "sprites.hex",
+    "flags": "flags.hex",
+    "tileW": 16,
+    "tileH": 16
+  },
+  "input": {
+    "mappings": {
+      "left": ["KEY_LEFT", "KEY_A", "PAD_LEFT"],
+      "right": ["KEY_RIGHT", "KEY_D", "PAD_RIGHT"],
+      "up": ["KEY_UP", "KEY_W", "PAD_UP"],
+      "down": ["KEY_DOWN", "KEY_S", "PAD_DOWN"],
+      "pause": ["KEY_ESCAPE", "KEY_P", "PAD_START"]
+    }
+  },
+  "fonts": ["fonts/rite.json", "fonts/rite-large.json"],
+  "audio": {
+    "enabled": true,
+    "sfx": "sfx.json",
+    "music": "music.json"
+  },
+  "code": "dist/main.js",
+  "maps": ["arena.json"],
+  "cartFormat": 2
+}

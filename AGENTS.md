@@ -183,6 +183,21 @@ When adding or changing a function in a namespace (or a new namespace):
   `node packages/sdk/scripts/build-shell-text.js`: the editor holds a copy of the
   page (`packages/editor/src/shell_text.ts`), and an SDK test checks it.
 
+## Licenses of the examples
+
+Code is MIT everywhere. The art, maps and sound listed in `examples/LICENSE.md` are
+CC BY-NC 4.0; all others, and everything in
+`packages/sdk/templates/`, are MIT.
+
+- When a listed game gets a new art, map or sound file, or its cover, add the file to its row
+  and to its `assets/LICENSE.txt`.
+- When Cinderdeep, Gravebell or Lamplighter gets redrawn art, add its row (only the files that
+  are new, and the version they ship in) and an `assets/LICENSE.txt` like Ritekeeper's, in the
+  same PR. An export leaves out a license file beside `cart.json`, but ships what is in `assets/`.
+- `hello_world`, `touch_demo`, `synth_demo` and `spritemark` stay MIT.
+- Never copy a listed file into a template, a test fixture or another example.
+  Lamplighter's `palette.hex` is also the template's, so it stays MIT.
+
 ## Licenses in exports
 
 Every copy of the player carries `packages/sdk/templates/NOTICES.txt`: the licenses

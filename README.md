@@ -259,6 +259,7 @@ The `examples/` directory contains playable demo carts:
 | `hello_world` | Minimal starter — prints text on screen               |
 | `cinderdeep`  | Brogue-style roguelike: monsters, items, sight        |
 | `gravebell`   | Top-down adventure on a map of rooms, each a screen   |
+| `ritekeeper`  | Survivors-like: hold a seal for ten minutes           |
 | `spritemark`  | Bunnymark-style sprite benchmark (SOA data layout)    |
 | `synth_demo`  | Procedural sound synthesis with the synth API         |
 | `touch_demo`  | Multi-touch input — finger trails and taps            |
@@ -297,7 +298,10 @@ ctest --output-on-failure
 
 ## License
 
-This project is licensed under the terms of the [MIT License](LICENSE).
+This project is licensed under the terms of the [MIT License](LICENSE), except for the art, maps
+and sound of some example games, which are under
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) and may not be used
+commercially. [examples/LICENSE.md](examples/LICENSE.md) lists those files.
 
 The player holds QuickJS-NG and SDL. Their licenses, with dithr's, are in
 [NOTICES.txt](packages/sdk/templates/NOTICES.txt), which goes with every copy of the
