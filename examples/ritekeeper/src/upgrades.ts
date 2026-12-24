@@ -40,6 +40,8 @@ interface Upgrade {
     weapon: boolean;
     /** What each level gives, as its card says it. */
     gives: string[];
+    /** What a weapon does when it is golden, which is one level more. */
+    golden?: string;
 }
 
 /** What each level of a charm adds: a share, but for the heartwood, which adds health. */
@@ -49,6 +51,9 @@ const LENS = 0.15;
 const BOOTS = 0.08;
 const LODESTONE = 0.4;
 const HEARTWOOD = 20;
+/** What each blessing adds to the damage, as a share, and how much it heals. */
+const BLESSING = 0.1;
+const BLESSING_HEALS = 40;
 
 export const UPGRADES: Record<UpgradeId, Upgrade> = {
     lantern: {
@@ -62,6 +67,7 @@ export const UPGRADES: Record<UpgradeId, Upgrade> = {
             'Swings as wide behind you as in front',
             'Swings faster and hits harder',
         ],
+        golden: 'Swings all round you, wider and harder',
     },
     embers: {
         name: 'Embers',
@@ -74,6 +80,7 @@ export const UPGRADES: Record<UpgradeId, Upgrade> = {
             'Sparks fly through a monster and hit the next',
             'Two more sparks',
         ],
+        golden: 'Eight sparks, each through three monsters',
     },
     wisps: {
         name: 'Wisps',
@@ -86,6 +93,7 @@ export const UPGRADES: Record<UpgradeId, Upgrade> = {
             'Wisps circle wider and faster',
             'Two more wisps',
         ],
+        golden: 'Nine wisps that burn twice as hard',
     },
     thorns: {
         name: 'Thorns',
@@ -98,6 +106,7 @@ export const UPGRADES: Record<UpgradeId, Upgrade> = {
             'One more line, the other way',
             'Three lines fan out at the monster',
         ],
+        golden: 'Spikes break out all round you',
     },
     bell: {
         name: 'Bell',
@@ -110,6 +119,7 @@ export const UPGRADES: Record<UpgradeId, Upgrade> = {
             'The bell rings more often',
             'It rings twice in a row',
         ],
+        golden: 'Rings three times, much further and harder',
     },
     oil: {
         name: 'Oil',
@@ -122,6 +132,7 @@ export const UPGRADES: Record<UpgradeId, Upgrade> = {
             'One more flask',
             'The pools burn much longer',
         ],
+        golden: 'Three flasks, and pools of a great fire',
     },
     flint: {
         name: 'Flint',
@@ -173,10 +184,12 @@ const HEALS = 20;
 /** What the keeper has, in the order it was taken, and the level of each. */
 export let owned: UpgradeId[] = [];
 let levels: Partial<Record<UpgradeId, number>> = {};
+let blessings = 0;
 
 export function resetUpgrades(): void {
     owned = [];
     levels = {};
+    blessings = 0;
     take('lantern');
 }
 
@@ -185,12 +198,25 @@ export function levelOf(id: UpgradeId): number {
     return levels[id] ?? 0;
 }
 
-/** An upgrade on offer, or the healing that stands in when too few are left. */
-export type Offer = UpgradeId | 'heal';
+/** Whether a weapon is golden. */
+export function isGolden(id: UpgradeId): boolean {
+    return levelOf(id) > UPGRADES[id].gives.length;
+}
+
+/**
+ * An upgrade on offer, or the healing that stands in when too few are left. When the keeper has all they
+ * can, their weapons become golden, and then there is always one more blessing.
+ */
+export type Offer = UpgradeId | 'heal' | 'blessing';
 
 export function take(offer: Offer): void {
     if (offer === 'heal') {
         heal(HEALS);
+        return;
+    }
+    if (offer === 'blessing') {
+        blessings++;
+        heal(BLESSING_HEALS);
         return;
     }
     if (!owned.includes(offer)) owned.push(offer);
@@ -198,9 +224,10 @@ export function take(offer: Offer): void {
     if (offer === 'heartwood') heal(HEARTWOOD);
 }
 
-/** Draw different upgrades that the keeper can take now. With none left, only the healing. */
+/** Draw different upgrades that the keeper can take now. */
 export function drawOffers(): Offer[] {
     const left = ALL.filter(canTake);
+    if (left.length === 0) return drawGolden();
     const offers: Offer[] = [];
     while (offers.length < OFFERS && left.length > 0) {
         const weights = left.map((id) => (levelOf(id) > 0 ? OWNED_WEIGHT : 1));
@@ -216,9 +243,15 @@ export function drawOffers(): Offer[] {
     return offers;
 }
 
-/** Whether there is an upgrade that the keeper can still take. */
-export function upgradesLeft(): boolean {
-    return ALL.some(canTake);
+/** Draw weapons to make golden. With too few left there is a blessing too. */
+function drawGolden(): Offer[] {
+    const left = owned.filter((id) => UPGRADES[id].weapon && !isGolden(id));
+    const offers: Offer[] = [];
+    while (offers.length < OFFERS && left.length > 0) {
+        offers.push(...left.splice(math.rndInt(left.length), 1));
+    }
+    if (offers.length < OFFERS) offers.push('blessing');
+    return offers;
 }
 
 function canTake(id: UpgradeId): boolean {
@@ -234,13 +267,20 @@ export function describe(offer: Offer): {
     level: number;
     most: number;
     text: string;
+    golden: boolean;
 } {
+    const none = { icon: ICON_HEAL, level: 0, most: 0 };
     if (offer === 'heal') {
-        return { name: 'Rest', icon: ICON_HEAL, level: 0, most: 0, text: `Heals ${HEALS} health` };
+        return { ...none, name: 'Rest', text: `Heals ${HEALS} health`, golden: false };
     }
-    const { name, icon, gives } = UPGRADES[offer];
+    if (offer === 'blessing') {
+        const text = `All weapons do 10% more damage, and heals ${BLESSING_HEALS}`;
+        return { ...none, name: 'Blessing', text, golden: true };
+    }
+    const { name, icon, gives, golden } = UPGRADES[offer];
     const level = levelOf(offer) + 1;
-    return { name, icon, level, most: gives.length, text: gives[level - 1] };
+    const most = gives.length;
+    return { name, icon, level, most, text: gives[level - 1] ?? golden, golden: level > most };
 }
 
 /** How much more often weapons strike, and how much further they reach. */
@@ -264,5 +304,8 @@ export function pullTimes(): number {
 
 /** The damage of a hit: up to a half more than a weapon's least, and what the charms add. */
 export function hitFor(damage: number): number {
-    return math.flr((damage + math.rndInt(damage / 2)) * (1 + FLINT * levelOf('flint')) + 0.5);
+    return math.flr(
+        (damage + math.rndInt(damage / 2)) * (1 + FLINT * levelOf('flint') + BLESSING * blessings) +
+            0.5,
+    );
 }

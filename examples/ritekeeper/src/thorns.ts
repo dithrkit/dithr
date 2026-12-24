@@ -16,6 +16,7 @@ const LEVELS = [
     { long: 13, damage: 24, lines: [0] },
     { long: 13, damage: 24, lines: [0, 180] },
     { long: 13, damage: 24, lines: [-22, 0, 22, 180] },
+    { long: 15, damage: 34, lines: [0, 45, 90, 135, 180, 225, 270, 315] },
 ];
 const EVERY = 2.2;
 /** Pixels from one spike to the next, seconds from one to the next, and half the width of what each hits. */

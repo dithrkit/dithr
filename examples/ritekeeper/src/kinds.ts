@@ -145,7 +145,7 @@ export const BOSS: Kind = {
     walk: NONE,
     death: NONE,
     boss: true,
-    health: 7000,
+    health: 10000,
     damage: 0,
     speed: 0,
     size: 44,

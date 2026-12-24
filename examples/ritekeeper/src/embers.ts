@@ -13,6 +13,7 @@ const LEVELS = [
     { sparks: 2, damage: 16, through: 0 },
     { sparks: 2, damage: 16, through: 1 },
     { sparks: 4, damage: 16, through: 1 },
+    { sparks: 8, damage: 20, through: 3 },
 ];
 const EVERY = 0.9;
 /** Pixels a second, seconds a spark flies, and half its width. */

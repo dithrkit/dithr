@@ -1,7 +1,7 @@
 // The shade of the stag. It rises when the last rune lights and holds the seal open, and when it falls
 // the seal can be shut. It charges, raises rings of spikes, and calls walkers, and shows each before it
 // comes. With half its health gone it also pulls the keeper in, and then burns all that is near it, and
-// it calls brutes, which climb out of the ground round it.
+// its fire hunts the keeper (see ghostfire.ts). Then more brutes come, out of the ground round it.
 //
 // To the weapons it is one of the crowd, so they hit it like any other. How it moves and looks is here.
 
@@ -18,8 +18,16 @@ import {
 } from './arena';
 import { addClimber, addMonster, banish, crowd, makeMonster, type Monster } from './crowd';
 import { rise } from './effects';
+import {
+    drawGhostfire,
+    drawGhostfireMarks,
+    queueFlame,
+    resetGhostfire,
+    startGhostfire,
+    updateGhostfire,
+} from './ghostfire';
 import { hurtKeeper, keeper } from './keeper';
-import { BOSS, BRUTES, WALKERS } from './kinds';
+import { BOSS, BRUTES, HURLERS, WALKERS } from './kinds';
 import { run } from './run';
 import {
     BLUES,
@@ -29,8 +37,6 @@ import {
     COL_SHADOW,
     COL_SHADE,
     COL_VIOLET,
-    FLAME_FRAMES,
-    FLAMES,
     lastFrame,
     loopFrame,
     STAG,
@@ -61,15 +67,15 @@ const LAND_SHAKE = 6;
 const ROAR_SHAKE = 2.5;
 
 /** Seconds from one attack to the next. The second number of a pair is for when it has lost half its health. */
-const BETWEEN = [1.4, 0.85];
+const BETWEEN = [1.2, 0.7];
 /** Seconds more before the first of them. */
 const FIRST_WAIT = 1;
 /** When the keeper is further away than this, it only charges, until it is near again. */
 const FAR = 240;
 /** The order of its attacks, and the one when it has lost half its health. */
 const ATTACKS: Act[][] = [
-    ['aim', 'rear', 'aim', 'call', 'rear'],
-    ['pull', 'call', 'aim', 'rear', 'pull', 'aim'],
+    ['aim', 'call', 'rear', 'aim', 'rear'],
+    ['hunt', 'pull', 'call', 'aim', 'hunt', 'rear'],
 ];
 const PROWL_SPEED = 38;
 /** How near it walks, how near it hurts, and what that costs. */
@@ -87,7 +93,7 @@ const LANE = 17;
 const CHARGE_HITS = 22;
 const CHARGE_DAMAGE = 25;
 /** How often it charges in a row. */
-const CHARGES = [1, 2];
+const CHARGES = [2, 3];
 
 /** Seconds it rears up before its hooves come down, and until it goes on. */
 const REAR = 0.8;
@@ -124,12 +130,15 @@ const BOLT_TIME = 1.7;
 const BOLT_HITS = 9;
 const BOLT_DAMAGE = 15;
 
-/** Seconds a call lasts, when they come, and how many walkers and brutes do. */
+/** Seconds it stands while it sends its fire after the keeper. The fire burns on while it goes on. */
+const HUNT = 0.9;
+
+/** Seconds a call lasts, when they come, and how many of each do. */
 const CALL = 1.1;
 const COME_AT = 0.6;
 const CALLED = [
-    { walkers: 12, brutes: 0 },
-    { walkers: 8, brutes: 4 },
+    { walkers: 8, hurlers: 3, brutes: 2 },
+    { walkers: 8, hurlers: 3, brutes: 4 },
 ];
 /** How far from it the brutes come out, and how many there are at most. */
 const COME_OUT = 74;
@@ -141,7 +150,7 @@ const ENOUGH = 34;
 const BANISHES = 0.7;
 const LIGHT_SPEED = 420;
 
-type Act = 'rise' | 'prowl' | 'aim' | 'charge' | 'rear' | 'call' | 'pull' | 'fall';
+type Act = 'rise' | 'prowl' | 'aim' | 'charge' | 'rear' | 'call' | 'pull' | 'hunt' | 'fall';
 
 /** What it does, and since when. `one` is it in the crowd. */
 const boss = {
@@ -193,6 +202,7 @@ function quench(): void {
     rings = [];
     bolts = [];
     fire.clock = Infinity;
+    resetGhostfire();
 }
 
 /** Whether it is there, or has fallen. */
@@ -295,6 +305,7 @@ export function updateBoss(dt: number): void {
     boss.glints -= dt;
     updateRings(dt);
     updateBolts(dt);
+    updateGhostfire(dt);
     fire.clock += dt;
 
     const dx = keeper.x - one.x;
@@ -326,6 +337,8 @@ export function updateBoss(dt: number): void {
         if (boss.clock >= CALL) start('prowl');
     } else if (boss.act === 'pull') {
         pull(one, dt, dx, dy, near);
+    } else if (boss.act === 'hunt') {
+        if (boss.clock >= HUNT) start('prowl');
     }
 }
 
@@ -385,6 +398,7 @@ function attack(far: number): void {
     if (act === 'call' && crowd.length > ENOUGH) act = 'aim';
     if (act === 'aim') boss.charges = CHARGES[stage()];
     if (act === 'rear') raiseRings();
+    if (act === 'hunt') startGhostfire();
     start(act);
     if (act === 'pull') play('pull');
     else if (act !== 'call') play('warning');
@@ -451,8 +465,9 @@ function callOthers(): void {
     play('roar');
     const { one } = boss;
     if (!one) return;
-    const { walkers, brutes } = CALLED[stage()];
+    const { walkers, hurlers, brutes } = CALLED[stage()];
     for (let i = 0; i < walkers; i++) addMonster(WALKERS);
+    for (let i = 0; i < hurlers; i++) addMonster(HURLERS);
     const there = crowd.filter(({ kind }) => kind === BRUTES).length;
     const first = math.rnd(1);
     for (let i = 0; i < math.min(brutes, BRUTES_MOST - there); i++) {
@@ -500,6 +515,8 @@ export function drawBossMarks(): void {
         drawRing(x, y, radius - SPIKE_HITS, COL_RED);
     }
 
+    drawGhostfireMarks();
+
     if (act === 'aim') {
         const way = { x: boss.wayX, y: boss.wayY };
         drawLane(one, way, CHARGE_LONG, LANE, clock / AIMS[stage()]);
@@ -543,7 +560,7 @@ function frameNow(): number {
     if (act === 'aim') return LOWERED;
     if (act === 'charge') return loopFrame(GALLOP, clock);
     if (act === 'rear') return clock < REAR ? REARS : COMES_DOWN;
-    if (act === 'call') return CALLS;
+    if (act === 'call' || act === 'hunt') return CALLS;
     if (act === 'pull') return clock < PULL ? REARS : COMES_DOWN;
     if (act === 'fall') return clock < PIECES.count * PIECES.time ? lastFrame(PIECES, clock) : -1;
     // Not by `clock`, which begins below 0 before the first attack
@@ -587,6 +604,7 @@ export function drawBoss(): void {
         }
     }
 
+    drawGhostfire();
     for (const bolt of bolts) queueFlame(bolt.x, bolt.y, 2, bolt.clock);
     if (fire.clock >= FIRE_STANDS) return;
     for (let i = 0; i < FIRE_FLAMES; i++) {
@@ -598,13 +616,6 @@ export function drawBoss(): void {
         const y = fire.y + (Math.sin(at) * far * (FIRE_FAR - 8)) / SLANT;
         queueFlame(x, y + 2, i % 3 === 0 ? 0 : 1, fire.clock + i * 0.13);
     }
-}
-
-/** Queue a blue flame of a size in FLAMES, by the middle of its foot. */
-function queueFlame(x: number, y: number, size: number, clock: number): void {
-    const { sx, sy, w, h } = FLAMES[size];
-    const from = sx + (math.flr(clock / 0.06) % FLAME_FRAMES) * w;
-    gfx.dlSspr(math.flr(y), from, sy, w, h, math.flr(x) - w / 2, math.flr(y) - h + 3, w, h);
 }
 
 /** Seconds from one glint to the next, and how long each is: weapons hit it nearly all the time. */

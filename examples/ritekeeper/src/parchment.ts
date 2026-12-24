@@ -1,16 +1,29 @@
 // Old paper to write on: the pages of the upgrades, and the scroll at the end of a run.
 
-import { COL_EMBER, COL_FLAME, COL_INK, PAGE, PAPER, PAPERS, ROLL } from './sheet';
+import {
+    COL_CREAM,
+    COL_EMBER,
+    COL_FLAME,
+    COL_INK,
+    COL_ORANGE,
+    PAGE,
+    PAPER,
+    PAPERS,
+    ROLL,
+} from './sheet';
+
+/** The colours of gold for those of paper. */
+const GOLD = [COL_EMBER, COL_ORANGE, COL_FLAME, COL_CREAM];
 
 /**
  * Draw a page of a spell book. Its circle is in the ink `col`, and a `lit` page has a bright line
- * round its edge.
+ * round its edge. A `golden` one is of gold in place of paper.
  */
-export function drawPage(x: number, y: number, col: number, lit: boolean): void {
+export function drawPage(x: number, y: number, col: number, lit: boolean, golden: boolean): void {
     const { sx, sy, w, h } = PAGE;
     if (lit) {
         // The page in one colour, a pixel to each side and below it
-        for (const paper of PAPERS) gfx.pal(paper, COL_FLAME);
+        for (const paper of PAPERS) gfx.pal(paper, golden ? COL_CREAM : COL_FLAME);
         for (const [dx, dy] of [
             [-1, 0],
             [1, 0],
@@ -21,6 +34,7 @@ export function drawPage(x: number, y: number, col: number, lit: boolean): void 
         }
         gfx.pal();
     }
+    if (golden) PAPERS.forEach((paper, i) => gfx.pal(paper, GOLD[i]));
     gfx.pal(COL_EMBER, col);
     gfx.sspr(sx, sy, w, h, x, y, w, h);
     gfx.pal();

@@ -14,6 +14,7 @@ const LEVELS = [
     { radius: 78, damage: 14, every: 4, rings: 1 },
     { radius: 78, damage: 14, every: 2.8, rings: 1 },
     { radius: 78, damage: 14, every: 2.8, rings: 2 },
+    { radius: 100, damage: 28, every: 2.8, rings: 3 },
 ];
 /** Seconds a ring takes to its end, and from one to the next in a row. */
 const SPREADS = 0.4;

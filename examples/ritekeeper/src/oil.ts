@@ -14,6 +14,7 @@ const LEVELS = [
     { flasks: 1, radius: 30, damage: 9, burns: 3 },
     { flasks: 2, radius: 30, damage: 9, burns: 3 },
     { flasks: 2, radius: 30, damage: 9, burns: 5.5 },
+    { flasks: 3, radius: 42, damage: 14, burns: 5.5 },
 ];
 const EVERY = 3.4;
 /** A flask goes to any monster that is so far away, so the pool burns those who are still to come. */

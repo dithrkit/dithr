@@ -25,7 +25,7 @@ import {
     PIECES,
     RUNES,
 } from './sheet';
-import { levelOf, owned, SLOTS, UPGRADES, type UpgradeId } from './upgrades';
+import { isGolden, levelOf, owned, SLOTS, UPGRADES, type UpgradeId } from './upgrades';
 
 export function drawHud(): void {
     const right = view.w - 1;
@@ -108,6 +108,7 @@ function drawSlots(left: number, top: number, room: boolean): void {
             gfx.rectfill(x + 1, y + 1, x + SLOT_W - 2, y + SLOT_W - 2, COL_EMPTY);
             gfx.line(x + 1, y + 1, x + SLOT_W - 2, y + 1, COL_STONE_DARK);
             gfx.spr(UPGRADES[id].icon, x + 1, y + 1);
+            if (isGolden(id)) gfx.rect(x, y, x + SLOT_W - 1, y + SLOT_W - 1, COL_FLAME);
             drawPips(x + 2, y + SLOT_W, levelOf(id), UPGRADES[id].gives.length);
         }
     }

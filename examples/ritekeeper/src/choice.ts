@@ -45,16 +45,14 @@ export function updateChoice(dt: number): void {
         offers = drawOffers();
         clock = 0;
         ready = false;
-        // With nothing to choose from, there is no need to ask
-        if (offers.length === 1) choose(offers[0]);
         return;
     }
     clock += dt;
 }
 
 function choose(offer: Offer): void {
+    play(describe(offer).golden ? 'treasure' : 'take');
     take(offer);
-    play('take');
     offers = [];
     // The levels come first
     if (run.picks > 0) run.picks--;
@@ -121,13 +119,13 @@ const INKS = {
 
 /** Draw an offer as a page of a spell book. The one that would be chosen is lifted, and its circle glows. */
 function drawCard(offer: Offer, { x, y, w }: DithrRect, lit: boolean): void {
-    const { name, icon, level, most, text } = describe(offer);
-    const [ink, glow] =
-        INKS[offer === 'heal' ? 'heal' : UPGRADES[offer].weapon ? 'weapon' : 'charm'];
+    const { name, icon, level, most, text, golden } = describe(offer);
+    const isHeal = offer === 'heal' || offer === 'blessing';
+    const [ink, glow] = INKS[isHeal ? 'heal' : UPGRADES[offer].weapon ? 'weapon' : 'charm'];
     const top = lit ? y - 4 : y;
     const mid = x + w / 2;
     // The fight stands still, so the choice has the only thing that moves
-    drawPage(x, top, lit && math.flr(clock * 3) % 2 === 0 ? glow : ink, lit);
+    drawPage(x, top, lit && math.flr(clock * 3) % 2 === 0 ? glow : ink, lit, golden);
     gfx.spr(icon, x + PAGE_ICON.x - 8, top + PAGE_ICON.y - 8);
 
     riteLetters();
@@ -135,7 +133,7 @@ function drawCard(offer: Offer, { x, y, w }: DithrRect, lit: boolean): void {
     plainLetters();
     gfx.font('sm', 'mavee');
     if (most > 0) {
-        write(level === 1 ? 'New' : `Level ${level}`, mid, top + 97);
+        write(golden ? 'Golden' : level === 1 ? 'New' : `Level ${level}`, mid, top + 97);
         const pips = most * 3 - 1;
         drawPips(math.flr(mid - pips / 2), top + 108, level, most, ink, COL_PAPER_DARK);
     }

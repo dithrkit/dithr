@@ -112,7 +112,7 @@ import {
     updateSurge,
 } from './surge';
 import { drawThorns, resetThorns, updateThorns } from './thorns';
-import { resetUpgrades, upgradesLeft } from './upgrades';
+import { resetUpgrades } from './upgrades';
 import { drawWispLight, drawWisps, resetWisps, updateWisps } from './wisps';
 
 /** Seconds after a run was lost before its words come. After one that was won the seal is shut first. */
@@ -385,8 +385,7 @@ export function _draw(): void {
 
     cam.reset();
     if (!end) drawChestMarks(clock);
-    // With only the healing left there is nothing to ask
-    if (!end && isChoosing() && upgradesLeft()) {
+    if (!end && isChoosing()) {
         // What the keeper has stays bright, as it matters for the choice
         dimPicture();
         drawHud();

@@ -4,8 +4,8 @@ import { forNear, strike } from './crowd';
 import { fillEllipse, SLANT } from './arena';
 import { keeper } from './keeper';
 import { run } from './run';
-import { COL_MOSS, loopFrame, WISP } from './sheet';
-import { hitFor, levelOf, rateTimes, reachTimes } from './upgrades';
+import { COL_FLAME, COL_MOSS, loopFrame, WISP } from './sheet';
+import { hitFor, isGolden, levelOf, rateTimes, reachTimes } from './upgrades';
 
 /** At each level: how many, their damage, how far from the keeper, and turns a second. */
 const LEVELS = [
@@ -14,6 +14,7 @@ const LEVELS = [
     { count: 3, damage: 10, radius: 34, turns: 0.45 },
     { count: 3, damage: 10, radius: 44, turns: 0.6 },
     { count: 5, damage: 10, radius: 44, turns: 0.6 },
+    { count: 9, damage: 20, radius: 50, turns: 0.75 },
 ];
 /** Half the width of a wisp, and how high over the ground it floats. */
 const SIZE = 5;
@@ -57,8 +58,9 @@ export function updateWisps(dt: number): void {
 
 /** Their light on the ground. */
 export function drawWispLight(): void {
+    const col = isGolden('wisps') ? COL_FLAME : COL_MOSS;
     gfx.fillp(0xa5a5);
-    for (const { x, y } of places()) fillEllipse(x, y, 8, 4, COL_MOSS);
+    for (const { x, y } of places()) fillEllipse(x, y, 8, 4, col);
     gfx.fillp(0);
 }
 

@@ -7,9 +7,10 @@
 - **Ritekeeper, an example in the manner of Vampire Survivors.** You hold a seal in a dark
   forest for ten minutes while monsters come at you, up to 230 at a time. Your lantern swings by
   itself, and all you do is walk. Orbs give levels, and each level offers three spells to pick
-  one from: five more weapons and six charms, of which a run holds four each. At ten minutes a
-  light burns every monster away, the seal opens and the shade of the stag climbs out. When it
-  falls, the seal shuts and breaks, and the rite is done. The game is 480×270 in `expand` mode,
+  one from: five more weapons and six charms, of which a run holds four each. Once all of them are
+  full, the weapons can turn golden. At ten minutes a light burns every monster away, the seal
+  opens and the shade of the stag climbs out. When it falls, the seal shuts and breaks, and the
+  rite is done. The game is 480×270 in `expand` mode,
   so a wide window or a phone shows more of the forest, and it plays with keys, a gamepad or
   touch. Its game logic runs in `_fixedUpdate`, its menus are made with `uikit` in a theme of ink
   and parchment with a black-letter font of its own, and `cart.save` keeps the best run, the

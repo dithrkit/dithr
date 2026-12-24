@@ -5,7 +5,7 @@ import { SLANT } from './arena';
 import { forNear, strike } from './crowd';
 import { keeper } from './keeper';
 import { COL_CREAM, COL_EMBER, COL_FLAME, COL_ORANGE } from './sheet';
-import { hitFor, levelOf, rateTimes, reachTimes } from './upgrades';
+import { hitFor, isGolden, levelOf, rateTimes, reachTimes } from './upgrades';
 import { play } from './sound';
 
 /** What the swing does at each level: seconds to the next, half its width, and its damage. */
@@ -15,6 +15,8 @@ const LEVELS = [
     { every: 1, front: 52, back: 38, damage: 16 },
     { every: 1, front: 52, back: 52, damage: 16 },
     { every: 0.75, front: 52, back: 52, damage: 22 },
+    // Golden: each sweep goes all round
+    { every: 0.75, front: 62, back: 62, damage: 34 },
 ];
 /** How long a sweep is seen, when in it the hit comes, and when the one behind the keeper starts. */
 const SEEN = 0.35;
@@ -74,7 +76,7 @@ function hitAll(sweep: Sweep): void {
     forNear(keeper.x, keeper.y, sweep.radius, (one) => {
         const dx = one.x - keeper.x;
         const dy = one.y - keeper.y;
-        if (dx * side < -BEHIND) return;
+        if (dx * side < -BEHIND && !isGolden('lantern')) return;
         const push = PUSH / math.max(one.far, 1);
         strike(one, hitFor(damage), dx * push, dy * push);
     });
@@ -86,6 +88,12 @@ const HEAT: [col: number, from: number][] = [
     [COL_ORANGE, 0.2],
     [COL_FLAME, 0.45],
     [COL_CREAM, 0.72],
+];
+/** The same when it is golden. */
+const GOLDEN_HEAT: typeof HEAT = [
+    [COL_ORANGE, -Infinity],
+    [COL_FLAME, 0.1],
+    [COL_CREAM, 0.4],
 ];
 /** Degrees a sweep turns, and into how many pieces it is cut to draw it. */
 const TURN = 250;
@@ -113,7 +121,7 @@ function drawSweep({ side: way, radius }: Sweep, clock: number): void {
     const midX = math.flr(keeper.x);
     const midY = math.flr(keeper.y) - 7;
     const side = swing.left ? -way : way;
-    for (const [col, from] of HEAT) {
+    for (const [col, from] of isGolden('lantern') ? GOLDEN_HEAT : HEAT) {
         let before: number[] | undefined;
         for (let i = 0; i <= PIECES; i++) {
             const part = i / PIECES;
