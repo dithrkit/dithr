@@ -3115,7 +3115,9 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
                   int32_t         dx,
                   int32_t         dy,
                   int32_t         dw,
-                  int32_t         dh)
+                  int32_t         dh,
+                  bool            flip_x,
+                  bool            flip_y)
 {
     dtr_sprite_sheet_t *sht;
 
@@ -3144,6 +3146,7 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
         int32_t        vis_y1;
         int64_t        step_x;
         int64_t        step_y;
+        int64_t        add_x;
         int32_t        fb_w;
         uint16_t       pat;
         const bool    *transp;
@@ -3168,6 +3171,8 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
         // Fixed-point 16.16 stepping, in 64 bits so a large source rectangle cannot overflow
         step_x = ((int64_t)sw << 16) / dw;
         step_y = ((int64_t)sh << 16) / dh;
+        // Flipped, a pixel takes what the one at the other end of its row or column would
+        add_x  = flip_x ? -step_x : step_x;
         fb_w   = gfx->width;
         pat    = gfx->fill_pattern;
         transp = gfx->transparent;
@@ -3181,7 +3186,7 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
             uint16_t row_pat;
             int64_t  x_acc;
 
-            row   = scr_y - dst_y0;
+            row   = flip_y ? (int32_t)(dst_y1 - scr_y) : scr_y - dst_y0;
             src_y = (int32_t)prv_clamp_i32((int64_t)sy + ((row * step_y) >> 16));
             if (src_y < 0 || src_y >= sht->height) {
                 continue;
@@ -3190,7 +3195,7 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
             src_row_ptr = sht->pixels + (ptrdiff_t)src_y * sht->width;
             dst_row     = &gfx->framebuffer[(ptrdiff_t)scr_y * fb_w];
             row_pat     = prv_row_pattern(pat, scr_y);
-            x_acc       = ((int64_t)vis_x0 - dst_x0) * step_x;
+            x_acc       = (flip_x ? dst_x1 - vis_x0 : (int64_t)vis_x0 - dst_x0) * step_x;
 
             for (int32_t scr_x = vis_x0; scr_x <= vis_x1; ++scr_x) {
                 int64_t src_x;
@@ -3205,7 +3210,7 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
                         }
                     }
                 }
-                x_acc += step_x;
+                x_acc += add_x;
             }
         }
     }
@@ -3229,7 +3234,8 @@ static void prv_nine_piece(dtr_graphics_t *gfx,
         dx > INT32_MAX || dy < INT32_MIN || dy > INT32_MAX) {
         return;
     }
-    dtr_gfx_sspr(gfx, (int32_t)sx, (int32_t)sy, sw, sh, (int32_t)dx, (int32_t)dy, dw, dh);
+    dtr_gfx_sspr(
+        gfx, (int32_t)sx, (int32_t)sy, sw, sh, (int32_t)dx, (int32_t)dy, dw, dh, false, false);
 }
 
 void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
@@ -3998,7 +4004,9 @@ void dtr_gfx_dl_sspr(dtr_graphics_t *gfx,
                      int32_t         dx,
                      int32_t         dy,
                      int32_t         dw,
-                     int32_t         dh)
+                     int32_t         dh,
+                     bool            flip_x,
+                     bool            flip_y)
 {
     dtr_draw_cmd_t *cmd;
 
@@ -4019,6 +4027,8 @@ void dtr_gfx_dl_sspr(dtr_graphics_t *gfx,
     cmd->u.sspr.dy = dy;
     cmd->u.sspr.dw = dw;
     cmd->u.sspr.dh = dh;
+    cmd->u.sspr.fx = flip_x;
+    cmd->u.sspr.fy = flip_y;
     ++gfx->draw_list.count;
 }
 
@@ -4218,7 +4228,9 @@ int32_t dtr_gfx_dl_end(dtr_graphics_t *gfx)
                              cmd->u.sspr.dx,
                              cmd->u.sspr.dy,
                              cmd->u.sspr.dw,
-                             cmd->u.sspr.dh);
+                             cmd->u.sspr.dh,
+                             cmd->u.sspr.fx,
+                             cmd->u.sspr.fy);
                 break;
             case DTR_DRAW_NINE_SLICE:
                 dtr_gfx_nine_slice(gfx,

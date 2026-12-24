@@ -272,18 +272,21 @@ gfx.font("xs");
 
 ### Sprites
 
-| Function    | Parameters                                       | Returns | Description                                                                                                                                                                                                                    |
-| ----------- | ------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `spr`       | `idx?, x?, y?, w?, h?, flipX?, flipY?`           | —       | Draw sprite. `w` and `h` are in tiles (default 1). `flipX`/`flipY` mirror the sprite                                                                                                                                           |
-| `sprBatch`  | `data, count?`                                   | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`. An `Int32Array` rounds what is put in it toward 0, so put in `math.flr(x)` where `x` can be less than 0. Draws what `spr` draws for each |
-| `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?`         | —       | Stretch-blit a region of the spritesheet. `sw`/`sh` default to 8                                                                                                                                                               |
-| `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`        | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched                                                                            |
-| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                 | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`), a point of the sprite. The default is its center                                                                                                           |
-| `sprAffine` | `idx?, x?, y?, originX?, originY?, rotX?, rotY?` | —       | Draw sprite with 2×2 affine transform. `rotX`/`rotY` = basis vectors (default identity)                                                                                                                                        |
+| Function    | Parameters                                               | Returns | Description                                                                                                                                                                                                                    |
+| ----------- | -------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `spr`       | `idx?, x?, y?, w?, h?, flipX?, flipY?`                   | —       | Draw sprite. `w` and `h` are in tiles (default 1). `flipX`/`flipY` mirror the sprite                                                                                                                                           |
+| `sprBatch`  | `data, count?`                                           | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`. An `Int32Array` rounds what is put in it toward 0, so put in `math.flr(x)` where `x` can be less than 0. Draws what `spr` draws for each |
+| `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?, flipX?, flipY?` | —       | Stretch-blit a region of the spritesheet. Each size defaults to 8. `flipX`/`flipY` mirror it in its place                                                                                                                      |
+| `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`                | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched                                                                            |
+| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                         | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`), a point of the sprite. The default is its center                                                                                                           |
+| `sprAffine` | `idx?, x?, y?, originX?, originY?, rotX?, rotY?`         | —       | Draw sprite with 2×2 affine transform. `rotX`/`rotY` = basis vectors (default identity)                                                                                                                                        |
 
 ```js
 // Draw a 2×1 tile sprite, flipped horizontally
 gfx.spr(8, player.x, player.y, 2, 1, player.facing < 0, false);
+
+// Draw the 96×88 part of the sheet at 0, 736 in its own size, facing the other way
+gfx.sspr(0, 736, 96, 88, boss.x, boss.y, 96, 88, true);
 ```
 
 ### Indexed tilemap
@@ -398,15 +401,15 @@ games).
 > the objects an object layer holds. Commands beyond this limit are not drawn,
 > and `dlEnd` says so once in the log and in the editor's console.
 
-| Function      | Parameters                                           | Returns | Description                               |
-| ------------- | ---------------------------------------------------- | ------- | ----------------------------------------- |
-| `dlBegin`     |                                                      | —       | Start recording draw commands             |
-| `dlEnd`       |                                                      | —       | Sort by layer, flush all draws, and clear |
-| `dlSpr`       | `layer, idx, x, y, w?, h?, flipX?, flipY?`           | —       | Queue a sprite draw at the given layer    |
-| `dlSspr`      | `layer, sx, sy, sw, sh, dx, dy, dw, dh`              | —       | Queue a stretch-blit at the given layer   |
-| `dlNineSlice` | `layer, sx, sy, sw, sh, dx, dy, dw, dh, border?`     | —       | Queue a nine-slice draw (see `nineSlice`) |
-| `dlSprRot`    | `layer, idx, x, y, angle?, cx?, cy?`                 | —       | Queue a rotated sprite draw               |
-| `dlSprAffine` | `layer, idx, x, y, originX?, originY?, rotX?, rotY?` | —       | Queue an affine sprite draw               |
+| Function      | Parameters                                              | Returns | Description                               |
+| ------------- | ------------------------------------------------------- | ------- | ----------------------------------------- |
+| `dlBegin`     |                                                         | —       | Start recording draw commands             |
+| `dlEnd`       |                                                         | —       | Sort by layer, flush all draws, and clear |
+| `dlSpr`       | `layer, idx, x, y, w?, h?, flipX?, flipY?`              | —       | Queue a sprite draw at the given layer    |
+| `dlSspr`      | `layer, sx, sy, sw, sh, dx, dy, dw, dh, flipX?, flipY?` | —       | Queue a stretch-blit at the given layer   |
+| `dlNineSlice` | `layer, sx, sy, sw, sh, dx, dy, dw, dh, border?`        | —       | Queue a nine-slice draw (see `nineSlice`) |
+| `dlSprRot`    | `layer, idx, x, y, angle?, cx?, cy?`                    | —       | Queue a rotated sprite draw               |
+| `dlSprAffine` | `layer, idx, x, y, originX?, originY?, rotX?, rotY?`    | —       | Queue an affine sprite draw               |
 
 ---
 

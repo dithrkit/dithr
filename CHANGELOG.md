@@ -18,6 +18,9 @@
 - **Covers in the cartridge selector.** The project's GitHub Pages site shows a picture of
   each game above its title. It is the game's label art, and every example has some now. A page
   of your own that lists several carts can give each a `cover`, the address of a picture.
+- **`gfx.sspr` and `gfx.dlSspr` can flip.** Both take `flipX` and `flipY` as their last
+  arguments, as `gfx.spr` does, and mirror the picture in its place. A creature larger than a sprite
+  needs to be on the sheet only once: the stag in Ritekeeper takes 176 rows of its sheet, not 264.
 
 ### Changed
 

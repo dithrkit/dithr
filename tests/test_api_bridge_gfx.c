@@ -282,6 +282,42 @@ static void test_gfx_print_place(void)
     DTR_PASS();
 }
 
+/** sspr and dlSspr take flipX and flipY last, and draw a sprite then as spr does */
+static void test_gfx_sspr_flips_like_spr(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    prv_eval_void(tc,
+                  "gfx.sheetCreate(16, 16, 8, 8);"
+                  "for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++)"
+                  "  gfx.sset(8 + x, y, 1 + x + 8 * y);"
+                  "function picture(draw) {"
+                  "  gfx.cls(0); draw();"
+                  "  let seen = '';"
+                  "  for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++)"
+                  "    seen += gfx.pget(i, j) + ',';"
+                  "  return seen;"
+                  "}"
+                  "function same(...flips) {"
+                  "  const want = picture(() => gfx.spr(1, 3, 4, 1, 1, ...flips));"
+                  "  const now = picture(() => gfx.sspr(8, 0, 8, 8, 3, 4, 8, 8, ...flips));"
+                  "  const listed = picture(() => {"
+                  "    gfx.dlBegin(); gfx.dlSspr(0, 8, 0, 8, 8, 3, 4, 8, 8, ...flips); gfx.dlEnd();"
+                  "  });"
+                  "  return now === want && listed === want;"
+                  "}");
+    DTR_ASSERT(prv_eval_bool(tc, "same()"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(true)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(false, true)"));
+    DTR_ASSERT(prv_eval_bool(tc, "same(true, true)"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "picture(() => gfx.spr(1, 3, 4)) !== "
+                             "picture(() => gfx.sspr(8, 0, 8, 8, 3, 4, 8, 8, true))"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 /** Every function rounds a place down: one toward 0 would draw -0.5 where it draws 0 */
 static void test_gfx_places_round_down(void)
 {
@@ -2400,6 +2436,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_circ);
     DTR_RUN_TEST(test_gfx_print);
     DTR_RUN_TEST(test_gfx_print_place);
+    DTR_RUN_TEST(test_gfx_sspr_flips_like_spr);
     DTR_RUN_TEST(test_gfx_places_round_down);
     DTR_RUN_TEST(test_spr_rot_points_along_its_angle);
     DTR_RUN_TEST(test_gfx_spr_rot_pivot);

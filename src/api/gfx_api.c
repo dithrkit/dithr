@@ -634,7 +634,9 @@ static JSValue js_gfx_sspr(JSContext *ctx, JSValueConst this_val, int argc, JSVa
                  dtr_api_opt_pixel(ctx, argc, argv, 4, 0),
                  dtr_api_opt_pixel(ctx, argc, argv, 5, 0),
                  dtr_api_opt_int(ctx, argc, argv, 6, 8),
-                 dtr_api_opt_int(ctx, argc, argv, 7, 8));
+                 dtr_api_opt_int(ctx, argc, argv, 7, 8),
+                 dtr_api_opt_int(ctx, argc, argv, 8, 0) != 0,
+                 dtr_api_opt_int(ctx, argc, argv, 9, 0) != 0);
     return JS_UNDEFINED;
 }
 
@@ -1043,7 +1045,9 @@ static JSValue js_gfx_dl_sspr(JSContext *ctx, JSValueConst this_val, int argc, J
                     dtr_api_opt_pixel(ctx, argc, argv, 5, 0),
                     dtr_api_opt_pixel(ctx, argc, argv, 6, 0),
                     dtr_api_opt_int(ctx, argc, argv, 7, 0),
-                    dtr_api_opt_int(ctx, argc, argv, 8, 0));
+                    dtr_api_opt_int(ctx, argc, argv, 8, 0),
+                    dtr_api_opt_int(ctx, argc, argv, 9, 0) != 0,
+                    dtr_api_opt_int(ctx, argc, argv, 10, 0) != 0);
     return JS_UNDEFINED;
 }
 
@@ -1500,7 +1504,7 @@ static const JSCFunctionListEntry js_gfx_funcs[] = {
     JS_CFUNC_DEF("dlBegin", 0, js_gfx_dl_begin),
     JS_CFUNC_DEF("dlEnd", 0, js_gfx_dl_end),
     JS_CFUNC_DEF("dlSpr", 8, js_gfx_dl_spr),
-    JS_CFUNC_DEF("dlSspr", 9, js_gfx_dl_sspr),
+    JS_CFUNC_DEF("dlSspr", 11, js_gfx_dl_sspr),
     JS_CFUNC_DEF("dlNineSlice", 10, js_gfx_dl_nine_slice),
     JS_CFUNC_DEF("dlSprRot", 7, js_gfx_dl_spr_rot),
     JS_CFUNC_DEF("dlSprAffine", 8, js_gfx_dl_spr_affine),

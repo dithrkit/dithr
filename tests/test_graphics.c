@@ -1192,12 +1192,12 @@ static void test_gfx_dl_overflow_sspr(void)
 
     dtr_gfx_dl_begin(gfx);
     for (int i = 0; i < CONSOLE_MAX_DRAW_CMDS; ++i) {
-        dtr_gfx_dl_sspr(gfx, 0, 0, 0, 1, 1, 0, 0, 1, 1);
+        dtr_gfx_dl_sspr(gfx, 0, 0, 0, 1, 1, 0, 0, 1, 1, false, false);
     }
     DTR_ASSERT_EQ_INT(gfx->draw_list.count, CONSOLE_MAX_DRAW_CMDS);
 
     // Overflow
-    dtr_gfx_dl_sspr(gfx, 0, 0, 0, 1, 1, 0, 0, 1, 1);
+    dtr_gfx_dl_sspr(gfx, 0, 0, 0, 1, 1, 0, 0, 1, 1, false, false);
     DTR_ASSERT_EQ_INT(gfx->draw_list.count, CONSOLE_MAX_DRAW_CMDS);
 
     gfx->draw_list.count = 0;
@@ -2982,7 +2982,7 @@ static void test_gfx_sspr_basic(void)
     gfx->sheet.count  = 1;
 
     // Copy 4x4 source region → 4x4 destination
-    dtr_gfx_sspr(gfx, 0, 0, 4, 4, 2, 2, 4, 4);
+    dtr_gfx_sspr(gfx, 0, 0, 4, 4, 2, 2, 4, 4, false, false);
 
     // Destination pixels should have colour 4
     for (int y = 2; y < 6; ++y) {
@@ -3005,7 +3005,7 @@ static void test_gfx_sspr_null_sheet(void)
     dtr_gfx_cls(gfx, 0);
 
     // Should not crash with no sheet
-    dtr_gfx_sspr(gfx, 0, 0, 4, 4, 0, 0, 4, 4);
+    dtr_gfx_sspr(gfx, 0, 0, 4, 4, 0, 0, 4, 4, false, false);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
@@ -3739,7 +3739,7 @@ static void test_gfx_sspr_scale_up(void)
     gfx->sheet.height = 8;
 
     // Scale 4x4 source → 8x8 destination at (0, 0)
-    dtr_gfx_sspr(gfx, 0, 0, 4, 4, 0, 0, 8, 8);
+    dtr_gfx_sspr(gfx, 0, 0, 4, 4, 0, 0, 8, 8, false, false);
 
     // All 8x8 destination pixels should be colour 6
     for (int y = 0; y < 8; ++y) {
@@ -3773,7 +3773,7 @@ static void test_gfx_sspr_scale_down(void)
     gfx->sheet.height = 8;
 
     // Scale 8x8 source → 4x4 destination at (2, 2)
-    dtr_gfx_sspr(gfx, 0, 0, 8, 8, 2, 2, 4, 4);
+    dtr_gfx_sspr(gfx, 0, 0, 8, 8, 2, 2, 4, 4, false, false);
 
     // All 4x4 destination pixels should be colour 9
     for (int y = 2; y < 6; ++y) {
@@ -3808,7 +3808,7 @@ static void test_gfx_sspr_clip(void)
     gfx->sheet.height = 8;
 
     // Destination extends 4 pixels past right edge — should not crash
-    dtr_gfx_sspr(gfx, 0, 0, 8, 8, TW - 4, 0, 8, 8);
+    dtr_gfx_sspr(gfx, 0, 0, 8, 8, TW - 4, 0, 8, 8, false, false);
 
     // Visible part: x = TW-4 .. TW-1
     for (int y = 0; y < 8; ++y) {
@@ -3842,11 +3842,11 @@ static void test_gfx_sspr_zero_dims(void)
     gfx->sheet.height = 8;
 
     // Zero source width — should be a no-op
-    dtr_gfx_sspr(gfx, 0, 0, 0, 4, 0, 0, 4, 4);
+    dtr_gfx_sspr(gfx, 0, 0, 0, 4, 0, 0, 4, 4, false, false);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 0);
 
     // Zero destination height — should be a no-op
-    dtr_gfx_sspr(gfx, 0, 0, 4, 4, 0, 0, 4, 0);
+    dtr_gfx_sspr(gfx, 0, 0, 4, 4, 0, 0, 4, 0, false, false);
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 0);
 
     gfx->sheet.pixels = NULL;
@@ -4270,7 +4270,7 @@ static void test_gfx_sspr_with_pattern(void)
     gfx->sheet.count  = 1;
 
     gfx->fill_pattern = 0x5A5A;
-    dtr_gfx_sspr(gfx, 0, 0, 8, 8, 0, 0, 8, 8);
+    dtr_gfx_sspr(gfx, 0, 0, 8, 8, 0, 0, 8, 8, false, false);
 
     drawn = 0;
     blank = 0;
@@ -4308,7 +4308,7 @@ static void test_gfx_sspr_with_camera(void)
     gfx->sheet.count  = 1;
 
     dtr_gfx_camera(gfx, 4, 4);
-    dtr_gfx_sspr(gfx, 0, 0, 8, 8, 0, 0, 8, 8);
+    dtr_gfx_sspr(gfx, 0, 0, 8, 8, 0, 0, 8, 8, false, false);
 
     // Drawn at screen (-4,-4) to (3,3); pixel at world (4,4)→screen (0,0)
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 4, 4), 11);
@@ -4339,7 +4339,7 @@ static void test_gfx_sspr_offscreen(void)
     gfx->sheet.rows   = 1;
     gfx->sheet.count  = 1;
 
-    dtr_gfx_sspr(gfx, 0, 0, 8, 8, -20, -20, 8, 8);
+    dtr_gfx_sspr(gfx, 0, 0, 8, 8, -20, -20, 8, 8, false, false);
 
     for (int32_t i = 0; i < TW * TH; ++i) {
         DTR_ASSERT_EQ_INT(gfx->framebuffer[i], 0);

@@ -279,9 +279,9 @@ export const KEEPER = { top: 608, w: 16, h: 32, cols: 64, views: 16 };
 
 /**
  * The stag's cells: their size, the top of the first row, how many are in a row, and where its feet are
- * in one that faces right. All `frames` face right first, and then left.
+ * in one. All face right, and are drawn mirrored where it faces left.
  */
-export const STAG = { top: 736, w: 96, h: 88, cols: 10, frames: 15, footX: 40, footY: 84 };
+export const STAG = { top: 736, w: 96, h: 88, cols: 10, footX: 40, footY: 84 };
 
 /** Where the runes of the seal are in its piece: the top left of each, 5x5 pixels, from the top. */
 export const RUNES: [x: number, y: number][] = [
