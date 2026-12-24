@@ -30,7 +30,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     }
 
     level = NULL;
-    if (dtr_map_json_parse(runtime->ctx, (const char *)data, size, 8, 8, &level)) {
+    if (dtr_map_json_parse(runtime->ctx, (const char *)data, size, &level)) {
         dtr_map_level_destroy(level, runtime->ctx);
     }
 

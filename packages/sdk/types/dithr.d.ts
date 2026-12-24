@@ -43,6 +43,7 @@ interface DithrMapData {
     name: string;
     width: number;
     height: number;
+    /** The size of a tile in pixels, which is the cart's: `sprites.tileW` and `sprites.tileH`. */
     tileW: number;
     tileH: number;
     /** The size of a room in tiles, given in the editor's MAP SETTINGS; absent for a map with no rooms. */

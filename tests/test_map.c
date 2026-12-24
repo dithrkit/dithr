@@ -31,8 +31,6 @@ static dtr_cart_t *prv_make_cart(int32_t width, int32_t height, const char *name
 
     level->width       = width;
     level->height      = height;
-    level->tile_w      = 8;
-    level->tile_h      = 8;
     level->layer_count = 1;
     level->layers      = DTR_CALLOC(1, sizeof(dtr_map_layer_t));
     DTR_ASSERT_NOT_NULL(level->layers);
@@ -831,8 +829,6 @@ static void test_map_multiple_levels(void)
     DTR_ASSERT_NOT_NULL(level2);
     level2->width       = 8;
     level2->height      = 8;
-    level2->tile_w      = 8;
-    level2->tile_h      = 8;
     level2->layer_count = 1;
     level2->layers      = DTR_CALLOC(1, sizeof(dtr_map_layer_t));
     DTR_ASSERT_NOT_NULL(level2->layers);

@@ -4030,7 +4030,10 @@ export const API_TYPES: Record<string, ApiType> = {
             { field: 'name: string', text: '' },
             { field: 'width: number', text: '' },
             { field: 'height: number', text: '' },
-            { field: 'tileW: number', text: '' },
+            {
+                field: 'tileW: number',
+                text: "The size of a tile in pixels, which is the cart's: `sprites.tileW` and `sprites.tileH`.",
+            },
             { field: 'tileH: number', text: '' },
             {
                 field: 'roomW?: number',

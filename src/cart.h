@@ -60,8 +60,6 @@ typedef struct dtr_map_level {
     char             name[64];
     int32_t          width;  /**< Map width in tiles */
     int32_t          height; /**< Map height in tiles */
-    int32_t          tile_w;
-    int32_t          tile_h;
     int32_t          room_w; /**< Size of a room in tiles; 0 when the map has no rooms */
     int32_t          room_h;
     dtr_map_layer_t *layers;

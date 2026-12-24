@@ -2097,17 +2097,21 @@ static void test_host_watch_project(void)
     DTR_ASSERT_EQ_INT(dtr_host_game(host)->graphics->font_count, 1);
     DTR_ASSERT(prv_true(main_con, "sys.deleteFile('talk.json') && sys.deleteFile('bad.json')"));
 
-    // dev.saveMap writes the JSON of map.data(), for any slot and by any name
+    // dev.saveMap writes the JSON of map.data() without the cart's tile size, for any slot and
+    // by any name
     DTR_ASSERT(prv_true(main_con,
                         "(globalThis.savedMap = () => "
                         "JSON.stringify(JSON.parse(sys.readFile('map2.json')))) !== null"));
+    DTR_ASSERT(prv_true(main_con,
+                        "(globalThis.fileData = () => { const { tileW, tileH, ...rest } = "
+                        "map.data(); return tileW > 0 && tileH > 0 ? rest : null; }) !== null"));
     DTR_ASSERT(
         prv_true(main_con,
                  "map.addObjectLayer('things') === 1 && map.set(2, 0, -7, 0) === undefined && "
                  "map.addObject(1, {name: '\"data\":1', x: 0.5, props: {data: [1, 2]}}) === 0"));
     DTR_ASSERT(prv_true(main_con,
                         "dev.saveMap('map2.json') && "
-                        "savedMap() === JSON.stringify(map.data())"));
+                        "savedMap() === JSON.stringify(fileData())"));
     // Laid out to be read, with a line for each row of tiles
     DTR_ASSERT(
         prv_true(main_con,
@@ -2121,7 +2125,7 @@ static void test_host_watch_project(void)
     DTR_ASSERT(prv_true(main_con, "dev.mapName('map2.json') === 'four'"));
     DTR_ASSERT(prv_true(main_con,
                         "dev.saveMap('map2.json', 0, 'other') && savedMap() === "
-                        "JSON.stringify({...map.data(), name: 'other'})"));
+                        "JSON.stringify({...fileData(), name: 'other'})"));
     DTR_ASSERT(prv_true(main_con, "dev.mapName('map2.json') === 'other'"));
     DTR_ASSERT(prv_true(main_con, "!dev.saveMap('map2.json', 1) && !dev.saveMap('map2.json', -1)"));
     DTR_ASSERT(prv_true(main_con,
@@ -2145,7 +2149,7 @@ static void test_host_watch_project(void)
                         "!dev.setRoomSize(-1, 3) && dev.roomSize().w === 4"));
     DTR_ASSERT(prv_true(main_con,
                         "dev.saveMap('map2.json') && "
-                        "savedMap() === JSON.stringify(map.data()) && "
+                        "savedMap() === JSON.stringify(fileData()) && "
                         "JSON.parse(sys.readFile('map2.json')).roomH === 3"));
     DTR_ASSERT(prv_true(main_con,
                         "dev.loadMap('map2.json', 1) && map.load(map.list()[1]) && "
