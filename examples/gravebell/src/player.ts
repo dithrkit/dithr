@@ -1,5 +1,6 @@
 // The gravekeeper's apprentice: walking, the spade, and being hurt.
 
+import { drawArt } from './art';
 import { held } from './controls';
 import {
     FLAG_CUT,
@@ -10,29 +11,35 @@ import {
     S_HAMMER,
     S_PLAYER_DOWN,
     S_PLAYER_SIDE,
+    S_PLAYER_SWINGS,
     S_PLAYER_UP,
-    S_SPADE_H,
-    S_SPADE_V,
+    S_SHADOW,
+    S_SWING_DOWN,
+    S_SWING_SIDE,
     S_WEEDS_CUT,
+    COL_FACE,
     COL_MIST,
-    COL_SKIN,
+    FIGURE,
+    HALF,
+    SWING_H,
+    SWING_W,
     TILE,
 } from './sprites';
 import { play } from './sound';
-import { feetBlocked as blocked, spriteAt, world } from './world';
+import { feetBlocked as blocked, outdoors, spriteAt, world } from './world';
 
-const SPEED = 48; // pixels per second
+const SPEED = 72; // pixels per second
 const SWING_TIME = 0.26;
 /** How far in front of the apprentice the spade lands, in pixels. */
-const REACH = 7;
+const REACH = 10;
 /** How far to either side of its reach the spade still finds weeds, in pixels. */
-const CUT_SIDE = 3;
+const CUT_SIDE = 5;
 /** How many pixels of a corner the apprentice steps round without being steered. */
-const CORNER = 3;
+const CORNER = 5;
 /** Seconds nothing can hurt the apprentice after a hurt. */
 const SPARED_TIME = 1.2;
 /** How fast and for how long a hurt throws the apprentice back. */
-const THROWN_SPEED = 110;
+const THROWN_SPEED = 165;
 const THROWN_TIME = 0.12;
 /** Seconds a chill lasts, and how much of their speed it leaves. */
 const CHILL_TIME = 2.5;
@@ -42,7 +49,7 @@ const PEAL_EVERY = 0.8;
 const HAMMER_UP = 0.25;
 /** Seconds a peal's ring takes to spread, and how far it carries, in pixels. */
 export const PEAL_TIME = 0.3;
-export const PEAL_REACH = 28;
+export const PEAL_REACH = 42;
 
 export type Dir = 'down' | 'up' | 'left' | 'right';
 
@@ -116,7 +123,7 @@ export function resetPlayer(x: number, y: number): void {
 
 /** The middle of the apprentice's feet: where they stand. */
 export function standsAt(): { x: number; y: number } {
-    return { x: player.x + 4, y: player.y + 6 };
+    return { x: player.x + HALF, y: player.y + 9 };
 }
 
 /** Walk as the keys or the stick say. Returns whether the apprentice moved. */
@@ -182,8 +189,8 @@ export function pushPlayer(dx: number, dy: number): void {
 
 /** Throw the apprentice back from a pixel of the map for some seconds, without hurting them. */
 export function throwPlayer(fromX: number, fromY: number, seconds: number): void {
-    const dx = player.x + 4 - fromX;
-    const dy = player.y + 4 - fromY;
+    const dx = player.x + HALF - fromX;
+    const dy = player.y + HALF - fromY;
     const far = Math.sqrt(dx * dx + dy * dy);
     player.swing = 0;
     player.thrown = seconds;
@@ -203,8 +210,8 @@ export function hurtPlayer(fromX: number, fromY: number, chill = false): boolean
     player.swing = 0;
     if (chill) player.chill = CHILL_TIME;
 
-    const dx = player.x + 4 - fromX;
-    const dy = player.y + 4 - fromY;
+    const dx = player.x + HALF - fromX;
+    const dy = player.y + HALF - fromY;
     const far = Math.sqrt(dx * dx + dy * dy);
     player.thrown = THROWN_TIME;
     player.thrownX = far > 0 ? dx / far : 0;
@@ -229,8 +236,8 @@ function roundCorner(moveX: number, moveY: number): number {
 
 /** The pixel of the map in front of the apprentice that the spade, or a hand, reaches. */
 export function reaches(): { x: number; y: number } {
-    let x = player.x + 4;
-    let y = player.y + 5;
+    let x = player.x + HALF;
+    let y = player.y + 7;
     if (player.dir === 'left') x -= REACH;
     if (player.dir === 'right') x += REACH;
     if (player.dir === 'up') y -= REACH;
@@ -316,42 +323,50 @@ export function updatePlayer(dt: number): void {
     player.chill = Math.max(0, player.chill - dt);
 }
 
-// The spade through its swing: raised to one side, then brought down in front
+/** The frames of a walk: a stride, a step, the other stride, a step. */
+const WALK = [0, 1, 2, 1];
+const WALK_FPS = 8;
+/** When each picture of the swing ends, as a share of it: raised, brought down, at rest. */
+const SWING_PARTS = [0.14, 0.55, 1];
+
+// The spade through its swing. It is held where the apprentice's hands are
 function drawSpade(x: number, y: number): void {
-    const raised = player.swing > SWING_TIME / 2;
-    switch (player.dir) {
-        case 'right':
-            gfx.spr(S_SPADE_H, x + (raised ? 4 : 6), y + (raised ? -3 : 1));
-            break;
-        case 'left':
-            gfx.spr(S_SPADE_H, x - (raised ? 4 : 6), y + (raised ? -3 : 1), 1, 1, true);
-            break;
-        case 'down':
-            gfx.spr(S_SPADE_V, x + (raised ? 4 : 0), y + (raised ? 3 : 6));
-            break;
-        case 'up':
-            gfx.spr(S_SPADE_V, x - (raised ? 4 : 0), y - (raised ? 4 : 7), 1, 1, false, true);
-            break;
-    }
+    const done = 1 - player.swing / SWING_TIME;
+    const part = SWING_PARTS.findIndex((end) => done <= end);
+    const side = S_SWING_SIDE[part];
+    const front = S_SWING_DOWN[part];
+    if (player.dir === 'right') drawArt(side, x - 4, y - 23, SWING_W, SWING_H);
+    else if (player.dir === 'left') drawArt(side, x - 32, y - 23, SWING_W, SWING_H, true);
+    else if (player.dir === 'down') drawArt(front, x - 18, y - 10, SWING_W, SWING_H);
+    else drawArt(front, x - 18, y - 22, SWING_W, SWING_H, false, true);
+}
+
+/** The shadow of the apprentice, which lies on the ground under everyone. */
+export function drawPlayerShadow(): void {
+    if (outdoors()) drawArt(S_SHADOW, math.flr(player.x) - 4, math.flr(player.y) + 7, 3, 1);
 }
 
 export function drawPlayer(): void {
     // Spared: the apprentice flickers
     if (player.spared > 0 && math.flr(player.spared * 16) % 2 === 0) return;
     // Chilled: their skin is the colour of mist
-    if (player.chill > 0) gfx.pal(COL_SKIN, COL_MIST);
+    if (player.chill > 0) for (const colour of COL_FACE) gfx.pal(colour, COL_MIST);
 
-    const frame = player.moving ? math.flr(player.walk * 8) % 2 : 0;
+    const swings = player.swing > 0;
+    const frame = player.moving ? WALK[math.flr(player.walk * WALK_FPS) % WALK.length] : 1;
     const x = math.flr(player.x);
     const y = math.flr(player.y);
 
+    let sprite = S_PLAYER_SIDE[frame];
+    if (player.dir === 'up') sprite = S_PLAYER_UP[frame];
+    else if (player.dir === 'down') sprite = S_PLAYER_DOWN[frame];
+    else if (swings) sprite = S_PLAYER_SWINGS;
+
     // Behind the apprentice when they face away
-    if (player.swing > 0 && player.dir === 'up') drawSpade(x, y);
-    if (player.dir === 'up') gfx.spr(S_PLAYER_UP + frame, x, y);
-    else if (player.dir === 'down') gfx.spr(S_PLAYER_DOWN + frame, x, y);
-    else gfx.spr(S_PLAYER_SIDE + frame, x, y, 1, 1, player.dir === 'left');
-    if (player.swing > 0 && player.dir !== 'up') drawSpade(x, y);
+    if (swings && player.dir === 'up') drawSpade(x, y);
+    drawArt(sprite, x - HALF, y - TILE, FIGURE, FIGURE, player.dir === 'left');
+    if (swings && player.dir !== 'up') drawSpade(x, y);
     // The hammer is held up while its peal goes out
-    if (player.hasHammer && player.pealed < HAMMER_UP) gfx.spr(S_HAMMER, x, y - 8);
-    gfx.pal(COL_SKIN, COL_SKIN);
+    if (player.hasHammer && player.pealed < HAMMER_UP) gfx.spr(S_HAMMER, x, y - 2 * TILE);
+    for (const colour of COL_FACE) gfx.pal(colour, colour);
 }

@@ -1,0 +1,14 @@
+Gravebell, copyright (c) 2026 Jake Larson
+https://github.com/dithrkit/dithr
+
+The art and maps (sprites.hex, palette.hex, flags.hex, village.json,
+indoors.json, barrow.json, manor.json, tower.json, cover.png and the
+letters of the title) are under the Creative Commons
+Attribution-NonCommercial 4.0 International License: you may not use them
+commercially, which includes selling a game that has them.
+https://creativecommons.org/licenses/by-nc/4.0/legalcode.en
+
+The code, sounds and music are under the MIT License:
+https://github.com/dithrkit/dithr/blob/main/LICENSE
+
+Neither license covers the name Gravebell.
