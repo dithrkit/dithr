@@ -21,8 +21,8 @@ import {
 } from './sprites';
 import { createStick, drawStick, releaseStick, updateStick } from './touchstick';
 
-const SCREEN_W = 320;
-const SCREEN_H = 180;
+const SCREEN_W = 480;
+const SCREEN_H = 270;
 
 export type Way = 'left' | 'right' | 'up' | 'down';
 export type Button = 'swing' | 'tool';
@@ -30,18 +30,18 @@ export type Button = 'swing' | 'tool';
 /** How far the stick is pushed along a way before it counts, from 0 to 1. */
 const STICK_PUSH = 0.35;
 /** A button of a touch screen: its middle and its size, and seconds it stays lit when pressed. */
-const BUTTON_R = 12;
+const BUTTON_R = 18;
 const BUTTON_LIT = 0.12;
 const BUTTONS: { id: Button; label: string; x: number; y: number }[] = [
-    { id: 'swing', label: 'Z', x: 292, y: 134 },
-    { id: 'tool', label: 'X', x: 262, y: 148 },
+    { id: 'swing', label: 'Z', x: 438, y: 201 },
+    { id: 'tool', label: 'X', x: 393, y: 222 },
 ];
 /** The pause button's left edge, between the keys in hand and the clock. */
-const PAUSE_X = 267;
+const PAUSE_X = 384;
 /** The actions of cart.json that a key or a pad presses. */
 const ACTIONS = ['left', 'right', 'up', 'down', 'swing', 'tool', 'start', 'pause'];
 
-const stick = createStick(-Infinity, -Infinity, SCREEN_W / 2, Infinity, 14, 0.2);
+const stick = createStick(-Infinity, -Infinity, SCREEN_W / 2, Infinity, 21, 0.2);
 /** Whether the last thing pressed was a touch screen. */
 let touching = false;
 /** Whether the game is being played, so the stick and the buttons are live. */
@@ -136,8 +136,8 @@ export function tap(): { x: number; y: number } | null {
 export function drawControls(): void {
     if (!touching || !playing) return;
     drawStick(stick, SCREEN_W, SCREEN_H, COL_GREY_BLUE, COL_PALE);
-    gfx.rectfill(PAUSE_X, 6, PAUSE_X + 1, 13, COL_LIGHT_SLATE);
-    gfx.rectfill(PAUSE_X + 4, 6, PAUSE_X + 5, 13, COL_LIGHT_SLATE);
+    gfx.rectfill(PAUSE_X, 9, PAUSE_X + 2, 20, COL_LIGHT_SLATE);
+    gfx.rectfill(PAUSE_X + 6, 9, PAUSE_X + 8, 20, COL_LIGHT_SLATE);
     for (const button of BUTTONS) {
         if (button.id === 'tool' && !toolShown) continue;
         const down = lit[button.id] > 0;

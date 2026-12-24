@@ -1,6 +1,6 @@
 // Light and dark. A room with an object of the type `dark` over it is drawn black but for
 // what its lights reach: the apprentice's own sight, the grave lantern, the sconces lit.
-// The dark is laid over the room in 4x4 cells, each as dark as it is far from the nearest
+// The dark is laid over the room in 6x6 cells, each as dark as it is far from the nearest
 // light, in five steps from clear to black, as the Lamplighter example does it.
 //
 // A light that `wards` is one the Gloom will not come near.
@@ -14,7 +14,7 @@ export interface Light {
     wards: boolean;
 }
 
-const CELL = 4;
+const CELL = 6;
 /** How far out, as a share of a light's reach, each step of the dark starts. */
 const STEPS = [0.55, 0.7, 0.82, 0.93];
 /** Black over none, a quarter, a half, three quarters and all of each cell. */
@@ -52,7 +52,7 @@ function fillRun(level: number, x0: number, y: number, from: number, to: number)
 /** How dark each cell of the row in hand is. */
 const levels: number[] = [];
 
-/** Lay the dark over a rectangle of the map, given in pixels that are multiples of four. */
+/** Lay the dark over a rectangle of the map, given in pixels that are multiples of six. */
 export function drawDarkness(x0: number, y0: number, w: number, h: number): void {
     const cols = w / CELL;
     const rows = h / CELL;

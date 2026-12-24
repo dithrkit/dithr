@@ -3,12 +3,20 @@
 
 import { player } from './player';
 import {
+    COL_GLOW,
+    COL_GLOW_DIM,
     COL_GREY_BLUE,
+    COL_INK,
     COL_LIGHT_SLATE,
     COL_NAVY,
     COL_NIGHT,
     COL_PALE,
     COL_SLATE,
+    COL_STONE,
+    COL_STONE_DARK,
+    COL_STONE_EDGE,
+    COL_STONE_LIGHT,
+    COL_STONE_PALE,
     COL_WHITE,
     S_BIG_KEY,
     S_COMB,
@@ -30,17 +38,17 @@ export type Grave = 'open' | 'held' | 'filled';
 const GOODS = [S_FANG, S_RING, S_COMB];
 
 /** The strip's height: the room is drawn under it. */
-export const HUD_H = 20;
+export const HUD_H = 30;
 /** How many candles fit at their full spacing before the box of what is in hand. */
 const CANDLES_AT_FULL_STEP = 8;
 
-const SCREEN_W = 320;
-const SCREEN_H = 180;
+const SCREEN_W = 480;
+const SCREEN_H = 270;
 
 /** The width of the text in the box of what is read or said. */
-const SAY_W = 288;
+const SAY_W = 360;
 /** From the top of one line of it to the top of the next, in pixels. */
-const SAY_LINE = 10;
+const SAY_LINE = 12;
 
 let hint = '';
 let hintTime = 0;
@@ -103,6 +111,35 @@ export function formatTime(seconds: number): string {
     return `${m}:${s < 10 ? '0' : ''}${s}.${tenths}`;
 }
 
+/** The frame of something in hand: a sunken square with its corners off and its foot lit. */
+function drawSlot(x: number): void {
+    gfx.rectfill(x + 1, 5, x + 20, 24, COL_INK);
+    gfx.line(x + 1, 4, x + 20, 4, COL_STONE_DARK);
+    gfx.line(x, 5, x, 24, COL_STONE_DARK);
+    gfx.line(x + 21, 5, x + 21, 24, COL_STONE_DARK);
+    gfx.line(x + 1, 25, x + 20, 25, COL_STONE_LIGHT);
+}
+
+/** A headstone, 15 wide: in shade while its grave is open, and pale once it is filled, its cross alight. */
+function drawStone(x: number, filled: boolean): void {
+    const face = filled ? COL_STONE_PALE : COL_STONE_DARK;
+    const lit = filled ? COL_STONE_EDGE : COL_STONE;
+    const shade = filled ? COL_STONE_LIGHT : COL_INK;
+    gfx.rectfill(x + 1, 9, x + 13, 23, face);
+    gfx.rectfill(x + 2, 7, x + 12, 8, face);
+    gfx.rectfill(x + 4, 6, x + 10, 6, lit);
+    gfx.rectfill(x + 11, 9, x + 13, 23, shade);
+    gfx.line(x + 1, 9, x + 1, 23, lit);
+    gfx.line(x + 2, 7, x + 2, 8, lit);
+    gfx.line(x, 24, x + 14, 24, lit);
+    if (!filled) return;
+    // Its cross glows, as what is carved on the stone itself does
+    gfx.line(x + 7, 11, x + 7, 19, COL_GLOW_DIM);
+    gfx.line(x + 5, 14, x + 9, 14, COL_GLOW_DIM);
+    gfx.line(x + 6, 10, x + 6, 18, COL_GLOW);
+    gfx.line(x + 4, 13, x + 8, 13, COL_GLOW);
+}
+
 export function drawHud(
     runTime: number,
     graves: Grave[],
@@ -112,49 +149,46 @@ export function drawHud(
     bigKey: boolean,
 ): void {
     gfx.rectfill(0, 0, SCREEN_W - 1, HUD_H - 1, COL_NIGHT);
-    gfx.line(0, HUD_H - 1, SCREEN_W - 1, HUD_H - 1, COL_NAVY);
+    gfx.line(0, HUD_H - 1, SCREEN_W - 1, HUD_H - 1, COL_STONE_DARK);
 
     // Health: a candle for each, lit or burnt out
-    // A candle every 9 pixels, closer when there are more than 8 of them, to keep clear of the hands
-    const step = player.healthMax > CANDLES_AT_FULL_STEP ? 8 : 9;
+    // A candle every 13 pixels, closer when there are more than 8 of them, to keep clear of the hands
+    const step = player.healthMax > CANDLES_AT_FULL_STEP ? 11 : 13;
     for (let i = 0; i < player.healthMax; i++) {
-        gfx.spr(i < player.health ? S_FLAME : S_FLAME_OUT, 4 + i * step, 6);
+        gfx.spr(i < player.health ? S_FLAME : S_FLAME_OUT, 7 + i * step, 9);
     }
 
     // What is in each hand, and the lantern, which is carried lit and has no button
-    gfx.rect(80, 3, 93, 16, COL_SLATE);
-    if (player.hasSpade) gfx.spr(S_SPADE_V, 83, 6);
-    gfx.print('Z', 96, 7, COL_GREY_BLUE);
-    gfx.rect(104, 3, 117, 16, COL_SLATE);
-    if (player.hasHammer) gfx.spr(S_HAMMER, 107, 6);
-    gfx.print('X', 120, 7, COL_GREY_BLUE);
-    gfx.rect(128, 3, 141, 16, COL_SLATE);
-    if (player.hasLantern) gfx.spr(S_LANTERN, 131, 6);
+    drawSlot(118);
+    if (player.hasSpade) gfx.spr(S_SPADE_V, 123, 9);
+    gfx.print('Z', 143, 11, COL_GREY_BLUE);
+    drawSlot(154);
+    if (player.hasHammer) gfx.spr(S_HAMMER, 159, 9);
+    gfx.print('X', 179, 11, COL_GREY_BLUE);
+    drawSlot(190);
+    if (player.hasLantern) gfx.spr(S_LANTERN, 195, 9);
 
     // The three graves: a headstone for each, pale once it is filled. A grave good in
     // hand shows on the stone of the grave it is for
     for (let i = 0; i < graves.length; i++) {
-        const x = 148 + i * 13;
-        const colour = graves[i] === 'filled' ? COL_PALE : COL_SLATE;
-        gfx.rectfill(x + 1, 6, x + 8, 15, colour);
-        gfx.rectfill(x + 2, 4, x + 7, 5, colour);
-        gfx.line(x, 16, x + 9, 16, colour);
-        if (graves[i] === 'held') gfx.spr(GOODS[i], x + 1, 6);
+        const x = 226 + i * 19;
+        drawStone(x, graves[i] === 'filled');
+        if (graves[i] === 'held') gfx.spr(GOODS[i], x + 1, 10);
     }
 
     // The lost names found, of all there are
-    gfx.spr(S_NAME_PLATE, 190, 6);
-    gfx.print(`${names}/${namesInAll}`, 201, 7, names > 0 ? COL_PALE : COL_GREY_BLUE);
+    gfx.spr(S_NAME_PLATE, 291, 9);
+    gfx.print(`${names}/${namesInAll}`, 306, 11, names > 0 ? COL_PALE : COL_GREY_BLUE);
 
     // The keys in hand, which are of the map they were found on
     if (keys > 0) {
-        gfx.spr(S_KEY, 234, 6);
-        gfx.print(`${keys}`, 244, 7, COL_PALE);
+        gfx.spr(S_KEY, 340, 9);
+        gfx.print(`${keys}`, 354, 11, COL_PALE);
     }
-    if (bigKey) gfx.spr(S_BIG_KEY, 254, 6);
+    if (bigKey) gfx.spr(S_BIG_KEY, 364, 9);
 
     const time = formatTime(runTime);
-    gfx.print(time, SCREEN_W - 5 - gfx.textWidth(time), 7, COL_LIGHT_SLATE);
+    gfx.print(time, SCREEN_W - 5 - gfx.textWidth(time), 11, COL_LIGHT_SLATE);
 
     if (said.length > 0) {
         const left = math.flr(SCREEN_W / 2 - SAY_W / 2);

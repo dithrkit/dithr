@@ -38,9 +38,12 @@ import { held } from './controls';
 import { player, reaches, standsAt } from './player';
 import { roomRect } from './room';
 import {
+    HALF,
     S_CHEST_OPEN,
     S_GRAVE_FILLED,
+    S_HEAP,
     S_KEEPER,
+    S_KEEPER_TOP,
     S_NAME_PLATE,
     S_SCONCE_OFF,
     S_SCONCE_ON,
@@ -58,9 +61,9 @@ const BARS = ['lock', 'biglock', 'gate', 'crack', 'web'];
 /** The things walked onto that are kept, by name. */
 const KEPT = ['flame', 'key', 'bigkey'];
 /** How far outside its rectangle a thing can still be reached, in pixels. */
-const NEAR = 2;
+const NEAR = 3;
 /** How near a thing to use must be, in pixels from the apprentice's middle, to be marked. */
-const MARK_NEAR = 14;
+const MARK_NEAR = 21;
 /** What is marked when near: not doors, which show for themselves, nor webs and bars. */
 const MARKED = ['read', 'switch', 'chest', 'bell', 'sconce', 'keeper'];
 
@@ -84,7 +87,7 @@ const EPITAPHS = [
 ];
 
 /** How near a thing to keep must be to be taken, in pixels. */
-const TAKE_NEAR = 7;
+const TAKE_NEAR = 10;
 
 let inRoom: DithrMapObject[] = [];
 /** The sconces with no flag that are lit in the room in view, each by where it stands. */
@@ -199,8 +202,8 @@ export function facing(): DithrMapObject | null {
  * mark can show over it: something to read, a lever, a chest, a bell, a sconce, the keeper.
  */
 export function besideToUse(): DithrMapObject | null {
-    const x = player.x + 4;
-    const y = player.y + 4;
+    const x = player.x + HALF;
+    const y = player.y + HALF;
     let best: DithrMapObject | null = null;
     let bestAway = Infinity;
     for (const thing of inRoom) {
@@ -235,7 +238,7 @@ export function doorTaken(): DithrMapObject | null {
         } else if (
             player.dir === 'up' &&
             held('up') &&
-            holds(thing, player.x + 4, player.y + 2, 0)
+            holds(thing, player.x + HALF, player.y + 3, 0)
         ) {
             return thing;
         }
@@ -277,10 +280,10 @@ export function barLeanedOn(): DithrMapObject | null {
     for (const thing of inRoom) {
         if (!BARS.includes(thing.type) || done(thing)) continue;
         const beside =
-            player.x + 8 > thing.x &&
+            player.x + TILE > thing.x &&
             player.x < thing.x + thing.w &&
-            player.y + 10 > thing.y &&
-            player.y + 2 < thing.y + thing.h;
+            player.y + 15 > thing.y &&
+            player.y + 3 < thing.y + thing.h;
         if (beside) return thing;
     }
     return null;
@@ -435,7 +438,9 @@ function showDone(thing: DithrMapObject): void {
     }
     // The keeper leaves his cell, and sits at home
     if (thing.type === 'keeper') {
-        map.set(cx, cy, isHome(thing) ? S_KEEPER + 1 : 0, world.props);
+        const home = isHome(thing);
+        map.set(cx, cy, home ? S_KEEPER + 1 : 0, world.props);
+        map.set(cx, cy - 1, home ? S_KEEPER_TOP + 1 : 0, world.props);
         return;
     }
     if (thing.type !== 'grave' && !BARS.includes(thing.type)) return;
@@ -445,6 +450,13 @@ function showDone(thing: DithrMapObject): void {
             const cell = thing.type === 'grave' ? S_GRAVE_FILLED + i + j * 16 + 1 : 0;
             map.set(cx + i, cy + j, cell, world.props);
         }
+    }
+    // The heap of earth beside a grave went back into it
+    if (thing.type !== 'grave') return;
+    for (let i = 0; i < 2; i++) {
+        const x = cx + across + i;
+        const y = cy + down - 1;
+        if (spriteAt(x, y, world.props) === S_HEAP + i) map.set(x, y, 0, world.props);
     }
 }
 
@@ -549,7 +561,7 @@ export function keptHere(): DithrMapObject[] {
 export function takeKept(): DithrMapObject | null {
     const stands = standsAt();
     for (const thing of keptHere()) {
-        if (math.dist(stands.x, stands.y, thing.x + 4, thing.y + 5) > TAKE_NEAR) continue;
+        if (math.dist(stands.x, stands.y, thing.x + HALF, thing.y + 7) > TAKE_NEAR) continue;
         finish(thing);
         return thing;
     }

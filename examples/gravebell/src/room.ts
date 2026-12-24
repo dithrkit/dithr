@@ -8,7 +8,7 @@ import { world } from './world';
 /** Seconds a slide to the next room takes. */
 const SLIDE_TIME = 0.45;
 /** How far the apprentice is carried into the new room during a slide, in pixels. */
-export const SLIDE_STEP = 6;
+export const SLIDE_STEP = 9;
 
 interface View {
     /** The room in view, or the one a slide is going to. */

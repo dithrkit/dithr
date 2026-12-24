@@ -2,60 +2,65 @@
 // them, what the apprentice is to do about it, a page of words alone, and the keys. Z or a tap turns a page, Left turns
 // back, and X goes straight to the game.
 
-import { printCentred } from './backdrop';
+import { drawArt, type Figure } from './art';
+import { drawGraveyard, drawNight, drawSky, gravesHere, printCentred } from './backdrop';
+import { BURIED } from './graves';
+import type { Frame } from './lamps';
+import { NIGHT_SHAPES } from './shades';
 import { onTouch, startPressed, tap } from './controls';
 import { wrap } from './hud';
 import { play } from './sound';
 import {
-    COL_AMBER,
     COL_DEEP_NAVY,
     COL_GREY_BLUE,
     COL_LIGHT_SLATE,
     COL_NAVY,
     COL_NIGHT,
     COL_PALE,
-    COL_RED,
     COL_SLATE,
     COL_WHITE,
     S_BANSHEE,
     S_COMB,
     S_FANG,
     S_FLAME,
-    S_GRAVE_FILLED,
-    S_GRAVE_OPEN,
-    S_GREAT_STONE,
     S_MOURNE,
-    S_PLAYER_DOWN,
+    S_PLAYER_SIDE,
+    S_SHADOW,
     S_RING,
-    S_SPADE_STUCK,
     S_WOLF_PROWL,
+    FIGURE,
+    TALL_W,
     TILE,
+    WOLF_ART_H,
+    WOLF_ART_W,
 } from './sprites';
 
-const SCREEN_W = 320;
-/** Sprites in a row of the sheet. */
-const SHEET_COLS = 16;
+const SCREEN_W = 480;
 
 /** The picture of a page: its left, top, width and height in pixels. */
-const PIC_X = 32;
-const PIC_Y = 30;
-const PIC_W = 256;
-const PIC_H = 72;
-/** Where the ground of a picture begins, from its top: a headstone stands on that line. */
-const GROUND = 40;
+const PIC_X = 48;
+const PIC_Y = 45;
+const PIC_W = 384;
+const PIC_H = 108;
+/** The lower graveyard in a picture: from its wall down to the foot of its graves. */
+const GRAVEYARD: Frame = {
+    x: 0,
+    y: PIC_Y - 12,
+    shows: { x: PIC_X, y: PIC_Y, w: PIC_W, h: PIC_H },
+};
 
 /** The text under the picture: its top, its width, and from one line to the next. */
-const TEXT_Y = 110;
-const TEXT_W = 288;
-const TEXT_LINE = 11;
+const TEXT_Y = 170;
+const TEXT_W = 340;
+const TEXT_LINE = 14;
 /** A page of words alone: the width of its text, from line to line, and its middle. */
-const ALONE_W = 288;
-const ALONE_LINE = 14;
-const ALONE_MID = 84;
+const ALONE_W = 340;
+const ALONE_LINE = 18;
+const ALONE_MID = 126;
 /** Seconds before the first line of a page shows, and from one line to the next. */
 const LINE_FIRST = 0.2;
 const LINE_NEXT = 0.45;
-const FOOT_Y = 167;
+const FOOT_Y = 250;
 
 /** A page: a page with no picture has no title either, and its text stands alone. */
 interface Page {
@@ -63,6 +68,9 @@ interface Page {
     text: string;
     picture: (() => void) | null;
 }
+
+/** How much of the two tall ones the page shows, in sprites: they are on their way out of the ground. */
+const OUT_OF_GROUND = 3;
 
 /** A creature of a grave as its page shows it: a block of sprites, and what it took. */
 interface Risen {
@@ -78,39 +86,35 @@ const RISEN: Risen[] = [
     {
         name: 'The Werewolf',
         place: 'in the Barrow',
-        sprite: S_WOLF_PROWL,
-        w: 3,
-        h: 2,
+        sprite: S_WOLF_PROWL[0],
+        w: WOLF_ART_W,
+        h: WOLF_ART_H,
         took: S_FANG,
     },
-    { name: 'Lord Mourne', place: 'in his manor', sprite: S_MOURNE, w: 2, h: 3, took: S_RING },
+    {
+        name: 'Lord Mourne',
+        place: 'in his manor',
+        sprite: S_MOURNE[0],
+        w: TALL_W,
+        h: OUT_OF_GROUND,
+        took: S_RING,
+    },
     {
         name: 'The Banshee',
         place: 'in the bell tower',
-        sprite: S_BANSHEE,
-        w: 2,
-        h: 3,
+        sprite: S_BANSHEE[0],
+        w: TALL_W,
+        h: OUT_OF_GROUND,
         took: S_COMB,
     },
 ];
 
-/** Where the ground of the village's picture begins, from its top. */
-const STREET = 62;
-/**
- * The houses of the village against the sky: the left of each, its width, the height of
- * its wall and of its roof, and 1 if a window of it is lit.
- */
-const HOUSES = [
-    [4, 20, 13, 8, 0],
-    [27, 16, 18, 7, 1],
-    [46, 24, 12, 10, 0],
-    [73, 17, 17, 8, 1],
-    [93, 22, 13, 9, 0],
-    [118, 19, 16, 8, 1],
-    [206, 20, 12, 8, 0],
-];
-/** The headstones at the village's edge: the left of each. */
-const STONES = [232, 240, 249];
+/** Where the ground of the village's picture begins, and of the creatures', from its top. */
+const STREET = 96;
+const STAGE = 75;
+/** Seconds from one burial to the next on the page of what is to be done, and the rest after them. */
+const NEXT_BURIAL = BURIED + 0.4;
+const REST = 3;
 
 /** The keys, and what each does. */
 const KEYS = [
@@ -126,8 +130,8 @@ const TOUCH_KEYS = [
     ['X', 'the bell hammer, once you find it'],
 ];
 /** The corner of the screen that passes the pages over when it is tapped: its width and top. */
-const SKIP_W = 110;
-const SKIP_Y = 156;
+const SKIP_W = 165;
+const SKIP_Y = 234;
 
 const PAGES: Page[] = [
     {
@@ -237,7 +241,7 @@ export function drawIntro(): void {
         drawFoot();
         return;
     }
-    printCentred(PAGES[page].title, 9, COL_PALE, 2);
+    printCentred(PAGES[page].title, 14, COL_PALE, 2);
 
     gfx.rectfill(PIC_X, PIC_Y, PIC_X + PIC_W - 1, PIC_Y + PIC_H - 1, COL_DEEP_NAVY);
     gfx.clip(PIC_X, PIC_Y, PIC_W, PIC_H);
@@ -270,160 +274,74 @@ function drawFoot(): void {
     }
 }
 
-/**
- * Draw a block of sprites larger than it is on the sheet: `w` by `h` sprites from
- * `sprite`, each pixel of them `scale` pixels wide and high.
- */
+/** Sprites in a row of the sheet. */
+const SHEET_COLS = 16;
+
+/** Draw a block of sprites larger than it is on the sheet. */
 function drawBig(sprite: number, w: number, h: number, x: number, y: number, scale: number): void {
     const sx = (sprite % SHEET_COLS) * TILE;
     const sy = math.flr(sprite / SHEET_COLS) * TILE;
     gfx.sspr(sx, sy, w * TILE, h * TILE, x, y, w * TILE * scale, h * TILE * scale);
 }
 
-function drawMoon(): void {
-    gfx.circfill(PIC_X + 232, PIC_Y + 18, 12, COL_RED);
-    gfx.circfill(PIC_X + 227, PIC_Y + 15, 11, COL_DEEP_NAVY);
-}
-
-// The village, dark against the sky: the manor on its hill, the houses, the chapel and
-// its bell tower, and the graveyard's edge
+// The village against the sky, the red moon over it
 function drawVillage(): void {
-    drawMoon();
     const ground = PIC_Y + STREET;
-
-    // Far off, the hills and the manor
-    gfx.circfill(PIC_X + 56, PIC_Y + 112, 76, COL_NAVY);
-    gfx.circfill(PIC_X + 210, PIC_Y + 150, 104, COL_NAVY);
-    gfx.rectfill(PIC_X + 40, PIC_Y + 26, PIC_X + 72, PIC_Y + 38, COL_NAVY);
-    for (const x of [38, 68]) {
-        gfx.rectfill(PIC_X + x, PIC_Y + 20, PIC_X + x + 6, PIC_Y + 38, COL_NAVY);
-        gfx.trifill(
-            PIC_X + x - 1,
-            PIC_Y + 20,
-            PIC_X + x + 7,
-            PIC_Y + 20,
-            PIC_X + x + 3,
-            PIC_Y + 13,
-            COL_NAVY,
-        );
-    }
-    gfx.pset(PIC_X + 55, PIC_Y + 31, COL_RED);
-
-    // The street and its houses
-    gfx.rectfill(PIC_X, ground, PIC_X + PIC_W - 1, PIC_Y + PIC_H - 1, COL_NIGHT);
-    for (const house of HOUSES) {
-        const x = PIC_X + house[0];
-        const top = ground - house[2];
-        gfx.rectfill(x, top, x + house[1] - 1, ground, COL_NIGHT);
-        gfx.trifill(
-            x - 2,
-            top,
-            x + house[1] + 1,
-            top,
-            x + math.flr(house[1] / 2),
-            top - house[3],
-            COL_NIGHT,
-        );
-        gfx.rectfill(x + 3, top - house[3] + 1, x + 5, top, COL_NIGHT);
-        if (house[4] === 1) gfx.rectfill(x + 5, top + 5, x + 6, top + 7, COL_AMBER);
-    }
-
-    // The chapel, and the tower of the Gravebell
-    gfx.rectfill(PIC_X + 148, PIC_Y + 16, PIC_X + 160, ground, COL_NIGHT);
-    gfx.trifill(
-        PIC_X + 146,
-        PIC_Y + 16,
-        PIC_X + 162,
-        PIC_Y + 16,
-        PIC_X + 154,
-        PIC_Y + 3,
-        COL_NIGHT,
-    );
-    gfx.rectfill(PIC_X + 151, PIC_Y + 21, PIC_X + 157, PIC_Y + 29, COL_DEEP_NAVY);
-    gfx.rectfill(PIC_X + 153, PIC_Y + 23, PIC_X + 155, PIC_Y + 26, COL_NIGHT);
-    gfx.rectfill(PIC_X + 160, PIC_Y + 42, PIC_X + 194, ground, COL_NIGHT);
-    gfx.trifill(
-        PIC_X + 158,
-        PIC_Y + 42,
-        PIC_X + 196,
-        PIC_Y + 42,
-        PIC_X + 177,
-        PIC_Y + 30,
-        COL_NIGHT,
-    );
-    gfx.rectfill(PIC_X + 176, PIC_Y + 48, PIC_X + 178, PIC_Y + 54, COL_AMBER);
-
-    // A bare tree, and the first of the headstones
-    gfx.line(PIC_X + 226, ground, PIC_X + 226, PIC_Y + 44, COL_NIGHT);
-    gfx.line(PIC_X + 226, PIC_Y + 50, PIC_X + 220, PIC_Y + 42, COL_NIGHT);
-    gfx.line(PIC_X + 226, PIC_Y + 47, PIC_X + 232, PIC_Y + 40, COL_NIGHT);
-    gfx.line(PIC_X + 229, PIC_Y + 43, PIC_X + 228, PIC_Y + 38, COL_NIGHT);
-    for (const stone of STONES) {
-        gfx.rectfill(PIC_X + stone, ground - 5, PIC_X + stone + 4, ground, COL_NIGHT);
-        gfx.rectfill(PIC_X + stone + 1, ground - 6, PIC_X + stone + 3, ground - 6, COL_NIGHT);
-    }
+    drawNight(PIC_Y, ground, PIC_X + 184, pageTime);
+    gfx.rectfill(PIC_X, ground, PIC_X + PIC_W - 1, PIC_Y + PIC_H - 1, NIGHT_SHAPES[1]);
 }
 
-// The red moon, and the ground under it
-function drawNightGround(): void {
-    drawMoon();
-    gfx.rectfill(PIC_X, PIC_Y + GROUND, PIC_X + PIC_W - 1, PIC_Y + PIC_H - 1, COL_NIGHT);
-}
-
-// A headstone and the grave at its foot, which runs on below the picture
-function drawGrave(grave: number, x: number): void {
-    drawBig(S_GREAT_STONE, 2, 2, x, PIC_Y + GROUND - 32, 2);
-    drawBig(grave, 2, 4, x, PIC_Y + GROUND, 2);
-}
-
-// Three graves, open
+// The three graves, open
 function drawGraves(): void {
-    drawNightGround();
-    for (let i = 0; i < RISEN.length; i++) drawGrave(S_GRAVE_OPEN, PIC_X + 48 + i * 64);
+    drawGraveyard(GRAVEYARD, pageTime);
 }
 
 // The three that rose, each with its name, where it is and what it took
 function drawRisen(): void {
+    drawSky(PIC_Y, PIC_Y + STAGE, pageTime);
+    gfx.rectfill(PIC_X, PIC_Y + STAGE, PIC_X + PIC_W - 1, PIC_Y + PIC_H - 1, NIGHT_SHAPES[1]);
     for (let i = 0; i < RISEN.length; i++) {
         const risen = RISEN[i];
-        const mid = PIC_X + 43 + i * 85;
+        const mid = PIC_X + 65 + i * 128;
         const w = risen.w * TILE * 2;
         const h = risen.h * TILE * 2;
-        drawBig(risen.sprite, risen.w, risen.h, mid - w / 2 - 8, PIC_Y + 50 - h, 2);
-        drawBig(risen.took, 1, 1, mid + w / 2 - 4, PIC_Y + 34, 2);
-        printCentred(risen.name, PIC_Y + 53, COL_PALE, 1, mid);
-        printCentred(risen.place, PIC_Y + 62, COL_GREY_BLUE, 1, mid);
+        drawBig(risen.sprite, risen.w, risen.h, mid - w / 2 - 12, PIC_Y + STAGE - h, 2);
+        drawBig(risen.took, 1, 1, mid + w / 2 - 6, PIC_Y + 51, 2);
+        printCentred(risen.name, PIC_Y + 80, COL_PALE, 1, mid);
+        printCentred(risen.place, PIC_Y + 93, COL_GREY_BLUE, 1, mid);
     }
 }
 
-// The apprentice and the spade, what is to be buried, and a grave filled
+// The apprentice at each grave in turn: what was taken goes back, and its headstone comes alight
 function drawTask(): void {
-    drawNightGround();
-    drawBig(S_PLAYER_DOWN, 1, 1, PIC_X + 24, PIC_Y + 34, 3);
-    drawBig(S_SPADE_STUCK, 1, 1, PIC_X + 50, PIC_Y + 34, 3);
-    for (let i = 0; i < RISEN.length; i++) {
-        drawBig(RISEN[i].took, 1, 1, PIC_X + 92 + i * 20, PIC_Y + 40, 2);
-    }
-    drawArrow(PIC_X + 158, PIC_Y + 47);
-    drawGrave(S_GRAVE_FILLED, PIC_X + 186);
-}
-
-function drawArrow(x: number, y: number): void {
-    gfx.rectfill(x, y, x + 10, y + 1, COL_PALE);
-    gfx.trifill(x + 10, y - 4, x + 10, y + 5, x + 16, y, COL_PALE);
+    const graves = gravesHere();
+    if (graves.length === 0) return;
+    const now = pageTime % (graves.length * NEXT_BURIAL + REST);
+    const burials = graves.map((_, i) => math.clamp(now - 0.6 - i * NEXT_BURIAL, 0, NEXT_BURIAL));
+    const at = graves[Math.min(math.flr(now / NEXT_BURIAL), graves.length - 1)];
+    const x = at.x + 2 * TILE + 4;
+    const y = at.y + 4;
+    const apprentice: Figure = {
+        foot: y + 2 * TILE,
+        draw: () => {
+            drawArt(S_SHADOW, x + 2, y + TILE + 7, 3, 1);
+            drawArt(S_PLAYER_SIDE[1], x, y, FIGURE, FIGURE, true);
+        },
+    };
+    drawGraveyard(GRAVEYARD, pageTime, { others: [apprentice], burials });
 }
 
 // The keys, each in a cap, and the candles
 function drawKeys(): void {
     const keys = onTouch() ? TOUCH_KEYS : KEYS;
     for (let i = 0; i < keys.length; i++) {
-        const y = PIC_Y + 5 + i * 13;
+        const y = PIC_Y + 10 + i * 18;
         const w = gfx.textWidth(keys[i][0]);
-        gfx.rect(PIC_X + 8, y - 2, PIC_X + 12 + w, y + 8, COL_GREY_BLUE);
-        gfx.print(keys[i][0], PIC_X + 11, y, COL_WHITE);
-        gfx.print(keys[i][1], PIC_X + 18 + w, y, COL_LIGHT_SLATE);
+        gfx.rect(PIC_X + 12, y - 2, PIC_X + 18 + w, y + 8, COL_GREY_BLUE);
+        gfx.print(keys[i][0], PIC_X + 17, y, COL_WHITE);
+        gfx.print(keys[i][1], PIC_X + 27 + w, y, COL_LIGHT_SLATE);
     }
-    const y = PIC_Y + 5 + keys.length * 13;
-    for (let i = 0; i < 3; i++) gfx.spr(S_FLAME, PIC_X + 8 + i * 9, y - 1);
-    gfx.print('your candles: a hurt puts one out', PIC_X + 38, y, COL_LIGHT_SLATE);
+    const y = PIC_Y + 10 + keys.length * 18;
+    for (let i = 0; i < 3; i++) gfx.spr(S_FLAME, PIC_X + 12 + i * 14, y - 3);
+    gfx.print('your candles: a hurt puts one out', PIC_X + 60, y, COL_LIGHT_SLATE);
 }

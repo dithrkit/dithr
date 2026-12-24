@@ -4,18 +4,21 @@
 // fast to strike. A peal of the den's bell while he charges staggers him, whether the
 // hammer rings it or he runs into it himself, and while he reels the spade lands.
 
+import { drawArt } from './art';
 import { Blow, puffAt, whiten } from './enemies';
 import { showHint } from './hud';
 import { hurtPlayer, player } from './player';
 import { play } from './sound';
 import { roomRect } from './room';
 import {
+    HALF,
     S_WOLF_CHARGE,
     S_WOLF_HOWL,
     S_WOLF_PROWL,
     S_WOLF_STAGGER,
     TILE,
-    WOLF_FRAME,
+    WOLF_ART_H,
+    WOLF_ART_W,
 } from './sprites';
 import { done, textOf } from './things';
 import { solidAt } from './world';
@@ -51,21 +54,21 @@ interface Wolf {
 const WOLF_W = 3 * TILE;
 const WOLF_H = 2 * TILE;
 /** How far in from each side of him his feet are. */
-const FEET_IN = 7;
+const FEET_IN = 10;
 const WOLF_HEALTH = 6;
-const PROWL_SPEED = 22;
+const PROWL_SPEED = 33;
 /** Seconds he prowls before he first howls, and between a charge and the next howl. */
 const PROWL_FIRST = 2;
 const PROWL_LEAST = 1.3;
 const PROWL_MORE = 1;
 /** How near he comes before he stops and waits to howl, in pixels. */
-const KEEP_OFF = 44;
+const KEEP_OFF = 66;
 /** How much of the way to the apprentice must be clear before he howls, and how finely it is tried. */
-const RUN_CLEAR = 28;
-const RUN_STEP = 4;
+const RUN_CLEAR = 42;
+const RUN_STEP = 6;
 /** Seconds the howl lasts: the time to get to the bell. */
 const HOWL_TIME = 0.75;
-const CHARGE_SPEED = 150;
+const CHARGE_SPEED = 225;
 const CHARGE_MOST = 1.3;
 /** Seconds he stands spent after a charge. */
 const SPENT_TIME = 0.5;
@@ -74,8 +77,8 @@ const STAGGER_TIME = 2.6;
 const STAGGER_BLOWS = 3;
 const FLASH_TIME = 0.15;
 /** How far from his middle the spade can land and still strike him, each way. */
-const STRIKE_X = 15;
-const STRIKE_Y = 13;
+const STRIKE_X = 22;
+const STRIKE_Y = 20;
 
 let wolf: Wolf | null = null;
 /** The bell of the den he keeps, if it has one. */
@@ -154,16 +157,16 @@ function blockedAt(x: number, y: number): boolean {
 /** The way to the apprentice from his middle, one pixel long. */
 function toward(): { x: number; y: number } {
     if (!wolf) return { x: 0, y: 0 };
-    const dx = player.x + 4 - (wolf.x + WOLF_W / 2);
-    const dy = player.y + 4 - (wolf.y + WOLF_H / 2);
+    const dx = player.x + HALF - (wolf.x + WOLF_W / 2);
+    const dy = player.y + HALF - (wolf.y + WOLF_H / 2);
     const far = Math.sqrt(dx * dx + dy * dy);
     return far > 0 ? { x: dx / far, y: dy / far } : { x: 0, y: 1 };
 }
 
 function touchesPlayer(): boolean {
     if (!wolf) return false;
-    const dx = Math.abs(player.x + 4 - (wolf.x + WOLF_W / 2));
-    const dy = Math.abs(player.y + 4 - (wolf.y + WOLF_H / 2));
+    const dx = Math.abs(player.x + HALF - (wolf.x + WOLF_W / 2));
+    const dy = Math.abs(player.y + HALF - (wolf.y + WOLF_H / 2));
     return dx < WOLF_W / 2 + 1 && dy < WOLF_H / 2;
 }
 
@@ -218,7 +221,8 @@ function prowl(dt: number): void {
     const far = PROWL_SPEED * dt;
     const clear = clearRun(way);
     const near =
-        math.dist(wolf.x + WOLF_W / 2, wolf.y + WOLF_H / 2, player.x + 4, player.y + 4) < KEEP_OFF;
+        math.dist(wolf.x + WOLF_W / 2, wolf.y + WOLF_H / 2, player.x + HALF, player.y + HALF) <
+        KEEP_OFF;
     wolf.left = way.x < 0;
 
     let dx = way.x * far;
@@ -252,7 +256,7 @@ function charge(dt: number): void {
     if (!wolf) return;
     let left = CHARGE_SPEED * dt;
     while (left > 0) {
-        const step = Math.min(left, 3);
+        const step = Math.min(left, 4);
         const x = wolf.x + wolf.wayX * step;
         const y = wolf.y + wolf.wayY * step;
         if (blockedAt(x, y)) {
@@ -273,10 +277,10 @@ function charge(dt: number): void {
 function atBell(x: number, y: number): boolean {
     if (!denBell) return false;
     return (
-        x + WOLF_W > denBell.x - 2 &&
-        x < denBell.x + denBell.w + 2 &&
-        y + WOLF_H > denBell.y - 2 &&
-        y < denBell.y + denBell.h + 2
+        x + WOLF_W > denBell.x - 3 &&
+        x < denBell.x + denBell.w + 3 &&
+        y + WOLF_H > denBell.y - 3 &&
+        y < denBell.y + denBell.h + 3
     );
 }
 
@@ -311,20 +315,25 @@ export function strikeWolf(x: number, y: number): Blow {
     return 'hit';
 }
 
+/** How far down the map his feet are, or null when he is not here. */
+export function wolfFoot(): number | null {
+    return wolf ? wolf.y + WOLF_H : null;
+}
+
 export function drawWolf(): void {
     if (!wolf) return;
-    let sprite = S_WOLF_PROWL;
+    let sprite = S_WOLF_PROWL[0];
     let shake = 0;
     switch (wolf.state) {
         case 'prowl':
-            sprite = S_WOLF_PROWL + (math.flr(wolf.time * 5) % 2) * WOLF_FRAME;
+            sprite = S_WOLF_PROWL[math.flr(wolf.time * 5) % 2];
             break;
         case 'howl':
             sprite = S_WOLF_HOWL;
             shake = math.flr(wolf.time * 24) % 2;
             break;
         case 'charge':
-            sprite = S_WOLF_CHARGE + (math.flr(wolf.time * 12) % 2) * WOLF_FRAME;
+            sprite = S_WOLF_CHARGE[math.flr(wolf.time * 12) % 2];
             break;
         case 'stagger':
             sprite = S_WOLF_STAGGER;
@@ -334,6 +343,8 @@ export function drawWolf(): void {
             break;
     }
     if (wolf.flash > 0) whiten(true);
-    gfx.spr(sprite, math.flr(wolf.x) + shake, math.flr(wolf.y), 3, 2, wolf.left);
+    // His picture is larger than what of him can be struck: half a sprite to each side, one above
+    const x = math.flr(wolf.x) - HALF + shake;
+    drawArt(sprite, x, math.flr(wolf.y) - TILE, WOLF_ART_W, WOLF_ART_H, wolf.left);
     if (wolf.flash > 0) whiten(false);
 }

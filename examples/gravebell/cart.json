@@ -6,8 +6,8 @@
   "label": "cover.png",
   "display": {
     "palette": "palette.hex",
-    "width": 320,
-    "height": 180,
+    "width": 480,
+    "height": 270,
     "windowWidth": 960,
     "windowHeight": 540
   },
@@ -18,8 +18,8 @@
     "sheet": "sprites.hex",
     "flags": "flags.hex",
     "flagNames": ["solid", "dig", "cut", "grave", "bridge", "water"],
-    "tileW": 8,
-    "tileH": 8
+    "tileW": 12,
+    "tileH": 12
   },
   "input": {
     "mappings": {
