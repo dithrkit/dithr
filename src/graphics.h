@@ -17,6 +17,14 @@ extern "C" {
 // ------------------------------------------------------------------------
 
 /**
+ * \brief           Sprites in a flags file when no sprite past them has a flag
+ *
+ * It is all the sprites there were up to dithr 0.15, so a cart that needs no
+ * more keeps the file those versions read.
+ */
+#define DTR_FLAGS_SHORT 1024
+
+/**
  * \brief           Sprite sheet stored as palette-indexed pixels
  */
 typedef struct dtr_sprite_sheet {
@@ -709,11 +717,18 @@ void     dtr_gfx_fset_bit(dtr_graphics_t *gfx, int32_t idx, int32_t flag, bool v
  * \brief           Set every sprite's flags from the text of a flags .hex file
  *
  * Four hex digits a sprite, flag 0 the lowest bit, on one line or on lines of
- * one length. Two digits a sprite, as files had before there were 16 flags,
- * are its first eight.
- * \return          false, with no flag changed, when the text is neither
+ * one length, for every sprite or for the first DTR_FLAGS_SHORT, which leaves
+ * the rest with no flag. Two digits for each of DTR_FLAGS_SHORT sprites, as
+ * files had before there were 16 flags, are their first eight.
+ * \return          false, with no flag changed, when the text is none of these
  */
 bool dtr_gfx_load_flags_hex(dtr_graphics_t *gfx, const char *hex, size_t hex_len);
+
+/**
+ * \brief           How many sprites a flags file saved now lists
+ * \return          DTR_FLAGS_SHORT, or all there are when one past those has a flag
+ */
+int32_t dtr_gfx_flags_count(const dtr_graphics_t *gfx);
 
 // ------------------------------------------------------------------------
 // Spritesheet pixel access
@@ -980,9 +995,9 @@ bool dtr_gfx_remove_color(dtr_graphics_t *gfx, int32_t idx, int32_t replacement)
 /**
  * \brief           Largest sprite sheet width or height, in pixels
  *
- * A sheet of this size holds the most sprites there can be (1024 in the
- * default build) when they are 32 by 32 pixels or less, and 256 of the
- * largest a cart may have, 64 by 64. A PNG of it takes 14 MiB to read at
+ * A sheet of this size holds the most sprites there can be (4096 in the
+ * default build) when they are 16 by 16 pixels or less, 1024 of 32 by 32,
+ * and 256 of the largest a cart may have, 64 by 64. A PNG of it takes 14 MiB to read at
  * most, and width * height stays well inside int32 (pixel indices).
  */
 #define DTR_SHEET_MAX_DIM 1024

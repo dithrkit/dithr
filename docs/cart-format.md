@@ -116,7 +116,7 @@ marks a value it can't take.
     "fonts": ["fonts/talk.json"],
 
     // --- The format of the cart's files (written by dithrkit create and the editor) ---
-    "cartFormat": 2,
+    "cartFormat": 3,
 }
 ```
 
@@ -224,7 +224,7 @@ that says why, unless the row says otherwise.
 | -------------- | ---------------------------------------------------------------------------------------------------------- |
 | Palette        | 256 colours                                                                                                |
 | Sprite sheet   | 1024×1024 pixels                                                                                           |
-| Sprites        | 1024; cells of the sheet past that can't be drawn as sprites                                               |
+| Sprites        | 4096; cells of the sheet past that can't be drawn as sprites                                               |
 | Sprite flags   | 16 for each sprite                                                                                         |
 | Map            | 1024×1024 tiles, 6 layers, 2048 objects in an object layer; all the maps' tiles together at most 64 MiB    |
 | Sounds         | 256, of 32 notes each; a speed over 32 is read as 32                                                       |
@@ -579,8 +579,8 @@ nearest colour in the cart's [palette](#palette).
 
 A sheet is at most 1024×1024 pixels, as a PNG or as a `.hex` file. A larger one is
 not loaded: the game starts with no sprites, and the console says which file was
-refused. That size holds the 1024 sprites there can be when they are 32×32 pixels or
-less, and 256 sprites of 64×64.
+refused. That size holds the 4096 sprites there can be when they are 16×16 pixels or
+less, 1024 sprites of 32×32, and 256 of 64×64.
 
 The sheet can also be a `.hex` file, as the editor saves it. It holds colour
 numbers, not colours, so it needs no matching:
@@ -601,7 +601,7 @@ numbers, not colours, so it needs no matching:
   each row the next time it saves the sheet. Earlier versions of dithr can't read
   a sheet with more than one line.
 - Sprites are numbered as for a PNG, in `tileW` × `tileH` cells. A sheet holds at
-  most 1024 sprites in the default build; cells past that can't be drawn as
+  most 4096 sprites in the default build; cells past that can't be drawn as
   sprites.
 
 ### Sprite flags
@@ -610,9 +610,11 @@ Each sprite has 16 flags, numbered from 0, which `gfx.fget`, `gfx.fset`,
 `map.flag` and `map.hits` use. `sprites.flags` names the file they are in, saved by the editor
 as `flags.hex`:
 
-- Four hex digits for each of the 1024 sprites of the default build, in sprite
-  order, 4096 digits in all. The four are one number, whose lowest bit is flag 0:
-  `0001` is flag 0 alone, `8000` flag 15 alone.
+- Four hex digits for each sprite, in sprite order. The four are one number, whose
+  lowest bit is flag 0: `0001` is flag 0 alone, `8000` flag 15 alone.
+- The file lists the first 1024 sprites, 4096 digits in all, or every one of the
+  4096 there can be, 16384 digits. In the short form the others have no flags. The
+  editor writes the long one only when a sprite past the first 1024 has a flag.
 - The editor writes 16 sprites to a line. A file all on one line loads too.
 - A file with two digits a sprite, 2048 in all, is from dithr 0.12 or earlier,
   where a sprite had eight flags. It loads, as flags 0 to 7, and the editor writes
@@ -650,7 +652,7 @@ with `--source`.
 ## Cart format
 
 `cartFormat` in `cart.json` is the format the cart's files are in, a whole
-number: 2 in this version of dithr. A newer dithr may save a file in a form an
+number: 3 in this version of dithr. A newer dithr may save a file in a form an
 older one can't read. An older one then refuses the whole cart and says to
 update, rather than skip the file, play without it, and lose what was in it
 when its editor saves the file again.
@@ -672,10 +674,11 @@ when its editor saves the file again.
 | ------ | --------------------------------- | --------------------------------------------------------------------- |
 | 0      | Nothing: there is no `cartFormat` | Any form up to the version that saved them                            |
 | 1      | Exports from 0.10 to 0.14         | As 0.10 saved them; from 0.13 on, also 16 flags, 128 sounds and waves |
-| 2      | Every project and export since    | 256 sounds and 256 music patterns; `input.mappings`, `audio.enabled`  |
+| 2      | Projects and exports of 0.15      | 256 sounds and 256 music patterns; `input.mappings`, `audio.enabled`  |
+| 3      | Every project and export since    | 4096 sprites, and flags for all of them; maps with no tile size       |
 
 dithr 0.14 and earlier refuse a newer cart file, but not a newer project folder:
-they open a format 2 project, and skip the files they can't read.
+they open the project, and skip the files they can't read.
 
 ### The promise
 
@@ -685,7 +688,7 @@ From 1.0 on:
 > 1.x version. An older version refuses a newer cart, with a message, instead of
 > losing what it can't read.
 
-It holds now for formats 1 and 2. Tests keep it: `tests/carts/format-<n>/` is a
+It holds now for formats 1 to 3. Tests keep it: `tests/carts/format-<n>/` is a
 project in the forms of format _n_, with every field of `cart.json` and every
 kind of file it has, and `summary.txt` beside it says what the engine loaded from
 it. The projects are never edited. A later version that loads one differently, or

@@ -190,7 +190,7 @@ are not saved, it waits until you have saved them.
 
 Once it has saved a file of the project, the editor also writes the
 [format](cart-format.md#cart-format) it saves in into `cart.json`, as
-`"cartFormat": 2`, if `cart.json` says an older one or none. An older dithr
+`"cartFormat": 3`, if `cart.json` says an older one or none. An older dithr
 then refuses the project, instead of skipping a file it can't read and losing
 what is in it. Opening or playing a project changes nothing.
 
@@ -298,7 +298,7 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
   which is see-through, so it erases. Alt+click picks a color up from the
   canvas.
 - **SHEET** chooses the sprite. Faint lines mark the sprites that have nothing
-  drawn yet. On a sheet with more cells than the engine draws as sprites (1024),
+  drawn yet. On a sheet with more cells than the engine draws as sprites (4096),
   the cells past the limit are shaded, here and in the MAP tab's sheet, and the
   box shown over one says it is not drawn. Its three dots go to a sprite by its number, and export the sheet
   as a PNG. **SPRITE** sets how many tiles you draw on at once, up to 4×4,

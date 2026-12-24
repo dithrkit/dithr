@@ -212,7 +212,7 @@ test("writeCartFile carries the exported cart.json", (t) => {
         ["cart.json", "main.js"],
     );
     const cart = JSON.parse(entries[0].data.toString("utf-8"));
-    assert.equal(cart.cartFormat, 2);
+    assert.equal(cart.cartFormat, 3);
     assert.equal(cart.editor, undefined);
 });
 

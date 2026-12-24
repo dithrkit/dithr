@@ -10,7 +10,7 @@ import { CART_KEYS, GONE_KEYS, OLD_KEYS } from './cart_keys.js';
 import { renameMember, setValue } from './json_edit.js';
 
 /** The format the editor saves in, the engine's CONSOLE_CART_FORMAT. */
-export const CART_FORMAT = 2;
+export const CART_FORMAT = 3;
 
 /**
  * cart.json's text saying the format the editor saves in, changing nothing

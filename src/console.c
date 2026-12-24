@@ -2212,8 +2212,9 @@ static void prv_load_flags(dtr_console_t *con)
     }
     if (!dtr_gfx_load_flags_hex(con->graphics, text, len)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                     "Rejected %s: expected 4 hex digits for each of %d sprites",
+                     "Rejected %s: expected 4 hex digits for each of %d or %d sprites",
                      path,
+                     DTR_FLAGS_SHORT,
                      CONSOLE_MAX_SPRITES);
     }
     SDL_free(text);

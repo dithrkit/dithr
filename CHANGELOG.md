@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Migrating from 0.15
+
+Nothing in a game needs to change. Once this version's editor has saved a file of a project, its
+`cart.json` says `"cartFormat": 3`, and this version's exports say so too. dithr 0.15 refuses such
+a project or cart file and says to update, so update everyone who works on a project together.
+
 ### Added
 
 - **Ritekeeper, an example in the manner of Vampire Survivors.** You hold a seal in a dark
@@ -24,6 +30,11 @@
 
 ### Changed
 
+- **A game has up to 4096 sprites,** where it had 1024. A full sheet of 1024×1024 pixels now
+  draws every one of its 16×16 sprites, not only the top quarter. With 8×8 sprites, 4096 are a
+  sheet of 512×512. `sys.limit('maxSprites')` gives the new number, and the editor follows it.
+  The flags file, and `gfx.flagsData()`, still list 1024 sprites until one past those has a flag;
+  then they list all 4096. The [cart format](docs/cart-format.md#cart-format) is 3 for this.
 - **Some example art has a license of its own.** Ritekeeper's art, map, sound and fonts are
   under CC BY-NC 4.0, which does not allow commercial use. `examples/LICENSE.md` lists the files.
   All code, the SDK's templates and the other examples stay MIT.

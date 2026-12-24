@@ -346,7 +346,7 @@ or key press, which lets the browser play sound. Serve the folder
 over HTTP: browsers don't fetch files from a page opened from disk.
 
 Every export's `cart.json` leaves out the `editor` section and says the current
-[format](cart-format.md#cart-format), `"cartFormat": 2`.
+[format](cart-format.md#cart-format), `"cartFormat": 3`.
 
 The default web shell needs no cart configuration. `--init-shell` is intended
 for authors who want to edit the page and exits after creating the shell.
