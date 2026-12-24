@@ -53,6 +53,19 @@ a project or cart file and says to update, so update everyone who works on a pro
   always the cart's, where it could give a size the map wasn't drawn in. Older versions of dithr read
   the new files as well.
 
+### Fixed
+
+- **The JavaScript engine is QuickJS-NG 0.19.0,** where it was 0.18.0. It fixes memory errors that a
+  cart's code could cause, such as memory used after it was freed in `clear()` of a `Map` or a `Set`,
+  in taking a regular expression's matches out of a string, and in `Array.find`.
+
+### Performance
+
+- **A `Map` or a `Set` with whole numbers as keys is much faster.** Filling a `Map` with 1000
+  numbers takes 0.09 ms, not 1.1 ms, and 40,000 reads from one take 2.7 ms, not 33 ms. Looking up text
+  is a little slower than it was. A game of Ritekeeper takes as long per frame as before, on the
+  desktop and in a browser.
+
 ## 0.15.0
 
 ### Migrating from 0.14

@@ -216,7 +216,7 @@ endif()
 FetchContent_Declare(
     quickjs
     GIT_REPOSITORY https://github.com/quickjs-ng/quickjs.git
-    GIT_TAG v0.18.0
+    GIT_TAG v0.19.0
     GIT_SHALLOW TRUE
     SOURCE_SUBDIR dtr-fetch-only
 )
@@ -225,7 +225,7 @@ if (NOT quickjs_POPULATED)
 
     FetchContent_MakeAvailable(quickjs)
 endif()
-dtr_check_fetched_commit(quickjs "${quickjs_SOURCE_DIR}" d7215b0ad3fc2c562e8317fd9bca058fd4863804)
+dtr_check_fetched_commit(quickjs "${quickjs_SOURCE_DIR}" 1be9d97be830a174ac53ff64fa3d819d264c62df)
 
 # Build QuickJS as a static library from source
 add_library(quickjs STATIC
