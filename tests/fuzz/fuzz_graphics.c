@@ -275,11 +275,36 @@ static void prv_sprite(dtr_graphics_t *gfx, prv_input_t *in, bool queued)
         for (int32_t idx = 0; idx < 8; ++idx) {
             arg[idx] = prv_coord(in);
         }
-        if (kind == 1 && queued) {
-            dtr_gfx_dl_sspr(
-                gfx, layer, arg[0], arg[1], arg[2], arg[3], arg[4], arg[5], arg[6], arg[7]);
-        } else if (kind == 1) {
-            dtr_gfx_sspr(gfx, arg[0], arg[1], arg[2], arg[3], arg[4], arg[5], arg[6], arg[7]);
+        if (kind == 1) {
+            bool flip_x = prv_flag(in);
+            bool flip_y = prv_flag(in);
+
+            if (queued) {
+                dtr_gfx_dl_sspr(gfx,
+                                layer,
+                                arg[0],
+                                arg[1],
+                                arg[2],
+                                arg[3],
+                                arg[4],
+                                arg[5],
+                                arg[6],
+                                arg[7],
+                                flip_x,
+                                flip_y);
+            } else {
+                dtr_gfx_sspr(gfx,
+                             arg[0],
+                             arg[1],
+                             arg[2],
+                             arg[3],
+                             arg[4],
+                             arg[5],
+                             arg[6],
+                             arg[7],
+                             flip_x,
+                             flip_y);
+            }
         } else {
             int32_t border = prv_coord(in);
 

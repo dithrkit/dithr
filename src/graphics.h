@@ -135,6 +135,7 @@ typedef struct dtr_draw_cmd {
         } spr;
         struct {
             int32_t sx, sy, sw, sh, dx, dy, dw, dh;
+            bool    fx, fy;
         } sspr;
         struct {
             int32_t sx, sy, sw, sh, dx, dy, dw, dh, border;
@@ -606,6 +607,23 @@ void dtr_gfx_spr(dtr_graphics_t *gfx,
  * \param[in]       count: Number of sprites (data has count*5 elements)
  */
 void dtr_gfx_spr_batch(dtr_graphics_t *gfx, const int32_t *data, int32_t count);
+
+/**
+ * \brief           Draw a part of the sheet, stretched to a size
+ *
+ * Pixels of the part that lie outside the sheet are not drawn.
+ *
+ * \param[in]       sx: Left edge of the part, in pixels of the sheet
+ * \param[in]       sy: Top edge of the part
+ * \param[in]       sw: Width of the part
+ * \param[in]       sh: Height of the part
+ * \param[in]       dx: Left edge of where it goes
+ * \param[in]       dy: Top edge of where it goes
+ * \param[in]       dw: Width there, at most 16384
+ * \param[in]       dh: Height there, at most 16384
+ * \param[in]       flip_x: Mirror it left to right, in the same place
+ * \param[in]       flip_y: Mirror it upside down, in the same place
+ */
 void dtr_gfx_sspr(dtr_graphics_t *gfx,
                   int32_t         sx,
                   int32_t         sy,
@@ -614,7 +632,9 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
                   int32_t         dx,
                   int32_t         dy,
                   int32_t         dw,
-                  int32_t         dh);
+                  int32_t         dh,
+                  bool            flip_x,
+                  bool            flip_y);
 void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
                         int32_t         sx,
                         int32_t         sy,
@@ -843,7 +863,9 @@ void dtr_gfx_dl_sspr(dtr_graphics_t *gfx,
                      int32_t         dx,
                      int32_t         dy,
                      int32_t         dw,
-                     int32_t         dh);
+                     int32_t         dh,
+                     bool            flip_x,
+                     bool            flip_y);
 void dtr_gfx_dl_nine_slice(dtr_graphics_t *gfx,
                            int32_t         layer,
                            int32_t         sx,

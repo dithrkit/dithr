@@ -260,6 +260,7 @@ interface DithrGfx {
     /**
      * Draw any part of the sprite sheet, stretched to a size. `sx, sy, sw, sh` is the part in
      * pixels of the sheet, and `dx, dy, dw, dh` where it goes. Each size is 8 unless given.
+     * `flipX` mirrors it left to right, and `flipY` upside down, in the same place.
      */
     sspr(
         sx?: number,
@@ -270,6 +271,8 @@ interface DithrGfx {
         dy?: number,
         dw?: number,
         dh?: number,
+        flipX?: boolean,
+        flipY?: boolean,
     ): void;
     /** Draw a 9-slice / 9-patch from the sprite sheet into the destination rect. */
     nineSlice(
@@ -455,6 +458,8 @@ interface DithrGfx {
         dy: number,
         dw: number,
         dh: number,
+        flipX?: boolean,
+        flipY?: boolean,
     ): void;
     /** Enqueue a 9-slice draw command on the draw list at the given layer. */
     dlNineSlice(
