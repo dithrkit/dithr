@@ -892,8 +892,6 @@ static JSValue js_map_create(JSContext *ctx, JSValueConst this_val, int argc, JS
 
     level->width       = wid;
     level->height      = hgt;
-    level->tile_w      = con->cart->sprites.tile_w;
-    level->tile_h      = con->cart->sprites.tile_h;
     level->layer_count = 1;
     level->layers      = DTR_CALLOC(1, sizeof(dtr_map_layer_t));
     if (level->layers == NULL) {
@@ -1174,8 +1172,13 @@ JSValue dtr_map_level_to_js(JSContext *ctx, const dtr_map_level_t *level, bool t
     prv_def_str(ctx, result, "name", JS_NewString(ctx, level->name));
     prv_def_str(ctx, result, "width", JS_NewInt32(ctx, level->width));
     prv_def_str(ctx, result, "height", JS_NewInt32(ctx, level->height));
-    prv_def_str(ctx, result, "tileW", JS_NewInt32(ctx, level->tile_w));
-    prv_def_str(ctx, result, "tileH", JS_NewInt32(ctx, level->tile_h));
+    if (tiles) {
+        // For the game to know: they are the cart's, so a map file doesn't have them
+        const dtr_cart_sprites_t *sprites = &dtr_api_get_console(ctx)->cart->sprites;
+
+        prv_def_str(ctx, result, "tileW", JS_NewInt32(ctx, sprites->tile_w));
+        prv_def_str(ctx, result, "tileH", JS_NewInt32(ctx, sprites->tile_h));
+    }
     if (level->room_w > 0) {
         prv_def_str(ctx, result, "roomW", JS_NewInt32(ctx, level->room_w));
         prv_def_str(ctx, result, "roomH", JS_NewInt32(ctx, level->room_h));

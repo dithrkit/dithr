@@ -9005,6 +9005,7 @@ static void test_oldest_format_saved(void)
     DTR_ASSERT(SDL_strncmp(prv_file("music.json"), "[\n", 2) == 0);
     DTR_ASSERT(SDL_strncmp(prv_file("cave.json"), "{\n", 2) == 0);
     DTR_ASSERT(SDL_strncmp(prv_file("title.json"), "{\n", 2) == 0);
+    DTR_ASSERT(strstr(prv_file("cave.json"), "tileW") == NULL);
     DTR_ASSERT(SDL_strncmp(prv_file("fonts/talk.json"), "{\n", 2) == 0);
 
     // And the game loads them as it loaded the old ones, in the format it says now
@@ -10275,7 +10276,7 @@ static void test_map_rooms_grow(void)
     // It is saved with the map, and is there when the file is read again
     prv_ctrl(con, SDL_SCANCODE_S);
     prv_frames(con, 2);
-    DTR_ASSERT(strstr(prv_json_file("a.json"), "\"tileH\":8,\"roomW\":10,\"roomH\":8,") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("a.json"), "\"height\":24,\"roomW\":10,\"roomH\":8,") != NULL);
     prv_close(con);
     con = prv_open_written();
     DTR_ASSERT_EQ_STR(prv_js(con, now), "30,24,10,8 3,2=7;19,15=8; 10.300000190734863,8");

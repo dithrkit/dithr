@@ -507,8 +507,9 @@ js_dev_set_room_size(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
 
 /*
  * dev.saveMap(path, slot?, name?) — write the map in a slot (the one in use) to a
- * project file, with another name if one is given. The JSON of map.data(slot), laid out to
- * be read: a line for each row of tiles. The tiles do not pass through the heap
+ * project file, with another name if one is given. The JSON of map.data(slot) without its
+ * tile size, laid out to be read: a line for each row of tiles. The tiles do not pass
+ * through the heap
  */
 static JSValue js_dev_save_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {

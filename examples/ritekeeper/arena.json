@@ -2,8 +2,6 @@
     "name": "arena",
     "width": 96,
     "height": 72,
-    "tileW": 16,
-    "tileH": 16,
     "layers": [
         {
             "name": "ground",

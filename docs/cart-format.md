@@ -399,16 +399,14 @@ from 0).
 with a log message. If its file can't be loaded, the game starts with no map, as
 it does when the first one's can't. In the editor it is set with `Start` in MAP SETTINGS.
 
-Map files use the format the editor saves (`map.json`), which is also what
-`map.data()` returns. Other extensions are skipped with a log message.
+Map files use the format the editor saves (`map.json`): what `map.data()` returns,
+without its tile size. Other extensions are skipped with a log message.
 
 ```json
 {
     "name": "start",
     "width": 4,
     "height": 2,
-    "tileW": 8,
-    "tileH": 8,
     "layers": [
         {
             "name": "ground",
@@ -434,14 +432,18 @@ Map files use the format the editor saves (`map.json`), which is also what
 }
 ```
 
-`width` and `height` are required (1–1024 cells). `tileW` and `tileH` default to
-the sprite tile size, and a tile layer's own `width` and `height` default to the
-map's. A tile layer's `data` holds exactly
-`width × height` tile indices, row by row; a layer without `data` starts empty.
+`width` and `height` are required (1–1024 cells). A tile layer's own `width` and
+`height` default to the map's, and its `data` holds exactly `width × height` tile
+indices, row by row; a layer without `data` starts empty.
 Every object field is optional (a `null` number counts as missing), and `props`
 must be an object. A map has at most 6 layers, of both kinds together, and an
 object layer at most 2048 objects. A file that breaks any of these rules is
 skipped with a log message, and its slot stays empty.
+
+A map has no tile size of its own: its tiles are the cart's sprites, `sprites.tileW`
+by `sprites.tileH` pixels. `map.data()` gives them as `tileW` and `tileH`. Map
+files saved by dithr 0.15 or earlier have a `tileW` and a `tileH` too, which are not
+read, and saving the map in the editor leaves them out.
 
 A map can also have `roomW` and `roomH`, the size in tiles of one room (1–1024
 each). The editor sets them in MAP SETTINGS and shows where each room ends. The

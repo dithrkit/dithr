@@ -2098,12 +2098,7 @@ static dtr_map_level_t *prv_parse_map_file(dtr_console_t *con, const char *path,
         return NULL;
     }
     level = NULL;
-    if (!dtr_map_json_parse(con->runtime->ctx,
-                            json,
-                            len,
-                            con->cart->sprites.tile_w,
-                            con->cart->sprites.tile_h,
-                            &level)) {
+    if (!dtr_map_json_parse(con->runtime->ctx, json, len, &level)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected map: %s", path);
         level = NULL;
     } else if (dtr_cart_map_tile_bytes(con->cart, idx) + dtr_map_level_tile_bytes(level) >

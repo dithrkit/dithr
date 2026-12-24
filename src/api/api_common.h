@@ -190,8 +190,10 @@ static inline const char *dtr_api_get_string(JSContext *ctx, JSValueConst val)
 
 /**
  * \brief           The object map.data() returns for a level
- * \param[in]       tiles: Whether each tile layer's \c data holds its tiles; if
- *                  not, it is the layer's index, for dtr_map_json_write to fill in
+ * \param[in]       tiles: Whether each tile layer's \c data holds its tiles. If
+ *                  not, the object is for a map file: \c data is the layer's
+ *                  index, for dtr_map_json_write to fill in, and the cart's tile
+ *                  size is left out
  */
 JSValue dtr_map_level_to_js(JSContext *ctx, const dtr_map_level_t *level, bool tiles);
 

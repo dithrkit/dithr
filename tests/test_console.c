@@ -3278,7 +3278,6 @@ static void test_console_loads_map_json(void)
     DTR_ASSERT_EQ_INT(con->cart->map_count, 2);
     DTR_ASSERT_NOT_NULL(con->cart->maps[0]);
     DTR_ASSERT_EQ_STR(con->cart->maps[0]->name, "map_0");
-    DTR_ASSERT_EQ_INT(con->cart->maps[0]->tile_w, con->cart->sprites.tile_w);
     DTR_ASSERT_NULL(con->cart->maps[1]);
 
     val = JS_Eval(con->runtime->ctx, expr, SDL_strlen(expr), "<test>", JS_EVAL_TYPE_GLOBAL);

@@ -31,10 +31,10 @@ static void prv_teardown(void)
     s_rt  = NULL;
 }
 
-/** Parse \p json with an 8x8 default tile size. */
+/** Parse \p json in the test's context. */
 static bool prv_parse(const char *json, dtr_map_level_t **out_level)
 {
-    return dtr_map_json_parse(s_ctx, json, strlen(json), 8, 8, out_level);
+    return dtr_map_json_parse(s_ctx, json, strlen(json), out_level);
 }
 
 /** Assert that \p json is rejected and nothing is returned. */
@@ -58,7 +58,7 @@ static void test_tile_layer(void)
     dtr_map_level_t *level;
 
     prv_setup();
-    DTR_ASSERT(prv_parse("{\"name\":\"start\",\"width\":3,\"height\":2,\"tileW\":16,\"tileH\":12,"
+    DTR_ASSERT(prv_parse("{\"name\":\"start\",\"width\":3,\"height\":2,"
                          "\"layers\":[{\"name\":\"Base\",\"type\":\"tilelayer\",\"width\":3,"
                          "\"height\":2,\"data\":[1,2,3,4,5,-1]}]}",
                          &level));
@@ -66,8 +66,6 @@ static void test_tile_layer(void)
     DTR_ASSERT_EQ_STR(level->name, "start");
     DTR_ASSERT_EQ_INT(level->width, 3);
     DTR_ASSERT_EQ_INT(level->height, 2);
-    DTR_ASSERT_EQ_INT(level->tile_w, 16);
-    DTR_ASSERT_EQ_INT(level->tile_h, 12);
     DTR_ASSERT_EQ_INT(level->layer_count, 1);
     DTR_ASSERT_EQ_STR(level->layers[0].name, "Base");
     DTR_ASSERT(level->layers[0].is_tile_layer);
@@ -81,19 +79,41 @@ static void test_tile_layer(void)
     DTR_PASS();
 }
 
+/** Files saved by dithr 0.15 and before have a tile size, which nothing reads, whatever it is */
+static void test_old_tile_size(void)
+{
+    static const char *const SIZES[] = {"16", "0", "-4", "99999", "null", "\"wide\""};
+    char                     json[128];
+    dtr_map_level_t         *level;
+
+    prv_setup();
+    for (size_t idx = 0; idx < sizeof(SIZES) / sizeof(SIZES[0]); ++idx) {
+        snprintf(json,
+                 sizeof(json),
+                 "{\"width\":2,\"height\":3,\"tileW\":%s,\"tileH\":%s,\"layers\":[]}",
+                 SIZES[idx],
+                 SIZES[idx]);
+        DTR_ASSERT(prv_parse(json, &level));
+        DTR_ASSERT_NOT_NULL(level);
+        DTR_ASSERT_EQ_INT(level->width, 2);
+        DTR_ASSERT_EQ_INT(level->height, 3);
+        dtr_map_level_destroy(level, s_ctx);
+    }
+    prv_teardown();
+    DTR_PASS();
+}
+
 static void test_defaults(void)
 {
     dtr_map_level_t *level;
 
-    // No name, no tile size, and a tile layer that takes the map's size
+    // No name, and a tile layer that takes the map's size
     prv_setup();
     DTR_ASSERT(prv_parse("{\"width\":2,\"height\":1,"
                          "\"layers\":[{\"type\":\"tilelayer\",\"data\":[7,8]}]}",
                          &level));
     DTR_ASSERT_NOT_NULL(level);
     DTR_ASSERT_EQ_STR(level->name, "");
-    DTR_ASSERT_EQ_INT(level->tile_w, 8);
-    DTR_ASSERT_EQ_INT(level->tile_h, 8);
     DTR_ASSERT_EQ_INT(level->layers[0].width, 2);
     DTR_ASSERT_EQ_INT(level->layers[0].height, 1);
     DTR_ASSERT_EQ_INT(level->layers[0].tiles[1], 8);
@@ -188,7 +208,6 @@ static void test_reject_malformed(void)
     prv_expect_reject("{\"width\":4097,\"height\":2,\"layers\":[]}");
     prv_expect_reject("{\"width\":2.5,\"height\":2,\"layers\":[]}");
     prv_expect_reject("{\"width\":\"2\",\"height\":2,\"layers\":[]}");
-    prv_expect_reject("{\"width\":2,\"height\":2,\"tileW\":0,\"layers\":[]}");
 
     // Layers missing or not an array
     prv_expect_reject("{\"width\":2,\"height\":2}");
@@ -240,12 +259,11 @@ static void test_map_data_output(void)
      * JSON.stringify writes NaN as null: both load
      */
     prv_setup();
-    DTR_ASSERT(prv_parse("{\"width\":2,\"height\":2,\"tileW\":null,\"layers\":["
+    DTR_ASSERT(prv_parse("{\"width\":2,\"height\":2,\"roomW\":null,\"layers\":["
                          "{\"name\":\"empty\",\"type\":\"tilelayer\"},"
                          "{\"type\":\"objectgroup\",\"objects\":[{\"x\":null,\"y\":4}]}]}",
                          &level));
     DTR_ASSERT_NOT_NULL(level);
-    DTR_ASSERT_EQ_INT(level->tile_w, 8);
     DTR_ASSERT_NOT_NULL(level->layers[0].tiles);
     DTR_ASSERT_EQ_INT(level->layers[0].tiles[3], 0);
     DTR_ASSERT_NEAR(level->layers[1].objects[0].x, 0.0, 0.0001);
@@ -425,7 +443,7 @@ static void test_largest_map(void)
 
     prv_setup();
     JS_SetMemoryLimit(s_rt, (size_t)CONSOLE_JS_HEAP_MB * 1024 * 1024);
-    DTR_ASSERT(dtr_map_json_parse(s_ctx, json, pos, 8, 8, &level));
+    DTR_ASSERT(dtr_map_json_parse(s_ctx, json, pos, &level));
     DTR_ASSERT_EQ_INT(level->layer_count, CONSOLE_MAX_MAP_LAYERS);
     DTR_ASSERT_EQ_INT(level->layers[1].tiles[count - 1], 1000 + (int32_t)(count % 24));
 
@@ -465,7 +483,7 @@ static void test_most_objects(void)
         pos += (size_t)SDL_snprintf(json + pos, room - pos, "]}]}");
         DTR_ASSERT(pos < room);
         if (extra == 0) {
-            DTR_ASSERT(dtr_map_json_parse(s_ctx, json, pos, 8, 8, &level));
+            DTR_ASSERT(dtr_map_json_parse(s_ctx, json, pos, &level));
             DTR_ASSERT_EQ_INT(level->layers[0].object_count, CONSOLE_MAX_MAP_OBJECTS);
             DTR_ASSERT_NEAR(level->layers[0].objects[count - 1].x, (double)(count - 1), 0.0001);
             dtr_map_level_destroy(level, s_ctx);
@@ -583,7 +601,7 @@ static void test_name(void)
 static void test_ignores_prototype(void)
 {
     static const char *const SETUP = "globalThis.calls = 0;"
-                                     "Object.defineProperty(Object.prototype, 'tileW',"
+                                     "Object.defineProperty(Object.prototype, 'roomW',"
                                      "    { get() { calls++; return 99; }, configurable: true });"
                                      "Object.defineProperty(Object.prototype, 'gid',"
                                      "    { get() { calls++; return 7; }, configurable: true });";
@@ -601,7 +619,7 @@ static void test_ignores_prototype(void)
                          "{\"type\":\"objectgroup\",\"objects\":[{\"name\":\"a\"}]}]}",
                          &level));
     DTR_ASSERT_NOT_NULL(level);
-    DTR_ASSERT_EQ_INT(level->tile_w, 8);
+    DTR_ASSERT_EQ_INT(level->room_w, 0);
     DTR_ASSERT_EQ_INT(level->layers[0].objects[0].gid, 0);
     dtr_map_level_destroy(level, s_ctx);
 
@@ -620,13 +638,13 @@ static void test_unterminated_input(void)
     dtr_map_level_t  *level;
 
     prv_setup();
-    DTR_ASSERT(dtr_map_json_parse(s_ctx, buf, sizeof(buf) - 1 - 7, 8, 8, &level));
+    DTR_ASSERT(dtr_map_json_parse(s_ctx, buf, sizeof(buf) - 1 - 7, &level));
     DTR_ASSERT_NOT_NULL(level);
     DTR_ASSERT_EQ_INT(level->width, 1);
     dtr_map_level_destroy(level, s_ctx);
 
     // A one-byte document with no terminator after it
-    DTR_ASSERT(!dtr_map_json_parse(s_ctx, "[[", 1, 8, 8, &level));
+    DTR_ASSERT(!dtr_map_json_parse(s_ctx, "[[", 1, &level));
     DTR_ASSERT_NULL(level);
     prv_teardown();
     DTR_PASS();
@@ -637,10 +655,10 @@ static void test_null_arguments(void)
     dtr_map_level_t *level;
 
     prv_setup();
-    DTR_ASSERT(!dtr_map_json_parse(s_ctx, "{}", 2, 8, 8, NULL));
-    DTR_ASSERT(!dtr_map_json_parse(NULL, "{}", 2, 8, 8, &level));
+    DTR_ASSERT(!dtr_map_json_parse(s_ctx, "{}", 2, NULL));
+    DTR_ASSERT(!dtr_map_json_parse(NULL, "{}", 2, &level));
     DTR_ASSERT_NULL(level);
-    DTR_ASSERT(!dtr_map_json_parse(s_ctx, NULL, 0, 8, 8, &level));
+    DTR_ASSERT(!dtr_map_json_parse(s_ctx, NULL, 0, &level));
     DTR_ASSERT_NULL(level);
     prv_teardown();
     DTR_PASS();
@@ -661,7 +679,7 @@ static void test_editor_map_file(void)
     DTR_ASSERT_NOT_NULL(json);
 
     prv_setup();
-    DTR_ASSERT(dtr_map_json_parse(s_ctx, json, len, 8, 8, &level));
+    DTR_ASSERT(dtr_map_json_parse(s_ctx, json, len, &level));
     DTR_ASSERT_NOT_NULL(level);
     DTR_ASSERT_EQ_STR(level->name, "default");
     DTR_ASSERT_EQ_INT(level->width, 64);
@@ -683,6 +701,7 @@ int main(int argc, char *argv[])
     DTR_TEST_BEGIN("test_map_json");
 
     DTR_RUN_TEST(test_tile_layer);
+    DTR_RUN_TEST(test_old_tile_size);
     DTR_RUN_TEST(test_defaults);
     DTR_RUN_TEST(test_no_layers);
     DTR_RUN_TEST(test_object_layer);

@@ -573,11 +573,7 @@ static void prv_parse_rooms(JSContext *ctx, JSValueConst root, dtr_map_level_t *
  * \brief           Build a level from a parsed file
  * \return          The level, or NULL with the reason logged
  */
-static dtr_map_level_t *prv_parse_level(JSContext   *ctx,
-                                        JSValueConst root,
-                                        prv_lifts_t *lifts,
-                                        int32_t      tile_w,
-                                        int32_t      tile_h)
+static dtr_map_level_t *prv_parse_level(JSContext *ctx, JSValueConst root, prv_lifts_t *lifts)
 {
     JSValue          layers;
     dtr_map_level_t *level;
@@ -594,22 +590,15 @@ static dtr_map_level_t *prv_parse_level(JSContext   *ctx,
     if (level == NULL) {
         return NULL;
     }
-    level->tile_w = tile_w;
-    level->tile_h = tile_h;
 
     valid = dtr_json_opt_str(ctx, root, "name", level->name, sizeof(level->name)) &&
             dtr_json_opt_int(ctx, root, "width", &level->width) &&
-            dtr_json_opt_int(ctx, root, "height", &level->height) &&
-            dtr_json_opt_int(ctx, root, "tileW", &level->tile_w) &&
-            dtr_json_opt_int(ctx, root, "tileH", &level->tile_h) && level->width > 0 &&
+            dtr_json_opt_int(ctx, root, "height", &level->height) && level->width > 0 &&
             level->height > 0 && level->width <= CONSOLE_MAX_MAP_SIZE &&
-            level->height <= CONSOLE_MAX_MAP_SIZE && level->tile_w > 0 && level->tile_h > 0 &&
-            level->tile_w <= DTR_MAP_JSON_MAX_TILE && level->tile_h <= DTR_MAP_JSON_MAX_TILE;
+            level->height <= CONSOLE_MAX_MAP_SIZE;
     if (!valid) {
-        SDL_Log("map.json: width and height must be whole numbers from 1 to %d, "
-                "and tileW and tileH from 1 to %d",
-                CONSOLE_MAX_MAP_SIZE,
-                DTR_MAP_JSON_MAX_TILE);
+        SDL_Log("map.json: width and height must be whole numbers from 1 to %d",
+                CONSOLE_MAX_MAP_SIZE);
     }
 
     layers = JS_UNDEFINED;
@@ -680,12 +669,7 @@ prv_parse_doc(JSContext *ctx, const char *json, size_t len, prv_lifts_t *lifts, 
     return parsed;
 }
 
-bool dtr_map_json_parse(JSContext        *ctx,
-                        const char       *json,
-                        size_t            len,
-                        int32_t           tile_w,
-                        int32_t           tile_h,
-                        dtr_map_level_t **out_level)
+bool dtr_map_json_parse(JSContext *ctx, const char *json, size_t len, dtr_map_level_t **out_level)
 {
     prv_lifts_t lifts;
     JSValue     root;
@@ -697,7 +681,7 @@ bool dtr_map_json_parse(JSContext        *ctx,
     if (!prv_parse_doc(ctx, json, len, &lifts, &root)) {
         return false;
     }
-    *out_level = prv_parse_level(ctx, root, &lifts, tile_w, tile_h);
+    *out_level = prv_parse_level(ctx, root, &lifts);
     JS_FreeValue(ctx, root);
     prv_free_lifts(&lifts);
     return *out_level != NULL;

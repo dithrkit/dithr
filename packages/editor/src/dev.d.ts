@@ -170,8 +170,8 @@ declare const dev: {
     /**
      * Save the map in a slot (the one in use) to a project file, under another
      * name if one is given. As sys.writeFile does with the JSON of
-     * map.data(slot), for a map of any size: that of a large one does not fit in
-     * the editor's memory. Throws for a path that is not allowed.
+     * map.data(slot), without its tile size, for a map of any size: that of a
+     * large one does not fit in the editor's memory. Throws for a path that is not allowed.
      */
     saveMap(path: string, slot?: number, name?: string): boolean;
     /**

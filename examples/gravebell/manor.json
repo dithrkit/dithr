@@ -2,8 +2,6 @@
     "name": "manor",
     "width": 160,
     "height": 60,
-    "tileW": 8,
-    "tileH": 8,
     "roomW": 40,
     "roomH": 20,
     "layers": [

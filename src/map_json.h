@@ -2,12 +2,13 @@
  * \file            map_json.h
  * \brief           Map files in the format the editor saves (map.json)
  *
- * The format is the object that `map.data()` returns, written as JSON:
- * `{ name, width, height, tileW, tileH, layers: [...] }`. A tile layer is
+ * The format is the object that `map.data()` returns, without its `tileW` and
+ * `tileH`, written as JSON: `{ name, width, height, layers: [...] }`. A tile layer is
  * `{ name, type: "tilelayer", width, height, data: [...] }` with one tile
  * index per cell, row by row. An object layer is
  * `{ name, type: "objectgroup", objects: [{ name, type, x, y, w, h, gid,
- * props }] }`.
+ * props }] }`. Files of dithr 0.15 and before have the tile size too,
+ * which is not read: a map has the tile size of its cart.
  */
 
 #ifndef DTR_MAP_JSON_H
@@ -18,9 +19,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
-
-/** Largest tile width or height a file may give, in pixels */
-#define DTR_MAP_JSON_MAX_TILE 4096
 
 /**
  * \brief           Parse a map.json document into a new level
@@ -34,18 +32,11 @@ extern "C" {
  *                  of the objects in the returned level
  * \param[in]       json: Document bytes (need not be NUL-terminated)
  * \param[in]       len: Length of \p json in bytes
- * \param[in]       tile_w: Tile width to use when the file has no tileW
- * \param[in]       tile_h: Tile height to use when the file has no tileH
  * \param[out]      out_level: Receives the level, or NULL on failure. Free it
  *                  with dtr_map_level_destroy().
  * \return          true on success
  */
-bool dtr_map_json_parse(JSContext        *ctx,
-                        const char       *json,
-                        size_t            len,
-                        int32_t           tile_w,
-                        int32_t           tile_h,
-                        dtr_map_level_t **out_level);
+bool dtr_map_json_parse(JSContext *ctx, const char *json, size_t len, dtr_map_level_t **out_level);
 
 /**
  * \brief           Read the name a map.json document gives its map
