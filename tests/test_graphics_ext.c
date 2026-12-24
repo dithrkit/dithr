@@ -250,7 +250,9 @@ static void test_gfx_map_draw_small_matches_sspr(void)
                                      2 + tx * cw,
                                      1 + ty * ch,
                                      cw,
-                                     ch);
+                                     ch,
+                                     false,
+                                     false);
                     }
                 }
                 DTR_ASSERT(memcmp(got->framebuffer, want->framebuffer, FB_W * FB_H) == 0);
@@ -472,11 +474,112 @@ static void test_gfx_dl_sspr_dispatch(void)
     gfx->sheet.count  = 1;
 
     dtr_gfx_dl_begin(gfx);
-    dtr_gfx_dl_sspr(gfx, 0, 0, 0, 4, 4, 0, 0, 4, 4);
+    dtr_gfx_dl_sspr(gfx, 0, 0, 0, 4, 4, 0, 0, 4, 4, false, false);
     dtr_gfx_dl_end(gfx);
 
     DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 2, 2), 3);
 
+    gfx->sheet.pixels = NULL;
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+/**
+ * Draw a part of a sheet whose pixels all differ, and check that each pixel is the one at the other
+ * end of its row, its column or both in the picture without a flip.
+ */
+static bool prv_sspr_mirrors(const int32_t *part, int32_t dw, int32_t dh, bool listed)
+{
+    enum { SIDE = 64, AT = 20 };
+
+    dtr_graphics_t *plain = dtr_gfx_create(SIDE, SIDE);
+    dtr_graphics_t *flip  = dtr_gfx_create(SIDE, SIDE);
+    uint8_t         pixels[8 * 8];
+    bool            same;
+
+    for (int32_t idx = 0; idx < 64; ++idx) {
+        pixels[idx] = (uint8_t)(idx + 1);
+    }
+    plain->sheet.pixels = pixels;
+    plain->sheet.width  = 8;
+    plain->sheet.height = 8;
+    flip->sheet         = plain->sheet;
+    dtr_gfx_cls(plain, 0);
+    dtr_gfx_sspr(plain, part[0], part[1], part[2], part[3], AT, AT, dw, dh, false, false);
+    // Two blank pictures would be mirrors of each other too
+    same = dtr_gfx_pget(plain, AT + dw / 2, AT) != 0;
+
+    for (int32_t way = 1; way < 4; ++way) {
+        const bool flip_x = (way & 1) != 0;
+        const bool flip_y = (way & 2) != 0;
+
+        // Whole, and cut off on every side
+        for (int32_t cut = 0; cut < 3; ++cut) {
+            dtr_gfx_cls(flip, 0);
+            dtr_gfx_clip(flip, AT + cut, AT + cut, dw - 2 * cut, dh - 2 * cut);
+            if (listed) {
+                dtr_gfx_dl_begin(flip);
+                dtr_gfx_dl_sspr(
+                    flip, 0, part[0], part[1], part[2], part[3], AT, AT, dw, dh, flip_x, flip_y);
+                dtr_gfx_dl_end(flip);
+            } else {
+                dtr_gfx_sspr(
+                    flip, part[0], part[1], part[2], part[3], AT, AT, dw, dh, flip_x, flip_y);
+            }
+            dtr_gfx_clip_reset(flip);
+            for (int32_t y = -1; y <= dh; ++y) {
+                for (int32_t x = -1; x <= dw; ++x) {
+                    const bool    seen   = x >= cut && y >= cut && x < dw - cut && y < dh - cut;
+                    const int32_t from_x = AT + (flip_x ? dw - 1 - x : x);
+                    const int32_t from_y = AT + (flip_y ? dh - 1 - y : y);
+                    const int32_t want   = seen ? dtr_gfx_pget(plain, from_x, from_y) : 0;
+
+                    same = same && dtr_gfx_pget(flip, AT + x, AT + y) == want;
+                }
+            }
+        }
+    }
+    plain->sheet.pixels = NULL;
+    flip->sheet.pixels  = NULL;
+    dtr_gfx_destroy(plain);
+    dtr_gfx_destroy(flip);
+    return same;
+}
+
+static void test_gfx_sspr_flip(void)
+{
+    // The sheet, a part of it, and one that hangs over two of its edges
+    static const int32_t PARTS[][4] = {{0, 0, 8, 8}, {1, 2, 5, 4}, {-2, 5, 6, 7}};
+    // Its own size, larger, smaller, and steps that don't come out even
+    static const int32_t SIZES[][2] = {{8, 8}, {16, 24}, {5, 6}, {11, 7}, {13, 19}};
+
+    for (size_t part = 0; part < sizeof(PARTS) / sizeof(PARTS[0]); ++part) {
+        for (size_t size = 0; size < sizeof(SIZES) / sizeof(SIZES[0]); ++size) {
+            DTR_ASSERT(prv_sspr_mirrors(PARTS[part], SIZES[size][0], SIZES[size][1], false));
+            DTR_ASSERT(prv_sspr_mirrors(PARTS[part], SIZES[size][0], SIZES[size][1], true));
+        }
+    }
+    DTR_PASS();
+}
+
+/** The holes of a fill pattern belong to the screen, so a flip leaves them where they are */
+static void test_gfx_sspr_flip_keeps_pattern(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+    uint8_t         pixels[8 * 8];
+    uint8_t         plain[TW * TH];
+
+    memset(pixels, 3, sizeof(pixels));
+    gfx->sheet.pixels = pixels;
+    gfx->sheet.width  = 8;
+    gfx->sheet.height = 8;
+    dtr_gfx_fillp(gfx, 0x1248);
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_sspr(gfx, 0, 0, 8, 8, 1, 2, 7, 6, false, false);
+    memcpy(plain, gfx->framebuffer, sizeof(plain));
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_sspr(gfx, 0, 0, 8, 8, 1, 2, 7, 6, true, true);
+    DTR_ASSERT(memcmp(plain, gfx->framebuffer, sizeof(plain)) == 0);
     gfx->sheet.pixels = NULL;
     dtr_gfx_destroy(gfx);
     DTR_PASS();
@@ -614,8 +717,8 @@ static void test_gfx_dl_extreme_layer_range(void)
 
     // Layer span overflows int32 — must fall back to a safe sort
     dtr_gfx_dl_begin(gfx);
-    dtr_gfx_dl_sspr(gfx, INT32_MAX, 0, 4, 4, 4, 0, 0, 4, 4);
-    dtr_gfx_dl_sspr(gfx, INT32_MIN, 0, 0, 4, 4, 0, 0, 4, 4);
+    dtr_gfx_dl_sspr(gfx, INT32_MAX, 0, 4, 4, 4, 0, 0, 4, 4, false, false);
+    dtr_gfx_dl_sspr(gfx, INT32_MIN, 0, 0, 4, 4, 0, 0, 4, 4, false, false);
     dtr_gfx_dl_end(gfx);
 
     // Highest layer is drawn last
@@ -911,6 +1014,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_load_sheet_exact_colors);
     DTR_RUN_TEST(test_gfx_dl_spr_dispatch);
     DTR_RUN_TEST(test_gfx_dl_sspr_dispatch);
+    DTR_RUN_TEST(test_gfx_sspr_flip);
+    DTR_RUN_TEST(test_gfx_sspr_flip_keeps_pattern);
     DTR_RUN_TEST(test_gfx_dl_spr_rot_dispatch);
     DTR_RUN_TEST(test_gfx_dl_spr_affine_dispatch);
     DTR_RUN_TEST(test_gfx_dl_layer_order);

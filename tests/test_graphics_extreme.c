@@ -98,7 +98,7 @@ static void prv_draw_sprites(dtr_graphics_t *gfx, int32_t a, int32_t b, int32_t 
     (void)dtr_gfx_print_wrapped(gfx, "Hello world", a, b, 20, 7);
     dtr_gfx_spr(gfx, 1, a, b, 1, 1, false, false);
     dtr_gfx_spr(gfx, 1, a, b, 2, 2, true, true);
-    dtr_gfx_sspr(gfx, 0, 0, 16, 16, a, b, size, size);
+    dtr_gfx_sspr(gfx, 0, 0, 16, 16, a, b, size, size, false, false);
     dtr_gfx_nine_slice(gfx, 0, 0, 24, 24, a, b, size, size, 8);
     dtr_gfx_spr_rot(gfx, 1, a, b, 0.5f, 4, 4);
     dtr_gfx_spr_affine(gfx, 1, a, b, 4.0f, 4.0f, 0.7f, 0.7f);
@@ -299,9 +299,15 @@ static void test_sspr_extreme_source_sizes(void)
     // sw << 16 overflowed an int32 from 32768 up
     for (int32_t i = 0; i < VALUE_COUNT; ++i) {
         for (int32_t j = 0; j < VALUE_COUNT; ++j) {
-            dtr_gfx_sspr(gfx, 0, 0, prv_values[i], prv_values[j], 0, 0, 16, 16);
-            dtr_gfx_sspr(gfx, prv_values[i], prv_values[j], 40000, 70000, 3, 3, 16, 16);
-            dtr_gfx_sspr(gfx, 5, 5, 40000, 40000, prv_values[i], prv_values[j], 16000, 16000);
+            dtr_gfx_sspr(gfx, 0, 0, prv_values[i], prv_values[j], 0, 0, 16, 16, false, false);
+            dtr_gfx_sspr(
+                gfx, prv_values[i], prv_values[j], 40000, 70000, 3, 3, 16, 16, false, false);
+            dtr_gfx_sspr(gfx, 0, 0, prv_values[i], prv_values[j], 0, 0, 16, 16, true, true);
+            dtr_gfx_sspr(gfx, prv_values[i], prv_values[j], 40000, 70000, 3, 3, 16, 16, true, true);
+            dtr_gfx_sspr(
+                gfx, 5, 5, 40000, 40000, prv_values[i], prv_values[j], 16000, 16000, true, true);
+            dtr_gfx_sspr(
+                gfx, 5, 5, 40000, 40000, prv_values[i], prv_values[j], 16000, 16000, false, false);
         }
     }
     prv_destroy(gfx);

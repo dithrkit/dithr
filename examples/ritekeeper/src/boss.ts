@@ -569,11 +569,10 @@ function frameNow(): number {
 
 /** Its cell in the sheet, and where that lies in the arena. */
 function cell(one: Monster, frame: number): [number, number, number, number, number, number] {
-    const { top, w, h, cols, frames, footX, footY } = STAG;
-    const number = frame + (boss.left ? frames : 0);
+    const { top, w, h, cols, footX, footY } = STAG;
     const left = math.flr(one.x) - (boss.left ? w - 1 - footX : footX);
-    const sy = top + math.flr(number / cols) * h;
-    return [(number % cols) * w, sy, w, h, left, math.flr(one.y) - footY];
+    const sy = top + math.flr(frame / cols) * h;
+    return [(frame % cols) * w, sy, w, h, left, math.flr(one.y) - footY];
 }
 
 /** Queue it and its spikes between `gfx.dlBegin` and `gfx.dlEnd`, sorted by their feet. */
@@ -587,7 +586,7 @@ export function drawBoss(): void {
         const high = partOut() < 1 ? math.flr(STAG.footY * partOut()) : STAG.h;
         const foot = math.flr(one.y);
         const top = high < STAG.h ? foot - high : foot - STAG.footY;
-        if (high > 0) gfx.dlSspr(foot, sx, sy, w, high, left, top, w, high);
+        if (high > 0) gfx.dlSspr(foot, sx, sy, w, high, left, top, w, high, boss.left);
     }
 
     for (const { x, y, radius, wait } of rings) {
@@ -633,6 +632,6 @@ export function drawBossGlint(): void {
     gfx.pal(COL_SHADE, COL_RUNE);
     gfx.pal(COL_RUNE, COL_VIOLET);
     gfx.pal(COL_VIOLET, COL_CREAM);
-    gfx.sspr(...cell(one, frame), STAG.w, STAG.h);
+    gfx.sspr(...cell(one, frame), STAG.w, STAG.h, boss.left);
     gfx.pal();
 }
