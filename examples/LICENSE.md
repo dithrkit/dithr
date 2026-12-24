@@ -15,18 +15,25 @@ this table. Those are under the
 [Creative Commons Attribution-NonCommercial 4.0 International License](https://creativecommons.org/licenses/by-nc/4.0/legalcode.en)
 (CC BY-NC 4.0).
 
-| Game       | Files                                                                                                    | Since             |
-| ---------- | -------------------------------------------------------------------------------------------------------- | ----------------- |
-| Ritekeeper | `sprites.hex`, `palette.hex`, `flags.hex`, `arena.json`, `sfx.json`, `music.json`, `cover.png`, `fonts/` | Its first release |
+| Game       | Files                                                                                                                                                                       | Since             |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Ritekeeper | `sprites.hex`, `palette.hex`, `flags.hex`, `arena.json`, `sfx.json`, `music.json`, `cover.png`, `fonts/`                                                                    | Its first release |
+| Gravebell  | `sprites.hex`, `palette.hex`, `flags.hex`, `village.json`, `indoors.json`, `barrow.json`, `manor.json`, `tower.json`, `cover.png`, and the title's letters in `src/logo.ts` | 0.16.0            |
 
-The pictures of a game in the table that this repository shows, as those in `docs/ritekeeper/`, are
-under the same license as its art.
+Gravebell's `sfx.json` and `music.json` are not in the table: they are under the MIT License.
+
+The pictures that this repository shows of the art in the table, those in `docs/ritekeeper/` and
+`docs/gravebell/art/`, are under the same license as the art.
 
 You may share and change the files in the table if you give credit, link to the license and say
 what you changed. You may not use them commercially: you may not sell them, or a game that has
 them in it. A credit can read:
 
 > Art and sound from Ritekeeper by Jake Larson (https://github.com/dithrkit/dithr), CC BY-NC 4.0
+
+or
+
+> Art from Gravebell by Jake Larson (https://github.com/dithrkit/dithr), CC BY-NC 4.0
 
 A game joins the table when it gets new art. Its earlier art, in the versions before the one
 under "Since", stays under the MIT License.

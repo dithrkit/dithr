@@ -26,7 +26,10 @@ export interface Saved {
     clock: number;
 }
 
-const KEY_PLACE = 'place';
+const KEY_PLACE = 'stands';
+/** Where the apprentice stood in a game kept when a tile was 8 pixels, not 12. */
+const KEY_PLACE_BEFORE = 'place';
+const GROWN = 1.5;
 const KEY_TOOLS = 'tools';
 const KEY_WORLD = 'world';
 const KEY_CLOCK = 'clock';
@@ -40,13 +43,14 @@ const KEY_KEEPER = 'keeper';
 const HOURS = ['waking', 'dead'];
 
 export function hasSave(): boolean {
-    return cart.has(KEY_PLACE);
+    return cart.has(KEY_PLACE) || cart.has(KEY_PLACE_BEFORE);
 }
 
 export function writeSave(saved: Saved): void {
     const hour = HOURS[saved.dead ? 1 : 0];
     const place = [saved.map, math.flr(saved.x), math.flr(saved.y), saved.health, hour];
     cart.save(KEY_PLACE, place.join(' '));
+    cart.delete(KEY_PLACE_BEFORE);
     cart.save(KEY_TOOLS, saved.tools.toString(16));
     cart.save(KEY_WORLD, saved.flags);
     cart.save(KEY_CLOCK, saved.clock.toFixed(1));
@@ -54,9 +58,11 @@ export function writeSave(saved: Saved): void {
 
 /** The game that was kept, or null when there is none that can be read. */
 export function readSave(): Saved | null {
-    const place = (cart.load(KEY_PLACE) ?? '').split(' ');
-    const x = Number(place[1]);
-    const y = Number(place[2]);
+    const now = cart.load(KEY_PLACE);
+    const grown = now === null || now === undefined ? GROWN : 1;
+    const place = (now ?? cart.load(KEY_PLACE_BEFORE) ?? '').split(' ');
+    const x = Number(place[1]) * grown;
+    const y = Number(place[2]) * grown;
     const health = Number(place[3]);
     if (place.length !== 5 || place[0] === '' || isNaN(x) || isNaN(y) || isNaN(health)) {
         return null;
@@ -76,7 +82,8 @@ export function readSave(): Saved | null {
 }
 
 export function clearSave(): void {
-    for (const key of [KEY_PLACE, KEY_TOOLS, KEY_WORLD, KEY_CLOCK]) cart.delete(key);
+    for (const key of [KEY_PLACE, KEY_PLACE_BEFORE, KEY_TOOLS, KEY_WORLD, KEY_CLOCK])
+        cart.delete(key);
 }
 
 /** The best time the night has been ended in, in seconds, or 0 when it never has been. */

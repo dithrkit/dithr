@@ -76,6 +76,11 @@ export function enterMap(name: string): boolean {
     return true;
 }
 
+/** Whether the map in use is under the sky, where the moon casts shadows. */
+export function outdoors(): boolean {
+    return world.name === 'village';
+}
+
 /** Do something on each map of the cart in turn, then come back to the one in use. */
 export function onEachMap(visit: () => void): void {
     const back = world.name;
@@ -142,13 +147,13 @@ export function solidAt(px: number, py: number): boolean {
 
 /**
  * Whether something that walks cannot stand with its sprite's top-left corner at a pixel:
- * its feet are a box 6 wide and 4 tall at the bottom of the sprite.
+ * its feet are a box 8 wide and 6 tall at the bottom of the sprite.
  */
 export function feetBlocked(x: number, y: number): boolean {
-    const left = x + 1;
-    const right = x + 6;
-    const top = y + 4;
-    const bottom = y + 7;
+    const left = x + 2;
+    const right = x + 9;
+    const top = y + 6;
+    const bottom = y + 11;
     return (
         solidAt(left, top) || solidAt(right, top) || solidAt(left, bottom) || solidAt(right, bottom)
     );

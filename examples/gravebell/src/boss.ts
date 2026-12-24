@@ -8,6 +8,7 @@
 
 import {
     bansheeFallen,
+    bansheeFoot,
     bansheeHealth,
     clearBanshee,
     drawBanshee,
@@ -16,11 +17,13 @@ import {
     strikeBanshee,
     updateBanshee,
 } from './banshee';
+import { Figure } from './art';
 import { Blow } from './enemies';
 import {
     clearVampire,
     drawVampire,
     drawVampireInDark,
+    mourneFoot,
     raiseVampire,
     strikeVampire,
     updateVampire,
@@ -34,6 +37,7 @@ import {
     strikeWolf,
     updateWolf,
     wolfFallen,
+    wolfFoot,
     wolfHealth,
 } from './werewolf';
 
@@ -81,8 +85,13 @@ export function pealBoss(x: number, y: number, reach: number): void {
     pealBanshee(x, y, reach);
 }
 
-/** Draw the creature, before the apprentice and under the dark of a dark room. */
-export function drawBoss(): void {
+/** The creature as something that stands in the room, or nothing. */
+export function bossFigures(): Figure[] {
+    const foot = wolfFoot() ?? mourneFoot() ?? bansheeFoot();
+    return foot === null ? [] : [{ foot, draw: drawBoss }];
+}
+
+function drawBoss(): void {
     drawWolf();
     drawVampire();
     drawBanshee();

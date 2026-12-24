@@ -22,6 +22,7 @@
 //   - village.json, indoors.json, barrow.json, manor.json, tower.json: the maps, their room size set in MAP SETTINGS
 //   - sfx.json, music.json: the sounds and the tunes, played by their names
 
+import { drawArt, drawStanding, type Figure } from './art';
 import {
     drawControls,
     held,
@@ -32,12 +33,20 @@ import {
     tap,
     updateControls,
 } from './controls';
-import { drawNight, drawWall, printCentred, printShadowed } from './backdrop';
+import {
+    drawDawn,
+    drawGraveyard,
+    drawNight,
+    gravesHere,
+    printCentred,
+    printShadowed,
+    visitGraveyard,
+} from './backdrop';
 import {
     bossFallen,
     bossHealth,
     clearBoss,
-    drawBoss,
+    bossFigures,
     drawBossInDark,
     pealBoss,
     raiseBoss,
@@ -51,7 +60,9 @@ import {
     clearEnemies,
     drawEnemiesInDark,
     drawEnemiesOver,
+    enemyFigures,
     drawEnemiesUnder,
+    drawEnemyShadows,
     pealEnemies,
     raiseEnemies,
     settleEnemies,
@@ -69,6 +80,18 @@ import {
     showHint,
     updateHud,
 } from './hud';
+import {
+    burial,
+    clearBurial,
+    drawLids,
+    startBurial,
+    type Step,
+    stoneFigures,
+    stoneLights,
+    updateBurial,
+    updateGlow,
+} from './graves';
+import { drawLogo } from './logo';
 import { drawIntro, startIntro, updateIntro } from './intro';
 import { drawDarkness, Light, setLights } from './light';
 import {
@@ -82,6 +105,7 @@ import {
 } from './menus';
 import {
     drawPlayer,
+    drawPlayerShadow,
     facesWeeds,
     PEAL_REACH,
     PEAL_TIME,
@@ -96,7 +120,9 @@ import {
     updatePlayer,
     walkPlayer,
 } from './player';
+import { drawLampLight, type Frame } from './lamps';
 import { drawLayer, leaveRoom, showRoomAt, SLIDE_STEP, sliding, updateView, view } from './room';
+import { DEAD_SHADES, LIT_FROM, LIT_TO } from './shades';
 import {
     clearSave,
     hasSave,
@@ -109,21 +135,23 @@ import {
 } from './save';
 import { initSound, play, setTune, toggleMusic, Tune } from './sound';
 import {
-    COL_AMBER,
-    COL_DEEP_NAVY,
     COL_GREY_BLUE,
     COL_LIGHT_SLATE,
     COL_NAVY,
     COL_NIGHT,
     COL_PALE,
-    COL_PALE_FLAME,
     COL_RED,
     COL_SPECTRAL,
     COL_WHITE,
+    HALF,
     S_BIG_KEY,
     S_FLAME,
     S_KEY,
     S_SPADE_STUCK,
+    FIGURE,
+    S_PLAYER_UP,
+    S_SHADOW,
+    COL_SLATE,
     TILE,
 } from './sprites';
 import {
@@ -161,10 +189,10 @@ import {
     textOf,
     thingsNear,
 } from './things';
-import { enterMap, firstMap, hourLayer, readMaps, resetWorld, world } from './world';
+import { enterMap, firstMap, hourLayer, outdoors, readMaps, resetWorld, world } from './world';
 
-const SCREEN_W = 320;
-const SCREEN_H = 180;
+const SCREEN_W = 480;
+const SCREEN_H = 270;
 
 /** Seconds the screen stays dark on the far side of a door. */
 const DOOR_DARK = 0.2;
@@ -209,12 +237,12 @@ const FALLS = [
 ];
 
 /** How far the apprentice sees in a dark room, with the grave lantern and without, in pixels. */
-const SIGHT = 24;
-const LANTERN_REACH = 46;
+const SIGHT = 36;
+const LANTERN_REACH = 69;
 /** How far a lit sconce lights a dark room. */
-const SCONCE_REACH = 70;
+const SCONCE_REACH = 105;
 /** The colours of what burns. */
-const FLAME_COLOURS = [24, 25, 26];
+const FLAME_COLOURS = [82, 83, 84];
 
 /**
  * The colours of the dead hour, each a pair: the colour drawn, and the one the screen
@@ -228,23 +256,27 @@ const DEAD_HOUR_COLOURS = [
     [24, 19],
     [25, COL_SPECTRAL],
     [26, COL_WHITE],
+    ...DEAD_SHADES,
 ];
 
 /** Seconds the Gravebell tolls for at the end, before the dawn is shown, and when it tolls. */
 const TOLLING = 4.2;
 const TOLLS_AT = [0.3, 1.5, 2.7];
 /** A mark of a creature's health, and from one to the next, in pixels. */
-const PIP = 4;
-const PIP_STEP = 6;
-/** The sky at dawn, from the top of the screen to the graveyard wall: a colour and where it ends. */
-const DAWN_SKY = [
-    [COL_DEEP_NAVY, 30],
-    [27, 58],
-    [28, 82],
-    [29, 102],
-    [24, 118],
-    [COL_AMBER, 132],
-];
+const PIP = 6;
+const PIP_STEP = 9;
+/** Where the graveyard's wall begins on the title and at dawn, under the sky. */
+const HORIZON = 104;
+const TITLE_FRAME: Frame = {
+    x: 0,
+    y: HORIZON,
+    shows: { x: 0, y: HORIZON, w: SCREEN_W, h: SCREEN_H - HORIZON },
+};
+/** Where the apprentice stands on the title, from the corner of the room. */
+const TITLE_STANDS = { x: 196, y: 92 };
+/** How high the sun is when it is up, in pixels, and how many it climbs in a second. */
+const SUN_UP = 44;
+const SUN_CLIMBS = 9;
 
 type Mode = 'title' | 'intro' | 'play' | 'end';
 
@@ -287,6 +319,8 @@ let leaning = false;
 /** Seconds of walking into weeds, and before the weeds speak again. */
 let weedsLeaned = 0;
 let weedsQuiet = 0;
+/** What is read once the grave good is laid in its grave, and the burial is over. */
+let buriedText = '';
 /** Whether the third grave is filled: the night ends when what is read of it is closed. */
 let ending = false;
 /** Whether the time of the night just ended is the best yet, and how many tolls have rung. */
@@ -309,11 +343,21 @@ export function _init(): void {
     initMenus();
     const spade = map.object('spade');
     if (spade) spadeHome = { x: spade.x, y: spade.y };
+    openTitle();
 
     // Going to another window or tab pauses a game in play
     evt.on('sys:focus_lost', () => {
         if (mode === 'play') pause();
     });
+}
+
+/** Show the title: the graves behind it are as the game that is kept has left them. */
+function openTitle(): void {
+    resetWorld();
+    restoreFlags(readSave()?.flags ?? '');
+    clearBurial();
+    visitGraveyard();
+    setMode('title');
 }
 
 function newGame(): void {
@@ -379,6 +423,7 @@ function beginPlay(): void {
     weedsQuiet = 0;
     ending = false;
     quiet = false;
+    clearBurial();
     setMode('play');
 }
 
@@ -394,7 +439,7 @@ function enterRoom(sliding = false): void {
 function sconceLights(): Light[] {
     return sconcesHere()
         .filter((sconce) => isLit(sconce))
-        .map((sconce) => ({ x: sconce.x + 4, y: sconce.y + 3, r: SCONCE_REACH, wards: true }));
+        .map((sconce) => ({ x: sconce.x + HALF, y: sconce.y + 4, r: SCONCE_REACH, wards: true }));
 }
 
 /**
@@ -403,10 +448,10 @@ function sconceLights(): Light[] {
  */
 function light(): void {
     // The lantern's flame gutters a little
-    const flicker = math.flr(modeTime * 9) % 3 === 0 ? 2 : 0;
+    const flicker = math.flr(modeTime * 9) % 3 === 0 ? 3 : 0;
     const own: Light = {
-        x: player.x + 4,
-        y: player.y + 4,
+        x: player.x + HALF,
+        y: player.y + HALF,
         r: player.hasLantern ? LANTERN_REACH + flicker : SIGHT,
         wards: player.hasLantern,
     };
@@ -477,7 +522,7 @@ export function _update(dt: number): void {
     if (input.btnp('music')) toggleMusic();
     if (mode === 'play' && paused) {
         // P or START again goes on, as RESUME does
-        if (pauseChoice === 'quit') setMode('title');
+        if (pauseChoice === 'quit') openTitle();
         else if (pausePressed() || pauseChoice === 'resume') paused = false;
     } else if (mode === 'play' && pausePressed()) {
         pause();
@@ -507,7 +552,10 @@ function updateTitle(): void {
         continueGame();
         return;
     }
-    // A new game opens with the pages that say what it asks
+    // A new game opens with the pages that say what it asks, and its three graves are open
+    resetWorld();
+    restoreFlags('');
+    visitGraveyard();
     startIntro();
     setMode('intro');
 }
@@ -530,7 +578,7 @@ function updateEnd(dt: number): void {
     }
     if (modeTime > TOLLING + 1.5 && startPressed()) {
         play('next');
-        setMode('title');
+        openTitle();
     }
 }
 
@@ -538,7 +586,14 @@ function updatePlay(dt: number): void {
     updateHud(dt);
     updateBits(dt);
     if (toll > 0) toll -= dt;
+    updateGlow(dt);
 
+    // The game waits while a grave good is buried
+    if (burial()) {
+        const step = updateBurial(dt);
+        if (step) buried(step);
+        return;
+    }
     // The game waits while something is read, and Z closes it, or a tap
     if (saying()) {
         if (input.btnp('swing') || tap()) {
@@ -671,7 +726,7 @@ function pressZ(): void {
             if (!swingSpade()) break;
             finish(thing);
             play('lever');
-            throwBits(thing.x + 4, thing.y + 4, 5, [COL_WHITE, COL_PALE, COL_LIGHT_SLATE]);
+            throwBits(thing.x + HALF, thing.y + HALF, 5, [COL_WHITE, COL_PALE, COL_LIGHT_SLATE]);
             showHint('The lever goes over. Far off, iron grinds on stone', 4);
             keepGame();
             break;
@@ -707,7 +762,7 @@ function meetKeeper(keeper: DithrMapObject): void {
     if (!isHome(keeper)) {
         setFlagEverywhere(typeof keeper.props.flag === 'number' ? keeper.props.flag : -1);
         keepKeeperFound();
-        throwBits(keeper.x + 4, keeper.y + 4, 10, [COL_WHITE, COL_PALE, COL_LIGHT_SLATE]);
+        throwBits(keeper.x + HALF, keeper.y + HALF, 10, [COL_WHITE, COL_PALE, COL_LIGHT_SLATE]);
         player.healthMax = healthMax();
     }
     if (player.health < player.healthMax) play('candle');
@@ -734,8 +789,8 @@ function holdTo(sconce: DithrMapObject): void {
     }
     lightSconce(sconce);
     play('sconce');
-    burnEnemies(sconce.x + 4, sconce.y + 4, SCONCE_REACH * 0.75);
-    throwBits(sconce.x + 4, sconce.y, 6, FLAME_COLOURS);
+    burnEnemies(sconce.x + HALF, sconce.y + HALF, SCONCE_REACH * 0.75);
+    throwBits(sconce.x + HALF, sconce.y, 6, FLAME_COLOURS);
 
     const lit = sconcesHere().filter((other) => isLit(other)).length;
     const creature = roomThings().some((thing) => thing.type === 'boss' && !done(thing));
@@ -769,8 +824,8 @@ function burn(bar: DithrMapObject): void {
 function peal(): void {
     if (!swingHammer()) return;
     play('peal');
-    const x = player.x + 4;
-    const y = player.y + 4;
+    const x = player.x + HALF;
+    const y = player.y + HALF;
     pealEnemies(x, y, PEAL_REACH);
     pealBoss(x, y, PEAL_REACH);
 
@@ -985,7 +1040,7 @@ function pickUp(): void {
 
     if (!spadeWaits || world.name !== firstMap) return;
     const stands = standsAt();
-    if (math.dist(stands.x, stands.y, spadeHome.x + 4, spadeHome.y + 5) > 7) return;
+    if (math.dist(stands.x, stands.y, spadeHome.x + HALF, spadeHome.y + 7) > 10) return;
     spadeWaits = false;
     player.hasSpade = true;
     play('tool');
@@ -994,15 +1049,15 @@ function pickUp(): void {
 
 /** What the spade does to what it met. Returns whether that was heard. */
 function spadeLanded(struck: Struck, cx: number, cy: number): boolean {
-    const x = cx * TILE + 4;
-    const y = cy * TILE + 5;
+    const x = cx * TILE + HALF;
+    const y = cy * TILE + 7;
     switch (struck) {
         case 'cut':
-            throwBits(x, y, 7, [15, 16, 14]);
+            throwBits(x, y, 7, [40, 41, 39]);
             play('cut');
             return true;
         case 'dug':
-            throwBits(x, y, 6, [10, 11, 9]);
+            throwBits(x, y, 6, [87, 88, 86]);
             dug(cx, cy);
             return true;
         case 'grave':
@@ -1039,10 +1094,34 @@ function bury(cx: number, cy: number): void {
         play('empty');
         return;
     }
-    finish(grave);
-    play('bury');
-    throwBits(grave.x + grave.w / 2, grave.y + grave.h / 2, 16, [10, 11, 9]);
+    startBurial(grave, which);
+    clearHint();
+    play('name');
+}
 
+/** A burial has come a step on: the lid falls to, the earth goes back over it, and it is over. */
+function buried(step: Step): void {
+    const under = burial();
+    if (step === 'shut' && under) {
+        const { x, y } = under.grave;
+        play('shut');
+        throwBits(x + TILE, y + 18, 5, [87, 88]);
+        throwBits(x + TILE, y + 36, 5, [87, 88]);
+        return;
+    }
+    if (step === 'earth' && under) {
+        finish(under.grave);
+        play('bury');
+        throwBits(under.grave.x + TILE, under.grave.y + 2 * TILE, 22, [87, 88, 86]);
+        fillsIn(under.which);
+        return;
+    }
+    play('candle');
+    say(buriedText);
+}
+
+/** A grave is filled: light a candle for it, or end the night with the third. */
+function fillsIn(which: number): void {
     const count = buriedCount();
     if (count === CREATURES.length) {
         // The last grave: the clock stops, and there is no game left to keep
@@ -1050,32 +1129,30 @@ function bury(cx: number, cy: number): void {
         bestYet = keepBest(runTime);
         clearSave();
         ending = true;
-        say(
+        buriedText =
             `You lay the ${GRAVE_GOODS[which]} in the grave and fill it in. ` +
-                'Under the earth something sighs, and is still. The third grave is shut. ' +
-                'Up on the hill, a bell that no hand is ringing begins to toll.',
-        );
+            'Under the earth something sighs, and is still. The third grave is shut. ' +
+            'Up on the hill, a bell that no hand is ringing begins to toll.';
         return;
     }
     const lit = count <= BURIALS_THAT_LIGHT;
     player.healthMax = healthMax();
     player.health = player.healthMax;
     const shut = count === 1 ? 'One grave of three is shut.' : `${count} graves of three are shut.`;
-    say(
+    buriedText =
         `You lay the ${GRAVE_GOODS[which]} in the grave and fill it in. ` +
-            `Under the earth something sighs, and is still. ${shut}` +
-            `${lit ? ' A candle more burns for you.' : ''}`,
-    );
+        `Under the earth something sighs, and is still. ${shut}` +
+        `${lit ? ' A candle more burns for you.' : ''}`;
     keepGame();
 }
 
 function throwBits(x: number, y: number, count: number, colours: number[]): void {
     for (let i = 0; i < count; i++) {
         bits.push({
-            x: x + math.rnd(6) - 3,
-            y: y + math.rnd(4) - 2,
-            vx: math.rnd(40) - 20,
-            vy: -15 - math.rnd(30),
+            x: x + math.rnd(10) - 5,
+            y: y + math.rnd(6) - 3,
+            vx: math.rnd(60) - 30,
+            vy: -22 - math.rnd(45),
             life: 0.3 + math.rnd(0.25),
             colour: colours[math.rndInt(colours.length)],
         });
@@ -1086,7 +1163,7 @@ function updateBits(dt: number): void {
     for (const bit of bits) {
         bit.x += bit.vx * dt;
         bit.y += bit.vy * dt;
-        bit.vy += 160 * dt;
+        bit.vy += 240 * dt;
         bit.life -= dt;
     }
     bits = bits.filter((bit) => bit.life > 0);
@@ -1134,29 +1211,38 @@ function drawWorld(): void {
     drawLayer(world.ground);
     drawLayer(world.props);
     drawLayer(hourLayer());
+    const graves = gravesHere();
+    if (outdoors()) {
+        drawLampLight(stoneLights(graves, done));
+        drawLids(graves.filter((grave) => !done(grave)));
+    }
+    drawEnemyShadows();
+    if (fallen <= 0) drawPlayerShadow();
     drawEnemiesUnder();
-    drawBoss();
     if (spadeWaits && world.name === firstMap) gfx.spr(S_SPADE_STUCK, spadeHome.x, spadeHome.y);
     // A thing to keep rises and falls a little where it lies
     for (const kept of keptHere()) {
         const sprite = kept.name === 'flame' ? S_FLAME : kept.name === 'key' ? S_KEY : S_BIG_KEY;
         gfx.spr(sprite, kept.x, kept.y - (math.flr(modeTime * 3) % 2));
     }
-    if (fallen <= 0) drawPlayer();
+    // Who stands, from the back of the room to the front, among the tops of what stands there
+    const figures = enemyFigures().concat(bossFigures());
+    if (outdoors()) figures.push(...stoneFigures(graves, done, modeTime));
+    if (fallen <= 0) figures.push({ foot: player.y + TILE, draw: drawPlayer });
+    drawStanding(figures);
     // A peal goes out from the hammer in a ring
     if (player.pealed < PEAL_TIME) {
-        const reach = 6 + (PEAL_REACH - 6) * (player.pealed / PEAL_TIME);
-        gfx.circ(math.flr(player.x) + 4, math.flr(player.y) + 4, math.flr(reach), COL_PALE);
+        const reach = 9 + (PEAL_REACH - 9) * (player.pealed / PEAL_TIME);
+        gfx.circ(math.flr(player.x) + HALF, math.flr(player.y) + HALF, math.flr(reach), COL_PALE);
     }
     for (const bit of bits) gfx.pset(math.flr(bit.x), math.flr(bit.y), bit.colour);
-    drawLayer(world.over);
     drawEnemiesOver();
     // The dark of a dark room lies over all of it, and what is of the dark shows in it
     light();
     for (const room of darkInSight()) drawDarkness(room.x, room.y, room.w, room.h);
     drawEnemiesInDark();
     drawBossInDark();
-    if (fallen <= 0 && !sliding() && !saying()) {
+    if (fallen <= 0 && !sliding() && !saying() && !burial()) {
         if (faced() || epitaphFaced() !== '') drawZ();
         else drawMark(besideToUse());
     }
@@ -1181,9 +1267,9 @@ function drawWorld(): void {
 function drawBossHealth(): void {
     const health = bossHealth();
     if (!health || fallen > 0) return;
-    const w = health.of * PIP_STEP - 2;
+    const w = health.of * PIP_STEP - 3;
     const x = math.flr((SCREEN_W - w) / 2);
-    const y = HUD_H + 2;
+    const y = HUD_H + 4;
     gfx.rectfill(x - 2, y - 2, x + w + 1, y + PIP + 1, COL_NIGHT);
     for (let i = 0; i < health.of; i++) {
         const colour = i < health.left ? COL_RED : COL_NAVY;
@@ -1193,8 +1279,8 @@ function drawBossHealth(): void {
 
 // A mark over the apprentice's head: Z does something here other than swing
 function drawZ(): void {
-    const x = math.flr(player.x) + 1;
-    const y = math.flr(player.y) - 9;
+    const x = math.flr(player.x) + 3;
+    const y = math.flr(player.y) - 22;
     gfx.rectfill(x - 1, y - 1, x + gfx.textWidth('Z'), y + 7, COL_NIGHT);
     gfx.print('Z', x, y, COL_WHITE);
 }
@@ -1210,24 +1296,40 @@ function drawMark(thing: DithrMapObject | null): void {
     }
 }
 
+/** The apprentice on the title and at dawn, before the graves. */
+function titleFigures(): Figure[] {
+    const x = view.x + TITLE_STANDS.x;
+    const y = view.y + TITLE_STANDS.y;
+    const draw = (): void => {
+        drawArt(S_SHADOW, x + 2, y + TILE + 7, 3, 1);
+        drawArt(S_PLAYER_UP[1], x, y, FIGURE, FIGURE);
+    };
+    return [{ foot: y + 2 * TILE, draw }];
+}
+
 function drawTitle(): void {
     gfx.pal();
+    drawNight(0, HORIZON + 2, 402, modeTime);
+    drawGraveyard(TITLE_FRAME, modeTime, { others: titleFigures() });
+    // The ground under the menu goes dark towards the foot of the screen
+    gfx.fillp(0xa5a5);
+    gfx.rectfill(0, 224, SCREEN_W - 1, SCREEN_H - 1, COL_NIGHT);
+    gfx.fillp(0xf5f5);
+    gfx.rectfill(0, 236, SCREEN_W - 1, SCREEN_H - 1, COL_NIGHT);
+    gfx.fillp(0);
 
-    drawNight();
-    drawWall();
-
-    printCentred('GRAVEBELL', 58, COL_PALE, 3);
-    printCentred('The night will not end', 88, COL_LIGHT_SLATE, 1);
+    drawLogo(SCREEN_W / 2, 8, modeTime);
+    printShadowed('The night will not end', 47, 1);
     const best = readBest();
     if (best > 0) {
         const found = readKeeperFound() ? ', keeper found' : '';
-        printCentred(`Best night ${formatTime(best)}${found}`, 104, COL_GREY_BLUE, 1);
+        printCentred(`Best night ${formatTime(best)}${found}`, 256, COL_LIGHT_SLATE, 1);
     }
-    if (!hasSave()) {
+    if (!hasSave() && best <= 0) {
         const how = onTouch()
             ? 'Drag on the left to walk, Z to swing the spade'
             : 'Arrows or WASD to walk, Z to swing, P to pause';
-        printCentred(how, 166, COL_GREY_BLUE, 1);
+        printCentred(how, 256, COL_LIGHT_SLATE, 1);
     }
     titleChoice = drawTitleMenu();
 }
@@ -1236,25 +1338,22 @@ function drawEnd(): void {
     gfx.pal();
     const since = modeTime - TOLLING;
 
-    // The sky lightens down to the wall, and the sun comes up behind it
-    let top = 0;
-    for (const band of DAWN_SKY) {
-        gfx.rectfill(0, top, SCREEN_W - 1, band[1] - 1, band[0]);
-        top = band[1];
-    }
-    const rise = math.flr(Math.min(since * 7, 22));
-    gfx.circfill(SCREEN_W / 2, 138 - rise, 22, COL_AMBER);
-    gfx.circfill(SCREEN_W / 2, 138 - rise, 19, COL_PALE_FLAME);
-    drawWall();
+    // The sun comes up behind the village, and its light lies on the graveyard
+    LIT_FROM.forEach((colour, i) => gfx.pal(colour, LIT_TO[0][i], 1));
+    drawDawn(HORIZON + 2, Math.min(since * SUN_CLIMBS, SUN_UP));
+    drawGraveyard(TITLE_FRAME, modeTime, { lamps: false, others: titleFigures() });
 
-    printShadowed('DAWN', 10, 3);
-    // The lines stand clear of the sun, which comes up to 94
-    printShadowed('The Gravebell tolls, and the night is over', 38, 1);
-    printShadowed(`Your time ${formatTime(runTime)}`, 52, 1);
-    printShadowed(bestYet ? 'A new best night' : `Best night ${formatTime(readBest())}`, 62, 1);
-    printShadowed(`Lost names found: ${namesFound()} of ${namesToFind()}`, 72, 1);
-    printShadowed(keeperFreed() ? 'The keeper is home' : 'The keeper is still missing', 82, 1);
+    printShadowed('DAWN', 8, 4);
+    const best = bestYet ? 'A new best night' : `Best night ${formatTime(readBest())}`;
+    const keeper = keeperFreed() ? 'The keeper is home' : 'The keeper is still missing';
+    gfx.rectfill(90, 222, SCREEN_W - 91, 267, COL_NIGHT);
+    gfx.rect(90, 222, SCREEN_W - 91, 267, COL_SLATE);
+    printCentred('The Gravebell tolls, and the night is over', 226, COL_WHITE, 1);
+    printCentred(`Your time ${formatTime(runTime)}`, 238, COL_PALE, 1, 168);
+    printCentred(best, 238, COL_PALE, 1, 312);
+    printCentred(`Lost names: ${namesFound()} of ${namesToFind()}`, 248, COL_PALE, 1, 168);
+    printCentred(keeper, 248, COL_PALE, 1, 312);
     if (since > 1.5 && math.flr(modeTime * 2) % 2 === 0) {
-        printCentred(onTouch() ? 'Tap' : 'Press Z', 160, COL_WHITE, 1);
+        printCentred(onTouch() ? 'Tap' : 'Press Z', 258, COL_WHITE, 1);
     }
 }

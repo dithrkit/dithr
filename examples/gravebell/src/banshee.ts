@@ -7,22 +7,24 @@
 // in the waking hour she is flesh, and the spade lands; in the dead hour she is a spirit
 // that the spade goes through, and it is the hammer's peal, rung beside her, that lands.
 
+import { drawArt } from './art';
 import { Blow, puffAt, whiten } from './enemies';
 import { showHint } from './hud';
 import { hurtPlayer, player, pushPlayer, throwPlayer } from './player';
 import { play } from './sound';
 import { roomRect } from './room';
 import {
-    BANSHEE_FRAME,
-    COL_MIST,
     COL_PALE,
-    COL_SPECTRAL,
     COL_WHITE,
+    HALF,
     S_BANSHEE,
     S_BANSHEE_HUSH,
     S_BANSHEE_WAIL,
+    TALL_H,
+    TALL_W,
     TILE,
 } from './sprites';
+import { SPIRIT_SHADES } from './shades';
 import { done, textOf } from './things';
 import { world } from './world';
 
@@ -57,28 +59,20 @@ const BLOWS_A_HUSH = 2;
 const FIRST_DRIFT = 2.2;
 const DRIFT_TIME = 3;
 /** How fast she drifts, in each hour, and how fast she goes to the middle of the belfry. */
-const DRIFT_WAKING = 28;
-const DRIFT_DEAD = 38;
-const GATHER_SPEED = 70;
+const DRIFT_WAKING = 42;
+const DRIFT_DEAD = 57;
+const GATHER_SPEED = 105;
 /** Seconds she draws breath, sings, and is bent once her song is drowned. */
 const DRAW_TIME = 0.9;
 const WAIL_TIME = 3.6;
 const HUSH_TIME = 3.5;
 /** How the wail carries the apprentice: a throw as it starts, then a steady wind. */
 const WAIL_THROW = 0.28;
-const WAIL_PUSH = 30;
+const WAIL_PUSH = 45;
 const FLASH_TIME = 0.15;
 /** How far from her middle the spade can land and still strike her, each way. */
-const STRIKE_X = 12;
-const STRIKE_Y = 15;
-/** In the dead hour she is drawn in these colours: each pair is a colour and what stands for it. */
-const SPIRIT_COLOURS = [
-    [19, 18],
-    [COL_MIST, COL_SPECTRAL],
-    [COL_PALE, COL_MIST],
-    [COL_WHITE, COL_SPECTRAL],
-];
-
+const STRIKE_X = 18;
+const STRIKE_Y = 22;
 let banshee: Banshee | null = null;
 /** The thing of the creature once fallen, until the game is told of it. */
 let fallen: DithrMapObject | null = null;
@@ -163,8 +157,8 @@ function move(dx: number, dy: number): void {
     if (!banshee) return;
     const room = roomRect();
     const at = middle();
-    const x = math.clamp(at.x + dx, room.x + 18, room.x + room.w - 18);
-    const y = math.clamp(at.y + dy, room.y + 30, room.y + room.h - 20);
+    const x = math.clamp(at.x + dx, room.x + 27, room.x + room.w - 27);
+    const y = math.clamp(at.y + dy, room.y + 45, room.y + room.h - 30);
     banshee.x = x - BANSHEE_W / 2;
     banshee.y = y - BANSHEE_H / 2;
 }
@@ -178,19 +172,19 @@ export function updateBanshee(dt: number): void {
     switch (banshee.state) {
         case 'drift': {
             // Straight at the apprentice in the waking hour; in the dead hour she weaves
-            const way = wayTo(player.x + 4, player.y + 4);
+            const way = wayTo(player.x + HALF, player.y + HALF);
             const dead = world.hour === 'dead';
             const speed = dead ? DRIFT_DEAD : DRIFT_WAKING;
             const weave = dead ? Math.sin(banshee.age * 3) * 0.8 : 0;
             move((way.x - way.y * weave) * speed * dt, (way.y + way.x * weave) * speed * dt);
-            if (way.far < 11) hurtPlayer(middle().x, middle().y, dead);
+            if (way.far < 16) hurtPlayer(middle().x, middle().y, dead);
             if (banshee.time > DRIFT_TIME) setState('gather');
             break;
         }
         case 'gather': {
             // To the middle of the belfry, where her song reaches every wall
             const room = roomRect();
-            const way = wayTo(room.x + room.w / 2, room.y + room.h / 2 + 4);
+            const way = wayTo(room.x + room.w / 2, room.y + room.h / 2 + HALF);
             const step = GATHER_SPEED * dt;
             if (way.far <= step) setState('draw');
             else move(way.x * step, way.y * step);
@@ -210,7 +204,7 @@ export function updateBanshee(dt: number): void {
             }
             break;
         case 'wail': {
-            const way = wayTo(player.x + 4, player.y + 4);
+            const way = wayTo(player.x + HALF, player.y + HALF);
             pushPlayer(way.x * WAIL_PUSH * dt, way.y * WAIL_PUSH * dt);
             // Her song fills the belfry and stops at its walls: it throws nobody out of the door
             const room = roomRect();
@@ -294,12 +288,17 @@ export function pealBanshee(x: number, y: number, reach: number): void {
     else showHint('No peal touches her in the waking hour. Z: strike', 3);
 }
 
+/** How far down the map the hem of her gown is, or null when she is not here. */
+export function bansheeFoot(): number | null {
+    return banshee ? banshee.y + BANSHEE_H : null;
+}
+
 export function drawBanshee(): void {
     if (!banshee) return;
     let x = math.flr(banshee.x);
     // She has no feet: she rises and falls a little where she hangs
-    let y = math.flr(banshee.y + Math.sin(banshee.age * 4) * 1.5);
-    let sprite = S_BANSHEE + (math.flr(banshee.age * 3) % 2) * BANSHEE_FRAME;
+    let y = math.flr(banshee.y + Math.sin(banshee.age * 4) * 2);
+    let sprite = S_BANSHEE[math.flr(banshee.age * 3) % 2];
     if (banshee.state === 'draw' || banshee.state === 'wail') {
         sprite = S_BANSHEE_WAIL;
         x += math.flr(banshee.age * 30) % 2;
@@ -310,19 +309,20 @@ export function drawBanshee(): void {
 
     const spirit = world.hour === 'dead';
     if (banshee.flash > 0) whiten(true);
-    else if (spirit) for (const pair of SPIRIT_COLOURS) gfx.pal(pair[0], pair[1]);
-    gfx.spr(sprite, x, y, 2, 3);
+    else if (spirit) for (const pair of SPIRIT_SHADES) gfx.pal(pair[0], pair[1]);
+    // Her picture is larger than what of her can be struck
+    drawArt(sprite, x - HALF, y - TILE, TALL_W, TALL_H);
     if (banshee.flash > 0) whiten(false);
-    else if (spirit) for (const pair of SPIRIT_COLOURS) gfx.pal(pair[0], pair[0]);
+    else if (spirit) for (const pair of SPIRIT_SHADES) gfx.pal(pair[0], pair[0]);
 
     // Her song goes out from her in rings
     if (banshee.state !== 'wail') return;
     const at = middle();
     for (let ring = 0; ring < 3; ring++) {
-        const reach = 10 + ((banshee.time * 70 + ring * 32) % 96);
+        const reach = 15 + ((banshee.time * 105 + ring * 48) % 144);
         gfx.circ(
             math.flr(at.x),
-            math.flr(at.y) - 6,
+            math.flr(at.y) - 9,
             math.flr(reach),
             ring === 0 ? COL_WHITE : COL_PALE,
         );

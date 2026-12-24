@@ -6,12 +6,13 @@
 // spade meets nothing. With every sconce lit he must stand and fight, and the spade lands.
 // Struck twice, he bursts into bats again and puts a sconce out.
 
+import { drawArt } from './art';
 import { Blow, puffAt, whiten } from './enemies';
 import { showHint } from './hud';
 import { hurtPlayer, player } from './player';
 import { play } from './sound';
 import { roomRect } from './room';
-import { COL_RED, MOURNE_FRAME, S_BAT, S_MOURNE, S_MOURNE_RAISE, TILE } from './sprites';
+import { COL_RED, HALF, TALL_H, TALL_W, S_BAT, S_MOURNE, S_MOURNE_RAISE, TILE } from './sprites';
 import { done, isLit, sconcesHere, snuffSconce, textOf } from './things';
 import { solidAt } from './world';
 
@@ -51,30 +52,32 @@ const MOURNE_HEALTH = 6;
 /** The blows he takes standing before he bursts into bats. */
 const BLOWS_A_STAND = 2;
 const BATS = 6;
-const SWARM_SPEED = 85;
+const SWARM_SPEED = 128;
 /** How fast the cloud flies to a sconce to put it out. */
-const BURST_SPEED = 140;
+const BURST_SPEED = 210;
 /** Seconds the cloud roams before it comes for the apprentice. */
 const ROAM_LEAST = 0.9;
 const ROAM_MORE = 0.9;
 /** How far from the apprentice he gathers: just past the lantern's light. */
-const FORM_AT = 52;
+const FORM_AT = 78;
 /** Seconds his eyes show before he strikes, from the dark and standing. */
 const FORM_TIME = 0.75;
 const RAISE_TIME = 0.5;
-const LUNGE_SPEED = 135;
+const LUNGE_SPEED = 202;
 const LUNGE_TIME = 0.42;
-const WALK_SPEED = 24;
+const WALK_SPEED = 36;
 /** How near he walks before he throws his cloak wide. */
-const RAISE_NEAR = 34;
+const RAISE_NEAR = 51;
 /** Seconds he stands after a strike. */
 const REST_TIME = 0.7;
 /** How far a lit sconce keeps him from gathering, in pixels. */
-const SCONCE_KEEPS_OFF = 58;
+const SCONCE_KEEPS_OFF = 87;
+/** The frames of a wing's beat. */
+const FLAP = [0, 1, 2, 1];
 const FLASH_TIME = 0.15;
 /** How far from his middle the spade can land and still strike him, each way. */
-const STRIKE_X = 12;
-const STRIKE_Y = 15;
+const STRIKE_X = 18;
+const STRIKE_Y = 22;
 
 let mourne: Mourne | null = null;
 /** The thing of the creature once fallen, until the game is told of it. */
@@ -138,8 +141,8 @@ function middle(): { x: number; y: number } {
 /** The way to the apprentice from his middle, one pixel long, and how far it is. */
 function toward(): { x: number; y: number; far: number } {
     const at = middle();
-    const dx = player.x + 4 - at.x;
-    const dy = player.y + 4 - at.y;
+    const dx = player.x + HALF - at.x;
+    const dy = player.y + HALF - at.y;
     const far = Math.sqrt(dx * dx + dy * dy);
     return far > 0 ? { x: dx / far, y: dy / far, far } : { x: 0, y: 1, far: 0 };
 }
@@ -151,7 +154,8 @@ function allLit(): boolean {
 /** Whether a lit sconce stands near a pixel of the map. */
 function sconceLights(x: number, y: number): boolean {
     return sconcesHere().some(
-        (sconce) => isLit(sconce) && math.dist(x, y, sconce.x + 4, sconce.y + 4) < SCONCE_KEEPS_OFF,
+        (sconce) =>
+            isLit(sconce) && math.dist(x, y, sconce.x + HALF, sconce.y + HALF) < SCONCE_KEEPS_OFF,
     );
 }
 
@@ -159,21 +163,21 @@ function sconceLights(x: number, y: number): boolean {
 function inRoom(x: number, y: number): { x: number; y: number } {
     const room = roomRect();
     return {
-        x: math.clamp(x, room.x + 20, room.x + room.w - 20),
-        y: math.clamp(y, room.y + 30, room.y + room.h - 22),
+        x: math.clamp(x, room.x + 30, room.x + room.w - 30),
+        y: math.clamp(y, room.y + 45, room.y + room.h - 33),
     };
 }
 
 /** Where to gather for a strike: in the dark at the edge of the apprentice's light, nearest him. */
 function gatherAt(): { x: number; y: number } {
     const at = middle();
-    let best = inRoom(player.x + 4, player.y + 4 - FORM_AT);
+    let best = inRoom(player.x + HALF, player.y + HALF - FORM_AT);
     let bestCost = Infinity;
     for (let turn = 0; turn < 8; turn++) {
         const angle = (turn * Math.PI) / 4;
         const want = {
-            x: player.x + 4 + Math.cos(angle) * FORM_AT,
-            y: player.y + 4 + Math.sin(angle) * FORM_AT,
+            x: player.x + HALF + Math.cos(angle) * FORM_AT,
+            y: player.y + HALF + Math.sin(angle) * FORM_AT,
         };
         const spot = inRoom(want.x, want.y);
         // A place the walls push him out of is too near the apprentice, and a lit one is no place
@@ -258,7 +262,7 @@ export function updateVampire(dt: number): void {
                 if (mourne.snuffs) {
                     snuffSconce(mourne.snuffs);
                     play('snuff');
-                    puffAt(mourne.snuffs.x, mourne.snuffs.y - 4);
+                    puffAt(mourne.snuffs.x, mourne.snuffs.y - HALF);
                     showHint('A sconce goes out, and he is bats and dark again', 3);
                 }
                 mourne.snuffs = null;
@@ -281,7 +285,7 @@ function swarm(dt: number): void {
     // Every sconce is lit: there is no dark left to be bats in
     if (allLit()) {
         const at = middle();
-        puffAt(at.x - 4, at.y - 4);
+        puffAt(at.x - HALF, at.y - HALF);
         setState('rest');
         return;
     }
@@ -315,8 +319,8 @@ function lunge(): void {
 
 /** Whether he cannot stand with his corner at a pixel: his feet are the foot of his cloak. */
 function blockedAt(x: number, y: number): boolean {
-    for (const px of [x + 3, x + MOURNE_W - 4]) {
-        for (const py of [y + MOURNE_H - 6, y + MOURNE_H - 1]) {
+    for (const px of [x + 4, x + MOURNE_W - 5]) {
+        for (const py of [y + MOURNE_H - 9, y + MOURNE_H - 1]) {
             if (solidAt(px, py)) return true;
         }
     }
@@ -341,7 +345,7 @@ function walk(dt: number): void {
 
 function touchesPlayer(): boolean {
     const at = middle();
-    return Math.abs(player.x + 4 - at.x) < 10 && Math.abs(player.y + 4 - at.y) < 13;
+    return Math.abs(player.x + HALF - at.x) < 15 && Math.abs(player.y + HALF - at.y) < 20;
 }
 
 /** Whether he stands in his own shape, where a blow can land. */
@@ -389,10 +393,15 @@ function burst(): void {
     mourne.blows = 0;
     mourne.snuffs = farthest;
     const at = middle();
-    puffAt(at.x - 4, at.y - 4);
-    if (farthest) bindTo(farthest.x + 4, farthest.y + 4);
+    puffAt(at.x - HALF, at.y - HALF);
+    if (farthest) bindTo(farthest.x + HALF, farthest.y + HALF);
     else bindTo(at.x, at.y);
     setState('burst');
+}
+
+/** How far down the map his feet are, or null when he is not here. */
+export function mourneFoot(): number | null {
+    return mourne ? mourne.y + MOURNE_H : null;
 }
 
 /** Draw him: under the dark, which hides him where no light reaches. */
@@ -404,22 +413,25 @@ export function drawVampire(): void {
         const at = middle();
         for (let i = 0; i < BATS; i++) {
             const angle = mourne.time * 5 + (i * Math.PI * 2) / BATS;
-            const out = 8 + Math.sin(mourne.time * 7 + i) * 3;
-            const frame = math.flr(mourne.time * 10 + i) % 2;
-            gfx.spr(
-                S_BAT + frame,
-                math.flr(at.x + Math.cos(angle) * out) - 4,
-                math.flr(at.y + Math.sin(angle) * out * 0.7) - 4,
+            const out = 12 + Math.sin(mourne.time * 7 + i) * 4;
+            const frame = FLAP[math.flr(mourne.time * 14 + i) % FLAP.length];
+            drawArt(
+                S_BAT[frame],
+                math.flr(at.x + Math.cos(angle) * out) - TILE,
+                math.flr(at.y + Math.sin(angle) * out * 0.7) - HALF,
+                2,
+                1,
             );
         }
         return;
     }
 
-    let sprite = S_MOURNE;
-    if (mourne.state === 'walk') sprite += (math.flr(mourne.time * 4) % 2) * MOURNE_FRAME;
+    let sprite = S_MOURNE[0];
+    if (mourne.state === 'walk') sprite = S_MOURNE[math.flr(mourne.time * 4) % 2];
     else if (mourne.state !== 'rest') sprite = S_MOURNE_RAISE;
     if (mourne.flash > 0) whiten(true);
-    gfx.spr(sprite, x, y, 2, 3);
+    // His picture is larger than what of him can be struck
+    drawArt(sprite, x - HALF, y - TILE, TALL_W, TALL_H);
     if (mourne.flash > 0) whiten(false);
 }
 
@@ -428,6 +440,6 @@ export function drawVampireInDark(): void {
     if (!mourne || mourne.state !== 'form') return;
     const x = math.flr(mourne.x);
     const y = math.flr(mourne.y);
-    gfx.pset(x + 7, y + 4, COL_RED);
-    gfx.pset(x + 9, y + 4, COL_RED);
+    gfx.rectfill(x + 9, y - 5, x + 10, y - 5, COL_RED);
+    gfx.rectfill(x + 14, y - 5, x + 15, y - 5, COL_RED);
 }

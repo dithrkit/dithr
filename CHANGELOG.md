@@ -35,8 +35,17 @@ a project or cart file and says to update, so update everyone who works on a pro
   sheet of 512×512. `sys.limit('maxSprites')` gives the new number, and the editor follows it.
   The flags file, and `gfx.flagsData()`, still list 1024 sprites until one past those has a flag;
   then they list all 4096. The [cart format](docs/cart-format.md#cart-format) is 3 for this.
-- **Some example art has a license of its own.** Ritekeeper's art, map, sound and fonts are
-  under CC BY-NC 4.0, which does not allow commercial use. `examples/LICENSE.md` lists the files.
+- **Gravebell is redrawn.** Its tiles are 12×12 where they were 8×8, on a screen of 480×270, and
+  a room is still 40 by 20 tiles. The sky, the graveyard, the village, the rooms indoors, the three
+  dungeons, the apprentice and every creature have new art in a palette of 252 colors, 1360 sprites
+  in all. The moon casts shadows, lamps light the ground round them, and the apprentice and what
+  walks pass behind the tops of headstones or before them. The three coffins are ajar until what was
+  taken from them is back: then the lid shuts, the earth goes over it, and the carving on the
+  headstone glows. The title shows the graveyard as your save has left it. The quest and the save
+  are as they were.
+- **Some example art has a license of its own.** Ritekeeper's art, map, sound and fonts, and
+  Gravebell's new art and maps, are under CC BY-NC 4.0, which does not allow commercial use.
+  `examples/LICENSE.md` lists the files. Gravebell's older art, up to 0.15.0, stays MIT.
   All code, the SDK's templates and the other examples stay MIT.
 - **A map has no tile size of its own.** Map files had a `tileW` and a `tileH`, which nothing but
   `map.data()` read: a map is drawn, and its flags are tested, in the cart's tiles. The files don't

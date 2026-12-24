@@ -28,11 +28,11 @@ import {
     COL_SLATE,
 } from './sprites';
 
-const SCREEN_W = 320;
+const SCREEN_W = 480;
 
 /** A button of the title, and the space to the next. */
-const TITLE_Y = 142;
-const TITLE_W = 72;
+const TITLE_Y = 232;
+const TITLE_W = 90;
 const TITLE_GAP = 6;
 /** How tall a control is, and taller for a finger. */
 const CONTROL_H = 14;
