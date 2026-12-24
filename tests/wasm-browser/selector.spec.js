@@ -15,6 +15,7 @@ const { test, expect } = require("@playwright/test");
 
 const ROOT = path.resolve(__dirname, "../..");
 const { writeZip } = require(path.join(ROOT, "packages/sdk/lib/cart-writer.js"));
+const { encodePng } = require(path.join(ROOT, "packages/sdk/lib/png.js"));
 const { generateSelector } = require(path.join(ROOT, "tools/generate-pages-index.js"));
 
 const PORT = 8092;
@@ -77,6 +78,10 @@ test.beforeAll(async () => {
             export function _draw() { gfx.cls(3); }`,
         ),
     );
+    fs.writeFileSync(
+        path.join(siteDir, "carts", "expand.png"),
+        encodePng(320, 180, Buffer.alloc(320 * 180 * 4, 0xff)),
+    );
     generateSelector(siteDir, { title: "Test carts" });
 
     server = spawn("node", [path.join(ROOT, "tools/serve-wasm.js"), String(PORT)], {
@@ -119,6 +124,13 @@ test("the selector lists the carts by title and starts the one chosen", async ({
     const cards = page.locator(".dithr-cart-title");
     await expect(cards).toHaveText(["Clipboard", "Expand", "Same", "Same"]);
     await expect(page.locator("#dithr-selector")).toBeVisible();
+    // Only the cart with a picture beside it has a cover, whose shape stays the picture's
+    const cover = page.locator(".dithr-cart img");
+    await expect(cover).toHaveCount(1);
+    await expect(page.locator(".dithr-cart", { hasText: "Expand" }).locator("img")).toBeVisible();
+    await expect.poll(() => cover.evaluate((img) => img.naturalWidth)).toBe(320);
+    const box = await cover.boundingBox();
+    expect(box.width / box.height).toBeCloseTo(16 / 9, 1);
     // Nothing runs until a cart is chosen
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => window.__dithrReady === true)).toBe(false);

@@ -15,6 +15,9 @@
   touch. Its game logic runs in `_fixedUpdate`, its menus are made with `uikit` in a theme of ink
   and parchment with a black-letter font of its own, and `cart.save` keeps the best run, the
   settings and the keys. With 165 monsters about, a frame takes 2.7 ms in a desktop browser.
+- **Covers in the cartridge selector.** The project's GitHub Pages site shows a picture of
+  each game above its title. It is the game's label art, and every example has some now. A page
+  of your own that lists several carts can give each a `cover`, the address of a picture.
 
 ### Changed
 

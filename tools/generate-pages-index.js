@@ -7,7 +7,8 @@
  *
  * Usage:  node tools/generate-pages-index.js <siteDir>
  *
- * <siteDir> holds the cart-free player (dithr.js, dithr.wasm) and carts/*.dithr.
+ * <siteDir> holds the cart-free player (dithr.js, dithr.wasm) and carts/*.dithr. A
+ * picture beside a cart, with its name and .png, is its cover in the list.
  * Writes index.html, dithr-web.js, NOTICES.txt, and the logo and the icons beside them.
  */
 
@@ -24,10 +25,10 @@ const TEMPLATES = path.resolve(__dirname, "..", "packages", "sdk", "templates");
 
 /**
  * The carts in <siteDir>/carts, each with the title and description from
- * its cart.json, sorted by title.
+ * its cart.json, and the cover beside it if there is one, sorted by title.
  *
  * @param {string} siteDir
- * @returns {{ url: string, title: string, description?: string }[]}
+ * @returns {{ url: string, title: string, description?: string, cover?: string }[]}
  */
 function listCarts(siteDir) {
     const cartsDir = path.join(siteDir, "carts");
@@ -48,6 +49,10 @@ function listCarts(siteDir) {
         const cart = { url: `carts/${encodeURIComponent(name)}`, title };
         if (typeof manifest.description === "string" && manifest.description) {
             cart.description = manifest.description;
+        }
+        const cover = `${path.parse(name).name}.png`;
+        if (fs.existsSync(path.join(cartsDir, cover))) {
+            cart.cover = `carts/${encodeURIComponent(cover)}`;
         }
         return cart;
     });
