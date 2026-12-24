@@ -2,8 +2,6 @@
     "name": "village",
     "width": 320,
     "height": 120,
-    "tileW": 8,
-    "tileH": 8,
     "roomW": 40,
     "roomH": 20,
     "layers": [

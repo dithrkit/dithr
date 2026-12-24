@@ -2,8 +2,6 @@
     "name": "tower",
     "width": 80,
     "height": 100,
-    "tileW": 8,
-    "tileH": 8,
     "roomW": 40,
     "roomH": 20,
     "layers": [

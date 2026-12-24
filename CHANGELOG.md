@@ -27,6 +27,11 @@
 - **Some example art has a license of its own.** Ritekeeper's art, map, sound and fonts are
   under CC BY-NC 4.0, which does not allow commercial use. `examples/LICENSE.md` lists the files.
   All code, the SDK's templates and the other examples stay MIT.
+- **A map has no tile size of its own.** Map files had a `tileW` and a `tileH`, which nothing but
+  `map.data()` read: a map is drawn, and its flags are tested, in the cart's tiles. The files don't
+  have them now, and in older files they are not read. `map.data()` still gives `tileW` and `tileH`,
+  always the cart's, where it could give a size the map wasn't drawn in. Older versions of dithr read
+  the new files as well.
 
 ## 0.15.0
 

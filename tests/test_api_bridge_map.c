@@ -67,8 +67,6 @@ static test_ctx_t *prv_setup_with_map(void)
 
     level->width       = 4;
     level->height      = 4;
-    level->tile_w      = 8;
-    level->tile_h      = 8;
     level->layer_count = 1;
     SDL_strlcpy(level->name, "testmap", sizeof(level->name));
 
@@ -444,7 +442,7 @@ static void test_map_resize_loaded_level_keeps_cell_units(void)
     dtr_map_level_t *level = NULL;
     char             json[1024];
 
-    // A map.json level of 16x8 cells on a 16 px grid, with tile 3 at (1, 0)
+    // A level of 16x8 cells with tile 3 at (1, 0). The tile size, from an old file, is not read
     SDL_strlcpy(json,
                 "{\"width\":16,\"height\":8,\"tileW\":16,\"tileH\":16,"
                 "\"layers\":[{\"name\":\"g\",\"type\":\"tilelayer\",\"data\":[0,3",
@@ -456,7 +454,7 @@ static void test_map_resize_loaded_level_keeps_cell_units(void)
 
     tc = prv_setup();
     prv_register(tc, dtr_map_api_register);
-    DTR_ASSERT(dtr_map_json_parse(tc->rt->ctx, json, SDL_strlen(json), 8, 8, &level));
+    DTR_ASSERT(dtr_map_json_parse(tc->rt->ctx, json, SDL_strlen(json), &level));
     DTR_ASSERT(level != NULL);
     tc->con.cart->maps[0]     = level;
     tc->con.cart->map_count   = 1;
@@ -464,7 +462,10 @@ static void test_map_resize_loaded_level_keeps_cell_units(void)
 
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.width()"), 16);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.height()"), 8);
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.data().tileW"), 16);
+    // map.data() has the cart's tile size, which the map is drawn with
+    tc->con.cart->sprites.tile_w = 8;
+    tc->con.cart->sprites.tile_h = 12;
+    DTR_ASSERT(prv_eval_bool(tc, "map.data().tileW === 8 && map.data().tileH === 12"));
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "map.get(1, 0)"), 3);
 
     DTR_ASSERT(prv_eval_bool(tc, "map.resize(20, 10)"));

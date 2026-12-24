@@ -212,8 +212,8 @@ static void prv_summary_maps(prv_summary_t *sum, const dtr_cart_t *cart)
                         level->name,
                         (int)level->width,
                         (int)level->height,
-                        (int)level->tile_w,
-                        (int)level->tile_h,
+                        (int)cart->sprites.tile_w,
+                        (int)cart->sprites.tile_h,
                         (int)level->room_w,
                         (int)level->room_h);
         for (int32_t at = 0; at < level->layer_count; ++at) {
