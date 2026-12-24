@@ -3,7 +3,7 @@
 // runs from the runes along its lines, and in its middle a portal opens that the stag climbs out of. The
 // portal stays open until the seal is shut: see sealing.ts.
 
-import { drawLightRing, drawSealIn, readSeal, shakeView, SLANT, walkBy } from './arena';
+import { drawLightRing, drawSealIn, readSeal, shakeView, SLANT, view, walkBy } from './arena';
 import { bossOut, riseBoss, wakeBoss } from './boss';
 import { banishNear, updateResting } from './crowd';
 import { rise } from './effects';
@@ -16,7 +16,7 @@ import { play } from './sound';
 /** Seconds that all stands still before the light goes out, and that the arena is empty after it. */
 const HOLDS = 0.7;
 const EMPTY = 1;
-/** How far the light goes, at so many pixels a second. */
+/** How far the light goes at least, at so many pixels a second. */
 const LIGHT_FAR = 460;
 const LIGHT_SPEED = 330;
 
@@ -95,6 +95,13 @@ function isBanishing(): boolean {
     return phase === 'holds' || phase === 'light' || phase === 'empty';
 }
 
+/** How far the light goes: past the corner of the picture that is furthest from the keeper. */
+function lightFar(): number {
+    const across = math.max(keeper.x - view.x, view.x + view.w - keeper.x);
+    const down = math.max(keeper.y - view.y, view.y + view.h - keeper.y) * SLANT;
+    return math.max(LIGHT_FAR, Math.sqrt(across * across + down * down));
+}
+
 /** Let the stag come. Call it in place of the fight while `isWaking`. */
 export function updateWaking(dt: number): void {
     portal.clock += dt;
@@ -106,7 +113,7 @@ export function updateWaking(dt: number): void {
         shakeView(3);
     } else if (phase === 'light') {
         run.kills += banishNear(keeper.x, keeper.y, clock * LIGHT_SPEED);
-        if (clock * LIGHT_SPEED < LIGHT_FAR) return;
+        if (clock * LIGHT_SPEED < lightFar()) return;
         // Nobody sees the others go
         run.kills += banishNear(keeper.x, keeper.y, Infinity);
         start('empty');

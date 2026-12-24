@@ -3,7 +3,7 @@
 
 import * as uikit from '@dithrkit/sdk/uikit';
 import { view } from './arena';
-import { followMouse } from './follow';
+import { beginKit, followMouse } from './follow';
 import { centred, drawPips } from './hud';
 import { largeLetters, plainLetters, riteLetters } from './letters';
 import { drawPage, write, writeLines } from './parchment';
@@ -85,7 +85,7 @@ export function drawChoice(): void {
         ready = true;
         uikit.setFocus('card0');
     }
-    uikit.begin({ nav: true });
+    beginKit(true);
     const rise = math.flr(30 * math.max(0, 1 - clock / RISES) ** 2);
     let chosen: Offer | undefined;
     offers.forEach((offer, i) => {

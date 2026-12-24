@@ -54,7 +54,7 @@ export const arena = { w: 0, h: 0 };
 
 /**
  * What the screen shows: its top left corner, in pixels of the arena, and its size. The game fills
- * its window (`scaleMode` in cart.json), so the size is 480x270 or more and can change any time.
+ * its window (`scaleMode` in cart.json), so the size is 480x270 or more, or 270x480 for a phone held upright, and it can change any time.
  */
 export const view = { x: 0, y: 0, w: 480, h: 270 };
 

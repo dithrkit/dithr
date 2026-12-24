@@ -5,7 +5,6 @@
 
 import { arena, view } from './arena';
 import { addMonster, crowd } from './crowd';
-import { keeper } from './keeper';
 import { BRUTES, ELDERS, FLYERS, HURLERS, WALKERS, type Kind } from './kinds';
 import { run } from './run';
 import { play } from './sound';
@@ -160,10 +159,13 @@ function sweep(): void {
 
 /** Let walkers come from all sides at once, just outside the picture. */
 function closeIn(): void {
+    // At the edge of the arena the keeper is not in the middle of the picture
+    const midX = view.x + view.w / 2;
+    const midY = view.y + view.h / 2;
     for (let i = 0; i < RING; i++) {
         const at = (i / RING) * 2 * Math.PI;
-        const x = keeper.x + Math.cos(at) * (view.w * 0.72 + 10);
-        const y = keeper.y + Math.sin(at) * (view.h * 0.72 + 20);
+        const x = midX + Math.cos(at) * (view.w * 0.72 + 10);
+        const y = midY + Math.sin(at) * (view.h * 0.72 + 20);
         // Where the arena ends, that part of the ring is missing
         if (x < 0 || y < 0 || x >= arena.w || y >= arena.h) continue;
         const one = addMonster(WALKERS);

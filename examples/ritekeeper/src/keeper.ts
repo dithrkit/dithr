@@ -142,6 +142,8 @@ export function hurtKeeper(damage: number, always = false): void {
 }
 
 export function heal(health: number): void {
+    // A heart that comes in the step of the last hit is too late
+    if (keeper.health <= 0) return;
     keeper.health = math.min(mostHealth(), keeper.health + health);
     showNumber(keeper.x, keeper.y - 34, health, 'heal');
 }

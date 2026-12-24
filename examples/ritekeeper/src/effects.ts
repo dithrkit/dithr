@@ -68,7 +68,11 @@ export function showNumber(
         last.clock = 0;
         return last;
     }
-    if (numbers.length >= MOST_NUMBERS) numbers.shift();
+    if (numbers.length >= MOST_NUMBERS) {
+        // Whoever still holds it gets a new one the next time
+        const oldest = numbers.shift();
+        if (oldest) oldest.clock = NUMBER_TIME;
+    }
     const count = { x, y, clock: 0, value, col: NUMBER_COLS[whose] };
     numbers.push(count);
     return count;

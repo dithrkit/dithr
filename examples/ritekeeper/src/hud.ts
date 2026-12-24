@@ -45,11 +45,16 @@ export function drawHud(): void {
 
 /** The bar of the boss, under the time. */
 const BOSS_BAR = { w: 184, h: 6, y: 30 };
+/** Where the slots of the upgrades end, and how much room the pause button takes at the right. */
+const SLOTS_END = { x: 88, y: 60 };
+const PAUSE_W = 20;
 
 /** Show how much health the boss has, from 1 to 0. */
 export function drawBossBar(health: number): void {
-    const { w, h, y } = BOSS_BAR;
-    const x = math.flr((view.w - w) / 2);
+    // In a narrow window it is not in the middle, but between the slots and the pause button
+    const { h, y } = BOSS_BAR;
+    const w = math.min(BOSS_BAR.w, view.w - SLOTS_END.x - PAUSE_W);
+    const x = math.max(SLOTS_END.x, math.flr((view.w - w) / 2));
     gfx.rectfill(x - 1, y - 1, x + w, y + h, COL_BLACK);
     gfx.rectfill(x, y, x + w - 1, y + h - 1, COL_EMPTY);
     const full = math.ceil(w * health);
@@ -64,9 +69,12 @@ export function drawBossBar(health: number): void {
 /** Say who comes, while it does. */
 export function drawBossName(): void {
     largeLetters();
-    centred('The Stag Wakes', 40, COL_CREAM);
+    const name = 'The Stag Wakes';
+    // Below the slots in a window where it would run into them
+    const y = (view.w - gfx.textWidth(name)) / 2 > SLOTS_END.x ? 40 : SLOTS_END.y;
+    centred(name, y, COL_CREAM);
     riteLetters();
-    centred('It holds the seal open', 65, COL_VIOLET);
+    centred('It holds the seal open', y + 25, COL_VIOLET);
     plainLetters();
 }
 

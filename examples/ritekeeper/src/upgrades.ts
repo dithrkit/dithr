@@ -216,6 +216,11 @@ export function drawOffers(): Offer[] {
     return offers;
 }
 
+/** Whether there is an upgrade that the keeper can still take. */
+export function upgradesLeft(): boolean {
+    return ALL.some(canTake);
+}
+
 function canTake(id: UpgradeId): boolean {
     const { weapon, gives } = UPGRADES[id];
     if (levelOf(id) > 0) return levelOf(id) < gives.length;

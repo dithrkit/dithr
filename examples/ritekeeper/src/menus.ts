@@ -6,7 +6,7 @@ import * as uikit from '@dithrkit/sdk/uikit';
 import { shakeView, view } from './arena';
 import { anyKey, changeKey, onTouch, ownKeyName, WAYS, type Way } from './controls';
 import { outlined } from './effects';
-import { followMouse } from './follow';
+import { beginKit, followMouse } from './follow';
 import { centred } from './hud';
 import { largeLetters, plainLetters, riteLetters } from './letters';
 import { drawScroll, SCROLL_H, SCROLL_W, write, writeLines } from './parchment';
@@ -35,7 +35,6 @@ const ROWS_Y = 28;
 /** How far in from the edges of the paper the rows are, and how wide a name before a control is. */
 const MARGIN = 30;
 const NAME_W = 58;
-const SHAKING_W = 86;
 
 /** The page that is open. On the title there can be none. */
 type Page = 'pause' | 'settings' | 'keys' | 'leave';
@@ -50,7 +49,7 @@ let openAt = 0;
 let asking: Way | undefined;
 let refused = false;
 
-/** Give the controls the colours of ink and paper, and the keys that the game walks with. */
+/** Give the controls the colours of ink and paper. */
 export function initMenus(): void {
     uikit.setTheme({
         back: COL_PAPER_DARK,
@@ -68,8 +67,6 @@ export function initMenus(): void {
         onText: COL_CREAM,
         shadow: COL_INK,
     });
-    // Confirm and Back stay the kit's own: Enter, Space, Z or A, and Esc, Backspace, X or B
-    uikit.navInput({ up: 'up', down: 'down', left: 'left', right: 'right' });
 }
 
 /** Begin a frame of controls: larger ones for a finger. The caller calls `endControls` after them. */
@@ -77,7 +74,7 @@ export function beginControls(nav = true): void {
     // Not while one is pressed, which was drawn in the other size
     if (!mouse.btn(mouse.LEFT)) uikit.setSizes({ ctrl: onTouch() ? TOUCH_H : CONTROL_H, gap: 3 });
     riteLetters();
-    uikit.begin({ nav });
+    beginKit(nav);
 }
 
 export function endControls(): void {
@@ -196,9 +193,10 @@ function drawPage(): 'resume' | 'leave' | undefined {
     const paper = drawScroll(x, y, opened);
     if (opened < 1) return undefined;
 
+    // Before the controls, which then begin with the focus that it gives
+    askKey();
     // While a key is asked for, none works the page
     beginControls(!asking);
-    askKey();
     const names = { pause: 'Paused', settings: 'Settings', keys: 'Keys', leave: 'Leave the rite?' };
     largeLetters();
     write(names[page ?? 'pause'], paper.x + paper.w / 2, paper.y + 2);
@@ -281,12 +279,11 @@ function settingsPage(paper: DithrRect, isBack: boolean): void {
         play('move');
     }
 
-    // The second name is the longer one
-    const checks = row();
-    const shakes = { ...checks, w: SHAKING_W };
-    const numbers = { ...checks, x: checks.x + SHAKING_W, w: checks.w - SHAKING_W };
+    // In the columns of the row below, or the arrows would pass over a control. The name is a bit longer.
+    const [shakes, numbers] = halves(row());
     const shake = uikit.check('shake', shakes, 'Shaking', settings.shake);
-    const number = uikit.check('numbers', numbers, 'Hit numbers', settings.numbers);
+    const longer = { ...numbers, w: numbers.w + 9 };
+    const number = uikit.check('numbers', longer, 'Hit numbers', settings.numbers);
     if (shake.changed || number.changed) {
         settings.shake = shake.value;
         settings.numbers = number.value;
@@ -340,7 +337,7 @@ function keysPage(paper: DithrRect, isBack: boolean): void {
 function askKey(): void {
     if (!asking) return;
     if (key.btnp(key.ESCAPE)) {
-        asking = undefined;
+        stopAsking(asking);
         return;
     }
     const code = anyKey();
@@ -349,7 +346,13 @@ function askKey(): void {
         play('pause');
     } else if (code !== undefined) {
         changeKey(asking, code);
-        asking = undefined;
+        stopAsking(asking);
         play('choose');
     }
+}
+
+/** Ask no more for the key of a way. The focus stays on it: the kit would begin at the first control. */
+function stopAsking(way: Way): void {
+    asking = undefined;
+    uikit.setFocus(way);
 }
