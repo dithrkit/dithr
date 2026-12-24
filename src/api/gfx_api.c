@@ -1249,14 +1249,15 @@ js_gfx_sheet_load(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 /**
  * \brief  gfx.flagsData() → hex string of all sprite flags
  *
- * Four digits for each of the CONSOLE_MAX_SPRITES sprites, or "" if no sheet
- * is allocated.
+ * Four digits for each of the first DTR_FLAGS_SHORT sprites, or for all of them
+ * if one past those has a flag; "" if no sheet is allocated.
  */
 static JSValue
 js_gfx_flags_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_graphics_t *gfx;
     char           *hex;
+    size_t          count;
     JSValue         result;
 
     (void)this_val;
@@ -1268,12 +1269,13 @@ js_gfx_flags_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         return JS_NewString(ctx, "");
     }
 
-    hex = js_malloc(ctx, (size_t)CONSOLE_MAX_SPRITES * 4);
+    count = (size_t)dtr_gfx_flags_count(gfx);
+    hex   = js_malloc(ctx, count * 4);
     if (hex == NULL) {
         return JS_EXCEPTION;
     }
 
-    for (size_t idx = 0; idx < CONSOLE_MAX_SPRITES; ++idx) {
+    for (size_t idx = 0; idx < count; ++idx) {
         const uint16_t flags = gfx->sheet.flags[idx];
 
         hex[idx * 4]     = prv_hex_table[flags >> 12];
@@ -1282,7 +1284,7 @@ js_gfx_flags_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         hex[idx * 4 + 3] = prv_hex_table[flags & 0x0F];
     }
 
-    result = JS_NewStringLen(ctx, hex, (size_t)CONSOLE_MAX_SPRITES * 4);
+    result = JS_NewStringLen(ctx, hex, count * 4);
     js_free(ctx, hex);
     return result;
 }

@@ -38,5 +38,5 @@
   },
   "code": "dist/main.js",
   "maps": ["map.json"],
-  "cartFormat": 2
+  "cartFormat": 3
 }

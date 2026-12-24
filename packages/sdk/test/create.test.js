@@ -37,7 +37,7 @@ for (const [label, args] of [
         const cart = JSON.parse(fs.readFileSync(path.join(projectDir, "cart.json"), "utf-8"));
         assert.equal(cart.code, "dist/main.js");
         // The format it is made in, so an older dithr refuses it rather than lose its files
-        assert.equal(cart.cartFormat, 2);
+        assert.equal(cart.cartFormat, 3);
         // First, the schema an editor such as VS Code checks it with, in the SDK it depends on
         assert.equal(Object.keys(cart)[0], "$schema");
         const sdk = path.resolve(__dirname, "..");

@@ -592,7 +592,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: [],
                                 gives: 'string',
-                                text: "Every sprite's flags as hex text, four digits a sprite.",
+                                text: "The sprites' flags as hex text, four digits a sprite: those of the first 1024, or of all 4096 when one past the first 1024 has a flag.",
                             },
                         ],
                         text: '',
@@ -603,7 +603,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['hex: string'],
                                 gives: 'boolean',
-                                text: "Set every sprite's flags from hex text, as `flagsData` gives it. Text with two digits a sprite sets flags 0 to 7 and clears the rest. Returns false, changing nothing, for any other.",
+                                text: "Set every sprite's flags from hex text, as `flagsData` gives it. Text for the first 1024 sprites clears the flags of the others. With two digits for each of those it sets their flags 0 to 7 and clears the rest. Returns false, changing nothing, for any other.",
                             },
                         ],
                         text: '',

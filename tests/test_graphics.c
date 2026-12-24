@@ -3508,10 +3508,11 @@ static void test_gfx_load_flags_hex_basic(void)
 // Two digits a sprite, as files had when there were eight flags, are the first eight
 static void test_gfx_load_flags_hex_eight(void)
 {
-    static char     hex[CONSOLE_MAX_SPRITES * 2];
+    static char     hex[DTR_FLAGS_SHORT * 2];
     dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
 
     dtr_gfx_fset(gfx, 1, 0xFFFF);
+    dtr_gfx_fset(gfx, DTR_FLAGS_SHORT, 0xFFFF);
     memset(hex, '0', sizeof(hex));
     memcpy(hex, "abcd", 4);
     memcpy(&hex[sizeof(hex) - 2], "ef", 2);
@@ -3519,7 +3520,39 @@ static void test_gfx_load_flags_hex_eight(void)
     DTR_ASSERT_EQ_INT(gfx->sheet.flags[0], 0x00AB);
     DTR_ASSERT_EQ_INT(gfx->sheet.flags[1], 0x00CD);
     DTR_ASSERT_EQ_INT(gfx->sheet.flags[2], 0x0000);
-    DTR_ASSERT_EQ_INT(gfx->sheet.flags[CONSOLE_MAX_SPRITES - 1], 0x00EF);
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[DTR_FLAGS_SHORT - 1], 0x00EF);
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[DTR_FLAGS_SHORT], 0x0000);
+
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+// Four digits for each sprite there was up to 0.15: those past them have no flag
+static void test_gfx_load_flags_hex_short(void)
+{
+    static char     hex[DTR_FLAGS_SHORT * 4 + 4];
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+
+    DTR_ASSERT_EQ_INT(dtr_gfx_flags_count(gfx), DTR_FLAGS_SHORT);
+    dtr_gfx_fset(gfx, DTR_FLAGS_SHORT - 1, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_flags_count(gfx), DTR_FLAGS_SHORT);
+    dtr_gfx_fset(gfx, DTR_FLAGS_SHORT, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_flags_count(gfx), CONSOLE_MAX_SPRITES);
+    dtr_gfx_fset(gfx, DTR_FLAGS_SHORT, 0);
+    dtr_gfx_fset(gfx, CONSOLE_MAX_SPRITES - 1, 0x8000);
+    DTR_ASSERT_EQ_INT(dtr_gfx_flags_count(gfx), CONSOLE_MAX_SPRITES);
+
+    memset(hex, '0', sizeof(hex));
+    memcpy(hex, "abcd", 4);
+    memcpy(&hex[DTR_FLAGS_SHORT * 4 - 4], "8001", 4);
+    // One sprite more than that is no flags file
+    DTR_ASSERT(!dtr_gfx_load_flags_hex(gfx, hex, sizeof(hex)));
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[CONSOLE_MAX_SPRITES - 1], 0x8000);
+    DTR_ASSERT(dtr_gfx_load_flags_hex(gfx, hex, sizeof(hex) - 4));
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[0], 0xABCD);
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[DTR_FLAGS_SHORT - 1], 0x8001);
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[DTR_FLAGS_SHORT], 0x0000);
+    DTR_ASSERT_EQ_INT(gfx->sheet.flags[CONSOLE_MAX_SPRITES - 1], 0x0000);
 
     dtr_gfx_destroy(gfx);
     DTR_PASS();
@@ -5115,6 +5148,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_load_sheet_hex_bad_rows);
     DTR_RUN_TEST(test_gfx_load_flags_hex_basic);
     DTR_RUN_TEST(test_gfx_load_flags_hex_eight);
+    DTR_RUN_TEST(test_gfx_load_flags_hex_short);
     DTR_RUN_TEST(test_gfx_load_flags_hex_bad_length);
     DTR_RUN_TEST(test_gfx_load_flags_hex_trailing_newline);
     DTR_RUN_TEST(test_gfx_load_flags_hex_lines);

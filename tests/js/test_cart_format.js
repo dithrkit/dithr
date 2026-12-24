@@ -10,23 +10,23 @@
         if (a !== b) throw new Error(`${msg}: expected ${b}, got ${a}`);
     }
 
-    eq(CART_FORMAT, 2, "the format");
+    eq(CART_FORMAT, 3, "the format");
 
     // A project without one, or with an older one, gets the current one; the rest stays
     const none = '{\n    "title": "Moth",\n    "code": "dist/main.js"\n}\n';
     eq(
         withFormat(none),
-        '{\n    "title": "Moth",\n    "code": "dist/main.js",\n    "cartFormat": 2\n}\n',
+        '{\n    "title": "Moth",\n    "code": "dist/main.js",\n    "cartFormat": 3\n}\n',
         "added at the end",
     );
-    const older = '{ "cartFormat": 1, "title": "Moth" }';
-    eq(withFormat(older), '{ "cartFormat": 2, "title": "Moth" }', "an older one, where it is");
-    eq(withFormat('{ "cartFormat": 0 }'), '{ "cartFormat": 2 }', "format 0");
+    const older = '{ "cartFormat": 2, "title": "Moth" }';
+    eq(withFormat(older), '{ "cartFormat": 3, "title": "Moth" }', "an older one, where it is");
+    eq(withFormat('{ "cartFormat": 0 }'), '{ "cartFormat": 3 }', "format 0");
 
     // Left as it is: the current one, a newer one, one that is no format, and no object
     for (const text of [
-        '{ "cartFormat": 2 }',
         '{ "cartFormat": 3 }',
+        '{ "cartFormat": 4 }',
         '{ "cartFormat": -1 }',
         '{ "cartFormat": 1.5 }',
         '{ "cartFormat": "1" }',

@@ -320,7 +320,7 @@ function isRuntimeFile(cartDir, relPath) {
  * The cart format new projects and exports carry, and the newest this dithrkit
  * and the engine (CONSOLE_CART_FORMAT) open
  */
-const CART_FORMAT = 2;
+const CART_FORMAT = 3;
 
 /**
  * The text of cart.json as an export carries it: without its `editor`
