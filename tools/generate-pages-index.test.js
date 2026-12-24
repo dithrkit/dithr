@@ -41,10 +41,18 @@ test("the selector lists every cart file by the title in its cart.json", (t) => 
         "untitled.dithr": "{}",
     });
     fs.writeFileSync(path.join(dir, "carts", "notes.txt"), "not a cart");
+    // The picture with a cart's name is its cover, and one with no cart is nobody's
+    fs.writeFileSync(path.join(dir, "carts", "zeta.png"), "a picture");
+    fs.writeFileSync(path.join(dir, "carts", "other.png"), "a picture");
 
     assert.equal(generateSelector(dir, { title: "Examples" }), 3);
     assert.deepEqual(pageConfig(dir).carts, [
-        { url: "carts/zeta.dithr", title: "Alpha </script>", description: "First & best" },
+        {
+            url: "carts/zeta.dithr",
+            title: "Alpha </script>",
+            description: "First & best",
+            cover: "carts/zeta.png",
+        },
         { url: "carts/untitled.dithr", title: "untitled.dithr" },
         { url: "carts/alpha.dithr", title: "Zeta" },
     ]);

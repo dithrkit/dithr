@@ -3,6 +3,7 @@
   "author": "dithr",
   "version": "1.0.0",
   "description": "Demonstrates displaying 'Hello, World!' on the screen",
+  "label": "cover.png",
   "display": {
     "palette": "palette.hex",
     "width": 320,

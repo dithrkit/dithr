@@ -162,20 +162,22 @@
             }
             #dithr-selector h1 {
                 margin: 0 auto 1.5rem;
-                max-width: 960px;
+                max-width: 998px;
                 font-size: 1.5rem;
             }
             #dithr-selector [data-dithr-carts] {
                 display: grid;
-                grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+                /* Three across, each cover 320 pixels wide: the size it is drawn at */
+                grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
                 gap: 1rem;
-                max-width: 960px;
+                max-width: 998px;
                 margin: 0 auto;
             }
             .dithr-cart {
                 display: flex;
                 flex-direction: column;
                 gap: 0.35rem;
+                overflow: hidden;
                 padding: 1.25rem;
                 border: 1px solid #333;
                 border-radius: 8px;
@@ -189,6 +191,15 @@
             .dithr-cart:focus-visible {
                 border-color: #6cf;
                 background: #222;
+            }
+            .dithr-cart-cover {
+                /* To the card's edges, past its padding */
+                width: calc(100% + 2.5rem);
+                margin: -1.25rem -1.25rem 0.75rem;
+                aspect-ratio: 16 / 9;
+                background: #000;
+                object-fit: cover;
+                image-rendering: pixelated;
             }
             .dithr-cart-title {
                 font-weight: bold;

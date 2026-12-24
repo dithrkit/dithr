@@ -3,6 +3,7 @@
   "author": "dithr",
   "version": "1.0.0",
   "description": "Demonstrates procedural sound synthesis with the synth API",
+  "label": "cover.png",
   "display": {
     "palette": "palette.hex",
     "width": 320,

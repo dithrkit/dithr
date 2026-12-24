@@ -3,6 +3,7 @@
   "author": "dithr",
   "version": "0.1.0",
   "description": "The night will not end. Bury what rose from three open graves, and the Gravebell will toll in the dawn.",
+  "label": "cover.png",
   "display": {
     "palette": "palette.hex",
     "width": 320,
