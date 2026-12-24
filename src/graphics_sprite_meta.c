@@ -46,27 +46,63 @@ void dtr_gfx_fset_bit(dtr_graphics_t *gfx, int32_t idx, int32_t flag, bool val)
     }
 }
 
+/**
+ * \brief           How many sprites a flags file of so many bytes is for
+ *
+ * Files list DTR_FLAGS_SHORT sprites or all there can be. Should there ever be
+ * more than 4096, a file of 4096 must still load: format 3 has them.
+ * \param[out]      wide: Whether a sprite has two bytes; one is from when there were 8 flags
+ * \return          0 for a file that is not one
+ */
+static size_t prv_flags_sprites(size_t bytes, bool *wide)
+{
+    *wide = true;
+    if (bytes == (size_t)CONSOLE_MAX_SPRITES * 2) {
+        return CONSOLE_MAX_SPRITES;
+    }
+    if (bytes == (size_t)DTR_FLAGS_SHORT * 2) {
+        return DTR_FLAGS_SHORT;
+    }
+    *wide = false;
+    return (bytes == DTR_FLAGS_SHORT) ? DTR_FLAGS_SHORT : 0;
+}
+
 bool dtr_gfx_load_flags_hex(dtr_graphics_t *gfx, const char *hex, size_t hex_len)
 {
-    const size_t        sprites = CONSOLE_MAX_SPRITES;
     dtr_gfx_hex_shape_t shape;
-    uint8_t             bytes[CONSOLE_MAX_SPRITES * 2];
+    uint8_t             bytes[(CONSOLE_MAX_SPRITES + DTR_FLAGS_SHORT) * 2];
+    size_t              sprites;
+    bool                wide;
 
     // Checked whole first, so a file that is wrong anywhere changes nothing
-    if (hex == NULL || !dtr_gfx_hex_measure(hex, hex_len, &shape) ||
-        (shape.count != sprites * 2 && shape.count != sprites)) {
+    if (hex == NULL || !dtr_gfx_hex_measure(hex, hex_len, &shape)) {
+        return false;
+    }
+    sprites = prv_flags_sprites(shape.count, &wide);
+    if (sprites == 0) {
         return false;
     }
     dtr_gfx_hex_decode(hex, bytes, shape.count);
-    for (size_t idx = 0; idx < sprites; ++idx) {
-        if (shape.count == sprites) {
-            // Two digits a sprite, from when there were 8 flags: they are the first 8
-            gfx->sheet.flags[idx] = bytes[idx];
-        } else {
-            gfx->sheet.flags[idx] = (uint16_t)((bytes[idx * 2] << 8) | bytes[idx * 2 + 1]);
+    for (size_t idx = 0; idx < CONSOLE_MAX_SPRITES; ++idx) {
+        uint16_t flags = 0;
+
+        // Those past the end of a short file have none
+        if (idx < sprites) {
+            flags = wide ? (uint16_t)((bytes[idx * 2] << 8) | bytes[idx * 2 + 1]) : bytes[idx];
         }
+        gfx->sheet.flags[idx] = flags;
     }
     return true;
+}
+
+int32_t dtr_gfx_flags_count(const dtr_graphics_t *gfx)
+{
+    for (int32_t idx = DTR_FLAGS_SHORT; idx < CONSOLE_MAX_SPRITES; ++idx) {
+        if (gfx->sheet.flags[idx] != 0) {
+            return CONSOLE_MAX_SPRITES;
+        }
+    }
+    return (CONSOLE_MAX_SPRITES < DTR_FLAGS_SHORT) ? CONSOLE_MAX_SPRITES : DTR_FLAGS_SHORT;
 }
 
 // ------------------------------------------------------------------

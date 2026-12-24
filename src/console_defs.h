@@ -58,12 +58,12 @@
 #define CONSOLE_MAX_CART_ENTRIES 4096u // Entries in a cart file, folders included
 #endif
 #ifndef CONSOLE_CART_FORMAT
-#define CONSOLE_CART_FORMAT 2 // Newest cartFormat this player runs
+#define CONSOLE_CART_FORMAT 3 // Newest cartFormat this player runs
 #endif
 
 // Sprites
 #ifndef CONSOLE_MAX_SPRITES
-#define CONSOLE_MAX_SPRITES 256
+#define CONSOLE_MAX_SPRITES 4096
 #endif
 // Flags of a sprite: as many as a flags .hex file holds, so not a build option
 #define CONSOLE_SPRITE_FLAGS 16

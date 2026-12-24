@@ -278,7 +278,7 @@ All console defaults can be overridden at configure time:
 | `DTR_FB_HEIGHT`               | 180                                           | Framebuffer height                                               |
 | `DTR_PALETTE_SIZE`            | 256                                           | Palette size                                                     |
 | `DTR_WINDOW_SCALE`            | 3                                             | Default window = fb × scale                                      |
-| `DTR_MAX_SPRITES`             | 1024                                          | Max sprite tiles                                                 |
+| `DTR_MAX_SPRITES`             | 4096                                          | Max sprite tiles                                                 |
 | `DTR_MAX_MAPS`                | 32                                            | Max map slots                                                    |
 | `DTR_MAX_MAP_SIZE`            | 1024                                          | Max width and height of a map, in tiles                          |
 | `DTR_MAX_MAP_LAYERS`          | 6                                             | Max layers per map                                               |

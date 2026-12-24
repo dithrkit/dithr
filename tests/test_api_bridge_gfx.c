@@ -1023,11 +1023,38 @@ static void test_gfx_sheet_create_rejects_huge_sizes(void)
     DTR_PASS();
 }
 
+// The last sprite there can be is drawn, alone and in a batch; the cell after it is not
+static void test_gfx_last_sprite_draws(void)
+{
+    test_ctx_t *tc = prv_setup();
+    char        code[512];
+
+    prv_register(tc, dtr_gfx_api_register);
+    // 16384 cells, 128 to a row; the last sprite's first pixel is 7, the next cell's 9
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetCreate(1024, 1024, 8, 8)"));
+    (void)snprintf(code,
+                   sizeof(code),
+                   "globalThis.last = %d;"
+                   "gfx.sset((last %% 128) * 8, Math.floor(last / 128) * 8, 7);"
+                   "gfx.sset(((last + 1) %% 128) * 8, Math.floor((last + 1) / 128) * 8, 9);"
+                   "gfx.cls(0); gfx.spr(last, 0, 0); gfx.spr(last + 1, 1, 0);"
+                   "gfx.sprBatch(new Int32Array([last, 2, 0, 0, 0, last + 1, 3, 0, 0, 0]));",
+                   CONSOLE_MAX_SPRITES - 1);
+    prv_eval_void(tc, code);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(0, 0)"), 7);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(1, 0)"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(2, 0)"), 7);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.pget(3, 0)"), 0);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 // A sheet or flags text may end in whitespace, as a file a text editor saved does,
 // and a text that is not the whole sheet changes nothing
 static void test_gfx_sheet_and_flags_load_text(void)
 {
     test_ctx_t *tc = prv_setup();
+    char        code[64];
 
     prv_register(tc, dtr_gfx_api_register);
     DTR_ASSERT(prv_eval_bool(tc, "gfx.sheetCreate(8, 8, 8, 8)"));
@@ -1057,14 +1084,28 @@ static void test_gfx_sheet_and_flags_load_text(void)
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.sget(15, 23)"), 7);
 
     prv_eval_void(tc, "gfx.fset(3, 0x12a5); globalThis.flags = gfx.flagsData(); gfx.fset(3, 0)");
-    // Four digits a sprite
-    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "flags.length"), CONSOLE_MAX_SPRITES * 4);
+    // Four digits a sprite, for as many sprites as there were up to 0.15
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "flags.length"), DTR_FLAGS_SHORT * 4);
     DTR_ASSERT(prv_eval_bool(tc, "flags.slice(8, 20) === '000012a50000'"));
     DTR_ASSERT(prv_eval_bool(tc, "gfx.flagsLoad(flags + '\\r\\n')"));
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(3)"), 0x12a5);
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.flagsLoad(flags.slice(2))"));
     DTR_ASSERT(!prv_eval_bool(tc, "gfx.flagsLoad('00'.repeat(flags.length / 2 - 1) + 'zz')"));
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.fget(3)"), 0x12a5);
+
+    // A flag on a sprite past those: all of them
+    (void)snprintf(code, sizeof(code), "globalThis.last = %d;", CONSOLE_MAX_SPRITES - 1);
+    prv_eval_void(tc, code);
+    prv_eval_void(tc,
+                  "gfx.fset(last, 0x8001);"
+                  " globalThis.all = gfx.flagsData(); gfx.fset(last, 0); gfx.fset(3, 0)");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "all.length"), CONSOLE_MAX_SPRITES * 4);
+    DTR_ASSERT(prv_eval_bool(tc, "all.startsWith(flags) && all.endsWith('00008001')"));
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.flagsLoad(all)"));
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.fget(last) === 0x8001 && gfx.fget(3) === 0x12a5"));
+    // The short text again clears it
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.flagsLoad(flags) && gfx.fget(last) === 0"));
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.flagsData().length"), DTR_FLAGS_SHORT * 4);
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -2487,6 +2528,7 @@ int main(void)
     DTR_RUN_TEST(test_ui_scroll_errors);
 
     DTR_RUN_TEST(test_gfx_sheet_create_rejects_huge_sizes);
+    DTR_RUN_TEST(test_gfx_last_sprite_draws);
     DTR_RUN_TEST(test_gfx_sheet_and_flags_load_text);
     DTR_RUN_TEST(test_gfx_spr_batch_large_tiles);
     DTR_RUN_TEST(test_gfx_tilemap_leaves_no_pending_exception);

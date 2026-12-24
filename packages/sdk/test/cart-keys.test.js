@@ -115,7 +115,7 @@ test("a key dithr knows, or an old name, is no strange key", () => {
         input: { mappings: { jump: ["KEY_Z"], Whatever: [] }, default_mappings: {} },
         audio: { channels: 4 },
         sprites: { sheetW: 128 },
-        cartFormat: 2,
+        cartFormat: 3,
     };
     assert.deepEqual(strangeKeys(cart), []);
 });
@@ -354,7 +354,7 @@ test("the fixed project of each cart format has only keys dithr knows, and the s
     const dirs = fs
         .readdirSync(path.join(ROOT, "tests", "carts"))
         .filter((name) => name.startsWith("format-"));
-    assert.ok(dirs.length >= 2);
+    assert.ok(dirs.length >= 3);
     for (const dir of dirs) {
         const cart = readCartJson(path.join(ROOT, "tests", "carts", dir));
         assert.equal(cart.cartFormat, Number(dir.slice("format-".length)), dir);
