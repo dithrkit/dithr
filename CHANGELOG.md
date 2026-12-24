@@ -1,12 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
 ### Migrating from 0.15
 
-Nothing in a game needs to change. Once this version's editor has saved a file of a project, its
-`cart.json` says `"cartFormat": 3`, and this version's exports say so too. dithr 0.15 refuses such
-a project or cart file and says to update, so update everyone who works on a project together.
+Update a project with `npm install --save-dev @dithrkit/sdk@latest`. Nothing in a game needs to
+change. Once this version's editor has saved a file of a project, its `cart.json` says
+`"cartFormat": 3`, and this version's exports say so too. dithr 0.15 refuses such a project or
+cart file and says to update, so update everyone who works on a project together.
 
 ### Added
 
