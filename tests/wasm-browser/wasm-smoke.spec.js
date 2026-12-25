@@ -47,20 +47,8 @@ test.afterAll(async () => {
     }
 });
 
-/**
- * Wait for the game to run. A player page waits for a click or key press
- * before it starts, so sound can play; a build with its cart preloaded
- * starts on its own.
- */
+/** Wait for the game to run, which it does on its own once it is loaded. */
 async function startGame(target) {
-    await target.waitForFunction(
-        () => window.__dithrReady === true || window.__dithrWaitingForStart === true,
-        null,
-        { timeout: 30000 },
-    );
-    if (await target.evaluate(() => window.__dithrReady !== true)) {
-        await target.locator("#splash").click();
-    }
     await target.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
 }
 
@@ -536,14 +524,6 @@ test("a player page plays only the one cart it lists", async ({ page }) => {
     // Engine builds with a cart preloaded list none
     test.skip(listed.length === 0, "this page has its cart preloaded");
     expect(listed.length).toBe(1);
-    // The cart has loaded, but waits for a click or key before it starts
-    await page.waitForFunction(() => window.__dithrWaitingForStart === true, null, {
-        timeout: 30000,
-    });
-    await expect(page.locator("#start-prompt")).toBeVisible();
-    await page.waitForTimeout(500);
-    expect(await page.evaluate(() => window.__dithrReady === true)).toBe(false);
-    await page.keyboard.press("Enter");
     await page.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
     await expect(page.locator("#splash")).toBeHidden();
     expect(await page.evaluate(() => window.__dithrAudioReady)).toBe(true);

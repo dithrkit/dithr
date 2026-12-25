@@ -326,7 +326,7 @@ npx dithrkit export --web
 ```
 
 Outputs a browser-ready build to `build/web/`: a player page, the runtime,
-and your cart file, which the page fetches and starts on a click. Upload the folder as it
+and your cart file, which the page fetches and starts. Upload the folder as it
 is, or try it with `npx dithrkit serve`.
 
 The default export includes a fullscreen button and Dithr attribution. Browser

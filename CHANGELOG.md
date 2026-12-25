@@ -8,8 +8,7 @@
   [Gravebell](https://dithrkit.github.io/dithr/gravebell/) is at `/dithr/gravebell/`, and so on, so
   you can share one game rather than the list. A link to it is previewed in a chat with the
   game's title, description and cover. The front page links to the games, and a game's page has
-  **All carts** to go back. A game now starts on a click or a key press on its own page, one click
-  more than before. Saves made on the site are still there. A page of your own that lists several
+  **All carts** to go back. Saves made on the site are still there. A page of your own that lists several
   carts can give each a `page`, and a cart's page can say where the list is with `back`.
 - **Web games can be installed.** A player can put a game on a phone's home screen, where it opens
   without the browser's bars: fullscreen on Android, and on an iPhone, which gives a page no real
@@ -28,6 +27,11 @@
 
 ### Changed
 
+- **A web game starts as soon as it is loaded,** and shows its title screen, where it waited for a click before.
+  Browsers still keep the sound off until the player taps or presses a key, so a crossed-out speaker
+  is in the game's corner until then. The first tap turns the sound on wherever it lands, and the
+  game gets it too. A page of your own can still have its game wait, with
+  `DithrWeb.openCart(cart, { waitForStart: true })`.
 - **A page of `dithrkit serve` loads seconds sooner.** The server took about 4 seconds to
   compress the player each time the page was loaded, on a slow processor core. It takes 0.04 now, for a
   download a fifth larger.

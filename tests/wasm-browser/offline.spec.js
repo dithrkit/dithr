@@ -31,6 +31,8 @@ let siteDir;
 let up = true;
 /** The requests it doesn't answer while it is up */
 let refused = null;
+/** While set, a cart's file is answered only once this is done */
+let cartsHeld = null;
 /** What it says of its files in place of "never keep this" */
 let headers = null;
 
@@ -68,7 +70,8 @@ test.beforeAll(async () => {
     release("one");
     generateSite(siteDir);
     const serve = createStaticHandler({ root: siteDir, host: HOST });
-    server = http.createServer((req, res) => {
+    server = http.createServer(async (req, res) => {
+        if (cartsHeld && req.url.endsWith(".dithr")) await cartsHeld;
         if (!up || refused?.test(req.url)) {
             req.socket.destroy();
             return;
@@ -87,6 +90,7 @@ test.beforeAll(async () => {
 test.beforeEach(() => {
     up = true;
     refused = null;
+    cartsHeld = null;
     headers = null;
     release("one");
 });
@@ -108,10 +112,6 @@ async function play(page, url) {
     };
     page.on("console", listen);
     await page.goto(url, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => window.__dithrWaitingForStart === true, null, {
-        timeout: 30000,
-    });
-    await page.locator("#splash").click();
     await page.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
     await expect.poll(() => said.length).toBeGreaterThan(0);
     page.off("console", listen);
@@ -216,15 +216,20 @@ test("a page left open while a new version came keeps one version, not both", as
     headers = { "Cache-Control": "max-age=1" };
     await play(page, `${BASE_URL}/game/`);
     await settled(page, "one");
-    // Open and waiting for its tap, while the list in another tab fetches the new player
+    // Its player is there but its cart is still loading, while the list in another tab
+    // fetches the new player
+    let letGo;
+    cartsHeld = new Promise((resolve) => (letGo = resolve));
+    const player = page.waitForEvent("console", (m) => /waiting for the page/.test(m.text()));
     await page.goto(`${BASE_URL}/game/`, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => window.__dithrWaitingForStart === true);
+    await player;
     release("two");
     await page.waitForTimeout(1500);
     const list = await page.context().newPage();
     await list.goto(BASE_URL, { waitUntil: "networkidle" });
     await list.close();
-    await page.locator("#splash").click();
+    cartsHeld = null;
+    letGo();
     await settled(page, "two");
     up = false;
     expect(await play(page, `${BASE_URL}/game/`)).toBe("two");
@@ -291,8 +296,6 @@ test("nothing is kept on this machine, in a frame, or beside another worker", as
     fs.writeFileSync(path.join(siteDir, "frame.html"), '<iframe src="game/"></iframe>');
     await page.goto(`${BASE_URL}/frame.html`, { waitUntil: "load" });
     const frame = page.frames().find((f) => f.url().endsWith("/game/"));
-    await frame.waitForFunction(() => window.__dithrWaitingForStart === true);
-    await frame.evaluate(() => document.body.click());
     await frame.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
     await page.waitForTimeout(500);
     expect(await workers()).toEqual([]);
