@@ -34,8 +34,14 @@ function pickEncoding(acceptEncoding) {
     return null;
 }
 
+/** Brotli's own default is its slowest, which takes seconds for the player, at every load */
+const BROTLI_QUALITY = 4;
+
 function compressStream(encoding) {
-    if (encoding === "br") return zlib.createBrotliCompress();
+    if (encoding === "br") {
+        const params = { [zlib.constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY };
+        return zlib.createBrotliCompress({ params });
+    }
     if (encoding === "gzip") return zlib.createGzip();
     return null;
 }

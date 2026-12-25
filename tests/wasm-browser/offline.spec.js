@@ -139,10 +139,13 @@ const kept = (page) =>
 /** What is kept once a game that was just played has all of it there */
 async function settled(page, version) {
     await expect
-        .poll(async () => {
-            const { files, versions } = await kept(page);
-            return [files.filter((file) => file === "/dithr-kept").length, versions];
-        })
+        .poll(
+            async () => {
+                const { files, versions } = await kept(page);
+                return [files.filter((file) => file === "/dithr-kept").length, versions];
+            },
+            { timeout: 30000 },
+        )
         .toEqual([1, [version]]);
 }
 
