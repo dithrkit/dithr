@@ -28,6 +28,9 @@
 
 ### Changed
 
+- **A page of `dithrkit serve` loads seconds sooner.** The server took about 4 seconds to
+  compress the player each time the page was loaded, on a slow processor core. It takes 0.04 now, for a
+  download a fifth larger.
 - **`dithrkit serve` answers for a folder inside the export** with the `index.html` in it, as web
   hosts do.
 
