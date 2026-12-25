@@ -1,0 +1,27 @@
+{
+  "title": "Keybreaker",
+  "author": "dithr",
+  "version": "0.1.0",
+  "description": "Learn to touch type by shooting ships apart, one letter at a time. Needs a keyboard.",
+  "display": {
+    "palette": "palette.hex",
+    "width": 480,
+    "height": 270,
+    "windowWidth": 960,
+    "windowHeight": 540,
+    "scaleMode": "expand"
+  },
+  "timing": {
+    "fps": 60
+  },
+  "sprites": {
+    "sheet": "sprites.hex",
+    "tileW": 16,
+    "tileH": 16
+  },
+  "audio": {
+    "enabled": true
+  },
+  "code": "dist/main.js",
+  "cartFormat": 3
+}

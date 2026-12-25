@@ -1,0 +1,122 @@
+// One flight: how long it is, what the ship has left, and how the player types.
+
+import { knownKeys, layout } from './layout';
+
+/** Seconds that enemies come for. */
+export const FLIGHT_TIME = 120;
+export const SHIELD_MOST = 12;
+/** This many right keys in a row give a piece of the shield back. */
+const STREAK_HEALS = 20;
+/** A pause between two keys counts as typing up to this many seconds. */
+const LONGEST_GAP = 4;
+
+/** How one key went. */
+interface KeyRecord {
+    right: number;
+    wrong: number;
+    /** Seconds before it, for all the times it was right. */
+    time: number;
+}
+
+export const run = {
+    /** The sector, from 0, and the keys that are known in it. */
+    sector: 0,
+    keys: '',
+    time: 0,
+    shield: SHIELD_MOST,
+    streak: 0,
+    bestStreak: 0,
+    right: 0,
+    wrong: 0,
+    /** Seconds spent typing. */
+    typing: 0,
+    broken: 0,
+    /** Right keys a second, as it was lately. The enemies come at this speed. */
+    pace: 1,
+    records: new Map<string, KeyRecord>(),
+};
+
+/** Seconds since the last key, while there was something to type. */
+let gap = 0;
+
+export function resetRun(sector: number): void {
+    // The pace stays, as it is the same player
+    Object.assign(run, { sector, keys: knownKeys(sector), time: 0, shield: SHIELD_MOST });
+    Object.assign(run, { streak: 0, bestStreak: 0, right: 0, wrong: 0, typing: 0, broken: 0 });
+    run.records = new Map();
+    gap = 0;
+}
+
+/** Count the time for the next key, if there is something to type. */
+export function updateRun(dt: number, busy: boolean): void {
+    run.time += dt;
+    if (busy) gap += dt;
+}
+
+function recordOf(char: string): KeyRecord {
+    let record = run.records.get(char);
+    if (!record) {
+        record = { right: 0, wrong: 0, time: 0 };
+        run.records.set(char, record);
+    }
+    return record;
+}
+
+export function countRight(char: string): void {
+    const took = math.min(gap, LONGEST_GAP);
+    gap = 0;
+    const record = recordOf(char);
+    record.right++;
+    record.time += took;
+    run.typing += took;
+    run.right++;
+    run.streak++;
+    run.bestStreak = math.max(run.bestStreak, run.streak);
+    if (run.streak % STREAK_HEALS === 0) run.shield = math.min(run.shield + 1, SHIELD_MOST);
+    // The first keys tell most about a new player
+    const weight = run.right < 15 ? 0.15 : 0.06;
+    run.pace = math.clamp(math.lerp(run.pace, 1 / math.max(took, 0.05), weight), 0.3, 12);
+}
+
+/** Count a wrong key, for the key that was meant if that is known. */
+export function countWrong(meant: string | undefined): void {
+    if (meant) recordOf(meant).wrong++;
+    run.wrong++;
+    run.streak = 0;
+}
+
+export function hurt(amount: number): void {
+    run.shield = math.max(run.shield - amount, 0);
+    run.streak = 0;
+}
+
+/** Words a minute, where a word is five keys. */
+export function wordsPerMinute(): number {
+    return run.typing > 0 ? run.right / 5 / (run.typing / 60) : 0;
+}
+
+/** The part of the keys that were right, 0 to 1. */
+export function accuracy(): number {
+    const all = run.right + run.wrong;
+    return all > 0 ? run.right / all : 0;
+}
+
+/** How weak a key is: seconds it takes, and more for each miss. One that was never typed is new. */
+function weakness(char: string): number {
+    const record = run.records.get(char);
+    if (!record || record.right + record.wrong === 0) return 0;
+    const tries = record.right + record.wrong;
+    return record.time / math.max(record.right, 1) + (3 * record.wrong) / tries;
+}
+
+/** The weakest keys so far, the weakest first. */
+export function weakest(count: number): string[] {
+    return [...run.keys]
+        .filter((char) => weakness(char) > 0)
+        .sort((a, b) => weakness(b) - weakness(a))
+        .slice(0, count);
+}
+
+export function sectorName(): string {
+    return layout.lessons[run.sector].name;
+}
