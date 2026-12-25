@@ -62,7 +62,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-SDL 3.4.20
+SDL 3.4.22
 The window, the sound and the input. https://libsdl.org
 ------------------------------------------------------------------------------
 
