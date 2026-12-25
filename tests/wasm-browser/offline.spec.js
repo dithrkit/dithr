@@ -31,6 +31,8 @@ let siteDir;
 let up = true;
 /** The requests it doesn't answer while it is up */
 let refused = null;
+/** What it says of its files in place of "never keep this" */
+let headers = null;
 
 /**
  * Upload a version of the site: its name is in the player's two files, where it changes
@@ -67,8 +69,17 @@ test.beforeAll(async () => {
     generateSite(siteDir);
     const serve = createStaticHandler({ root: siteDir, host: HOST });
     server = http.createServer((req, res) => {
-        if (up && !refused?.test(req.url)) serve(req, res);
-        else req.socket.destroy();
+        if (!up || refused?.test(req.url)) {
+            req.socket.destroy();
+            return;
+        }
+        if (headers) {
+            const set = res.setHeader.bind(res);
+            const replaced = /^(cache-control|pragma|expires)$/i;
+            res.setHeader = (name, value) => (replaced.test(name) ? res : set(name, value));
+            for (const [name, value] of Object.entries(headers)) set(name, value);
+        }
+        serve(req, res);
     });
     await new Promise((resolve) => server.listen(PORT, "127.0.0.1", resolve));
 });
@@ -76,6 +87,7 @@ test.beforeAll(async () => {
 test.beforeEach(() => {
     up = true;
     refused = null;
+    headers = null;
     release("one");
 });
 
@@ -195,6 +207,42 @@ test("files of two versions are never mixed", async ({ page }) => {
     await settled(page, "one");
     expect(await play(page, `${BASE_URL}/game/`)).toBe("two");
     await settled(page, "two");
+});
+
+test("a page left open while a new version came keeps one version, not both", async ({ page }) => {
+    headers = { "Cache-Control": "max-age=1" };
+    await play(page, `${BASE_URL}/game/`);
+    await settled(page, "one");
+    // Open and waiting for its tap, while the list in another tab fetches the new player
+    await page.goto(`${BASE_URL}/game/`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.__dithrWaitingForStart === true);
+    release("two");
+    await page.waitForTimeout(1500);
+    const list = await page.context().newPage();
+    await list.goto(BASE_URL, { waitUntil: "networkidle" });
+    await list.close();
+    await page.locator("#splash").click();
+    await settled(page, "two");
+    up = false;
+    expect(await play(page, `${BASE_URL}/game/`)).toBe("two");
+});
+
+test("neither a server's Vary nor files that can't be had keep a game from being kept", async ({
+    page,
+}) => {
+    headers = { Vary: "User-Agent, Accept" };
+    // As a custom shell may have them
+    await page.addInitScript(() => {
+        window.addEventListener("dithr:waiting", () => {
+            for (const src of [URL.createObjectURL(new Blob(["x"])), "/none.png"]) {
+                document.body.append(Object.assign(new Image(), { src }));
+            }
+        });
+    });
+    await play(page, `${BASE_URL}/game/`);
+    await settled(page, "one");
+    up = false;
+    expect(await play(page, `${BASE_URL}/game/`)).toBe("one");
 });
 
 test("other pages of the site are left to themselves", async ({ page }) => {

@@ -6,7 +6,7 @@
 // Each page's files are kept as one set, put in place only when all of them are there: the
 // player's files fit only those of their own version. A page that the network answers loads
 // as it would without this, every file of it. One that it doesn't answer comes from its
-// set, every file of it, even if the connection comes back meanwhile.
+// set, with every file it starts from, even if the connection comes back meanwhile.
 
 // Every site of an origin shares its caches, so the names say whose these are
 const PREFIX = `dithr:${self.registration.scope}:`;
@@ -68,7 +68,9 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
         caches
             .open(name)
-            .then((cache) => cache.match(request))
+            // By the address alone: a server may name headers that make a page's request
+            // for a file differ from the one it was kept by
+            .then((cache) => cache.match(request, { ignoreVary: true }))
             .then((kept) => kept || fetch(request)),
     );
 });
@@ -84,16 +86,22 @@ async function keep(address, files) {
         wanted.set(page, address);
         await Promise.all(
             [...wanted].map(async ([key, from]) => {
-                // The browser's own copy where it has one, which is what the page has loaded
-                const response = await fetch(from, { cache: "force-cache" });
-                if (response.status === 404 && key !== page) return; // missing from the page too
-                if (response.status !== 200) throw new Error(`${from}: ${response.status}`);
+                // The server is asked about each: the browser's own copies may be of two
+                // versions, if a new one came while the page was open
+                const response = await fetch(from, { cache: "no-cache" });
+                if (response.status !== 200) {
+                    // What the page is missing too is no loss, but the game needs its own
+                    const needed = key === page || /\/dithr\.(js|wasm)$|\.dithr$/.test(key);
+                    if (!needed && response.status >= 400 && response.status < 500) return;
+                    throw new Error(`${from} answered ${response.status}`);
+                }
                 await cache.put(key, response);
             }),
         );
         await cache.put(DONE, new Response(""));
-    } catch {
+    } catch (error) {
         // The connection went, or there is no room: what was kept before stays as it was
+        console.warn("The game wasn't kept for playing offline:", error);
         await caches.delete(name);
         return;
     }
@@ -106,7 +114,8 @@ let keeping = Promise.resolve();
 self.addEventListener("message", (event) => {
     const { data, source } = event;
     if (!data || !Array.isArray(data.dithrKeep) || !source || offline.has(source.id)) return;
-    const files = data.dithrKeep.filter((file) => new URL(file).origin === self.location.origin);
+    // Only this site's, and no "blob:", which has the site's origin too
+    const files = data.dithrKeep.filter((file) => file.startsWith(`${self.location.origin}/`));
     keeping = keeping.then(() => keep(source.url, files));
     event.waitUntil(keeping);
 });

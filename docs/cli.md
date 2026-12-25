@@ -397,7 +397,7 @@ chat the title and the `description` to show with a link.
 play it once from the home screen, as the installed game may not share what the browser keeps. While
 the site can be reached, the page loads as any other does, so a new version you upload reaches
 players as it did before. The first game started from it replaces what was kept, as a whole. Files
-from other sites are not kept, and a browser may clear what it keeps after a while. `dithr-sw.js`,
+from other sites are not kept, nor what a custom shell's scripts load themselves, and a browser may clear what it keeps after a while. `dithr-sw.js`,
 the page's service worker, does this for every shell. It isn't set up beside a service worker
 of your own, from inside a frame, or on this machine (`dithrkit serve` and TRY).
 
