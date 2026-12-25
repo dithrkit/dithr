@@ -21,6 +21,9 @@
     "tileW": 16,
     "tileH": 16
   },
+  "web": {
+    "icon": "icon.png"
+  },
   "input": {
     "mappings": {
       "left": ["KEY_LEFT", "KEY_A", "PAD_LEFT"],

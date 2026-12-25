@@ -231,3 +231,11 @@ test("web config script cannot break out of its script element", () => {
     assert.equal(script.match(/<\/script>/g).length, 1);
     assert.match(script, /window\.__dithrWebConfig=/);
 });
+
+test("the toolbar keeps to one row beside a narrow game, where the page has the room", () => {
+    const low = { touchScreen: true, viewport: [844, 120] };
+    assert.deepEqual(brief(fit(low)), { size: "135x76", toolbar: "430px" });
+    assert.equal(fit({ ...low, viewport: [390, 120] }).toolbar, "390px");
+    // A wide game's is as wide as the game
+    assert.equal(fit({ viewport: [1500, 900] }).toolbar, "960px");
+});

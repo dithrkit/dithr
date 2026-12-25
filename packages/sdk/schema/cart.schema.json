@@ -204,6 +204,11 @@
           "type": "string",
           "description": "A page of your own for web exports"
         },
+        "icon": {
+          "type": ["string", "null"],
+          "description": "The icon of the web export, in the tab and on a phone's home screen: a square PNG in the project, 16 to 512 pixels a side. Empty or null for dithr's own",
+          "pattern": "^$|\\.[pP][nN][gG]$"
+        },
         "toolbar": {
           "enum": ["auto", true, false],
           "description": "The fullscreen button and attribution footer: \"auto\" (default) shows it on a top-level page and hides it in an iframe"

@@ -13593,6 +13593,27 @@ static void test_label_art_is_a_cart_file(void)
     DTR_PASS();
 }
 
+/* ... and so does the icon of its web page */
+static void test_web_icon_is_a_cart_file(void)
+{
+    dtr_console_t *con;
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"web\": {\"icon\": \"face.png\"}}\n");
+    con = prv_open_written();
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().map(p => p.text).join('|')"),
+                      "The web export's icon, face.png, is not there: the web export fails");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileio.writeText('face.png', 'x')"), "true");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "problems.problems().length"), "0");
+    (void)prv_js(con, "filesPane.filesChanged(); 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "fileOps.askRename('face.png'); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.renameTo('icon.png')"), "");
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"icon\": \"icon.png\"") != NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
 /*
  * What may go wrong around a file that is moved or deleted: nothing is saved
  * to another file than its own, and no edits are lost
@@ -23095,6 +23116,7 @@ int main(void)
     DTR_RUN_TEST(test_files_of_the_cart);
     DTR_RUN_TEST(test_screen_size_is_a_problem);
     DTR_RUN_TEST(test_label_art_is_a_cart_file);
+    DTR_RUN_TEST(test_web_icon_is_a_cart_file);
     DTR_RUN_TEST(test_files_edge_cases);
     DTR_RUN_TEST(test_panel_filters);
     DTR_RUN_TEST(test_performance_page);

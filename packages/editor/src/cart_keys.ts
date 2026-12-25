@@ -44,7 +44,7 @@ export const CART_KEYS: Record<string, string[]> = {
     timing: ['fps', 'ups'],
     sprites: ['sheet', 'flags', 'flagNames', 'tileW', 'tileH', 'sheetW', 'sheetH'],
     audio: ['enabled', 'sfx', 'music', 'channels', 'frequency', 'bufferSize'],
-    web: ['shell', 'toolbar'],
+    web: ['shell', 'icon', 'toolbar'],
     editor: ['indent'],
     input: ['mappings', 'default_mappings'],
     runtime: ['memoryLimitMB', 'stackLimitKB'],

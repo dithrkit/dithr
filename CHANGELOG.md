@@ -11,6 +11,17 @@
   **All carts** to go back. A game now starts on a click or a key press on its own page, one click
   more than before. Saves made on the site are still there. A page of your own that lists several
   carts can give each a `page`, and a cart's page can say where the list is with `back`.
+- **Web games can be installed.** A player can put a game on a phone's home screen, where it opens
+  without the browser's bars: fullscreen on Android, and on an iPhone, which gives a page no real
+  fullscreen, with only the status bar above it. The page has a button for it. On an iPhone the button
+  says how, as a page can't install itself there. Every `dithrkit export --web` has this, and so has each example on
+  the project's site. The installed game fills the window and has no toolbar. See
+  [Installing a web export](docs/cli.md#installing-a-web-export).
+- **`web.icon` in `cart.json`** names a square PNG for the browser's tab and the home screen. Without one, a
+  game has dithr's icon. Seven of the examples have their own.
+- **Links to a web export show its title and description** in a chat.
+- **`DithrWeb.isInstalled()`** says whether the game was opened as an app, and elements with
+  `data-dithr-install` in a custom shell are the button.
 
 ### Changed
 

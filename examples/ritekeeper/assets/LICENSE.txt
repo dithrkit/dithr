@@ -2,8 +2,8 @@ Ritekeeper, copyright (c) 2026 Jake Larson
 https://github.com/dithrkit/dithr
 
 The art, map, sound and fonts (sprites.hex, palette.hex, flags.hex,
-arena.json, sfx.json, music.json, cover.png and the files in fonts/) are
-under the Creative Commons Attribution-NonCommercial 4.0 International
+arena.json, sfx.json, music.json, cover.png, icon.png and the files in
+fonts/) are under the Creative Commons Attribution-NonCommercial 4.0 International
 License: you may not use them commercially, which includes selling a game
 that has them.
 https://creativecommons.org/licenses/by-nc/4.0/legalcode.en

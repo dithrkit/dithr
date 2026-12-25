@@ -48,8 +48,10 @@
                 box-sizing: border-box;
                 display: flex;
                 flex: 0 0 auto;
+                flex-wrap: wrap;
                 align-items: center;
                 justify-content: space-between;
+                gap: 8px;
                 min-height: 44px;
                 padding: 8px 10px;
                 background: #161616;
@@ -147,6 +149,26 @@
                 color: #ccc;
                 font-size: 0.9rem;
             }
+            #dithr-splash-install {
+                margin-top: 32px;
+                padding: 10px 16px;
+                border: 1px solid #555;
+                border-radius: 6px;
+                background: #222;
+                color: #ddd;
+                font: inherit;
+                font-size: 0.9rem;
+                touch-action: manipulation;
+            }
+            #dithr-splash-install[hidden] {
+                display: none;
+            }
+            /* A computer has the button under the game, and little to gain from it */
+            @media not all and (pointer: coarse) {
+                #dithr-splash-install {
+                    display: none;
+                }
+            }
             #dithr-selector {
                 position: fixed;
                 inset: 0;
@@ -216,6 +238,9 @@
             <div id="splash-status">loading…</div>
             <div id="progress-bar"><div id="progress-fill"></div></div>
             <div id="start-prompt">click or press a key to start</div>
+            <button type="button" id="dithr-splash-install" data-dithr-install hidden>
+                Add to home screen
+            </button>
         </div>
         <div id="dithr-selector" hidden>
             <h1>{{{ DITHR_TITLE }}}</h1>
@@ -237,6 +262,7 @@
                 >
                     <span data-dithr-fullscreen-label>Fullscreen</span>
                 </button>
+                <button type="button" data-dithr-install hidden>Install</button>
                 <button type="button" data-dithr-back hidden>All carts</button>
                 <a href="https://github.com/dithrkit/dithr" target="_blank" rel="noopener"
                     >Made with Dithr</a

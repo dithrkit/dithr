@@ -9,7 +9,8 @@
  *
  * <siteDir> holds the cart-free player (dithr.js, dithr.wasm) and carts/*.dithr. A
  * picture beside a cart, with its name and .png, is its cover in the list and in a
- * preview of a link to its page, which needs [siteUrl], where the site will be.
+ * preview of a link to its page, which needs [siteUrl], where the site will be. One with
+ * its name and .icon.png is its icon on a phone's home screen.
  * Writes index.html, dithr-web.js, NOTICES.txt, the logo and the icons beside them, and
  * a folder for each cart.
  */
@@ -22,6 +23,13 @@ const { readCartFile } = require("../packages/sdk/lib/cart-reader.js");
 const { decodePng, encodePng } = require("../packages/sdk/lib/png.js");
 const { iconPng, iconSvg, logoSvg } = require("../packages/sdk/lib/logo.js");
 const { webConfigScript } = require("../packages/sdk/lib/web-config.js");
+const {
+    appFiles,
+    appTags,
+    decodeIcon,
+    previewTags,
+    withHeadTags,
+} = require("../packages/sdk/lib/web-app.js");
 const { escapeHtml, renderShell } = require("../packages/sdk/lib/web-shell.js");
 
 const TEMPLATES = path.resolve(__dirname, "..", "packages", "sdk", "templates");
@@ -32,12 +40,15 @@ const PREVIEW_WIDTH = 1200;
 /**
  * The carts in <siteDir>/carts, each with the title and description from
  * its cart.json, the page it gets, and the cover beside it if there is one,
- * sorted by title.
+ * sorted by title. `json` is the cart.json.
  *
  * @param {string} siteDir
- * @returns {{ url: string, page: string, title: string, description?: string, cover?: string }[]}
+ * @returns {{
+ *     cart: { url: string, page: string, title: string, description?: string, cover?: string },
+ *     json: object,
+ * }[]}
  */
-function listCarts(siteDir) {
+function readCarts(siteDir) {
     const cartsDir = path.join(siteDir, "carts");
     const names = fs.existsSync(cartsDir)
         ? fs.readdirSync(cartsDir).filter((name) => name.toLowerCase().endsWith(".dithr"))
@@ -66,50 +77,16 @@ function listCarts(siteDir) {
         if (fs.existsSync(path.join(cartsDir, cover))) {
             cart.cover = `carts/${encodeURIComponent(cover)}`;
         }
-        return cart;
+        return { cart, json: manifest };
     });
-    return carts.sort((a, b) => a.title.localeCompare(b.title) || a.url.localeCompare(b.url));
+    return carts.sort(
+        ({ cart: a }, { cart: b }) => a.title.localeCompare(b.title) || a.url.localeCompare(b.url),
+    );
 }
 
-/** Tags put into a page's head, after its title. */
-function withHead(html, tags) {
-    const page = html.replace("</title>", () => `</title>\n        ${tags.join("\n        ")}`);
-    if (page === html) throw new Error("The player page has no title to put tags after.");
-    return page;
-}
-
-/** The icons, for a page whose site is at `root`. The second is for an iPhone's home screen, which takes no SVG */
-function iconTags(root) {
-    return [
-        `<link rel="icon" type="image/svg+xml" href="${root}icon.svg" />`,
-        `<link rel="apple-touch-icon" href="${root}icon-180.png" />`,
-    ];
-}
-
-/**
- * What a chat or a search shows of a link to a page: its title, a description and a picture.
- * They read the page and run none of its scripts, so these have to be in it.
- *
- * @param {{ title: string, description?: string, url?: string,
- *     image?: { url: string, width: number, height: number } }} page  Whole addresses
- * @returns {string[]}
- */
-function previewTags({ title, description, url, image }) {
-    const tags = [];
-    const add = (kind, name, content) =>
-        tags.push(`<meta ${kind}="${name}" content="${escapeHtml(content)}" />`);
-    if (description) add("name", "description", description);
-    add("property", "og:type", "website");
-    add("property", "og:title", title);
-    if (description) add("property", "og:description", description);
-    if (url) add("property", "og:url", url);
-    if (image) {
-        add("property", "og:image", image.url);
-        add("property", "og:image:width", image.width);
-        add("property", "og:image:height", image.height);
-    }
-    add("name", "twitter:card", image ? "summary_large_image" : "summary");
-    return tags;
+/** The carts in <siteDir>/carts, as the list has them. */
+function listCarts(siteDir) {
+    return readCarts(siteDir).map(({ cart }) => cart);
 }
 
 /** The list's page as dithr's own site has it: with the logo over the heading. */
@@ -145,15 +122,15 @@ function enlargeCover(png) {
 }
 
 /**
- * Write a cart's own page, <siteDir>/<name>/index.html, and the picture for previews of its
- * link. The page plays the same cart file as every other, from the same address: a player's
+ * Write a cart's own page, <siteDir>/<name>/index.html, with what makes it installable and
+ * the picture for previews of its link. The page plays the same cart file as every other, from the same address: a player's
  * saves are kept by it.
  *
  * @param {string} siteDir
- * @param {ReturnType<typeof listCarts>[number]} cart
+ * @param {ReturnType<typeof readCarts>[number]} item
  * @param {string | null} siteUrl
  */
-function writeCartPage(siteDir, cart, siteUrl) {
+function writeCartPage(siteDir, { cart, json }, siteUrl) {
     const dir = path.join(siteDir, decodeURIComponent(cart.page));
     fs.mkdirSync(dir, { recursive: true });
 
@@ -167,6 +144,12 @@ function writeCartPage(siteDir, cart, siteUrl) {
         image = { url: new URL("preview.png", url).href, width, height };
     }
 
+    const iconPath = path.join(siteDir, "carts", `${path.basename(dir)}.icon.png`);
+    const icon = fs.existsSync(iconPath)
+        ? decodeIcon(fs.readFileSync(iconPath), path.basename(iconPath))
+        : null;
+    for (const { name, data } of appFiles(json, icon)) fs.writeFileSync(path.join(dir, name), data);
+
     const { title, description } = cart;
     const scripts = [
         webConfigScript({
@@ -177,8 +160,8 @@ function writeCartPage(siteDir, cart, siteUrl) {
         '<script src="../dithr-web.js"></script>',
         '<script async src="../dithr.js"></script>',
     ].join("\n");
-    const html = withHead(renderShell(SHELL, title, scripts), [
-        ...iconTags("../"),
+    const html = withHeadTags(renderShell(SHELL, title, scripts), [
+        ...appTags({ title }),
         ...previewTags({ title, description, url, image }),
     ]);
     fs.writeFileSync(path.join(dir, "index.html"), html);
@@ -205,17 +188,22 @@ function generateSite(
     }
     // Addresses are found from the site's folder, which ends in a slash
     const base = siteUrl === null ? null : siteUrl.replace(/\/*$/, "/");
-    const carts = listCarts(siteDir);
-    if (carts.length === 0) throw new Error(`${siteDir}/carts has no cart files.`);
-    for (const cart of carts) writeCartPage(siteDir, cart, base);
+    const items = readCarts(siteDir);
+    if (items.length === 0) throw new Error(`${siteDir}/carts has no cart files.`);
+    for (const item of items) writeCartPage(siteDir, item, base);
+    const carts = items.map(({ cart }) => cart);
 
     // The list plays nothing itself, so it has no player
     const scripts = [
         webConfigScript({ toolbar: "auto", carts }),
         '<script src="dithr-web.js"></script>',
     ].join("\n");
-    const html = withHead(renderShell(SHELL, title, scripts), [
-        ...iconTags(""),
+    // No manifest: the list as an app would hold every game's page, and a browser that has
+    // it installed would then not offer to install the games
+    const html = withHeadTags(renderShell(SHELL, title, scripts), [
+        '<link rel="icon" type="image/svg+xml" href="icon.svg" />',
+        // For an iPhone's home screen, which takes no SVG
+        '<link rel="apple-touch-icon" href="icon-180.png" />',
         ...previewTags({ title, description, url: base ?? undefined }),
         // Every cart's page needs it, so it can come while a visitor chooses
         '<link rel="prefetch" href="dithr.wasm" />',

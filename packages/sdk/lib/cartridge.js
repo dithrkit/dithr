@@ -279,4 +279,4 @@ function readLabel(cartDir, cart) {
     }
 }
 
-module.exports = { drawCartridge, drawable, fitText, readLabel };
+module.exports = { drawCartridge, drawable, fitText, readLabel, shares };

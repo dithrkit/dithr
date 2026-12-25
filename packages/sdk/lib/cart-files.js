@@ -182,41 +182,52 @@ function spelledSo(root, relativePath) {
 }
 
 /**
- * The picture cart.json names as the label's art, as a path relative to the cart
- * directory, or null when it names none. It has to be one that a cart with its
- * source can hold, and that is found again once that cart is unpacked.
+ * A picture cart.json names, as a path relative to the cart directory, or null when it
+ * names none. It has to be one that a cart with its source can hold, and that is found
+ * again once that cart is unpacked.
  *
  * @param {string} cartDir  Directory containing cart.json
- * @param {{ label?: unknown }} cart  Its cart.json
+ * @param {unknown} value  What cart.json has for it
+ * @param {string} key  Where it has it, for the errors
+ * @param {string} what  What the picture is, for the errors
  * @returns {string | null}  A POSIX-style path
- * @throws {Error} One line naming the label and what is wrong with it
+ * @throws {Error} One line naming the picture and what is wrong with it
  */
-function labelFile(cartDir, cart) {
-    const { label } = cart;
-    if (label === undefined || label === null || label === "") return null;
-    if (typeof label !== "string" || !/[^/\\]\.png$/i.test(label) || label.includes("\0")) {
-        throw new Error("label in cart.json must be the name of a file ending in .png.");
+function pictureFile(cartDir, value, key, what) {
+    if (value === undefined || value === null || value === "") return null;
+    if (typeof value !== "string" || !/[^/\\]\.png$/i.test(value) || value.includes("\0")) {
+        throw new Error(`${key} in cart.json must be the name of a file ending in .png.`);
     }
     const root = path.resolve(cartDir);
-    const rel = path.posix.normalize(label.replaceAll("\\", "/"));
+    const rel = path.posix.normalize(value.replaceAll("\\", "/"));
     const full = path.resolve(root, rel);
     // cart.json may be a stranger's: stay in the project
     if (/^(?:\/|[a-z]:)/i.test(rel) || !isWithin(root, full) || findLink(root, full) !== null) {
         throw new Error(
-            "label in cart.json must be a path from cart.json to a file in the project, " +
-                `not reached through a link: ${label}`,
+            `${key} in cart.json must be a path from cart.json to a file in the project, ` +
+                `not reached through a link: ${value}`,
         );
     }
     if (isExcluded(rel)) {
         throw new Error(
-            "label in cart.json can't be a dot file, or in a dot folder, node_modules/ " +
-                `or build/, which a cart never holds: ${label}`,
+            `${key} in cart.json can't be a dot file, or in a dot folder, node_modules/ ` +
+                `or build/, which a cart never holds: ${value}`,
         );
     }
     if (!isRegularFile(full) || !spelledSo(root, rel)) {
-        throw new Error(`There is no label picture at ${label}.`);
+        throw new Error(`There is no ${what} at ${value}.`);
     }
     return rel;
+}
+
+/** The label's art that cart.json names, as pictureFile gives it. */
+function labelFile(cartDir, cart) {
+    return pictureFile(cartDir, cart.label, "label", "label picture");
+}
+
+/** The icon of the game's web page that cart.json names, as pictureFile gives it. */
+function iconFile(cartDir, cart) {
+    return pictureFile(cartDir, cart.web?.icon, "web.icon", "icon");
 }
 
 // The engine's limits (CONSOLE_FB_* in src/console_defs.h)
@@ -287,9 +298,11 @@ function runtimeFiles(cartDir) {
     if (fs.existsSync(assetsDir) && fs.lstatSync(assetsDir).isDirectory()) {
         addTree(root, files, assetsDir);
     }
-    // The label's art is the project's, not the game's, unless the game names it too
-    if (typeof cart.label === "string") {
-        files.delete(path.posix.normalize(cart.label.replaceAll("\\", "/")));
+    // The label's art and the icon are the project's, not the game's, unless it names them too
+    for (const picture of [cart.label, cart.web?.icon]) {
+        if (typeof picture === "string") {
+            files.delete(path.posix.normalize(picture.replaceAll("\\", "/")));
+        }
     }
 
     addReferencedFiles(root, files, cart);
@@ -346,7 +359,12 @@ function exportedCartJson(cartDir, { source = false } = {}) {
         delete cart.sealed;
     } else {
         cart.sealed = true;
-        delete cart.label; // its picture stays behind with the source
+        // Their pictures stay behind with the source
+        delete cart.label;
+        if (cart.web && typeof cart.web === "object") {
+            delete cart.web.icon;
+            if (Object.keys(cart.web).length === 0) delete cart.web;
+        }
     }
     return formatJson(cart);
 }
@@ -358,6 +376,7 @@ module.exports = {
     runtimeFiles,
     isRuntimeFile,
     labelFile,
+    iconFile,
     checkScreen,
     checkFormat,
     readCartJson,
