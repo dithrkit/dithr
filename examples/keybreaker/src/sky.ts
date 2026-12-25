@@ -36,7 +36,8 @@ export function updateSky(dt: number): void {
     for (const star of stars) star.x = (star.x + (star.speed * speed * dt) / view.w) % 1;
 }
 
-export function drawSky(): void {
+/** Draw the sky. The planet can be left out, where there is much to read. */
+export function drawSky(hasPlanet: boolean): void {
     const { sky, planet, moon } = PIECES;
     const from = math.flr(clock * 3) % sky.w;
     // The sheet's sky is as high as most screens. A higher one gets its last colour below it.
@@ -48,6 +49,7 @@ export function drawSky(): void {
         // In the hyperdrive they are lines
         gfx.line(x, y, x + math.flr((star.speed * (speed - 1)) / 9), y, star.colour);
     }
+    if (!hasPlanet) return;
     // The planet takes minutes to pass
     drawPiece(moon, view.w * 0.56 - ((clock * 0.6) % (view.w * 0.8)), 24);
     drawPiece(planet, view.w - 46 - ((clock * 1.1) % (view.w + 140)), 4);

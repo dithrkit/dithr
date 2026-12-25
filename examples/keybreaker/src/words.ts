@@ -1,27 +1,70 @@
 // The words. There is one list for all sectors and layouts: a sector takes those that its known keys
-// can spell.
+// can spell. The blank lines are only for the reader: each part needs one more sector of QWERTY.
 
 const WORDS = `
-ask ash add all dad fad gas had has lad sad sag gala dash fall falls flag flags flash flask gash glad
-glass half hall hash lash salad saga shall slash slag sash alas asks jag jags flak alfalfa
-leaf jade slide field shield skill idea ideal edge ledge hedge sledge glide said aside kids hide side
-seal lead lake jail fail gale deal heal shelf self sail legal fled desk disk sleigh fiddle disagree
-liked killed giggle allied sidled flashlike skedaddled jiggle life like safe sake sigil fake file hillside seashell eggshell shielded falsified sidesaddle highlife fiddled giggled
-ridge fuel surge rush hull skull guard laser fire fired hard drill rider figure failure gear rare ruler
-lure dark shark share sure issue fridge guide guess grass argue large lurk dusk flare glare radar
-radius shuffle rugged jagged jeer judge refuel hurled shudder disguise fireguard railgun rear regardless residual figurehead safeguard surefire disguised gradual failures
-asteroid outside orders trust steel rotate target route star start stars light lights rift thruster
-fleet turret hostile shuttle outer little shoot rotor store gold loot ghost throttle settle title
-total stellar dust salute freighter altitude satellite solar toolkit jolt jet joust ought other thrusters asteroids altogether illustrated latitude outsiders headlights solitude
-rocket launch window console crew hatch check attack sonic cannon engine station scanner signal docking
-canister collision unknown wing wreck wander wings nuclear direction distance electron neutron
-science cruise course incoming section ascend hangar corridor join crash counter wall watch worn acceleration coordinates destination interstellar declaration countdown constellation reconstruct lighthouse
-comet planet mystery pilot map moon space ship plasma pulse empty system major impact atmosphere escape
-component empire army memory display energy telemetry trophy jump copper cosmos crystal damage
-deploy emergency mission mayday payload sympathy gyro myth lamp ramp damp transmission trajectory hyperspace spaceship temperature planetarium symphony
-gravity quasar vortex orbit cabin beacon black zero zone zigzag axis exit extra vacuum void velocity
-navigate cobalt blizzard quick quiet equator exploit galaxy nebula blast blaze probe bridge seven haze
-frozen squad quantum matrix oxygen beyond voyage explosion maximum quest vivid buzz jinx box vex observatory exploration supernova navigation investigate breakthrough equilibrium explosives
+add alas alfalfa all ash ask asks dad dads dash fad fads fall falls flag flags flak flash flask
+flasks gaff gala gas gash glad glads glass had half hall halls has hash jag jags lad lads lash lass
+sad sag saga salad salads sash shall slag slags slash
+
+age ages ahead aisle alike allied ashes aside dead deaf deal desk died dish disk eagle eagles easel
+edge eggshell else fail fake faked false falsified feed feeds feel fiddle fiddled field fields file
+files fish flashlike fled flesh flies gale geese giggle giggled gilded glee glide head heads heal
+hedge heed held hide highlife hike hikes hill hills hillside idea ideal ideas jade jaded jagged jail
+jiggle kid kids killed lake lakes lead leads leaf leash ledge legal legs less lid lied lies life
+like liked likes saddle saddles safe said sail sake seal seashell seed seeds seek seeks self sell
+sells shed shelf shell shells shield shielded side sides sidesaddle sidled sigh sigil silk sill
+skedaddled skies skill skis sled sledge sleds sleek sleigh slid slide slides
+
+area areas argue arid aura dare dark dear deer disagree disguise disguised drill due duel dull dusk
+failure failures figure figurehead fire fired fireguard flare free freed fresh friar fridge fried
+fuel fur fused gear girl girls glare glider gradual grass grudge guard guarded guess guide hard hare
+heard hire hull hurled husk issue jeer judge ladder lard large larger laser leader ledger lure lurid
+lurk radar radius rags raid raids rail rails rake rare read reads real rear refuel refugee
+regardless residual rider rides ridge rigid rugged ruler rules rural rush rushed safeguard safer
+share shark sharks shears shred shudder shuffle sir sire skier skull sugar sure surefire surf surfer
+surge used user usual
+
+altitude altogether asteroid asteroids data date daughter dirt does door dot dots duet duo dust
+eight either fleet floor food foot four freighter ghost goal goat gold good goodies headlights host
+hostile hotel hour house illustrated jet jolt joust just late later latitude letter letters light
+lighthouse lights little load look looks loose loot lost orders other ought outer outside outsiders
+rather rift right road roast rotate rotor route salute satellite settle shoot shuttle solar solitude
+south star stars start steel stellar stood stool store stout tail tails target that their there
+these this those though throttle through thruster thrusters tight tire tired title toad toast took
+tool toolkit tools total tour trust turret
+
+acceleration across around ascend attack canister cannon chain chance change chase check choice
+circle clean clear clock close cloud clouds coat cold collision console constellation cool
+coordinates corner corridor count countdown counter course crash crew crowd crown cruise dance
+danger declaration destination direction distance docking down electron engine ground hangar hatch
+ink interstellar island join know known knows land launch lens line lines link neon neutron news
+nine noise north now nuclear ocean once one own railgun reconstruct rocket scanner science second
+seconds section show shown signal slow snow sonic sound station stone than then tone town tune turn
+turned unknown wall wander watch water went were what when which while white wide wind window
+windows wing wings winter wise with within without won word words work world worn wreck
+
+arm arms army atmosphere comet component copper cosmos crystal damage damp deploy display emergency
+empire empty energy escape gyro happy harp help helps hope hyperspace impact incoming jump keep
+keeps kept lamp made major make makes man many map mark market master mayday meet melt memory men
+mend mild mile miles milk mind mint mission moment money month moon more morning most mother mouth
+myself mystery myth name names party path pay payload penny people person phone photo piece pilot
+pilots place places plan plane planet planetarium plans plasma play player plays point points power
+present pretty price print proud pull pulse push put ramp ship space spaceship sympathy symphony
+system team teams telemetry temperature time times trajectory transmission trophy type typed yard
+year years yell yellow yes young your
+
+about above axis baby back bad ball band bank base basic bat beacon bean bear beat because become
+been before began begin behind believe bell below best better beyond big bike bird bit black blast
+blaze blizzard blue board boat body bold bone book born both bottom bowl box boy branch brave bread
+break breakthrough bridge bright bring broken brown bus busy but button buy buzz cabin cobalt cube
+curve drive driven eleven equator equilibrium even evening ever every everybody exit expect explain
+exploit exploration explosion explosives extra extreme five fix fox frozen galaxy give given gravity
+haze heavy investigate invite jinx job jumbo leave level live lives love matrix maximum maybe mix
+move movie navigate navigation nebula never number observatory obvious orbit over oxide oxygen pizza
+prize probe quantum quasar quest quick quiet quite rabbit relax remember river save seize serve
+seven silver six size sizes solve squad squeeze subject suburb supernova taxi text texture travel
+twelve vacuum value velocity verb very vex view visit vivid voice void vortex vote voyage wave waves
+wax zebra zero zigzag zip zone zoom
 `
     .trim()
     .split(/\s+/);

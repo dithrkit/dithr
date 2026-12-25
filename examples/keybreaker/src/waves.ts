@@ -3,7 +3,8 @@
 
 import { addFoe, foes, isRowFree, isTyped, lettersLeft, rowCount } from './foes';
 import { layout } from './layout';
-import { run, weakest } from './run';
+import { run } from './run';
+import { weakKeys } from './skill';
 import { play } from './sound';
 import { wordsFrom } from './words';
 
@@ -149,7 +150,7 @@ function pickWord(from: string[]): string | undefined {
     const free = from.filter((word) => !taken.includes(word[0]) && !lately.includes(word));
     if (free.length === 0) return undefined;
     // Of a few the one with the most weak keys is taken
-    const weak = weakest(3);
+    const weak = weakKeys(run.keys, 3);
     const weakIn = (word: string): number => [...word].filter((c) => weak.includes(c)).length;
     let best = free[math.rndInt(free.length)];
     for (let i = 0; i < 2; i++) {
@@ -163,7 +164,7 @@ function pickWord(from: string[]): string | undefined {
 /** A letter for a mine: often a weak one. */
 function pickLetter(): string | undefined {
     const taken = takenLetters();
-    const weak = weakest(3).filter((char) => !taken.includes(char));
+    const weak = weakKeys(run.keys, 3).filter((char) => !taken.includes(char));
     if (weak.length > 0 && math.rnd() < 0.7) return weak[math.rndInt(weak.length)];
     const free = [...run.keys].filter((char) => !taken.includes(char));
     return free[math.rndInt(free.length)];

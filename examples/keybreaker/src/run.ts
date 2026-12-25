@@ -1,6 +1,7 @@
 // One flight: how long it is, what the ship has left, and how the player types.
 
 import { knownKeys, layout } from './layout';
+import { learn } from './skill';
 
 export const SHIELD_MOST = 12;
 /** The hyperdrive is full with this many pieces, and so many right keys in a row make one. */
@@ -37,25 +38,25 @@ export const run = {
     broken: 0,
     /** Right keys a second, as it was lately. The enemies come at this speed. */
     pace: 1,
+    /** Seconds since the last right key, while there was something to type. */
+    gap: 0,
+    /** Whether the last key was wrong. */
+    missed: false,
     records: new Map<string, KeyRecord>(),
 };
-
-/** Seconds since the last key, while there was something to type. */
-let gap = 0;
 
 export function resetRun(sector: number): void {
     // The pace stays, as it is the same player
     Object.assign(run, { sector, keys: knownKeys(sector), time: 0, shield: SHIELD_MOST });
-    Object.assign(run, { drive: 0, heat: 0 });
+    Object.assign(run, { drive: 0, heat: 0, gap: 0, missed: false });
     Object.assign(run, { streak: 0, bestStreak: 0, right: 0, wrong: 0, typing: 0, broken: 0 });
     run.records = new Map();
-    gap = 0;
 }
 
 /** Count the time for the next key, if there is something to type. */
 export function updateRun(dt: number, busy: boolean): void {
     run.time += dt;
-    if (busy) gap += dt;
+    if (busy) run.gap += dt;
 }
 
 function recordOf(char: string): KeyRecord {
@@ -67,9 +68,12 @@ function recordOf(char: string): KeyRecord {
     return record;
 }
 
-export function countRight(char: string): void {
-    const took = math.min(gap, LONGEST_GAP);
-    gap = 0;
+/** Count a right key. The first one of a word takes the time to find that word too. */
+export function countRight(char: string, isFirst: boolean): void {
+    const took = math.min(run.gap, LONGEST_GAP);
+    run.gap = 0;
+    run.missed = false;
+    learn(char, true, isFirst ? undefined : took);
     const record = recordOf(char);
     record.right++;
     record.time += took;
@@ -87,7 +91,11 @@ export function countRight(char: string): void {
 
 /** Count a wrong key, for the key that was meant if that is known. */
 export function countWrong(meant: string | undefined): void {
-    if (meant) recordOf(meant).wrong++;
+    if (meant) {
+        recordOf(meant).wrong++;
+        learn(meant, false);
+    }
+    run.missed = true;
     run.wrong++;
     run.streak = 0;
 }
@@ -121,7 +129,7 @@ function weakness(char: string): number {
     return record.time / math.max(record.right, 1) + (3 * record.wrong) / tries;
 }
 
-/** The weakest keys so far, the weakest first. */
+/** The weakest keys of this flight, the weakest first. */
 export function weakest(count: number): string[] {
     return [...run.keys]
         .filter((char) => weakness(char) > 0)

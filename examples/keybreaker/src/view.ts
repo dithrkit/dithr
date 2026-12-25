@@ -1,7 +1,7 @@
 // The size of the picture and what is in it: the field where the ships fly, and the panel below it.
 // The picture follows the screen's shape, so nothing here is a fixed number but the panel's height.
 
-import { RAMP } from './sheet';
+import { NEXT, RAMP } from './sheet';
 
 export const PANEL = 58;
 
@@ -48,4 +48,19 @@ export function dim(): void {
     gfx.fillp(0x5a5a);
     gfx.rectfill(0, 0, view.w - 1, view.h - 1, RAMP.space[0]);
     gfx.fillp();
+}
+
+const STAR = ['   #   ', '  ###  ', '#######', ' ##### ', ' ## ## ', '##   ##'];
+
+/** Draw three stars with their middle at x, and so many of them lit. */
+export function drawStars(x: number, y: number, count: number): void {
+    for (let i = 0; i < 3; i++) {
+        const left = math.flr(x) - 12 + i * 9;
+        const colour = i < count ? NEXT : RAMP.steel[3];
+        STAR.forEach((row, j) => {
+            for (let k = 0; k < row.length; k++) {
+                if (row[k] === '#') gfx.pset(left + k, y + j, colour);
+            }
+        });
+    }
 }
