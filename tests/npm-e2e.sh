@@ -77,6 +77,8 @@ test -s build/web/index.html
 test -s build/web/dithr.js
 test -s build/web/dithr.wasm
 test -s build/web/dithr-web.js
+test -s build/web/manifest.json
+test -s build/web/icon-512.png
 test "$(ls build/web/*.dithr | wc -l)" -eq 1
 test ! -e build/web/dithr.data
 test ! -e build/web/dithr.data.js
@@ -105,7 +107,7 @@ cd ..
 flagship="$work_dir/lamplighter"
 rm -rf "$flagship"
 mkdir -p "$flagship/src"
-for file in cart.json palette.hex sprites.hex flags.hex map.json sfx.json music.json; do
+for file in cart.json icon.png palette.hex sprites.hex flags.hex map.json sfx.json music.json; do
     cp "$repo_dir/examples/lamplighter/$file" "$flagship/"
 done
 cp "$repo_dir"/examples/lamplighter/src/*.ts "$flagship/src/"

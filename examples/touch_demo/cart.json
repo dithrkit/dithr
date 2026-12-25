@@ -21,6 +21,9 @@
   "audio": {
     "enabled": true
   },
+  "web": {
+    "icon": "icon.png"
+  },
   "input": {
     "mappings": {}
   },

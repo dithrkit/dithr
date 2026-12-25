@@ -1154,6 +1154,7 @@ Web exports expose a separate browser-shell helper:
 
 ```js
 DithrWeb.isFullscreen();
+DithrWeb.isInstalled(); // whether it was opened from a home screen, or as a program
 DithrWeb.enterFullscreen();
 DithrWeb.exitFullscreen();
 DithrWeb.toggleFullscreen();
@@ -1181,6 +1182,9 @@ one cart at a time:
 `dithr:progress` (`{ loaded, total }`) while the cart downloads and
 `dithr:error` (`{ message }`) if it can't be loaded, and the player emits
 `dithr:ready` when the cart has started.
+
+Elements with `data-dithr-install` are shown where the game can be
+[installed](cli.md#installing-a-web-export), and do that when clicked.
 
 Elements with `data-dithr-fullscreen` are wired automatically. The helper uses
 `#dithr-container` as the fullscreen target, falling back to `#canvas`, and

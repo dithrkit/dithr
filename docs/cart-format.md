@@ -80,6 +80,7 @@ marks a value it can't take.
     "web": {
         "shell": "web/shell.html",
         "toolbar": "auto", // "auto", true, or false (fullscreen button and attribution footer)
+        "icon": "icon.png", // a square PNG, for the tab and a phone's home screen (see Web icon)
     },
 
     // --- Editor settings shared with the project (optional; exports leave it out) ---
@@ -153,6 +154,7 @@ marks a value it can't take.
 | `audio.music`           | string | —            | Synth music patterns file (see [Sound and music](#sound-and-music))                                  |
 | `web.shell`             | string | —            | Custom web export shell (see the CLI guide)                                                          |
 | `web.toolbar`           | string | `"auto"`     | `"auto"`, `true`, or `false` (see below)                                                             |
+| `web.icon`              | string | dithr's own  | Icon of the web export (see [Web icon](#web-icon))                                                   |
 | `editor.indent`         | int    | 2            | Spaces the editor indents code by, 1 to 8 (see below)                                                |
 | `input.mappings`        | object | `{}`         | Button name → array of binding strings                                                               |
 | `runtime.memoryLimitMB` | int    | 64           | JS heap limit; a larger value is cut to the build's ceiling (64)                                     |
@@ -363,8 +365,28 @@ In fullscreen the toolbar is always hidden, so the game gets the whole screen,
 and a small, faint ✕ button in the top right corner leaves fullscreen instead.
 On a desktop, Esc leaves it too.
 
+A game opened from a phone's home screen, or installed as a program, has no
+toolbar either, whatever the value: its page is all game.
+
 Portals provide their own fullscreen controls and may not allow outbound links,
 so `"auto"` hides the footer in their iframes. Any other value fails the export.
+
+### Web icon
+
+`web.icon` names a square PNG in the project: the icon of the web export, in the
+browser's tab and on the home screen of a phone that
+[installs the game](cli.md#installing-a-web-export).
+
+- **Size:** 16 to 512 pixels a side. Export makes the sizes phones ask for, 180, 192
+  and 512 pixels. Pixels stay sharp at the largest if its side is a multiple of the
+  picture's, as with 16, 32, 64 or 128.
+- **Corners:** phones round them, or cut the icon to a circle. Keep what matters away
+  from them.
+- **Clear parts** get the page's near-black.
+- **Without one** the game has dithr's icon.
+
+The picture isn't part of the game: exported carts leave it out, except those made with
+`--source`.
 
 ### Editor settings
 

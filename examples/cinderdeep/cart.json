@@ -27,6 +27,9 @@
     "sfx": "sfx.json",
     "music": "music.json"
   },
+  "web": {
+    "icon": "icon.png"
+  },
   "input": {
     "mappings": {
       "left": ["KEY_LEFT", "KEY_A", "PAD_LEFT"],

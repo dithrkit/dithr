@@ -8,6 +8,7 @@ const {
     exportedCartJson,
     foldName,
     isExcluded,
+    iconFile,
     labelFile,
     readCartJson,
     runtimeFiles,
@@ -95,7 +96,7 @@ function treeFiles(root, dir) {
 
 /**
  * The files a cart file holds: the runtime files, and when asked for, the
- * project's source (src/), package files and label art too. Sorted, without the files a
+ * project's source (src/), package files, label art and icon too. Sorted, without the files a
  * cart file never holds.
  *
  * @param {string} cartDir  Directory containing cart.json
@@ -106,8 +107,10 @@ function cartFileList(cartDir, { source = false } = {}) {
     const root = path.resolve(cartDir);
     const files = new Set(runtimeFiles(root));
     if (source) {
-        const label = labelFile(root, readCartJson(root));
-        if (label) files.add(label);
+        const cart = readCartJson(root);
+        for (const picture of [labelFile(root, cart), iconFile(root, cart)]) {
+            if (picture) files.add(picture);
+        }
         for (const rel of treeFiles(root, path.join(root, "src"))) files.add(rel);
         for (const name of SOURCE_ROOT_FILES) {
             const full = path.join(root, name);

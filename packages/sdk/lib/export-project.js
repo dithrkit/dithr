@@ -12,6 +12,14 @@ const { drawCartridge, readLabel } = require("./cartridge.js");
 const { writeDesktopArchive, writeDesktopExport } = require("./desktop-export.js");
 const { NOTICES_NAME, noticesPath } = require("./notices.js");
 const { copyFileSafe, prepareOutDir, writeFileSafe } = require("./safe-path.js");
+const {
+    appFiles,
+    appTags,
+    hasManifest,
+    previewTags,
+    readIcon,
+    withHeadTags,
+} = require("./web-app.js");
 const { renderShell, resolveShellPath, webHelperPath } = require("./web-shell.js");
 const { resolveWebConfig, webConfigScript } = require("./web-config.js");
 
@@ -191,7 +199,7 @@ function exportProject(cartDir, options) {
         }
 
         const written = [];
-        const context = { root, cart, source, code, log };
+        const context = { root, cart, source, code, log, warn };
         if (targets.has("cart")) {
             const out = outFor(["build"]);
             written.push(exportCart(context, out, shownFor(out), { png: false }));
@@ -246,7 +254,7 @@ function exportCart({ root, cart, source, code, log }, out, shownOut, { png }) {
     return { target: png ? "png" : "cart", dir: out, files: [name] };
 }
 
-function exportWeb({ root, cart, code, log }, out, shownOut, shellOverride) {
+function exportWeb({ root, cart, code, log, warn }, out, shownOut, shellOverride) {
     let webConfig;
     try {
         webConfig = resolveWebConfig(cart);
@@ -284,11 +292,21 @@ function exportWeb({ root, cart, code, log }, out, shownOut, shellOverride) {
         '<script async src="dithr.js"></script>',
     ].join("\n");
     let html;
+    let app;
     try {
         const shellPath = resolveShellPath(path.join(root, "cart.json"), cart, shellOverride);
         html = renderShell(shellPath, cart.title, scripts);
+        // A page with a manifest of its own says itself what it is, and its files stay
+        app = hasManifest(html) ? [] : appFiles(cart, readIcon(root, cart));
     } catch (error) {
         throw asExportError(error);
+    }
+    if (app.length > 0) {
+        const description = typeof cart.description === "string" ? cart.description : "";
+        const named = { title: title || "dithr", description };
+        const tagged = withHeadTags(html, [...appTags(named), ...previewTags(named)]);
+        if (tagged) html = tagged;
+        else warn("Warning: the web shell has no </head>, so phones can't install the game.");
     }
 
     try {
@@ -298,6 +316,7 @@ function exportWeb({ root, cart, code, log }, out, shownOut, shellOverride) {
         copyFileSafe(webHelperPath, path.join(out, "dithr-web.js"));
         copyFileSafe(noticesPath, path.join(out, NOTICES_NAME));
         writeFileSafe(path.join(out, cartName), data);
+        for (const { name, data } of app) writeFileSafe(path.join(out, name), data);
         writeFileSafe(path.join(out, "index.html"), html);
         // What earlier exports wrote, which this player never reads. Removing a
         // link removes the link, never what it points to.
@@ -308,7 +327,15 @@ function exportWeb({ root, cart, code, log }, out, shownOut, shellOverride) {
         throw asExportError(error);
     }
 
-    const files = ["index.html", "dithr.js", "dithr.wasm", "dithr-web.js", cartName, NOTICES_NAME];
+    const files = [
+        "index.html",
+        "dithr.js",
+        "dithr.wasm",
+        "dithr-web.js",
+        cartName,
+        ...app.map(({ name }) => name),
+        NOTICES_NAME,
+    ];
     log(`Web export created in ${shownOut}/`);
     log("Files:");
     for (const file of files) log(`  ${file}`);

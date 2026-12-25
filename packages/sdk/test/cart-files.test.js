@@ -378,6 +378,15 @@ test("the label's art is part of the project, not of the game", (t) => {
     assert.ok(cartFileList(dir).includes("assets/label.png"));
     write({ code: "main.js", label: "art/label.png" });
     assert.equal(JSON.parse(exportedCartJson(dir, { source: true })).label, "art/label.png");
+    // The icon of the web export is the same, and a `web` with nothing left goes too
+    const icon = { code: "main.js", web: { icon: "assets/label.png" } };
+    write(icon);
+    assert.deepEqual(cartFileList(dir), ["assets/other.png", "cart.json", "main.js"]);
+    assert.ok(cartFileList(dir, { source: true }).includes("assets/label.png"));
+    assert.equal(JSON.parse(exportedCartJson(dir)).web, undefined);
+    assert.deepEqual(JSON.parse(exportedCartJson(dir, { source: true })).web, icon.web);
+    write({ ...icon, web: { ...icon.web, toolbar: false } });
+    assert.deepEqual(JSON.parse(exportedCartJson(dir)).web, { toolbar: false });
 });
 
 test("exportedCartJson writes the current format over an older one, and refuses a newer", (t) => {
