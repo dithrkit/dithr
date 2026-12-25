@@ -3624,6 +3624,158 @@ static const char *prv_written(FILE *stream)
     return text;
 }
 
+// A PNG of the project, clear
+static void prv_save_png(const char *rel, int width, int height)
+{
+    SDL_Surface *picture = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32);
+    char         path[1024];
+
+    DTR_ASSERT_NOT_NULL(picture);
+    snprintf(path, sizeof(path), "%s/%s", EDITOR_UI_CART_DIR, rel);
+    DTR_ASSERT(SDL_SavePNG(picture, path));
+    SDL_DestroySurface(picture);
+}
+
+// What dev.pngInfo says of a PNG, and of what is none
+static void test_png_info(void)
+{
+    dtr_console_t *con = prv_open_project("{ \"cartFormat\": 3 }");
+
+    prv_save_png("wide.png", 300, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(({ width, height, bytes }) => [width, height,"
+                             " bytes > 60].join())(dev.pngInfo('wide.png'))"),
+                      "300,20,true");
+    prv_save("short.png", "\x89PNG\r\n\x1a\n");
+    prv_save("text.png", "a text that is longer than the start of a PNG is");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[dev.pngInfo('short.png'), dev.pngInfo('text.png'),"
+                             " dev.pngInfo('none.png'), dev.pngInfo('../wide.png'),"
+                             " dev.pngInfo('/wide.png'), dev.pngInfo()].join('|')"),
+                      "|||||");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// WEB PAGE's icon: one of the project's pictures that can be it, or a path that is typed
+static void test_cart_page_icon(void)
+{
+    static const char        CART[]     = "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 3 }";
+    static const char *const typed[][2] = {
+        {"laced.png", "laced.png|interlaced"},
+        {"wide.png", "wide.png|not square"},
+        {"small.png", "small.png|too small"},
+        {"large.png", "large.png|too large"},
+        {"text.png", "text.png|not a PNG"},
+        {"none.png", "none.png|not found"},
+        {"art\\none.png", "art\\none.png|not found"},
+        {"C:/least.png", "C:/least.png|not found"},
+        {"build/least.png", "build/least.png|wrong folder"},
+        {"notes.txt", "notes.txt|not a PNG"},
+        {"./most.png", "./most.png"},
+        {"least.png", "least.png"},
+    };
+    const char    *shown = "cartPage.cartIconShown()";
+    dtr_console_t *con   = prv_open_project(CART);
+    size_t         len   = 0;
+    Uint8         *laced;
+
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    prv_click_button(con, "settings:page:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "");
+    // Nothing to choose from yet
+    prv_click_button(con, "cart:icon:choose");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(areas['cart:icon:choose:menu:0'])"), "undefined");
+
+    // CHOOSE has the pictures that can be the icon, and no others
+    prv_save_png("wide.png", 64, 32);
+    prv_save_png("small.png", 15, 15);
+    prv_save_png("large.png", 513, 513);
+    prv_save_png("least.png", 16, 16);
+    prv_save_png("most.png", 512, 512);
+    // The export takes no interlaced one: the last byte of the header says it is
+    prv_save_png("laced.png", 32, 32);
+    laced = (Uint8 *)SDL_LoadFile(EDITOR_UI_CART_DIR "/laced.png", &len);
+    DTR_ASSERT_NOT_NULL(laced);
+    laced[28] = 1;
+    DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/laced.png", laced, len));
+    SDL_free(laced);
+    prv_save("text.png", "a text that is longer than the start of a PNG is");
+    (void)prv_js(con, "dev.fileChanges = () => ['most.png']; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "dev.fileChanges = () => []; 0");
+    prv_frames(con, 40);
+    prv_click_button(con, "cart:icon:choose");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(areas['cart:icon:choose:menu:2'])"), "undefined");
+    prv_click_button(con, "cart:icon:choose:menu:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(
+        prv_file("cart.json"),
+        "{ \"web\": { \"toolbar\": true, \"icon\": \"most.png\" }, \"cartFormat\": 3 }");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Icon: most.png, in cart.json");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "most.png");
+
+    // A path can be typed, and says what keeps it from being the icon
+    for (size_t idx = 0; idx < SDL_arraysize(typed); ++idx) {
+        prv_click_button(con, "cart:icon");
+        prv_ctrl(con, SDL_SCANCODE_A);
+        prv_type(con, typed[idx][0]);
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con, shown), typed[idx][1]);
+    }
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"icon\": \"least.png\"") != NULL);
+
+    // One that cart.json names by a path the export takes is right, and by another case is not,
+    // also where the disk finds it all the same
+    prv_save("cart.json", "{ \"web\": { \"icon\": \"./least.png\" }, \"cartFormat\": 3 }");
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "./least.png");
+    prv_save("cart.json", "{ \"web\": { \"icon\": \"/least.png\" }, \"cartFormat\": 3 }");
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "/least.png|not found");
+    prv_save("cart.json", "{ \"web\": { \"icon\": \"Least.png\" }, \"cartFormat\": 3 }");
+    prv_frames(con, 40);
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "Least.png|wrong case");
+    prv_save("cart.json",
+             "{ \"web\": { \"toolbar\": true, \"icon\": \"least.png\" }, \"cartFormat\": 3 }");
+    prv_frames(con, 40);
+
+    // DEFAULT is dithr's again, and the file stays
+    prv_click_button(con, "cart:icon:default");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), CART);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Icon: dithr's own, in cart.json");
+    DTR_ASSERT_EQ_STR(prv_js(con, shown), "");
+    DTR_ASSERT(prv_file_len("least.png") > 0);
+
+    // A long list ends by saying how many it leaves out
+    (void)prv_js(con, "dev.pngInfo = () => ({ width: 32, height: 32, bytes: 9 }); 0");
+    for (int idx = 0; idx < 18; ++idx) {
+        char name[16];
+
+        snprintf(name, sizeof(name), "z%02d.png", idx);
+        prv_save(name, "");
+    }
+    (void)prv_js(con, "dev.fileChanges = () => ['z00.png']; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "dev.fileChanges = () => []; 0");
+    prv_frames(con, 40);
+    prv_click_button(con, "cart:icon:choose");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(areas['cart:icon:choose:menu:21'])"), "undefined");
+    prv_click_button(con, "cart:icon:choose:menu:20");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), CART);
+
+    prv_close(con);
+    DTR_PASS();
+}
+
 // An answer of dithrkit dev's, as the channel's reader would have read it; then two frames
 static void prv_reply(dtr_host_t *host, const char *line)
 {
@@ -22984,6 +23136,8 @@ int main(void)
     DTR_RUN_TEST(test_cart_page_buttons);
     DTR_RUN_TEST(test_cart_web_text);
     DTR_RUN_TEST(test_cart_page_web);
+    DTR_RUN_TEST(test_png_info);
+    DTR_RUN_TEST(test_cart_page_icon);
     DTR_RUN_TEST(test_cart_page_export);
     DTR_RUN_TEST(test_cart_page_text_before_play);
     DTR_RUN_TEST(test_play_edit_and_stop);

@@ -651,6 +651,11 @@ built-in one until CUSTOMIZE gives the project a copy to change,
 `web/shell.html`, which FILES on the CODE tab then lists. After that the row
 has the file's path, and DEFAULT goes back to the built-in page and keeps the
 file. A file the project already has there is used as it is, not written over.
+Icon is the picture in the browser's tab and on the home screen of a phone that
+[installs the game](cli.md#installing-a-web-export). It is dithr's own until CHOOSE names one of the project's:
+the menu lists the square PNGs with 16 to 512 pixels a side. Draw one in any paint program
+and save it in the project's folder. A path can be typed too, and is marked with what is
+wrong with the picture. DEFAULT goes back to dithr's.
 
 **EXPORT** makes the game into something to share, without a terminal. Each
 row is one of the things [`dithrkit export`](cli.md) makes, written where the

@@ -3,9 +3,10 @@
 // A web export puts the game on a page. `web.toolbar` in cart.json says when
 // the bar under the game shows, with its FULLSCREEN button and the "Made with
 // Dithr" link, and `web.shell` names a page of the project's own to use in
-// place of the built-in one. The settings' CART page shows and changes both
-// (cart_page.ts). How they are read is the SDK's (lib/web-config.js,
-// lib/web-shell.js).
+// place of the built-in one. `web.icon` names the picture in the browser's
+// tab and on a home screen, dithr's own without one. The settings' CART page
+// shows and changes all three (cart_page.ts). How they are read is the SDK's
+// (lib/web-config.js, lib/web-shell.js, lib/web-app.js).
 
 import { removeMember, setValue } from './json_edit.js';
 
@@ -23,8 +24,13 @@ export const TOOLBAR_NOTES = [
     'Not shown: the game has the whole page',
 ];
 
+/** The sides an icon may have, and its bytes, as the export takes them. */
+export const ICON_MIN = 16;
+export const ICON_MAX = 512;
+const ICON_MAX_BYTES = 1024 * 1024;
+
 /** The `web` section of a cart, or an empty one. */
-function webOf(cart: unknown): { toolbar?: unknown; shell?: unknown } {
+function webOf(cart: unknown): { toolbar?: unknown; shell?: unknown; icon?: unknown } {
     const web = (cart as { web?: unknown } | null)?.web;
 
     return typeof web === 'object' && web !== null ? web : {};
@@ -44,6 +50,22 @@ export function shellOf(cart: unknown): string | null {
     return typeof shell === 'string' && shell !== '' ? shell : null;
 }
 
+/** The picture a cart names as its icon, or null for dithr's own. */
+export function iconOf(cart: unknown): string | null {
+    const icon = webOf(cart).icon;
+
+    return typeof icon === 'string' && icon !== '' ? icon : null;
+}
+
+/** What keeps a PNG from being the icon, in a word or two, or '' when nothing does. */
+export function iconFault(png: DevPngInfo): string {
+    if (png.width !== png.height) return 'not square';
+    if (png.width < ICON_MIN) return 'too small';
+    if (png.width > ICON_MAX) return 'too large';
+    if (png.interlaced) return 'interlaced';
+    return png.bytes > ICON_MAX_BYTES ? 'over 1 MiB' : '';
+}
+
 /** The text of a cart.json with one of TOOLBARS. Null when it cannot be. */
 export function withToolbar(text: string, which: number): string | null {
     return setValue(text, ['web', 'toolbar'], TOOLBARS[which], ['shell']);
@@ -58,6 +80,11 @@ export function withShell(text: string, path: string): string | null {
     return setValue(text, ['web', 'shell'], path.replace(/\\/g, '/'));
 }
 
+/** The text of a cart.json that names its icon, as withShell does its page. */
+export function withIcon(text: string, path: string): string | null {
+    return setValue(text, ['web', 'icon'], path.replace(/\\/g, '/'));
+}
+
 /** What a cart.json holds, or undefined for a text that is none. */
 function parsed(text: string): unknown {
     try {
@@ -68,16 +95,16 @@ function parsed(text: string): unknown {
 }
 
 /**
- * The text of a cart.json that names no page of its own: every `web.shell`
+ * The text of a cart.json without a path of its `web`: every one of that name
  * goes, as one alone is read, and a `web` left with nothing in it goes too.
  * Not where the file has a second `web`, which would then be the one read.
  */
-export function withoutShell(text: string): string | null {
+function without(text: string, name: 'shell' | 'icon'): string | null {
     let now = text;
 
-    for (let next = removeMember(now, ['web', 'shell']); next !== null;) {
+    for (let next = removeMember(now, ['web', name]); next !== null;) {
         now = next;
-        next = removeMember(now, ['web', 'shell']);
+        next = removeMember(now, ['web', name]);
     }
     const cart = parsed(now);
     const web = (cart as { web?: unknown } | null | undefined)?.web;
@@ -90,4 +117,14 @@ export function withoutShell(text: string): string | null {
     return bare !== null && (parsed(bare) as { web?: unknown } | null)?.web === undefined
         ? bare
         : now;
+}
+
+/** The text of a cart.json whose page is the built-in one. */
+export function withoutShell(text: string): string | null {
+    return without(text, 'shell');
+}
+
+/** The text of a cart.json whose icon is dithr's own. */
+export function withoutIcon(text: string): string | null {
+    return without(text, 'icon');
 }

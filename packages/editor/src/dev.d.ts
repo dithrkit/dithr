@@ -6,6 +6,14 @@ type DevLayer = 'ui' | 'content';
 /** An asset dev.push copies from the editor into the game. */
 type DevAsset = 'sheet' | 'flags' | 'map' | 'sfx' | 'music' | 'palette' | 'font';
 
+/** What the start of a PNG says of it. */
+interface DevPngInfo {
+    width: number;
+    height: number;
+    interlaced: boolean;
+    bytes: number;
+}
+
 /** Where the host draws the game, in editor pixels, and its scale. */
 interface DevGameView {
     x: number;
@@ -339,6 +347,8 @@ declare const dev: {
      * not allowed.
      */
     savePicture(path: string): boolean;
+    /** The size of a PNG of the project, or null for a file that is not there or is none. */
+    pngInfo(path: string): DevPngInfo | null;
     /**
      * Reserve the game's panel, in editor pixels. scale 0 fits the panel; n
      * shows exactly n physical pixels per game pixel, cropped to the panel.
