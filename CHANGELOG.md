@@ -17,6 +17,9 @@
   says how, as a page can't install itself there. Every `dithrkit export --web` has this, and so has each example on
   the project's site. The installed game fills the window and has no toolbar. See
   [Installing a web export](docs/cli.md#installing-a-web-export).
+- **Web games start without a connection** once they have been played with one, installed or not.
+  While the site can be reached, the page loads as it did before, so a new version reaches players
+  as soon as it did.
 - **`web.icon` in `cart.json`** names a square PNG for the browser's tab and the home screen. Without one, a
   game has dithr's icon. Seven of the examples have their own.
 - **Links to a web export show its title and description** in a chat.

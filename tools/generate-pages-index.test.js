@@ -70,6 +70,7 @@ test("the list has every cart file by the title in its cart.json", (t) => {
     assert.ok(html.includes('src="dithr-web.js"'));
     assert.ok(!html.includes('src="dithr.js"'));
     assert.ok(fs.existsSync(path.join(dir, "dithr-web.js")));
+    assert.ok(fs.existsSync(path.join(dir, "dithr-sw.js")));
     // The site holds the player, so the notices of what is in it
     assert.match(fs.readFileSync(path.join(dir, "NOTICES.txt"), "utf-8"), /QuickJS-NG/);
     // Under dithr's logo, and with its icon in the tab and on a phone's home screen
@@ -102,6 +103,7 @@ test("each cart has a page that plays only it, and leads back to the list", (t) 
         toolbar: "auto",
         carts: [{ url: "../carts/my-game.dithr", title: 'My "Game"' }],
         back: "../",
+        offline: "../dithr-sw.js",
     });
     const html = fs.readFileSync(path.join(page, "index.html"), "utf-8");
     assert.match(html, /<title>My &quot;Game&quot;<\/title>/);

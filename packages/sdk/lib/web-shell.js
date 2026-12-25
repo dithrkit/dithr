@@ -7,6 +7,9 @@ const { isLinkFreeInside, prepareOutDir, writeFileSafe } = require("./safe-path.
 
 const defaultShellPath = path.join(__dirname, "..", "templates", "shell.html");
 const webHelperPath = path.join(__dirname, "..", "templates", "dithr-web.js");
+/** The page's service worker, and what it is called beside the page */
+const webWorkerPath = path.join(__dirname, "..", "templates", "dithr-sw.js");
+const WEB_WORKER_NAME = "dithr-sw.js";
 
 function escapeHtml(value) {
     return String(value)
@@ -94,10 +97,12 @@ function initializeShell(cartPath, cart, force) {
 }
 
 module.exports = {
+    WEB_WORKER_NAME,
     defaultShellPath,
     escapeHtml,
     initializeShell,
     renderShell,
     resolveShellPath,
     webHelperPath,
+    webWorkerPath,
 };
