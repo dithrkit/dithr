@@ -1,8 +1,8 @@
-// The panel below the field: the keyboard with the next key lit, the shield, the streak and the finger
-// that the next key is for.
+// The panel below the field: the keyboard with the next key lit, the shield, the streak, the
+// hyperdrive and the finger that the next key is for.
 
 import { FINGERS, fingerOf, layout } from './layout';
-import { accuracy, FLIGHT_TIME, run, SHIELD_MOST, wordsPerMinute } from './run';
+import { DRIVE_MOST, run, SHIELD_MOST } from './run';
 import { INK, NEXT, RAMP, WHITE } from './sheet';
 import { box, view } from './view';
 
@@ -52,41 +52,49 @@ export function drawPanel(next: string | undefined): void {
 
     // A picture too narrow for both sides has the shield above the field
     if (left < 130) {
-        drawMeter(math.flr(view.w / 2) - 60, 6, run.shield, SHIELD_MOST);
+        drawShield(math.flr(view.w / 2) - 60, 6);
         return;
     }
     const side = math.flr((left - 124) / 2);
     gfx.font('md');
     gfx.print('Shield', side, top + 6, RAMP.cream[3]);
-    drawMeter(side, top + 21, run.shield, SHIELD_MOST);
+    drawShield(side, top + 21);
     gfx.font('md', 'mavee', 'bold');
     gfx.print(`Streak ${run.streak}`, side, top + 33, NEXT);
 
     const right = left + BOARD_W + side;
-    const time = math.max(math.ceil(FLIGHT_TIME - run.time), 0);
-    const clock = `${math.flr(time / 60)}:${String(time % 60).padStart(2, '0')}`;
+    const isFull = run.drive >= DRIVE_MOST;
     gfx.font('md');
-    gfx.print(`Time ${clock}`, right, top + 6, RAMP.cream[3]);
-    if (run.typing > 3) {
-        const share = math.flr(accuracy() * 100);
-        gfx.print(
-            `${math.round(wordsPerMinute())} wpm   ${share}%`,
-            right,
-            top + 19,
-            RAMP.cream[3],
-        );
-    }
+    gfx.print('Hyperdrive', right, top + 6, RAMP.cream[3]);
+    drawMeter(right, top + 21, run.drive, DRIVE_MOST, RAMP.cyan[1], RAMP.cyan[2]);
     const finger = next === undefined ? -1 : fingerOf(next);
     gfx.font('md', 'mavee', 'bold');
+    // The finger stays: a full drive says so in the field
     if (finger >= 0) gfx.print(FINGERS[finger], right, top + 33, WHITE);
+    if (isFull) drawMeter(right, top + 21, DRIVE_MOST, DRIVE_MOST, blink(), WHITE);
 }
 
-function drawMeter(x: number, y: number, value: number, most: number): void {
-    const colour = value > 4 ? 0 : 1;
+function blink(): number {
+    return math.flr(run.time * 4) % 2 === 0 ? RAMP.cyan[1] : RAMP.cyan[2];
+}
+
+function drawShield(x: number, y: number): void {
+    const [colour, edge] = run.shield > 4 ? [sea[3], sea[5]] : [lamp[2], lamp[3]];
+    drawMeter(x, y, run.shield, SHIELD_MOST, colour, edge);
+}
+
+function drawMeter(
+    x: number,
+    y: number,
+    value: number,
+    most: number,
+    colour: number,
+    edge: number,
+): void {
     for (let i = 0; i < most; i++) {
-        const lit = i < value;
-        box(x + i * 10, y, 8, 6, lit ? [sea[3], lamp[2]][colour] : steel[1]);
-        if (lit) box(x + i * 10, y, 8, 1, [sea[5], lamp[3]][colour]);
+        const isLit = i < value;
+        box(x + i * 10, y, 8, 6, isLit ? colour : steel[1]);
+        if (isLit) box(x + i * 10, y, 8, 1, edge);
     }
 }
 

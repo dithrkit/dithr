@@ -2,9 +2,10 @@
 
 import { knownKeys, layout } from './layout';
 
-/** Seconds that enemies come for. */
-export const FLIGHT_TIME = 120;
 export const SHIELD_MOST = 12;
+/** The hyperdrive is full with this many pieces, and so many right keys in a row make one. */
+export const DRIVE_MOST = 12;
+const DRIVE_KEYS = 6;
 /** This many right keys in a row give a piece of the shield back. */
 const STREAK_HEALS = 20;
 /** A pause between two keys counts as typing up to this many seconds. */
@@ -24,6 +25,9 @@ export const run = {
     keys: '',
     time: 0,
     shield: SHIELD_MOST,
+    drive: 0,
+    /** How well it goes, 0 to 1. The enemies hurry more the higher it is. */
+    heat: 0,
     streak: 0,
     bestStreak: 0,
     right: 0,
@@ -42,6 +46,7 @@ let gap = 0;
 export function resetRun(sector: number): void {
     // The pace stays, as it is the same player
     Object.assign(run, { sector, keys: knownKeys(sector), time: 0, shield: SHIELD_MOST });
+    Object.assign(run, { drive: 0, heat: 0 });
     Object.assign(run, { streak: 0, bestStreak: 0, right: 0, wrong: 0, typing: 0, broken: 0 });
     run.records = new Map();
     gap = 0;
@@ -72,6 +77,8 @@ export function countRight(char: string): void {
     run.right++;
     run.streak++;
     run.bestStreak = math.max(run.bestStreak, run.streak);
+    run.heat = math.min(run.heat + 0.008, 1);
+    if (run.streak % DRIVE_KEYS === 0) run.drive = math.min(run.drive + 1, DRIVE_MOST);
     if (run.streak % STREAK_HEALS === 0) run.shield = math.min(run.shield + 1, SHIELD_MOST);
     // The first keys tell most about a new player
     const weight = run.right < 15 ? 0.15 : 0.06;
@@ -83,6 +90,11 @@ export function countWrong(meant: string | undefined): void {
     if (meant) recordOf(meant).wrong++;
     run.wrong++;
     run.streak = 0;
+}
+
+/** Give the player some air after a hit. */
+export function cool(): void {
+    run.heat *= 0.4;
 }
 
 export function hurt(amount: number): void {

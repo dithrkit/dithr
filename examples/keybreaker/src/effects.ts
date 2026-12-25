@@ -28,8 +28,9 @@ export function resetEffects(): void {
     chips = [];
 }
 
-export function addBurst(kind: 'spark' | 'burst' | 'hit', x: number, y: number): void {
-    bursts.push({ piece: PIECES[kind], x, y, age: 0 });
+/** Add a burst, now or some seconds later. */
+export function addBurst(kind: 'spark' | 'burst' | 'hit', x: number, y: number, later = 0): void {
+    bursts.push({ piece: PIECES[kind], x, y, age: -later });
 }
 
 /** Throw pieces of a dark hull about. */
@@ -81,5 +82,7 @@ export function drawEffects(): void {
         const top = math.flr(y);
         gfx.rectfill(left, top, left + size - 1, top + size - 1, colour);
     }
-    for (const { piece, x, y, age } of bursts) drawPiece(piece, x, y, math.flr(age / FRAME));
+    for (const { piece, x, y, age } of bursts) {
+        if (age >= 0) drawPiece(piece, x, y, math.flr(age / FRAME));
+    }
 }

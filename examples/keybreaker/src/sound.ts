@@ -1,7 +1,8 @@
 // What the game sounds like. Each right key plays the next note of a tune, so steady typing is music and
 // a mistake is a gap in it.
 
-export type Sound = 'wrong' | 'break' | 'hurt' | 'start' | 'end';
+export type Sound =
+    'wrong' | 'break' | 'crack' | 'hurt' | 'start' | 'wave' | 'drive' | 'full' | 'end';
 
 /** The tune, as steps of the scale below. */
 const TUNE = [
@@ -34,6 +35,10 @@ export function playKey(): void {
 export function play(sound: Sound): void {
     if (sound === 'wrong') synth.playNote(22, PULSE, 3, DROP, 6, 2);
     if (sound === 'break') synth.playNote(30, NOISE, 4, FADE_OUT, 20, 3);
+    if (sound === 'crack') synth.playNote(42, NOISE, 2, FADE_OUT, 7, 3);
+    if (sound === 'drive') synth.playNote(60, NOISE, 6, DROP, 32, 3);
+    if (sound === 'full') later = [5, 7, 10].map((n, i) => ({ note: n, wait: i * 0.07 }));
+    if (sound === 'wave') later = [0, 4].map((n, i) => ({ note: n, wait: i * 0.14 }));
     if (sound === 'hurt') synth.playNote(18, NOISE, 6, DROP, 28, 3);
     if (sound === 'start') later = [0, 2, 4, 5].map((n, i) => ({ note: n, wait: i * 0.09 }));
     if (sound === 'end') later = [5, 4, 2, 0].map((n, i) => ({ note: n, wait: i * 0.16 }));

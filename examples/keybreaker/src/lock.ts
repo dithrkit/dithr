@@ -52,11 +52,11 @@ export function lockColour(): number {
     return lock.miss > 0 ? RAMP.lamp[2] : NEXT;
 }
 
-/** Draw the dots from the ship's nose to the target. They run towards it. */
-export function drawAim(x: number, y: number): void {
+/** Draw the dots from the ship's nose to the target's own. They run towards it. */
+export function drawAim(x: number, y: number, toX: number): void {
     const { foe } = lock;
     if (!foe) return;
-    const dx = foe.x - 28 - x;
+    const dx = toX - x;
     const dy = foe.y - y;
     const far = math.sqrt(dx * dx + dy * dy);
     if (dx <= 0) return;

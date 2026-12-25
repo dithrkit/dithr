@@ -5,26 +5,36 @@
 // costs nothing else: only an enemy that reaches the ship takes from its shield.
 //
 // A sector's words have only the keys that are known by then, and the enemies come as fast as the
-// player types. Esc pauses.
+// player types. Right keys in a row charge the hyperdrive, which Enter lets go. Esc pauses.
 
 import { drawEffects, resetEffects, updateEffects } from './effects';
-import { drawFoes, foeFor, foes, isTyped, nearest, resetFoes, updateFoes } from './foes';
+import { drawDrive, isDriving, resetDrive, startDrive, updateDrive } from './drive';
+import { drawFoes } from './foeart';
+import { foeFor, isTyped, nearest, resetFoes, SHIP_X, updateFoes } from './foes';
 import { layout } from './layout';
 import { lock, missLock, setLock, updateLock } from './lock';
 import { drawPanel, lightKey, updatePanel } from './panel';
-import { countRight, countWrong, FLIGHT_TIME, resetRun, run, sectorName, updateRun } from './run';
+import { countRight, countWrong, DRIVE_MOST, resetRun, run, sectorName, updateRun } from './run';
 import { bumpsHeld, drawEnd, drawPause, drawTitle } from './screens';
-import { RAMP, WHITE } from './sheet';
-import { drawShip, drawShipAim, dropShots, fizzle, resetShip, shoot, updateShip } from './ship';
+import { INK, RAMP, WHITE } from './sheet';
+import {
+    drawShip,
+    drawShipAim,
+    dropShots,
+    fizzle,
+    resetShip,
+    ship,
+    shoot,
+    updateShip,
+} from './ship';
 import { drawSky, initSky, updateSky } from './sky';
 import { play, playKey, updateSound } from './sound';
 import { initTyping, readTyped } from './typing';
-import { beginField, endField, updateView } from './view';
+import { beginField, box, endField, printMiddle, updateView, view } from './view';
+import { isOver, NAME_TIME, resetWaves, updateWaves, wave, WAVES } from './waves';
 
 /** Seconds after the end before a key goes on, as the player is still typing. */
 const GO_ON_AFTER = 1.2;
-/** Seconds the sector's name is there. */
-const NAME_TIME = 4;
 
 let screen: 'title' | 'flight' | 'end' = 'title';
 let paused = false;
@@ -55,6 +65,8 @@ function startFlight(): void {
     setLock(undefined);
     resetRun(sector);
     resetFoes();
+    resetWaves();
+    resetDrive();
     resetEffects();
     resetShip();
     show('flight');
@@ -104,16 +116,18 @@ function updateFlight(dt: number, typed: string[]): void {
         return;
     }
     if (key.btnp(key.BACKSPACE)) letGo();
+    if (key.btnp(key.ENTER)) startDrive(SHIP_X, ship.y);
     for (const char of typed) type(char.toLowerCase());
     updateRun(dt, nearest() !== undefined);
-    updateFoes(dt, run.time < FLIGHT_TIME);
+    updateWaves(dt);
+    updateFoes(dt);
+    updateDrive(dt);
     // It may have reached the ship
     if (lock.foe && isTyped(lock.foe)) setLock(undefined);
     updateLock(dt);
     updateShip(dt);
     updateEffects(dt);
-    const over = run.time >= FLIGHT_TIME && foes.length === 0;
-    if (run.shield > 0 && !over) return;
+    if (run.shield > 0 && !isOver()) return;
     show('end');
     play('end');
 }
@@ -137,11 +151,13 @@ function type(char: string): void {
         play('wrong');
         return;
     }
+    const wasFull = run.drive >= DRIVE_MOST;
     countRight(char);
+    if (!wasFull && run.drive >= DRIVE_MOST) play('full');
     lightKey(char, true);
     playKey();
+    shoot(foe, foe.typed);
     foe.typed++;
-    shoot(foe);
     setLock(isTyped(foe) ? undefined : foe);
 }
 
@@ -156,8 +172,9 @@ export function _draw(): void {
     drawFoes();
     drawShip();
     drawEffects();
+    drawDrive();
     endField();
-    if (since < NAME_TIME && screen === 'flight') drawName();
+    if (screen === 'flight') drawWords();
     drawPanel(screen === 'flight' ? nextKey() : undefined);
     if (paused) drawPause();
     if (screen === 'end') drawEnd(run.shield > 0, since >= GO_ON_AFTER);
@@ -169,9 +186,30 @@ function nextKey(): string | undefined {
     return foe?.word[foe.typed];
 }
 
-function drawName(): void {
+/** Draw what is said over the field: where the flight is, a new wave, and a full hyperdrive. */
+function drawWords(): void {
+    const name = `Wave ${wave.number + 1} of ${WAVES.length}`;
     gfx.font('md', 'mavee', 'bold');
     gfx.print(`Sector ${sector + 1}`, 10, 7, WHITE);
     gfx.font('md');
-    gfx.print(sectorName(), 10, 21, RAMP.cream[2]);
+    gfx.print(wave.time < NAME_TIME ? sectorName() : name, 10, 21, RAMP.cream[2]);
+    const middle = math.flr(view.w / 2);
+    if (wave.time < NAME_TIME - 1.4 && wave.time > -1.2) {
+        gfx.font('xl', 'mavee', 'bold');
+        printMiddle(name, middle + 1, math.flr(view.field / 2) - 9, INK);
+        printMiddle(name, middle, math.flr(view.field / 2) - 10, WHITE);
+    }
+    if (run.drive >= DRIVE_MOST && !isDriving()) drawDriveSign();
+}
+
+/** Say below the ship, where no enemy is, that the hyperdrive can go. */
+function drawDriveSign(): void {
+    const colour = math.flr(run.time * 4) % 2 === 0 ? RAMP.cyan[2] : RAMP.cyan[1];
+    const y = math.flr(ship.y) + 32;
+    box(SHIP_X - 44, y, 88, 30, INK, 1);
+    box(SHIP_X - 43, y, 86, 1, colour);
+    gfx.font('md');
+    printMiddle('Hyperdrive', SHIP_X, y + 3, RAMP.cream[3]);
+    gfx.font('md', 'mavee', 'bold');
+    printMiddle('Press Enter', SHIP_X, y + 15, colour);
 }

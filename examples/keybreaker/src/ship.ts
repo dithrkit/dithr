@@ -1,7 +1,7 @@
 // The player's ship and its shots. The ship aims by itself: the player only types.
 
 import { addFizzle } from './effects';
-import { land, SHIP_X, type Foe } from './foes';
+import { hitX, land, SHIP_X, type Foe } from './foes';
 import { drawAim, lock } from './lock';
 import { run } from './run';
 import { drawPiece, PIECES, RAMP } from './sheet';
@@ -9,6 +9,8 @@ import { view } from './view';
 
 interface Shot {
     foe: Foe;
+    /** Which letter of the word it is for. */
+    letter: number;
     x: number;
     y: number;
 }
@@ -32,8 +34,8 @@ export function resetShip(): void {
     shieldBefore = run.shield;
 }
 
-export function shoot(foe: Foe): void {
-    shots.push({ foe, x: SHIP_X + NOSE + 6, y: ship.y });
+export function shoot(foe: Foe, letter: number): void {
+    shots.push({ foe, letter, x: SHIP_X + NOSE + 6, y: ship.y });
     flash = 0.06;
 }
 
@@ -57,7 +59,7 @@ export function updateShip(dt: number): void {
     const goal = middle + (lock.foe ? (lock.foe.y - middle) * 0.35 : 0);
     ship.y = math.lerp(ship.y, goal, 1 - math.pow(0.002, dt));
     for (const shot of shots) {
-        const dx = shot.foe.x - 14 - shot.x;
+        const dx = hitX(shot.foe, shot.letter) - shot.x;
         const dy = shot.foe.y - shot.y;
         const far = math.sqrt(dx * dx + dy * dy);
         const step = SHOT_SPEED * dt;
@@ -74,7 +76,7 @@ export function updateShip(dt: number): void {
 
 /** Draw the line to the target, which is below the ships. */
 export function drawShipAim(): void {
-    drawAim(SHIP_X + NOSE + 6, ship.y);
+    if (lock.foe) drawAim(SHIP_X + NOSE + 6, ship.y, hitX(lock.foe, lock.foe.landed) - 14);
 }
 
 export function drawShip(): void {

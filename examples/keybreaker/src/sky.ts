@@ -1,5 +1,6 @@
 // What is behind the ships: clouds, stars and a planet, each slower the further away it is.
 
+import { starSpeed } from './drive';
 import { drawPiece, PIECES, RAMP, WHITE } from './sheet';
 import { view } from './view';
 
@@ -14,6 +15,8 @@ interface Star {
 const STARS = 110;
 const stars: Star[] = [];
 let clock = 0;
+/** How much faster than usual the stars go by. */
+let speed = 1;
 
 export function initSky(): void {
     for (let i = 0; i < STARS; i++) {
@@ -29,6 +32,8 @@ export function initSky(): void {
 
 export function updateSky(dt: number): void {
     clock += dt;
+    speed = starSpeed();
+    for (const star of stars) star.x = (star.x + (star.speed * speed * dt) / view.w) % 1;
 }
 
 export function drawSky(): void {
@@ -38,8 +43,10 @@ export function drawSky(): void {
     gfx.cls(RAMP.space[1]);
     for (let x = -from; x < view.w; x += sky.w) drawPiece(sky, x, 0);
     for (const star of stars) {
-        const x = view.w - ((star.x * view.w + clock * star.speed) % view.w);
-        gfx.pset(math.flr(x), math.flr(star.y * view.field), star.colour);
+        const x = math.flr(view.w - star.x * view.w);
+        const y = math.flr(star.y * view.field);
+        // In the hyperdrive they are lines
+        gfx.line(x, y, x + math.flr((star.speed * (speed - 1)) / 9), y, star.colour);
     }
     // The planet takes minutes to pass
     drawPiece(moon, view.w * 0.56 - ((clock * 0.6) % (view.w * 0.8)), 24);
