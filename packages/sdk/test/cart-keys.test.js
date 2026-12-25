@@ -324,6 +324,8 @@ test("the schema takes the examples' cart.json and what dithr takes", (t) => {
         { label: "Art.PNG" },
         { label: "" },
         { label: null },
+        { web: { icon: "icon.png", toolbar: "auto" } },
+        { web: { icon: null } },
         { display: { width: 640, height: 480 } },
         { display: { width: 480, height: 640 } },
         { display: { height: 640 } },
@@ -341,6 +343,7 @@ test("the schema marks what dithr refuses or doesn't read", (t) => {
         { display: { width: 600, height: 500 } },
         { display: { width: 32 } },
         { label: "art.jpg" },
+        { web: { icon: "icon.svg" } },
         { timing: { fsp: 30 } },
         { input: { mappings: { jump: ["SPACE"] } } },
     ]) {

@@ -240,6 +240,111 @@ test("saves from two carts with the same title stay apart", async ({ page }) => 
     expect(same.length).toBe(2);
 });
 
+test("a browser finds nothing that keeps a cart's page from being installed", async ({ page }) => {
+    const devtools = await page.context().newCDPSession(page);
+    await page.goto(`${BASE_URL}/expand/`, { waitUntil: "load" });
+    const { errors, data } = await devtools.send("Page.getAppManifest");
+    expect(errors).toEqual([]);
+    expect(JSON.parse(data).name).toBe("Expand");
+    const { installabilityErrors } = await devtools.send("Page.getInstallabilityErrors");
+    // A test's window keeps nothing, which is the one thing it may hold against it
+    expect(installabilityErrors.filter(({ errorId }) => errorId !== "in-incognito")).toEqual([]);
+});
+
+test("the page's button installs the game, and is there only when that can be", async ({
+    page,
+}) => {
+    await page.goto(`${BASE_URL}/expand/`, { waitUntil: "load" });
+    const onSplash = page.locator("#dithr-splash-install");
+    const inToolbar = page.locator("#dithr-toolbar [data-dithr-install]");
+    await page.evaluate(() => {
+        // What Chrome sends once it would install the page
+        window.offer = () => {
+            const event = new Event("beforeinstallprompt", { cancelable: true });
+            event.prompt = () => (window.prompts = (window.prompts || 0) + 1);
+            window.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+    });
+    expect(await page.evaluate(() => window.offer())).toBe(true);
+    await start(page);
+    await expect(inToolbar).toBeVisible();
+    await inToolbar.click();
+    expect(await page.evaluate(() => window.prompts)).toBe(1);
+    // Each offer is good for one question
+    await expect(inToolbar).toBeHidden();
+    await expect(onSplash).toBeHidden();
+    await page.evaluate(() => window.offer());
+    await expect(inToolbar).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+    await expect(inToolbar).toBeHidden();
+});
+
+/** A page as an iPhone has it, as far as the player can tell */
+async function iphonePage(browser, { standalone = false } = {}) {
+    const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        hasTouch: true,
+        isMobile: true,
+        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1",
+    });
+    const page = await context.newPage();
+    await page.addInitScript((value) => {
+        Object.defineProperty(navigator, "standalone", { value });
+    }, standalone);
+    return { context, page };
+}
+
+test("on an iPhone the button says how, without starting the game", async ({ browser }) => {
+    const { context, page } = await iphonePage(browser);
+    await page.goto(`${BASE_URL}/expand/`, { waitUntil: "load" });
+    await page.waitForFunction(() => window.__dithrWaitingForStart === true);
+    await page.locator("#dithr-splash-install").tap();
+    const hint = page.locator("#dithr-install-hint");
+    await expect(hint).toContainText("Add to Home Screen");
+    await hint.locator("button").tap();
+    await expect(hint).toBeHidden();
+    expect(await page.evaluate(() => window.__dithrWaitingForStart)).toBe(true);
+    expect(await page.evaluate(() => window.DithrWeb.isInstalled())).toBe(false);
+    await start(page);
+    await expect(page.locator("#dithr-toolbar [data-dithr-install]")).toBeVisible();
+    await context.close();
+});
+
+test("an installed game has the whole screen, but keeps its way back to a list", async ({
+    browser,
+}) => {
+    const { context, page } = await iphonePage(browser, { standalone: true });
+    const toolbar = page.locator("#dithr-toolbar");
+    await page.goto(`${BASE_URL}/expand/`, { waitUntil: "load" });
+    await page.waitForFunction(() => window.__dithrWaitingForStart === true);
+    // Nothing is over what asks for the tap
+    const top = () => document.elementFromPoint(195, 422).closest("#splash") !== null;
+    expect(await page.evaluate(top)).toBe(true);
+    await start(page);
+    expect(await page.evaluate(() => window.DithrWeb.isInstalled())).toBe(true);
+    await expect(toolbar).toBeHidden();
+    await expect(page.locator("#dithr-exit-fullscreen")).toBeHidden();
+    await expect
+        .poll(() =>
+            page.evaluate(() => {
+                const { x, y, width, height } = document
+                    .getElementById("canvas")
+                    .getBoundingClientRect();
+                return [x, y, width, height];
+            }),
+        )
+        .toEqual([0, 0, 390, 844]);
+
+    // The list put on a home screen opens its games in the same window, which has no back button
+    await page.goto(BASE_URL, { waitUntil: "load" });
+    await choose(page, "Expand");
+    await expect(toolbar).toBeVisible();
+    await expect(page.locator("[data-dithr-back]")).toBeVisible();
+    await context.close();
+});
+
 test("a cart keeps its saves when it gets a page of its own", async ({ page }) => {
     const logs = watchLogs(page);
     const runs = () =>

@@ -84,6 +84,7 @@ export function cartFilesIn(text: string): CartFile[] {
     }
     add(cart?.label, "the cartridge's art", 'dithrkit export --png fails', ['label']);
     add(cart?.web?.shell, "the web export's page", 'the web export fails', ['web', 'shell']);
+    add(cart?.web?.icon, "the web export's icon", 'the web export fails', ['web', 'icon']);
 
     const entry = entryOf(cart?.code);
     if (entry) {

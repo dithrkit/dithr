@@ -77,6 +77,8 @@ test -s build/web/index.html
 test -s build/web/dithr.js
 test -s build/web/dithr.wasm
 test -s build/web/dithr-web.js
+test -s build/web/manifest.json
+test -s build/web/icon-512.png
 test "$(ls build/web/*.dithr | wc -l)" -eq 1
 test ! -e build/web/dithr.data
 test ! -e build/web/dithr.data.js

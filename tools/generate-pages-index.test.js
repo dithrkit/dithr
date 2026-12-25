@@ -88,7 +88,13 @@ test("each cart has a page that plays only it, and leads back to the list", (t) 
         "my-game.dithr": '{"title":"My \\"Game\\"","description":"Run & <jump>"}',
         "other.dithr": '{"title":"Other"}',
     });
+    fs.writeFileSync(
+        path.join(dir, "carts", "other-icon.png"),
+        picture(16, 16, Array(256).fill("00ff00")),
+    );
     generateSite(dir);
+    const green = decodePng(fs.readFileSync(path.join(dir, "other", "icon-192.png")));
+    assert.equal(green.pixels.toString("hex", 0, 4), "00ff00ff");
 
     const page = path.join(dir, "my-game");
     // The cart file is the list's own, by an address that comes to the same: saves go by it
@@ -108,6 +114,14 @@ test("each cart has a page that plays only it, and leads back to the list", (t) 
     assert.match(html, /<meta property="og:title" content="My &quot;Game&quot;" \/>/);
     // Previews need whole addresses, which it doesn't know here
     assert.doesNotMatch(html, /og:url|og:image/);
+    // It is an app of its own, with dithr's icon as it has none, and the list is no app
+    const manifest = JSON.parse(fs.readFileSync(path.join(page, "manifest.json"), "utf-8"));
+    assert.deepEqual([manifest.name, manifest.scope], ['My "Game"', "./"]);
+    for (const [, name] of html.matchAll(/<link rel="[^"]*" [^>]*href="([^"]+)"/g)) {
+        assert.ok(fs.existsSync(path.join(page, name)), name);
+    }
+    const list = fs.readFileSync(path.join(dir, "index.html"), "utf-8");
+    assert.doesNotMatch(list, /rel="manifest"/);
     assert.match(html, /<meta name="twitter:card" content="summary" \/>/);
 
     const other = fs.readFileSync(path.join(dir, "other", "index.html"), "utf-8");

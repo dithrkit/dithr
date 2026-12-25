@@ -324,7 +324,13 @@ test("export --web writes a player page that lists the one cart file beside it",
         return;
     }
     const dir = makeTsCart(t, {
-        "cart.json": '{"title":"Web </script> Game","code":"dist/main.js"}\n',
+        "cart.json": JSON.stringify({
+            title: "Web </script> Game",
+            description: "Jump & run",
+            code: "dist/main.js",
+            web: { icon: "icon.png" },
+        }),
+        "icon.png": encodePng(16, 16, Buffer.alloc(16 * 16 * 4, 0xcc)),
         "src/main.ts": "(globalThis as any).answer = 42;\n",
     });
     const out = path.join(dir, "build", "web");
@@ -340,7 +346,11 @@ test("export --web writes a player page that lists the one cart file beside it",
         "dithr-web.js",
         "dithr.js",
         "dithr.wasm",
+        "icon-180.png",
+        "icon-192.png",
+        "icon-512.png",
         "index.html",
+        "manifest.json",
         "web-script-game.dithr",
     ]);
     // The notices of what the player holds go with it, as they are in the SDK
@@ -360,4 +370,33 @@ test("export --web writes a player page that lists the one cart file beside it",
     const cart = readCart(dir, path.join("web", "web-script-game.dithr"));
     assert.deepEqual(Object.keys(cart), ["cart.json", "dist/main.js"]);
     assert.match(cart["dist/main.js"], /answer=42/);
+
+    // What a phone installs it by, and what a link to it shows
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, "manifest.json"), "utf-8"));
+    assert.equal(manifest.name, "Web </script> Game");
+    assert.match(html, /<link rel="manifest" href="manifest\.json" \/>/);
+    assert.match(html, /<meta property="og:description" content="Jump &amp; run" \/>/);
+
+    // A page of one's own gets the same, unless it says itself what it is
+    const canvas = '<canvas id="canvas"></canvas>{{{ DITHR_SCRIPTS }}}';
+    for (const [head, tagged, warned] of [
+        ["<head><title>x</title></head>", true, false],
+        ['<head><link rel="manifest" href="my.json"></head>', false, false],
+        ["", false, true],
+    ]) {
+        fs.writeFileSync(path.join(dir, "shell.html"), head + canvas);
+        const own = runExport(dir, "--web", "--web-shell", "shell.html");
+        assert.equal(own.status, 0, own.stderr);
+        const page = fs.readFileSync(path.join(out, "index.html"), "utf-8");
+        assert.equal(page.includes('href="manifest.json"'), tagged, head);
+        assert.equal(/no <\/head>/.test(own.stderr), warned, head);
+    }
+
+    // An icon that can't be used stops the export before anything is written
+    fs.rmSync(out, { recursive: true });
+    fs.writeFileSync(path.join(dir, "icon.png"), encodePng(20, 16, Buffer.alloc(20 * 16 * 4)));
+    const bad = runExport(dir, "--web");
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /Cannot use the icon icon\.png: it is 20x16 pixels, .* square/);
+    assert.ok(!fs.existsSync(out));
 });

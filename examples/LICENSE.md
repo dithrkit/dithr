@@ -15,10 +15,10 @@ this table. Those are under the
 [Creative Commons Attribution-NonCommercial 4.0 International License](https://creativecommons.org/licenses/by-nc/4.0/legalcode.en)
 (CC BY-NC 4.0).
 
-| Game       | Files                                                                                                                                                                       | Since             |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| Ritekeeper | `sprites.hex`, `palette.hex`, `flags.hex`, `arena.json`, `sfx.json`, `music.json`, `cover.png`, `fonts/`                                                                    | Its first release |
-| Gravebell  | `sprites.hex`, `palette.hex`, `flags.hex`, `village.json`, `indoors.json`, `barrow.json`, `manor.json`, `tower.json`, `cover.png`, and the title's letters in `src/logo.ts` | 0.16.0            |
+| Game       | Files                                                                                                                                                                                   | Since             |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Ritekeeper | `sprites.hex`, `palette.hex`, `flags.hex`, `arena.json`, `sfx.json`, `music.json`, `cover.png`, `icon.png`, `fonts/`                                                                    | Its first release |
+| Gravebell  | `sprites.hex`, `palette.hex`, `flags.hex`, `village.json`, `indoors.json`, `barrow.json`, `manor.json`, `tower.json`, `cover.png`, `icon.png`, and the title's letters in `src/logo.ts` | 0.16.0            |
 
 Gravebell's `sfx.json` and `music.json` are not in the table: they are under the MIT License.
 

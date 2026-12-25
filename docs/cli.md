@@ -339,8 +339,8 @@ the game, and [`dithrkit unpack`](#dithrkit-unpack) makes a folder of it again.
 out, is accepted and does nothing.
 
 **The web export** (`--web`) writes a player page, `index.html`, with
-`dithr.js`, `dithr.wasm`, `dithr-web.js`, the cart file and `NOTICES.txt`
-beside it. The page
+`dithr.js`, `dithr.wasm`, `dithr-web.js`, the cart file, `manifest.json`, three
+icons and `NOTICES.txt` beside it. The page
 plays only that cart: it fetches it on load and starts it on the first click
 or key press, which lets the browser play sound. Serve the folder
 over HTTP: browsers don't fetch files from a page opened from disk.
@@ -370,6 +370,32 @@ is:
 ```text
 --web-shell > cart.json web.shell > SDK default
 ```
+
+#### Installing a web export
+
+A player can put the game on a phone's home screen, or install it as a program on a
+computer. It then opens without the browser's bars, which is the only way to play on the whole
+screen of an iPhone. The page has a button for it:
+
+- **Android, and Chrome or Edge on a computer:** the button asks the browser to install the
+  game. On Android it then plays fullscreen, and the phone holds it the way the game's screen
+  is, unless `display.scaleMode` is `"expand"`, which turns with the phone.
+- **iPhone and iPad:** a page can't install itself there, so the button says how: Share, then
+  Add to Home Screen. The status bar stays above the game while the phone is upright.
+- **Elsewhere** there is no button.
+
+On an iPhone the installed game has saves of its own, apart from those made in the browser.
+That is why the button is also on the screen that waits for the first tap.
+
+The page has to be on a site of its own, over `https`. Inside the frame of a portal such as itch.io
+there is no button, as a browser would install the portal's page. Several games on one site each
+need a folder of their own, and no page above them with a manifest. The name is the cart's
+`title`, and the icon is [`web.icon`](cart-format.md#web-icon). The page's tags also give a
+chat the title and the `description` to show with a link.
+
+A custom shell gets all this at the end of its `<head>`, unless it links a manifest of its own.
+Elements with `data-dithr-install` in it are the button: give them `hidden`, and they are shown where
+the game can be installed.
 
 A `web.shell` from `cart.json` must be a file inside the project, not reached
 through a symbolic link; export refuses any other. A path given with
