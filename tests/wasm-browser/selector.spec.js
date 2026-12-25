@@ -248,6 +248,7 @@ test("a cart keeps its saves when it gets a page of its own", async ({ page }) =
             .flatMap((m) => (m ? [Number(m[1])] : []));
     await page.goto(`${BASE_URL}/own.html`, { waitUntil: "domcontentloaded" });
     await page.locator(".dithr-cart", { hasText: "Same" }).first().click();
+    await page.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
     await expect.poll(() => runs().length).toBeGreaterThan(0);
     const before = runs().pop();
     await page.evaluate(() => new Promise((resolve) => Module.FS.syncfs(false, () => resolve())));
