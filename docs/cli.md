@@ -393,13 +393,15 @@ need a folder of their own, and no page above them with a manifest. The name is 
 `title`, and the icon is [`web.icon`](cart-format.md#web-icon). The page's tags also give a
 chat the title and the `description` to show with a link.
 
-**Without a connection** the game starts too, once it has been played with one. On an iPhone
-that means once from the home screen, as the installed game keeps files of its own. While there is a
-connection every file comes from the network, so a new version you upload reaches players as it did
-before. `dithr-sw.js`, the page's service worker, does this. It leaves a page that has a service
-worker of its own alone, and isn't used in a frame or on this machine (`dithrkit serve` and TRY).
+**Without a connection** the game starts too, once it has been played with one. On an iPhone,
+play it once from the home screen, as the installed game may not share what the browser keeps. While
+the site can be reached, the page loads as any other does, so a new version you upload reaches
+players as it did before. The first game started from it replaces what was kept, as a whole. Files
+from other sites are not kept, and a browser may clear what it keeps after a while. `dithr-sw.js`,
+the page's service worker, does this for every shell. It isn't set up beside a service worker
+of your own, from inside a frame, or on this machine (`dithrkit serve` and TRY).
 
-A custom shell gets all this at the end of its `<head>`, unless it links a manifest of its own.
+A custom shell gets the tags for installing at the end of its `<head>`, unless it links a manifest of its own.
 Elements with `data-dithr-install` in it are the button: give them `hidden`, and they are shown where
 the game can be installed.
 

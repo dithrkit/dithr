@@ -561,21 +561,50 @@
 
     // --- Playing without a connection ---
 
-    /** The addresses of what the page has loaded, and of its icon and manifest */
-    function loadedFiles() {
+    /** The addresses of the files the page is made of: what it needs to open again */
+    function pageFiles() {
         var files = [];
-        if (root.performance && root.performance.getEntriesByType) {
-            root.performance.getEntriesByType("resource").forEach(function (entry) {
-                files.push(entry.name);
+        function add(selector, attribute) {
+            Array.prototype.forEach.call(document.querySelectorAll(selector), function (element) {
+                if (element[attribute]) files.push(element[attribute]);
             });
         }
-        Array.prototype.forEach.call(
-            document.querySelectorAll('link[rel="manifest"], link[rel~="icon"]'),
-            function (link) {
-                files.push(link.href);
+        add("script[src]", "src");
+        add("img[src]", "src");
+        add('link[rel="stylesheet"], link[rel="manifest"], link[rel~="icon"]', "href");
+        // The player's other file is beside its script
+        files.slice().forEach(function (file) {
+            if (/\/dithr\.js$/.test(file)) files.push(file.replace(/js$/, "wasm"));
+        });
+        carts().forEach(function (cart) {
+            files.push(new URL(cart.url, document.baseURI).href);
+        });
+        // What the style sheets brought in, such as fonts
+        if (root.performance && root.performance.getEntriesByType) {
+            root.performance.getEntriesByType("resource").forEach(function (entry) {
+                if (entry.initiatorType === "css") files.push(entry.name);
+            });
+        }
+        return files;
+    }
+
+    /** Whether a service worker, in any state, is one that didn't come with dithr */
+    function hasOtherWorker(registration) {
+        return [registration.active, registration.waiting, registration.installing].some(
+            function (worker) {
+                return Boolean(worker) && !/\/dithr-sw\.js$/.test(worker.scriptURL);
             },
         );
-        return files;
+    }
+
+    function whenActive(registration) {
+        if (registration.active) return Promise.resolve(registration.active);
+        return new Promise(function (resolve) {
+            var worker = registration.waiting || registration.installing;
+            worker.addEventListener("statechange", function () {
+                if (worker.state === "activated") resolve(worker);
+            });
+        });
     }
 
     /**
@@ -586,21 +615,20 @@
      */
     function keepForOffline() {
         var worker = (root.__dithrWebConfig || {}).offline;
-        var workers = root.navigator && root.navigator.serviceWorker;
-        if (typeof worker !== "string" || worker === "" || !workers || isEmbedded()) return;
+        // A frame first: in some, asking for the workers is an error
+        if (typeof worker !== "string" || worker === "" || isEmbedded()) return;
         if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(root.location.hostname)) return;
-        var script = new URL(worker, document.baseURI).href;
+        var workers = root.navigator.serviceWorker;
+        // Set by the worker in a page that it gave from what it keeps
+        if (!workers || root.__dithrKept) return;
         workers
             .getRegistration()
             .then(function (found) {
-                var current = found && (found.active || found.waiting || found.installing);
-                if (current && current.scriptURL !== script) return null;
-                return workers.register(script).then(function () {
-                    return workers.ready;
-                });
+                if (found && hasOtherWorker(found)) return null;
+                return workers.register(new URL(worker, document.baseURI).href).then(whenActive);
             })
-            .then(function (registration) {
-                if (registration) registration.active.postMessage({ dithrKeep: loadedFiles() });
+            .then(function (active) {
+                if (active) active.postMessage({ dithrKeep: pageFiles() });
             })
             .catch(function (error) {
                 console.warn("The game can't be kept for playing offline:", error);

@@ -29,39 +29,54 @@ let server;
 let siteDir;
 /** Whether the server answers. A page that is offline by Playwright still reaches it from a worker */
 let up = true;
+/** The requests it doesn't answer while it is up */
+let refused = null;
 
-function writeCart(name, says) {
-    const cart = { title: name, code: "main.js", cartFormat: 1 };
-    const code = `export function _init() { sys.log("says ${says}"); }
+/**
+ * Upload a version of the site: its name is in the player's two files, where it changes
+ * nothing, and is what the game says
+ */
+function release(version) {
+    const js = fs.readFileSync(path.join(PLAYER_DIR, "dithr.js"), "utf-8");
+    fs.writeFileSync(path.join(siteDir, "dithr.js"), `${js}\n// ${version}\n`);
+    // A custom section, which a browser skips
+    const section = Buffer.from([0, version.length + 1, version.length, ...Buffer.from(version)]);
+    const wasm = fs.readFileSync(path.join(PLAYER_DIR, "dithr.wasm"));
+    fs.writeFileSync(path.join(siteDir, "dithr.wasm"), Buffer.concat([wasm, section]));
+
+    const code = `export function _init() { sys.log("says ${version}"); }
         export function _draw() { gfx.cls(1); }`;
-    fs.writeFileSync(
-        path.join(siteDir, "carts", `${name}.dithr`),
-        writeZip([
-            { name: "cart.json", data: Buffer.from(JSON.stringify(cart)) },
-            { name: "main.js", data: Buffer.from(code) },
-        ]),
-    );
+    for (const name of ["game", "other"]) {
+        const cart = { title: name, code: "main.js", cartFormat: 1 };
+        fs.writeFileSync(
+            path.join(siteDir, "carts", `${name}.dithr`),
+            writeZip([
+                { name: "cart.json", data: Buffer.from(JSON.stringify(cart)) },
+                { name: "main.js", data: Buffer.from(code) },
+            ]),
+        );
+    }
 }
 
 test.skip(!PLAYER_DIR, "DTR_WASM_PLAYER_DIR names no cart-free player");
 
 test.beforeAll(async () => {
     siteDir = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-offline-"));
-    for (const file of ["dithr.js", "dithr.wasm"]) {
-        fs.copyFileSync(path.join(PLAYER_DIR, file), path.join(siteDir, file));
-    }
     fs.mkdirSync(path.join(siteDir, "carts"));
-    writeCart("game", "one");
-    writeCart("other", "other");
+    release("one");
     generateSite(siteDir);
     const serve = createStaticHandler({ root: siteDir, host: HOST });
-    server = http.createServer((req, res) => (up ? serve(req, res) : req.socket.destroy()));
+    server = http.createServer((req, res) => {
+        if (up && !refused?.test(req.url)) serve(req, res);
+        else req.socket.destroy();
+    });
     await new Promise((resolve) => server.listen(PORT, "127.0.0.1", resolve));
 });
 
 test.beforeEach(() => {
     up = true;
-    writeCart("game", "one");
+    refused = null;
+    release("one");
 });
 
 test.afterAll(async () => {
@@ -91,45 +106,125 @@ async function play(page, url) {
     return said[0];
 }
 
+/** The files kept, and which versions the player's are of: more than one is a broken game */
 const kept = (page) =>
     page.evaluate(async () => {
         const files = [];
+        const versions = new Set();
         for (const name of await caches.keys()) {
             const cache = await caches.open(name);
-            for (const { url } of await cache.keys()) files.push(new URL(url).pathname);
+            for (const request of await cache.keys()) {
+                const { pathname } = new URL(request.url);
+                files.push(pathname);
+                if (!/\/dithr\.(js|wasm)$/.test(pathname)) continue;
+                const text = await (await cache.match(request)).text();
+                versions.add(/(one|two)\s*$/.exec(text)[1]);
+            }
         }
-        return files.sort();
+        return { files: files.sort(), versions: [...versions] };
     });
 
-test("a game that was played once starts without a connection", async ({ page }) => {
-    expect(await play(page, `${BASE_URL}/game/`)).toBe("one");
-    // All that the page needs, and nothing of the other game
+/** What is kept once a game that was just played has all of it there */
+async function settled(page, version) {
     await expect
-        .poll(() => kept(page))
-        .toEqual([
-            "/carts/game.dithr",
-            "/dithr-web.js",
-            "/dithr.js",
-            "/dithr.wasm",
-            "/game/",
-            "/game/icon-192.png",
-            "/game/manifest.json",
-        ]);
+        .poll(async () => {
+            const { files, versions } = await kept(page);
+            return [files.filter((file) => file === "/dithr-kept").length, versions];
+        })
+        .toEqual([1, [version]]);
+}
+
+const GAME_FILES = [
+    "/carts/game.dithr",
+    "/dithr-kept",
+    "/dithr-web.js",
+    "/dithr.js",
+    "/dithr.wasm",
+    "/game/",
+    "/game/icon-192.png",
+    "/game/manifest.json",
+];
+
+test("a game that was played once starts without a connection", async ({ page }) => {
+    // By an address that is the same page's as the one a home screen opens
+    expect(await play(page, `${BASE_URL}/game/index.html`)).toBe("one");
+    await settled(page, "one");
+    // All that the page needs, and nothing of the other game
+    expect((await kept(page)).files).toEqual(GAME_FILES);
 
     up = false;
     expect(await play(page, `${BASE_URL}/game/?from=chat`)).toBe("one");
+    expect((await kept(page)).files).toEqual(GAME_FILES);
     // One that wasn't is as unreachable as before
     await expect(page.goto(`${BASE_URL}/other/`)).rejects.toThrow();
 });
 
-test("with a connection a new version comes at once, and is what stays", async ({ page }) => {
+test("with a connection a new version comes at once, and replaces the old one", async ({
+    page,
+}) => {
     expect(await play(page, `${BASE_URL}/game/`)).toBe("one");
-    await expect.poll(() => kept(page)).toContain("/carts/game.dithr");
-
-    writeCart("game", "two");
+    await settled(page, "one");
+    release("two");
     expect(await play(page, `${BASE_URL}/game/`)).toBe("two");
+    await settled(page, "two");
+    expect((await kept(page)).files).toEqual(GAME_FILES);
     up = false;
     expect(await play(page, `${BASE_URL}/game/`)).toBe("two");
+});
+
+test("files of two versions are never mixed", async ({ page }) => {
+    await play(page, `${BASE_URL}/game/`);
+    await settled(page, "one");
+    release("two");
+
+    // The list fetches the new player ahead, and nothing else of the game
+    await page.goto(BASE_URL, { waitUntil: "networkidle" });
+    // A new version that comes only in part doesn't start, but the old file isn't put in
+    refused = /dithr\.wasm/;
+    const failed = page.waitForEvent("requestfailed", (r) => r.url().endsWith("dithr.wasm"));
+    await page.goto(`${BASE_URL}/game/`, { waitUntil: "domcontentloaded" });
+    await failed;
+    await settled(page, "one");
+
+    up = false;
+    expect(await play(page, `${BASE_URL}/game/`)).toBe("one");
+    // The connection comes back while the kept game is open: it keeps nothing of that
+    refused = null;
+    up = true;
+    await page.waitForTimeout(500);
+    await settled(page, "one");
+    expect(await play(page, `${BASE_URL}/game/`)).toBe("two");
+    await settled(page, "two");
+});
+
+test("other pages of the site are left to themselves", async ({ page }) => {
+    await play(page, `${BASE_URL}/game/`);
+    await settled(page, "one");
+    fs.mkdirSync(path.join(siteDir, "unrelated"), { recursive: true });
+    fs.writeFileSync(path.join(siteDir, "unrelated", "index.html"), "<p>not a game</p>");
+    await page.goto(`${BASE_URL}/unrelated/?id=1`);
+    await page.evaluate(() => fetch("/carts/other.dithr?t=1"));
+    await page.waitForTimeout(300);
+    expect((await kept(page)).files).toEqual(GAME_FILES);
+    up = false;
+    await expect(page.goto(`${BASE_URL}/unrelated/?id=1`)).rejects.toThrow();
+});
+
+test("a worker that the site adds later takes the place of dithr's", async ({ page }) => {
+    await play(page, `${BASE_URL}/game/`);
+    await settled(page, "one");
+    fs.writeFileSync(path.join(siteDir, "own.js"), "// a worker of the site's own\n");
+    const states = () =>
+        page.evaluate(async () => {
+            const { active, waiting } = await navigator.serviceWorker.getRegistration();
+            return [active, waiting].map((w) => w && new URL(w.scriptURL).pathname);
+        });
+    await page.evaluate(() => navigator.serviceWorker.register("/own.js"));
+    // At once with no page of the old one open, or as the next one that waits for that
+    await expect.poll(states).toContain("/own.js");
+    await play(page, `${BASE_URL}/game/`);
+    await page.waitForTimeout(500);
+    expect(await states()).toContain("/own.js");
 });
 
 test("nothing is kept on this machine, in a frame, or beside another worker", async ({ page }) => {
