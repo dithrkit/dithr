@@ -107,7 +107,7 @@ cd ..
 flagship="$work_dir/lamplighter"
 rm -rf "$flagship"
 mkdir -p "$flagship/src"
-for file in cart.json palette.hex sprites.hex flags.hex map.json sfx.json music.json; do
+for file in cart.json icon.png palette.hex sprites.hex flags.hex map.json sfx.json music.json; do
     cp "$repo_dir/examples/lamplighter/$file" "$flagship/"
 done
 cp "$repo_dir"/examples/lamplighter/src/*.ts "$flagship/src/"
