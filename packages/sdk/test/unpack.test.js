@@ -55,7 +55,12 @@ const PROJECT = {
 };
 
 test("unpack makes a project from an exported cart file", (t) => {
-    const project = makeCart(t, PROJECT);
+    const project = makeCart(t, {
+        ...PROJECT,
+        "cart.json":
+            '{"title":"Round Trip","code":"dist/main.js","web":{"shell":"web/shell.html"}}\n',
+        "web/shell.html": "<canvas id=canvas>\n",
+    });
     let result = run(project, "export", "--cart", "--source");
     assert.equal(result.status, 0, result.stderr);
 
@@ -80,6 +85,7 @@ test("unpack makes a project from an exported cart file", (t) => {
         "src/lib/util.ts",
         "src/main.ts",
         "tsconfig.json",
+        "web/shell.html",
     ]);
     for (const name of ["src/main.ts", "src/lib/util.ts", "package.json", "tsconfig.json"]) {
         assert.equal(files[name], PROJECT[name]);
@@ -94,6 +100,26 @@ test("unpack makes a project from an exported cart file", (t) => {
         fs.readFileSync(path.join(out, "build", "round-trip-source.dithr")),
         fs.readFileSync(cartFile),
     );
+});
+
+test("unpack keeps a page at the root when cart.json names it for web exports", (t) => {
+    for (const [shell, kept] of [
+        ["shell.html", true],
+        [".\\shell.html", true],
+        ["web/other.html", false],
+    ]) {
+        const project = makeCart(t, {
+            ...PROJECT,
+            "cart.json": JSON.stringify({ title: "Page", code: "dist/main.js", web: { shell } }),
+            "shell.html": "<canvas id=canvas>\n",
+        });
+        let result = run(project, "export", "--cart", "--source");
+        assert.equal(result.status, 0, result.stderr);
+        const work = tempDir(t, "dithr-unpack-shell-");
+        result = run(work, "unpack", path.join(project, "build", "page-source.dithr"));
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(fs.existsSync(path.join(work, "page-source", "shell.html")), kept, shell);
+    }
 });
 
 test("unpack writes into a named folder that is new or empty", (t) => {

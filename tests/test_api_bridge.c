@@ -1726,7 +1726,7 @@ static void test_tween_finished_promise_resolves_before_reuse(void)
                  sizeof(code),
                  "globalThis.n = 0;"
                  "var first = tween.start(0, 1, 0.1); first.done.then(function(v){ n++; "
-                 "globalThis.pv = v === first.id; });"
+                 "globalThis.pv = v === undefined; });"
                  "tween.update(0.2);"
                  "for (var i = 1; i < %d; i++) tween.start(0, 1, 100).done.catch(function(){});"
                  "var again = tween.start(0, 1, 1);"
@@ -1736,7 +1736,7 @@ static void test_tween_finished_promise_resolves_before_reuse(void)
     prv_eval_void(tc, code);
     dtr_runtime_drain_jobs(tc->rt);
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "n"), 1);
-    DTR_ASSERT(prv_eval_bool(tc, "pv")); // resolves with the handle's id
+    DTR_ASSERT(prv_eval_bool(tc, "pv")); // resolves with no value, as its type says
     DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "reused"), 0);
     DTR_ASSERT(!prv_eval_bool(tc, "stale")); // same slot, but a different handle
     prv_eval_void(tc, "tween.cancelAll()");
@@ -1808,7 +1808,7 @@ static void test_tween_refused_has_a_promise(void)
         DTR_ASSERT(!tc->con.tween.warned);
         SDL_snprintf(code,
                      sizeof(code),
-                     "var h = %s; h.done.then(() => { went++; }); h.id",
+                     "var h = %s; h.done.then((v) => { went += v === undefined ? 1 : 9; }); h.id",
                      CASES[idx].call);
         s_log_seen[0] = '\0';
         SDL_SetLogOutputFunction(prv_keep_log, NULL);
@@ -1847,7 +1847,7 @@ static void test_tween_functions_take_a_sequence(void)
     prv_eval_void(tc,
                   "var ends = [];"
                   "var s = tween.sequence([{from:0,to:10,dur:1},{from:10,to:50,dur:1}]);"
-                  "s.done.then(() => ends.push('done'), () => ends.push('cancelled'));"
+                  "s.done.then((v) => ends.push(v ?? 'done'), () => ends.push('cancelled'));"
                   "tween.update(0.5)");
     DTR_ASSERT(prv_eval_bool(tc, "!tween.done(s) && tween.val(s, -1) === 5"));
     // By its number too, as a tween
@@ -3863,6 +3863,14 @@ static void test_sys_file_sandbox(void)
     DTR_ASSERT(prv_eval_bool(
         tc, "sys.writeFile('ok/a.txt', 'two') && sys.readFile('ok/a.txt') === 'two'"));
     DTR_ASSERT(prv_eval_bool(tc, "sys.listFiles('ok').length === 1"));
+
+    // What is in a folder has / before its name on every system
+    DTR_ASSERT(SDL_CreateDirectory("dtr_sbx/ok/sub"));
+    DTR_ASSERT(SDL_SaveFile("dtr_sbx/ok/sub/b.txt", "b", 1));
+    DTR_ASSERT(prv_eval_bool(tc, "sys.listFiles('ok').sort().join(',') === 'a.txt,sub,sub/b.txt'"));
+    DTR_ASSERT(prv_eval_bool(tc, "sys.listFiles('ok/sub').join(',') === 'b.txt'"));
+    (void)SDL_RemovePath("dtr_sbx/ok/sub/b.txt");
+    (void)SDL_RemovePath("dtr_sbx/ok/sub");
 
     // Listings never go through a link, and a loop of links ends
 #if !defined(_WIN32)

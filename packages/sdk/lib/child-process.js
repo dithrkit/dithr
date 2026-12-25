@@ -1,6 +1,8 @@
 "use strict";
 
+const { spawnSync } = require("node:child_process");
 const os = require("node:os");
+const path = require("node:path");
 const { esbuildArgs } = require("./build-helper.js");
 const { esbuildLogParser } = require("./dev-messages.js");
 
@@ -21,6 +23,36 @@ function childExitCode(code, signal) {
         return typeof signo === "number" ? 128 + signo : 1;
     }
     return typeof code === "number" ? code : 1;
+}
+
+/**
+ * Stop a child process, and what it started too.
+ *
+ * TypeScript 7's `tsc` is a script that starts a native compiler. With a newer Node
+ * the compiler takes the script's place, but on Windows, and before Node 22.15, it
+ * runs beside it: ending the script alone would leave it watching the project.
+ *
+ * @param {import("node:child_process").ChildProcess} child
+ * @returns {void}
+ */
+function stopTree(child) {
+    if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
+        const pid = String(child.pid);
+        // By their full paths: Windows looks for a bare name in the current folder first
+        const [command, args] =
+            process.platform === "win32"
+                ? [
+                      path.join(
+                          process.env.SystemRoot || "C:\\Windows",
+                          "System32",
+                          "taskkill.exe",
+                      ),
+                      ["/PID", pid, "/T", "/F"],
+                  ]
+                : ["/usr/bin/pkill", ["-P", pid]];
+        spawnSync(command, args, { stdio: "ignore", windowsHide: true });
+    }
+    child.kill();
 }
 
 /**
@@ -70,4 +102,4 @@ function onEsbuildBuild(stream, onBuild) {
     });
 }
 
-module.exports = { childExitCode, esbuildWatchArgs, onEsbuildBuild };
+module.exports = { childExitCode, esbuildWatchArgs, onEsbuildBuild, stopTree };

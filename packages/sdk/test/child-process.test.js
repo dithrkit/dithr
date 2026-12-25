@@ -1,11 +1,18 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
 const os = require("node:os");
 const { PassThrough } = require("node:stream");
 const test = require("node:test");
 
-const { childExitCode, esbuildWatchArgs, onEsbuildBuild } = require("../lib/child-process.js");
+const {
+    childExitCode,
+    esbuildWatchArgs,
+    onEsbuildBuild,
+    stopTree,
+} = require("../lib/child-process.js");
 
 test("childExitCode passes exit codes through", () => {
     assert.equal(childExitCode(0, null), 0);
@@ -42,4 +49,37 @@ test("onEsbuildBuild reports each build and whether it failed", () => {
     stream.write("ished\r\n");
 
     assert.deepEqual(results, [true, false, true]);
+});
+
+/** Whether a process is there, waiting up to 10 seconds for it to go */
+async function isGone(pid) {
+    for (let i = 0; i < 100; i++) {
+        try {
+            process.kill(pid, 0);
+        } catch {
+            return true;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return false;
+}
+
+test("stopTree stops a child and what the child started", async (t) => {
+    const waits = "console.log(process.pid); setInterval(() => {}, 1000);";
+    // As TypeScript 7's tsc on Windows: a script that waits for the real program
+    const wrapper =
+        'require("node:child_process").execFileSync(process.execPath, ' +
+        `["-e", ${JSON.stringify(waits)}], { stdio: "inherit" });`;
+    const child = spawn(process.execPath, ["-e", wrapper], { stdio: ["ignore", "pipe", "ignore"] });
+    t.after(() => child.kill());
+    const [line] = await once(child.stdout, "data");
+    const inner = Number(String(line));
+    assert.notEqual(inner, child.pid);
+
+    const ended = once(child, "exit");
+    stopTree(child);
+    await ended;
+    assert.ok(await isGone(inner));
+    // One that has ended already is left alone
+    stopTree(child);
 });
