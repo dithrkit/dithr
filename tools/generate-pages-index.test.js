@@ -8,8 +8,8 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const { writeZip } = require("../packages/sdk/lib/cart-writer.js");
-const { decodePng } = require("../packages/sdk/lib/png.js");
-const { generateSelector, listCarts } = require("./generate-pages-index.js");
+const { decodePng, encodePng } = require("../packages/sdk/lib/png.js");
+const { generateSite, listCarts } = require("./generate-pages-index.js");
 
 const script = path.join(__dirname, "generate-pages-index.js");
 
@@ -27,6 +27,11 @@ function makeSite(t, carts) {
     return dir;
 }
 
+/** A picture of a colour for each of its pixels, in a row */
+function picture(width, height, colours) {
+    return encodePng(width, height, Buffer.from(colours.map((c) => `${c}ff`).join(""), "hex"));
+}
+
 function pageConfig(dir) {
     const html = fs.readFileSync(path.join(dir, "index.html"), "utf-8");
     const match = html.match(/window\.__dithrWebConfig=(.*?);<\/script>/);
@@ -34,7 +39,7 @@ function pageConfig(dir) {
     return JSON.parse(match[1]);
 }
 
-test("the selector lists every cart file by the title in its cart.json", (t) => {
+test("the list has every cart file by the title in its cart.json", (t) => {
     const dir = makeSite(t, {
         "zeta.dithr": '{"title":"Alpha </script>","description":"First & best"}',
         "alpha.dithr": '{"title":"Zeta"}',
@@ -42,25 +47,28 @@ test("the selector lists every cart file by the title in its cart.json", (t) => 
     });
     fs.writeFileSync(path.join(dir, "carts", "notes.txt"), "not a cart");
     // The picture with a cart's name is its cover, and one with no cart is nobody's
-    fs.writeFileSync(path.join(dir, "carts", "zeta.png"), "a picture");
+    fs.writeFileSync(path.join(dir, "carts", "zeta.png"), picture(1, 1, ["ff0000"]));
     fs.writeFileSync(path.join(dir, "carts", "other.png"), "a picture");
 
-    assert.equal(generateSelector(dir, { title: "Examples" }), 3);
+    assert.equal(generateSite(dir, { title: "Examples" }), 3);
     assert.deepEqual(pageConfig(dir).carts, [
         {
             url: "carts/zeta.dithr",
+            page: "zeta/",
             title: "Alpha </script>",
             description: "First & best",
             cover: "carts/zeta.png",
         },
-        { url: "carts/untitled.dithr", title: "untitled.dithr" },
-        { url: "carts/alpha.dithr", title: "Zeta" },
+        { url: "carts/untitled.dithr", page: "untitled/", title: "untitled.dithr" },
+        { url: "carts/alpha.dithr", page: "alpha/", title: "Zeta" },
     ]);
     const html = fs.readFileSync(path.join(dir, "index.html"), "utf-8");
     // Titles can't end the config script early
     assert.equal(html.match(/<\/script>/g).length, html.match(/<script/g).length);
     assert.match(html, /<title>Examples<\/title>/);
-    assert.ok(html.indexOf("dithr-web.js") < html.indexOf('src="dithr.js"'));
+    // It plays nothing itself: the carts' pages do
+    assert.ok(html.includes('src="dithr-web.js"'));
+    assert.ok(!html.includes('src="dithr.js"'));
     assert.ok(fs.existsSync(path.join(dir, "dithr-web.js")));
     // The site holds the player, so the notices of what is in it
     assert.match(fs.readFileSync(path.join(dir, "NOTICES.txt"), "utf-8"), /QuickJS-NG/);
@@ -75,13 +83,81 @@ test("the selector lists every cart file by the title in its cart.json", (t) => 
     }
 });
 
-test("the selector refuses a site it can't make a working page from", (t) => {
+test("each cart has a page that plays only it, and leads back to the list", (t) => {
+    const dir = makeSite(t, {
+        "my-game.dithr": '{"title":"My \\"Game\\"","description":"Run & <jump>"}',
+        "other.dithr": '{"title":"Other"}',
+    });
+    generateSite(dir);
+
+    const page = path.join(dir, "my-game");
+    // The cart file is the list's own, by an address that comes to the same: saves go by it
+    assert.deepEqual(pageConfig(page), {
+        toolbar: "auto",
+        carts: [{ url: "../carts/my-game.dithr", title: 'My "Game"' }],
+        back: "../",
+    });
+    const html = fs.readFileSync(path.join(page, "index.html"), "utf-8");
+    assert.match(html, /<title>My &quot;Game&quot;<\/title>/);
+    assert.ok(html.indexOf('src="../dithr-web.js"') < html.indexOf('src="../dithr.js"'));
+    // Every file of the site that the page names is where it says
+    for (const [, name] of html.matchAll(/(?:href|src)="(\.\.\/[^"]+)"/g)) {
+        assert.ok(fs.existsSync(path.join(page, name)), name);
+    }
+    assert.match(html, /<meta name="description" content="Run &amp; &lt;jump&gt;" \/>/);
+    assert.match(html, /<meta property="og:title" content="My &quot;Game&quot;" \/>/);
+    // Previews need whole addresses, which it doesn't know here
+    assert.doesNotMatch(html, /og:url|og:image/);
+    assert.match(html, /<meta name="twitter:card" content="summary" \/>/);
+
+    const other = fs.readFileSync(path.join(dir, "other", "index.html"), "utf-8");
+    assert.doesNotMatch(other, /name="description"|og:description/);
+});
+
+test("a link to a cart's page is previewed with its cover, made larger", (t) => {
+    const dir = makeSite(t, {
+        "game.dithr": '{"title":"Game"}',
+        "plain.dithr": '{"title":"Plain"}',
+    });
+    fs.writeFileSync(
+        path.join(dir, "carts", "game.png"),
+        picture(500, 1, [...Array(499).fill("0000ff"), "00ff00"]),
+    );
+    // With or without its last slash, the address is the site's folder
+    for (const siteUrl of ["https://example.com/site", "https://example.com/site/"]) {
+        generateSite(dir, { siteUrl });
+        const html = fs.readFileSync(path.join(dir, "game", "index.html"), "utf-8");
+        assert.ok(html.includes('property="og:url" content="https://example.com/site/game/"'));
+        assert.ok(
+            html.includes(
+                'property="og:image" content="https://example.com/site/game/preview.png"',
+            ),
+        );
+        assert.ok(html.includes('property="og:image:width" content="1500"'));
+        assert.ok(html.includes('content="summary_large_image"'));
+        const list = fs.readFileSync(path.join(dir, "index.html"), "utf-8");
+        assert.ok(list.includes('property="og:url" content="https://example.com/site/"'));
+    }
+    const { width, height, pixels } = decodePng(
+        fs.readFileSync(path.join(dir, "game", "preview.png")),
+    );
+    // By a whole number, 3, each pixel a square of its one colour
+    assert.deepEqual([width, height], [1500, 3]);
+    const at = (x, y) => pixels.toString("hex", (y * width + x) * 4, (y * width + x) * 4 + 3);
+    assert.deepEqual(
+        [at(0, 0), at(1496, 2), at(1497, 0), at(1499, 2)],
+        ["0000ff", "0000ff", "00ff00", "00ff00"],
+    );
+    assert.ok(!fs.existsSync(path.join(dir, "plain", "preview.png")));
+});
+
+test("a site that no working page can be made from is refused", (t) => {
     const empty = makeSite(t, {});
-    assert.throws(() => generateSelector(empty), /no cart files/);
+    assert.throws(() => generateSite(empty), /no cart files/);
 
     const noRuntime = makeSite(t, { "a.dithr": '{"title":"A"}' });
     fs.rmSync(path.join(noRuntime, "dithr.wasm"));
-    assert.throws(() => generateSelector(noRuntime), /no dithr\.wasm/);
+    assert.throws(() => generateSite(noRuntime), /no dithr\.wasm/);
 
     const broken = makeSite(t, { "a.dithr": '{"title":"A"}' });
     fs.writeFileSync(path.join(broken, "carts", "b.dithr"), "not a zip");
