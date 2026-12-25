@@ -2,6 +2,7 @@
 
 import { addFizzle } from './effects';
 import { land, SHIP_X, type Foe } from './foes';
+import { drawAim, lock } from './lock';
 import { run } from './run';
 import { drawPiece, PIECES, RAMP } from './sheet';
 import { view } from './view';
@@ -45,7 +46,7 @@ export function fizzle(): void {
     addFizzle(SHIP_X + NOSE, ship.y);
 }
 
-export function updateShip(dt: number, target: Foe | undefined): void {
+export function updateShip(dt: number): void {
     clock += dt;
     flash = math.max(flash - dt, 0);
     glow = math.max(glow - dt, 0);
@@ -53,7 +54,7 @@ export function updateShip(dt: number, target: Foe | undefined): void {
     shieldBefore = run.shield;
     // It leans to the row of its target, but stays near the middle
     const middle = view.field / 2;
-    const goal = middle + (target ? (target.y - middle) * 0.35 : 0);
+    const goal = middle + (lock.foe ? (lock.foe.y - middle) * 0.35 : 0);
     ship.y = math.lerp(ship.y, goal, 1 - math.pow(0.002, dt));
     for (const shot of shots) {
         const dx = shot.foe.x - 14 - shot.x;
@@ -69,6 +70,11 @@ export function updateShip(dt: number, target: Foe | undefined): void {
         }
     }
     shots = shots.filter((shot) => shot.x >= 0);
+}
+
+/** Draw the line to the target, which is below the ships. */
+export function drawShipAim(): void {
+    drawAim(SHIP_X + NOSE + 6, ship.y);
 }
 
 export function drawShip(): void {

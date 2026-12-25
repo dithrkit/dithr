@@ -8,13 +8,14 @@
 // player types. Esc pauses.
 
 import { drawEffects, resetEffects, updateEffects } from './effects';
-import { drawFoes, foeFor, foes, isTyped, nearest, resetFoes, updateFoes, type Foe } from './foes';
+import { drawFoes, foeFor, foes, isTyped, nearest, resetFoes, updateFoes } from './foes';
 import { layout } from './layout';
+import { lock, missLock, setLock, updateLock } from './lock';
 import { drawPanel, lightKey, updatePanel } from './panel';
 import { countRight, countWrong, FLIGHT_TIME, resetRun, run, sectorName, updateRun } from './run';
 import { bumpsHeld, drawEnd, drawPause, drawTitle } from './screens';
 import { RAMP, WHITE } from './sheet';
-import { drawShip, dropShots, fizzle, resetShip, shoot, updateShip } from './ship';
+import { drawShip, drawShipAim, dropShots, fizzle, resetShip, shoot, updateShip } from './ship';
 import { drawSky, initSky, updateSky } from './sky';
 import { play, playKey, updateSound } from './sound';
 import { initTyping, readTyped } from './typing';
@@ -30,8 +31,6 @@ let paused = false;
 /** Seconds since the screen came. */
 let since = 0;
 let sector = 0;
-/** The enemy whose word is being typed. */
-let target: Foe | undefined;
 /** Whether the screen was touched, which is how a phone without a keyboard shows itself. */
 let touched = false;
 
@@ -53,7 +52,7 @@ function show(next: typeof screen): void {
 }
 
 function startFlight(): void {
-    target = undefined;
+    setLock(undefined);
     resetRun(sector);
     resetFoes();
     resetEffects();
@@ -109,8 +108,9 @@ function updateFlight(dt: number, typed: string[]): void {
     updateRun(dt, nearest() !== undefined);
     updateFoes(dt, run.time < FLIGHT_TIME);
     // It may have reached the ship
-    if (target && isTyped(target)) target = undefined;
-    updateShip(dt, target);
+    if (lock.foe && isTyped(lock.foe)) setLock(undefined);
+    updateLock(dt);
+    updateShip(dt);
     updateEffects(dt);
     const over = run.time >= FLIGHT_TIME && foes.length === 0;
     if (run.shield > 0 && !over) return;
@@ -120,17 +120,18 @@ function updateFlight(dt: number, typed: string[]): void {
 
 /** Leave a word, which is then whole again. */
 function letGo(): void {
-    if (target) {
-        target.typed = target.landed = 0;
-        dropShots(target);
+    if (lock.foe) {
+        lock.foe.typed = lock.foe.landed = 0;
+        dropShots(lock.foe);
     }
-    target = undefined;
+    setLock(undefined);
 }
 
 function type(char: string): void {
-    const foe = target ?? foeFor(char);
+    const foe = lock.foe ?? foeFor(char);
     if (!foe || foe.word[foe.typed] !== char) {
-        countWrong(target?.word[target.typed]);
+        countWrong(lock.foe?.word[lock.foe.typed]);
+        if (lock.foe) missLock();
         lightKey(char, false);
         fizzle();
         play('wrong');
@@ -141,7 +142,7 @@ function type(char: string): void {
     playKey();
     foe.typed++;
     shoot(foe);
-    target = isTyped(foe) ? undefined : foe;
+    setLock(isTyped(foe) ? undefined : foe);
 }
 
 export function _draw(): void {
@@ -151,7 +152,8 @@ export function _draw(): void {
         return;
     }
     beginField();
-    drawFoes(target);
+    drawShipAim();
+    drawFoes();
     drawShip();
     drawEffects();
     endField();
@@ -163,7 +165,7 @@ export function _draw(): void {
 
 /** The next key: of the word that is being typed, or else the first one of the nearest enemy. */
 function nextKey(): string | undefined {
-    const foe = target ?? nearest();
+    const foe = lock.foe ?? nearest();
     return foe?.word[foe.typed];
 }
 
