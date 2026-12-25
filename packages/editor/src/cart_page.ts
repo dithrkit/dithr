@@ -19,7 +19,8 @@
 //
 // WEB PAGE has when the bar under the game shows on its web page, and the
 // page itself: the built-in one until CUSTOMIZE gives the project a copy of
-// it to change, web/shell.html, and after that the file cart.json names
+// it to change, web/shell.html, and after that the file cart.json names. Its
+// icon is dithr's until CHOOSE names one of the project's pictures
 // (cart_web.ts).
 //
 // EXPORT makes what `dithrkit export` makes, a row for each thing (the cart
@@ -87,26 +88,35 @@ import {
     tryExport,
 } from './cart_export.js';
 import {
+    ICON_MAX,
+    ICON_MIN,
     SHELL_FILE,
     TOOLBAR_LABELS,
     TOOLBAR_NOTES,
+    iconFault,
+    iconOf,
     shellOf,
     toolbarOf,
+    withIcon,
     withShell,
     withToolbar,
+    withoutIcon,
     withoutShell,
 } from './cart_web.js';
 import {
     fileExists,
     fileThere,
+    normalPath,
     readText,
     removeText,
     writeError,
     writeStamp,
     writeText,
 } from './fileio.js';
+import { filesStamp, projectFiles } from './files_pane.js';
 import { gameRuns, play } from './game.js';
 import { status, statusError } from './helpers.js';
+import { asOnDisk, canHold } from './label_art.js';
 import { goToPlace } from './problems.js';
 import { cartIn } from './project.js';
 import { rewriteFile, unsavedCode } from './save.js';
@@ -143,6 +153,12 @@ const CAPTURE_H = 104;
 const WEB_LABEL_W = 52;
 /** The longest path of a page that is typed. */
 const SHELL_MAX = 127;
+/** What a picture has to be to be the icon, and how many of them CHOOSE lists. */
+const ICON_NEEDS = `square PNG, ${ICON_MIN} to ${ICON_MAX} pixels a side`;
+const ICON_TIP = "The game's icon in the browser's tab and on a home screen";
+const ICONS_MAX = 20;
+/** Where a cart keeps no file, whatever it is. */
+const NO_FOLDER = 'wrong folder';
 /** How often the file is looked at again while the page shows, in frames. */
 const LOOK_EVERY = 30;
 
@@ -209,10 +225,35 @@ function shellThere(path: string): boolean {
     return shellAsked.there;
 }
 
+/** The last path asked about for the icon, and what is wrong with it. */
+let iconAsked: { path: string; fault: string } | null = null;
+
+/** What keeps a file from being the web export's icon, or '' when nothing does. */
+function findIconFault(named: string): string {
+    const path = normalPath(named);
+
+    // The export takes a path from cart.json only
+    if (/^(?:[/\\]|[a-z]:)/i.test(named)) return 'not found';
+    if (!/\.png$/i.test(path)) return 'not a PNG';
+    if (!canHold(path)) return NO_FOLDER;
+    // macOS and Windows find it all the same, but the export doesn't
+    if (asOnDisk(path) !== path) return 'wrong case';
+    const png = dev.pngInfo(path);
+    if (png) return iconFault(png);
+    return fileThere(path) ? 'not a PNG' : 'not found';
+}
+
+/** What findIconFault says of a path, asked once for each reading of cart.json. */
+function iconFaultAt(path: string): string {
+    if (iconAsked?.path !== path) iconAsked = { path, fault: findIconFault(path) };
+    return iconAsked.fault;
+}
+
 /** Read cart.json again. */
 function look(): void {
     cart = cartIn(readText(CART_FILE));
     shellAsked = null;
+    iconAsked = null;
     readStamp = writeStamp();
     readFrame = sys.frame();
 }
@@ -817,9 +858,17 @@ export function cartWebShown(): string {
     return webShown;
 }
 
-/** How tall the WEB PAGE pane is: the toolbar, what it does, and the page. */
+/** What the Icon row last showed: the path, and what is wrong with it, as `art.png|not square`. */
+let iconShown = '';
+
+/** What the Icon row last showed. */
+export function cartIconShown(): string {
+    return iconShown;
+}
+
+/** How tall the WEB PAGE pane is: the toolbar, what it does, the page, and the icon. */
 function webPaneH(): number {
-    return kit.size.title + 3 * ROW_H - ROW_GAP + kit.size.inner;
+    return kit.size.title + 4 * ROW_H - ROW_GAP + kit.size.inner;
 }
 
 /** Give the project a page of its own: a copy of the built-in one, or the one it has there. */
@@ -859,39 +908,9 @@ function putShell(raw: string): void {
     else edit((text) => withShell(text, path), `Page: ${path}`);
 }
 
-/** The WEB PAGE pane, at the top of `rect`; gives how tall it is. */
-function drawWeb(rect: DithrRect, off: boolean): number {
-    const tall = webPaneH();
-    const { body } = kit.pane('cart:pane:WEB PAGE', { ...rect, h: tall }, 'WEB PAGE');
-    const row = (at: number, label: string): DithrRect =>
-        kit.formRow(
-            { x: body.x, y: body.y + at * ROW_H, w: body.w, h: kit.size.ctrl },
-            label,
-            WEB_LABEL_W,
-        );
-    const which = toolbarOf(cart);
-    const bar = row(0, 'Toolbar');
-    const chosen = kit.choice(
-        'cart:toolbar',
-        { ...bar, w: kit.choiceW(TOOLBAR_LABELS) },
-        TOOLBAR_LABELS,
-        which,
-        {
-            name: 'Toolbar',
-            tip: 'The bar under the game on its web page: FULLSCREEN and the "Made with Dithr" link',
-            disabled: off,
-        },
-    );
-
-    // What the one chosen does. A value the export refuses has none lit, and no line
-    if (which >= 0) kit.label(row(1, ''), TOOLBAR_NOTES[which], { kind: 'dim' });
-    if (chosen.changed) {
-        edit((text) => withToolbar(text, chosen.value), `Toolbar: ${TOOLBAR_LABELS[chosen.value]}`);
-    }
-
-    const page = row(2, 'Page');
+/** The Page row: the built-in page and CUSTOMIZE, or the path of the project's own and DEFAULT. */
+function drawPage(page: DithrRect, shownBar: string, off: boolean): void {
     const shell = shellOf(cart);
-    const shownBar = which < 0 ? 'none' : TOOLBAR_LABELS[which];
 
     if (shell === null) {
         const text = 'Built-in';
@@ -913,7 +932,7 @@ function drawWeb(rect: DithrRect, off: boolean): number {
             settleCartPage();
             customizePage();
         }
-        return tall;
+        return;
     }
     const label = 'DEFAULT';
     const wide = kit.buttonW(label);
@@ -955,6 +974,132 @@ function drawWeb(rect: DithrRect, off: boolean): number {
         kit.setFocus(null);
         edit(withoutShell, 'Page: built-in');
     }
+}
+
+/** Name the icon, as typed or chosen: none is dithr's own. */
+function putIcon(raw: string): void {
+    const path = normalPath(raw.trim());
+
+    if (path === (iconOf(cart) ?? '')) return;
+    if (path === '') edit(withoutIcon, "Icon: dithr's own");
+    else edit((text) => withIcon(text, path), `Icon: ${path}`);
+}
+
+/** What iconPaths found, and the reading of the project's files it is from. */
+let icons: { stamp: number; paths: string[] } | null = null;
+
+/** The project's pictures that can be the icon. */
+function iconPaths(): string[] {
+    const files = projectFiles();
+    const stamp = filesStamp();
+
+    if (icons?.stamp !== stamp) {
+        const fits = (path: string): boolean => {
+            const png = canHold(path) ? dev.pngInfo(path) : null;
+            return png !== null && iconFault(png) === '';
+        };
+        icons = { stamp, paths: files.filter(fits) };
+    }
+    return icons.paths;
+}
+
+/** The Icon row: the path of the picture, CHOOSE, and DEFAULT when there is a path. */
+function drawIcon(rect: DithrRect, off: boolean): void {
+    const id = 'cart:icon';
+    const icon = iconOf(cart);
+    const chooseW = kit.buttonW('CHOOSE');
+    const backW = icon === null ? 0 : kit.buttonW('DEFAULT') + kit.size.gap;
+    const wide = rect.w - chooseW - kit.size.gap - backW;
+    // What is typed is looked for as it would be written; what the file has, as it has it
+    const sought = typed?.id === id ? normalPath(typed.text.trim()) : (icon ?? '');
+    const fault = sought === '' ? '' : iconFaultAt(sought);
+    const needs = `The web export fails: it needs a ${ICON_NEEDS}`;
+    const where =
+        'The web export fails: a cart has nothing of build/, node_modules/ or dot folders';
+    const wrong = fault === NO_FOLDER ? where : needs;
+
+    typedField(
+        id,
+        { ...rect, w: wide },
+        icon ?? '',
+        {
+            max: SHELL_MAX,
+            hint: "Dithr's own",
+            invalid: fault !== '',
+            warn: fault === '' ? undefined : fault,
+            name: 'Icon',
+            tip: fault === '' ? ICON_TIP : wrong,
+            disabled: off,
+        },
+        putIcon,
+    );
+    iconShown = `${textNow(id, icon ?? '')}${fault === '' ? '' : `|${fault}`}`;
+
+    const paths = iconPaths();
+    const none = paths.length === 0;
+    const more = paths.length - ICONS_MAX;
+    const lines: kit.MenuItem[] = paths
+        .slice(0, ICONS_MAX)
+        .map((path) => ({ label: path, tick: path === icon }));
+
+    if (more > 0) lines.push({ label: `${more} more: type the path`, disabled: true });
+    const left = rect.x + wide + kit.size.gap;
+    const { picked } = kit.menuButton(
+        'cart:icon:choose',
+        { ...rect, x: left, w: chooseW },
+        'CHOOSE',
+        lines,
+        { tip: none ? `The project has no ${ICON_NEEDS}` : ICON_TIP, disabled: off || none },
+    );
+    const back =
+        icon !== null &&
+        kit.button(
+            'cart:icon:default',
+            { ...rect, x: left + chooseW + kit.size.gap, w: backW - kit.size.gap },
+            'DEFAULT',
+            { tip: "Use dithr's icon again: the file is kept", disabled: off },
+        ).pressed;
+
+    if (picked === null && !back) return;
+    // A path being typed is dropped; another field's text is written
+    if (typed?.id === id) typed = null;
+    else settleCartPage();
+    kit.setFocus(null);
+    putIcon(picked === null ? '' : paths[picked]);
+}
+
+/** The WEB PAGE pane, at the top of `rect`; gives how tall it is. */
+function drawWeb(rect: DithrRect, off: boolean): number {
+    const tall = webPaneH();
+    const { body } = kit.pane('cart:pane:WEB PAGE', { ...rect, h: tall }, 'WEB PAGE');
+    const row = (at: number, label: string): DithrRect =>
+        kit.formRow(
+            { x: body.x, y: body.y + at * ROW_H, w: body.w, h: kit.size.ctrl },
+            label,
+            WEB_LABEL_W,
+        );
+    const which = toolbarOf(cart);
+    const bar = row(0, 'Toolbar');
+    const chosen = kit.choice(
+        'cart:toolbar',
+        { ...bar, w: kit.choiceW(TOOLBAR_LABELS) },
+        TOOLBAR_LABELS,
+        which,
+        {
+            name: 'Toolbar',
+            tip: 'The bar under the game on its web page: FULLSCREEN and the "Made with Dithr" link',
+            disabled: off,
+        },
+    );
+
+    // What the one chosen does. A value the export refuses has none lit, and no line
+    if (which >= 0) kit.label(row(1, ''), TOOLBAR_NOTES[which], { kind: 'dim' });
+    if (chosen.changed) {
+        edit((text) => withToolbar(text, chosen.value), `Toolbar: ${TOOLBAR_LABELS[chosen.value]}`);
+    }
+
+    drawPage(row(2, 'Page'), which < 0 ? 'none' : TOOLBAR_LABELS[which], off);
+    drawIcon(row(3, 'Icon'), off);
     return tall;
 }
 
