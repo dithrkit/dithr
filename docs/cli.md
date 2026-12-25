@@ -341,8 +341,9 @@ out, is accepted and does nothing.
 **The web export** (`--web`) writes a player page, `index.html`, with
 `dithr.js`, `dithr.wasm`, `dithr-web.js`, `dithr-sw.js`, the cart file, `manifest.json`, three
 icons and `NOTICES.txt` beside it. The page
-plays only that cart: it fetches it on load and starts it on the first click
-or key press, which lets the browser play sound. Serve the folder
+plays only that cart, and starts it as soon as it is loaded. Browsers keep the sound
+off until the player taps or presses a key; until then the page shows a crossed-out
+speaker in the game's corner. Serve the folder
 over HTTP: browsers don't fetch files from a page opened from disk.
 
 Every export's `cart.json` leaves out the `editor` section and says the current
@@ -385,7 +386,6 @@ screen of an iPhone. The page has a button for it:
 - **Elsewhere** there is no button.
 
 On an iPhone the installed game has saves of its own, apart from those made in the browser.
-That is why the button is also on the screen that waits for the first tap.
 
 The page has to be on a site of its own, over `https`. Inside the frame of a portal such as itch.io
 there is no button, as a browser would install the portal's page. Several games on one site each
