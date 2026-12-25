@@ -195,12 +195,12 @@ endif()
 FetchContent_Declare(
     SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-    GIT_TAG release-3.4.20
+    GIT_TAG release-3.4.22
     GIT_SHALLOW TRUE
     SOURCE_SUBDIR dtr-fetch-only
 )
 FetchContent_MakeAvailable(SDL3)
-dtr_check_fetched_commit(SDL3 "${sdl3_SOURCE_DIR}" f00dc919ca35b9756316e86c4777392de442f9b2)
+dtr_check_fetched_commit(SDL3 "${sdl3_SOURCE_DIR}" 4efb4a0d95e8187a77f2574d197e6843e483c5bf)
 add_subdirectory("${sdl3_SOURCE_DIR}" "${sdl3_BINARY_DIR}")
 dtr_mark_system_headers(SDL3::Headers)
 dtr_mark_system_headers(SDL3::SDL3)
