@@ -521,10 +521,22 @@
             });
     }
 
+    /** Show the page's buttons that lead back to the list of carts, and wire them. */
+    function wireBack(goBack) {
+        Array.prototype.forEach.call(
+            document.querySelectorAll("[data-dithr-back]"),
+            function (back) {
+                back.hidden = false;
+                back.addEventListener("click", goBack);
+            },
+        );
+    }
+
     /**
-     * The cartridge selector: each listed cart's cover and title, to choose from. The
-     * click that chooses one starts it. Going back reloads the page, so
-     * nothing of one cart is left in memory for the next.
+     * The cartridge selector: each listed cart's cover and title, to choose from. A cart
+     * with a page of its own is a link to it. For any other, the click that chooses it
+     * starts it here, and going back reloads the page, so nothing of one cart is left in
+     * memory for the next.
      */
     function showSelector(list) {
         var box = document.getElementById("dithr-selector");
@@ -536,8 +548,10 @@
         var grid = box.querySelector("[data-dithr-carts]") || box;
         grid.textContent = "";
         list.forEach(function (cart) {
-            var button = document.createElement("button");
-            button.type = "button";
+            var hasPage = typeof cart.page === "string" && cart.page !== "";
+            var button = document.createElement(hasPage ? "a" : "button");
+            if (hasPage) button.href = cart.page;
+            else button.type = "button";
             button.className = "dithr-cart";
             if (typeof cart.cover === "string" && cart.cover) {
                 var cover = document.createElement("img");
@@ -558,32 +572,38 @@
                 description.textContent = cart.description;
                 button.appendChild(description);
             }
-            button.addEventListener("click", function () {
-                box.hidden = true;
-                emit("dithr:chosen", { cart: cart });
-                openCart(cart).catch(function () {});
-            });
+            if (!hasPage) {
+                button.addEventListener("click", function () {
+                    box.hidden = true;
+                    emit("dithr:chosen", { cart: cart });
+                    openCart(cart).catch(function () {});
+                });
+            }
             grid.appendChild(button);
         });
         box.hidden = false;
-        Array.prototype.forEach.call(
-            document.querySelectorAll("[data-dithr-back]"),
-            function (back) {
-                back.hidden = false;
-                back.addEventListener("click", function () {
-                    root.location.reload();
-                });
-            },
-        );
+        wireBack(function () {
+            root.location.reload();
+        });
         emit("dithr:selector", { carts: list });
-        var first = grid.querySelector("button");
+        var first = grid.querySelector(".dithr-cart");
         if (first) first.focus();
     }
 
     function startListedCart() {
         var list = carts();
-        if (list.length === 1) openCart(list[0], { waitForStart: true }).catch(function () {});
-        else if (list.length > 1) showSelector(list);
+        // A cart's own page on a site of several says where their list is
+        var back = (root.__dithrWebConfig || {}).back;
+        if (typeof back === "string" && back !== "") {
+            wireBack(function () {
+                root.location.assign(back);
+            });
+        }
+        if (list.length === 1 && !list[0].page) {
+            openCart(list[0], { waitForStart: true }).catch(function () {});
+        } else if (list.length > 0) {
+            showSelector(list);
+        }
     }
 
     document.addEventListener("fullscreenchange", emitFullscreenChange);

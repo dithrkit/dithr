@@ -206,7 +206,8 @@ function sendFile(req, res, file, stat, { compress = true } = {}) {
 }
 
 /**
- * A request handler that serves the files under `root`.
+ * A request handler that serves the files under `root`, and for a folder the
+ * index.html in it.
  *
  * @param {object} options
  * @param {string} options.root  Absolute folder to serve
@@ -229,6 +230,7 @@ function createStaticHandler({ root, host, defaultFile = "/index.html", before }
         }
         if (before && before(req, res, relPath)) return;
         if (relPath === "/") relPath = defaultFile;
+        else if (relPath.endsWith("/")) relPath += "index.html";
 
         const found = resolveServedFile(root, relPath);
         if ("status" in found) {

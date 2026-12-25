@@ -1,7 +1,8 @@
 /**
  * @file  selector.spec.js
- * @brief The cartridge selector: a page listing several carts, which plays the
- *        one chosen, keeps their saves apart and their clipboard their own.
+ * @brief The site of several carts: a page listing them, and one for each that plays it,
+ *        keeps its saves apart and its clipboard its own. Also a page that lists carts
+ *        without pages, and plays the one chosen itself.
  *
  * Needs the cart-free player (dithr.js, dithr.wasm) in DTR_WASM_PLAYER_DIR;
  * skipped without it.
@@ -16,7 +17,7 @@ const { test, expect } = require("@playwright/test");
 const ROOT = path.resolve(__dirname, "../..");
 const { writeZip } = require(path.join(ROOT, "packages/sdk/lib/cart-writer.js"));
 const { encodePng } = require(path.join(ROOT, "packages/sdk/lib/png.js"));
-const { generateSelector } = require(path.join(ROOT, "tools/generate-pages-index.js"));
+const { generateSite } = require(path.join(ROOT, "tools/generate-pages-index.js"));
 
 const PORT = 8092;
 const BASE_URL = `http://localhost:${PORT}`;
@@ -82,7 +83,15 @@ test.beforeAll(async () => {
         path.join(siteDir, "carts", "expand.png"),
         encodePng(320, 180, Buffer.alloc(320 * 180 * 4, 0xff)),
     );
-    generateSelector(siteDir, { title: "Test carts" });
+    generateSite(siteDir, { title: "Test carts" });
+    // A page of one's own: it has the player, and its carts have no pages
+    const list = fs.readFileSync(path.join(siteDir, "index.html"), "utf-8");
+    fs.writeFileSync(
+        path.join(siteDir, "own.html"),
+        list
+            .replace(/"page":"[^"]*",/g, "")
+            .replace("</body>", '<script async src="dithr.js"></script></body>'),
+    );
 
     server = spawn("node", [path.join(ROOT, "tools/serve-wasm.js"), String(PORT)], {
         stdio: "pipe",
@@ -110,12 +119,20 @@ function watchLogs(page) {
     return logs;
 }
 
+/** Choose a cart on the list, and start it on its page */
 async function choose(page, title, index = 0) {
     await page.locator(".dithr-cart", { hasText: title }).nth(index).click();
+    await start(page);
+}
+
+async function start(page) {
+    // The first click lets the page play sound, so the player waits for one
+    await page.waitForFunction(() => window.__dithrWaitingForStart === true);
+    await page.locator("#splash").click();
     await page.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
 }
 
-test("the selector lists the carts by title and starts the one chosen", async ({ page }) => {
+test("the list links each cart to its own page, which plays it", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const logs = watchLogs(page);
@@ -123,7 +140,6 @@ test("the selector lists the carts by title and starts the one chosen", async ({
 
     const cards = page.locator(".dithr-cart-title");
     await expect(cards).toHaveText(["Clipboard", "Expand", "Same", "Same"]);
-    await expect(page.locator("#dithr-selector")).toBeVisible();
     // Only the cart with a picture beside it has a cover, whose shape stays the picture's
     const cover = page.locator(".dithr-cart img");
     await expect(cover).toHaveCount(1);
@@ -131,12 +147,46 @@ test("the selector lists the carts by title and starts the one chosen", async ({
     await expect.poll(() => cover.evaluate((img) => img.naturalWidth)).toBe(320);
     const box = await cover.boundingBox();
     expect(box.width / box.height).toBeCloseTo(16 / 9, 1);
+
+    await choose(page, "Same", 0);
+    expect(page.url()).toBe(`${BASE_URL}/same-a/`);
+    await expect(page.locator("#splash")).toBeHidden();
+    await expect.poll(() => logs.some((line) => /cart A runs: \d+/.test(line))).toBe(true);
+
+    // The button beside the game goes to the list, and so does the browser's own
+    const back = page.locator("[data-dithr-back]");
+    await expect(back).toBeVisible();
+    await back.click();
+    await expect(page.locator("#dithr-selector")).toBeVisible();
+    expect(page.url()).toBe(`${BASE_URL}/`);
+    expect(errors).toEqual([]);
+});
+
+test("a cart's address opens it without the list", async ({ page }) => {
+    const logs = watchLogs(page);
+    await page.goto(`${BASE_URL}/same-b/`, { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveTitle("Same");
+    await expect(page.locator("#dithr-selector")).toBeHidden();
+    await start(page);
+    await expect.poll(() => logs.some((line) => /cart B runs: \d+/.test(line))).toBe(true);
+});
+
+test("a page whose carts have no pages starts the one chosen itself", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const logs = watchLogs(page);
+    await page.goto(`${BASE_URL}/own.html`, { waitUntil: "domcontentloaded" });
+
+    const cards = page.locator(".dithr-cart-title");
+    await expect(cards).toHaveText(["Clipboard", "Expand", "Same", "Same"]);
+    await expect(page.locator("#dithr-selector")).toBeVisible();
     // Nothing runs until a cart is chosen
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => window.__dithrReady === true)).toBe(false);
 
     // Choosing is the click that lets the page play sound: no second click
-    await choose(page, "Same", 0);
+    await page.locator(".dithr-cart", { hasText: "Same" }).first().click();
+    await page.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
     await expect(page.locator("#dithr-selector")).toBeHidden();
     await expect(page.locator("#splash")).toBeHidden();
     await expect.poll(() => logs.some((line) => /cart A runs: \d+/.test(line))).toBe(true);
@@ -173,13 +223,13 @@ test("saves from two carts with the same title stay apart", async ({ page }) => 
     const firstA = runsOf("A");
     await syncSaves();
 
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     await choose(page, "Same", 1);
     await expect.poll(() => runsOf("B")).toBeGreaterThan(0);
     const firstB = runsOf("B");
     await syncSaves();
 
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     await choose(page, "Same", 0);
     await expect.poll(() => runsOf("A")).toBe(firstA + 1);
     // B's runs didn't count towards A's, nor A's towards B's
@@ -188,6 +238,22 @@ test("saves from two carts with the same title stay apart", async ({ page }) => 
     const folders = await page.evaluate(() => Module.FS.readdir("/libsdl/dithr"));
     const same = folders.filter((name) => /^Same-[0-9a-f]{16}$/.test(name));
     expect(same.length).toBe(2);
+});
+
+test("a cart keeps its saves when it gets a page of its own", async ({ page }) => {
+    const logs = watchLogs(page);
+    const runs = () =>
+        logs
+            .map((line) => line.match(/cart A runs: (\d+)/))
+            .flatMap((m) => (m ? [Number(m[1])] : []));
+    await page.goto(`${BASE_URL}/own.html`, { waitUntil: "domcontentloaded" });
+    await page.locator(".dithr-cart", { hasText: "Same" }).first().click();
+    await expect.poll(() => runs().length).toBeGreaterThan(0);
+    const before = runs().pop();
+    await page.evaluate(() => new Promise((resolve) => Module.FS.syncfs(false, () => resolve())));
+    await page.goto(`${BASE_URL}/same-a/`, { waitUntil: "domcontentloaded" });
+    await start(page);
+    await expect.poll(() => runs().pop()).toBe(before + 1);
 });
 
 test("sys.clipboardGet returns only what the cart itself set", async ({ page, context }) => {
