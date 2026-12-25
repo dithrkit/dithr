@@ -11,7 +11,7 @@
  * picture beside a cart, with its name and .png, is its cover in the list and in a
  * preview of a link to its page, which needs [siteUrl], where the site will be. One with
  * its name and .icon.png is its icon on a phone's home screen.
- * Writes index.html, dithr-web.js, NOTICES.txt, the logo and the icons beside them, and
+ * Writes index.html, dithr-web.js, dithr-sw.js, NOTICES.txt, the logo and the icons beside them, and
  * a folder for each cart.
  */
 
@@ -30,7 +30,7 @@ const {
     previewTags,
     withHeadTags,
 } = require("../packages/sdk/lib/web-app.js");
-const { escapeHtml, renderShell } = require("../packages/sdk/lib/web-shell.js");
+const { WEB_WORKER_NAME, escapeHtml, renderShell } = require("../packages/sdk/lib/web-shell.js");
 
 const TEMPLATES = path.resolve(__dirname, "..", "packages", "sdk", "templates");
 const SHELL = path.join(TEMPLATES, "shell.html");
@@ -156,6 +156,8 @@ function writeCartPage(siteDir, { cart, json }, siteUrl) {
             toolbar: "auto",
             carts: [{ url: `../${cart.url}`, title }],
             back: "../",
+            // One for the site, as the games share the player's files
+            offline: `../${WEB_WORKER_NAME}`,
         }),
         '<script src="../dithr-web.js"></script>',
         '<script async src="../dithr.js"></script>',
@@ -212,7 +214,9 @@ function generateSite(
     fs.writeFileSync(path.join(siteDir, "logo.svg"), logoSvg({ dark: true }));
     fs.writeFileSync(path.join(siteDir, "icon.svg"), iconSvg());
     fs.writeFileSync(path.join(siteDir, "icon-180.png"), iconPng(180, 8));
-    fs.copyFileSync(path.join(TEMPLATES, "dithr-web.js"), path.join(siteDir, "dithr-web.js"));
+    for (const file of ["dithr-web.js", WEB_WORKER_NAME]) {
+        fs.copyFileSync(path.join(TEMPLATES, file), path.join(siteDir, file));
+    }
     // The site holds the player: the notices of what is in it go with it
     fs.copyFileSync(path.join(TEMPLATES, "NOTICES.txt"), path.join(siteDir, "NOTICES.txt"));
     return carts.length;

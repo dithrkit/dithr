@@ -559,6 +559,54 @@
         fitSoon();
     }
 
+    // --- Playing without a connection ---
+
+    /** The addresses of what the page has loaded, and of its icon and manifest */
+    function loadedFiles() {
+        var files = [];
+        if (root.performance && root.performance.getEntriesByType) {
+            root.performance.getEntriesByType("resource").forEach(function (entry) {
+                files.push(entry.name);
+            });
+        }
+        Array.prototype.forEach.call(
+            document.querySelectorAll('link[rel="manifest"], link[rel~="icon"]'),
+            function (link) {
+                files.push(link.href);
+            },
+        );
+        return files;
+    }
+
+    /**
+     * Have the page's service worker keep the game's files, so that it starts without a
+     * connection the next time. Not in a frame, whose site is a portal's, nor on this
+     * machine, where one address serves one project after another. A page with a service
+     * worker of its own keeps that.
+     */
+    function keepForOffline() {
+        var worker = (root.__dithrWebConfig || {}).offline;
+        var workers = root.navigator && root.navigator.serviceWorker;
+        if (typeof worker !== "string" || worker === "" || !workers || isEmbedded()) return;
+        if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(root.location.hostname)) return;
+        var script = new URL(worker, document.baseURI).href;
+        workers
+            .getRegistration()
+            .then(function (found) {
+                var current = found && (found.active || found.waiting || found.installing);
+                if (current && current.scriptURL !== script) return null;
+                return workers.register(script).then(function () {
+                    return workers.ready;
+                });
+            })
+            .then(function (registration) {
+                if (registration) registration.active.postMessage({ dithrKeep: loadedFiles() });
+            })
+            .catch(function (error) {
+                console.warn("The game can't be kept for playing offline:", error);
+            });
+    }
+
     // --- Carts: the page lists the carts it plays, and never takes another ---
 
     // Resolves with the Emscripten module once its runtime has started. This
@@ -813,6 +861,7 @@
         // Not before: the layout is over the page's splash, which asks for the first tap
         if (installed) setImmersiveLayout(true);
         fitSoon();
+        keepForOffline();
     });
     root.addEventListener("load", fitSoon);
     if (root.visualViewport) root.visualViewport.addEventListener("resize", fitSoon);

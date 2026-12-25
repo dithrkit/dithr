@@ -20,7 +20,13 @@ const {
     readIcon,
     withHeadTags,
 } = require("./web-app.js");
-const { renderShell, resolveShellPath, webHelperPath } = require("./web-shell.js");
+const {
+    WEB_WORKER_NAME,
+    renderShell,
+    resolveShellPath,
+    webHelperPath,
+    webWorkerPath,
+} = require("./web-shell.js");
 const { resolveWebConfig, webConfigScript } = require("./web-config.js");
 
 /**
@@ -287,7 +293,11 @@ function exportWeb({ root, cart, code, log, warn }, out, shownOut, shellOverride
     const cartName = cartFileName(cart.title);
     const title = typeof cart.title === "string" ? cart.title : "";
     const scripts = [
-        webConfigScript({ ...webConfig, carts: [{ url: cartName, title }] }),
+        webConfigScript({
+            ...webConfig,
+            carts: [{ url: cartName, title }],
+            offline: WEB_WORKER_NAME,
+        }),
         '<script src="dithr-web.js"></script>',
         '<script async src="dithr.js"></script>',
     ].join("\n");
@@ -314,6 +324,7 @@ function exportWeb({ root, cart, code, log, warn }, out, shownOut, shellOverride
         copyFileSafe(wasmPkg.jsPath, path.join(out, "dithr.js"));
         copyFileSafe(wasmPkg.wasmPath, path.join(out, "dithr.wasm"));
         copyFileSafe(webHelperPath, path.join(out, "dithr-web.js"));
+        copyFileSafe(webWorkerPath, path.join(out, WEB_WORKER_NAME));
         copyFileSafe(noticesPath, path.join(out, NOTICES_NAME));
         writeFileSafe(path.join(out, cartName), data);
         for (const { name, data } of app) writeFileSafe(path.join(out, name), data);
@@ -332,6 +343,7 @@ function exportWeb({ root, cart, code, log, warn }, out, shownOut, shellOverride
         "dithr.js",
         "dithr.wasm",
         "dithr-web.js",
+        WEB_WORKER_NAME,
         cartName,
         ...app.map(({ name }) => name),
         NOTICES_NAME,

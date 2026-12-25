@@ -339,7 +339,7 @@ the game, and [`dithrkit unpack`](#dithrkit-unpack) makes a folder of it again.
 out, is accepted and does nothing.
 
 **The web export** (`--web`) writes a player page, `index.html`, with
-`dithr.js`, `dithr.wasm`, `dithr-web.js`, the cart file, `manifest.json`, three
+`dithr.js`, `dithr.wasm`, `dithr-web.js`, `dithr-sw.js`, the cart file, `manifest.json`, three
 icons and `NOTICES.txt` beside it. The page
 plays only that cart: it fetches it on load and starts it on the first click
 or key press, which lets the browser play sound. Serve the folder
@@ -392,6 +392,12 @@ there is no button, as a browser would install the portal's page. Several games 
 need a folder of their own, and no page above them with a manifest. The name is the cart's
 `title`, and the icon is [`web.icon`](cart-format.md#web-icon). The page's tags also give a
 chat the title and the `description` to show with a link.
+
+**Without a connection** the game starts too, once it has been played with one. On an iPhone
+that means once from the home screen, as the installed game keeps files of its own. While there is a
+connection every file comes from the network, so a new version you upload reaches players as it did
+before. `dithr-sw.js`, the page's service worker, does this. It leaves a page that has a service
+worker of its own alone, and isn't used in a frame or on this machine (`dithrkit serve` and TRY).
 
 A custom shell gets all this at the end of its `<head>`, unless it links a manifest of its own.
 Elements with `data-dithr-install` in it are the button: give them `hidden`, and they are shown where
