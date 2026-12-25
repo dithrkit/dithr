@@ -4,6 +4,9 @@
  *
  * A script that never returns, a path too long for the console's buffers,
  * and maps that hold more tile data than the budget allows.
+ *
+ * Nothing here is timed. A script that the limit fails to stop never returns, so
+ * a test that ends is the proof; where the work would end by itself, it is counted.
  */
 
 #include "cart.h"
@@ -21,6 +24,22 @@ static void prv_save_text(const char *path, const char *text)
     DTR_ASSERT(SDL_SaveFile(path, text, SDL_strlen(text)));
 }
 
+/** A global number of the cart's, or -1 */
+static int32_t prv_global_int(dtr_console_t *con, const char *name)
+{
+    JSContext *ctx    = con->runtime->ctx;
+    JSValue    global = JS_GetGlobalObject(ctx);
+    JSValue    val    = JS_GetPropertyStr(ctx, global, name);
+    int32_t    out    = -1;
+
+    if (JS_ToInt32(ctx, &out, val) != 0) {
+        out = -1;
+    }
+    JS_FreeValue(ctx, val);
+    JS_FreeValue(ctx, global);
+    return out;
+}
+
 // ------------------------------------------------------------------
 // A callback that never returns ends in the error state
 // ------------------------------------------------------------------
@@ -28,11 +47,10 @@ static void prv_save_text(const char *path, const char *text)
 static void test_stuck_update_shows_error(void)
 {
     dtr_console_t *con;
-    uint64_t       start;
-    uint64_t       took;
 
     prv_save_text("test_limits_stuck.json", "{\"code\":\"test_limits_stuck.js\"}");
-    prv_save_text("test_limits_stuck.js", "globalThis._update = () => { for (;;) {} };");
+    prv_save_text("test_limits_stuck.js",
+                  "globalThis.calls = 0; globalThis._update = () => { calls++; for (;;) {} };");
 
     con = dtr_console_create("test_limits_stuck.json");
     DTR_ASSERT_NOT_NULL(con);
@@ -41,18 +59,13 @@ static void test_stuck_update_shows_error(void)
 
     // A short budget so the test does not wait the default 5 seconds
     dtr_runtime_set_time_budget(con->runtime, 150);
-    start = SDL_GetTicks();
     dtr_console_iterate(con);
-    took = SDL_GetTicks() - start;
-
     DTR_ASSERT(con->runtime->error_active);
     DTR_ASSERT(SDL_strstr(con->runtime->error_msg, "without returning") != NULL);
-    DTR_ASSERT(took < 4000);
 
-    // The next frame draws the error screen and returns at once
-    start = SDL_GetTicks();
+    // The next frame draws the error screen and doesn't call the cart again
     dtr_console_iterate(con);
-    DTR_ASSERT(SDL_GetTicks() - start < 1000);
+    DTR_ASSERT_EQ_INT(prv_global_int(con, "calls"), 1);
 
     dtr_console_destroy(con);
     (void)SDL_RemovePath("test_limits_stuck.json");
@@ -69,7 +82,6 @@ static void test_stuck_event_handler_shows_error(void)
     dtr_console_t *con;
     JSValue        val;
     const char    *code = "evt.on('limits:ping', () => { for (;;) {} });";
-    uint64_t       start;
 
     prv_save_text("test_limits_evt.json", "{\"code\":\"test_limits_evt.js\"}");
     prv_save_text("test_limits_evt.js", "globalThis._update = () => {};");
@@ -84,9 +96,7 @@ static void test_stuck_event_handler_shows_error(void)
     dtr_event_emit(con->events, "limits:ping", JS_UNDEFINED);
 
     // The bus is flushed at the start of the frame
-    start = SDL_GetTicks();
     dtr_console_iterate(con);
-    DTR_ASSERT(SDL_GetTicks() - start < 4000);
     DTR_ASSERT(con->runtime->error_active);
     DTR_ASSERT(SDL_strstr(con->runtime->error_msg, "without returning") != NULL);
 
@@ -104,10 +114,9 @@ static void test_stuck_event_handler_shows_error(void)
  * \brief           Run one frame of a cart whose code is \p code, under a short limit
  * \return          The console, for the test to look at and destroy
  */
-static dtr_console_t *prv_run_frame(const char *code, uint32_t budget_ms, uint64_t *took)
+static dtr_console_t *prv_run_frame(const char *code, uint32_t budget_ms)
 {
     dtr_console_t *con;
-    uint64_t       start;
 
     prv_save_text("test_limits_cart.json", "{\"code\":\"test_limits_cart.js\"}");
     prv_save_text("test_limits_cart.js", code);
@@ -116,28 +125,10 @@ static dtr_console_t *prv_run_frame(const char *code, uint32_t budget_ms, uint64
     con->running = true;
     DTR_ASSERT(!con->runtime->error_active);
     dtr_runtime_set_time_budget(con->runtime, budget_ms);
-    start = SDL_GetTicks();
     dtr_console_iterate(con);
-    *took = SDL_GetTicks() - start;
     (void)SDL_RemovePath("test_limits_cart.json");
     (void)SDL_RemovePath("test_limits_cart.js");
     return con;
-}
-
-/** A global number of the cart's, or -1 */
-static int32_t prv_global_int(dtr_console_t *con, const char *name)
-{
-    JSContext *ctx    = con->runtime->ctx;
-    JSValue    global = JS_GetGlobalObject(ctx);
-    JSValue    val    = JS_GetPropertyStr(ctx, global, name);
-    int32_t    out    = -1;
-
-    if (JS_ToInt32(ctx, &out, val) != 0) {
-        out = -1;
-    }
-    JS_FreeValue(ctx, val);
-    JS_FreeValue(ctx, global);
-    return out;
 }
 
 /** \p code's value in \p con as a whole number, or -999 when it throws */
@@ -175,13 +166,11 @@ static void test_stuck_error_text_is_stopped(void)
         "Object.defineProperty(globalThis, '_draw', { get() { throw new Error('no draw'); } });",
     };
     dtr_console_t *con;
-    uint64_t       took;
 
     for (size_t idx = 0; idx < sizeof(CARTS) / sizeof(CARTS[0]); ++idx) {
-        con = prv_run_frame(CARTS[idx], 150, &took);
+        con = prv_run_frame(CARTS[idx], 150);
         DTR_ASSERT(con->runtime->error_active);
         DTR_ASSERT(con->runtime->error_msg[0] != '\0');
-        DTR_ASSERT(took < 3000);
         // Nothing is left pending for the next call into the script
         DTR_ASSERT(!JS_HasException(con->runtime->ctx));
         DTR_ASSERT(con->runtime->deadline_ms == 0);
@@ -189,7 +178,7 @@ static void test_stuck_error_text_is_stopped(void)
     }
 
     // An ordinary error still reads as it did, with its stack
-    con = prv_run_frame("globalThis._update = () => { throw new Error('boom'); };", 150, &took);
+    con = prv_run_frame("globalThis._update = () => { throw new Error('boom'); };", 150);
     DTR_ASSERT(con->runtime->error_active);
     DTR_ASSERT(SDL_strstr(con->runtime->error_msg, "Error: boom") != NULL);
     DTR_ASSERT(SDL_strstr(con->runtime->error_msg, "\n") != NULL);
@@ -198,8 +187,7 @@ static void test_stuck_error_text_is_stopped(void)
     // A thrown object with a getter that throws is still an error with its message
     con = prv_run_frame("globalThis._update = () => { throw { toString() { return 'mine'; },"
                         " get stack() { throw new Error('no'); } }; };",
-                        150,
-                        &took);
+                        150);
     DTR_ASSERT(con->runtime->error_active);
     DTR_ASSERT(SDL_strstr(con->runtime->error_msg, "mine") != NULL);
     DTR_ASSERT(!JS_HasException(con->runtime->ctx));
@@ -211,19 +199,23 @@ static void test_stuck_error_text_is_stopped(void)
 static void test_particle_burst_is_bounded(void)
 {
     dtr_console_t *con;
-    uint64_t       took;
+    uint64_t       want;
 
-    con = prv_run_frame("globalThis.first = -1; globalThis.second = -1;"
-                        "globalThis._update = () => {"
-                        "  first = particles.emit({ count: 2147483647, life: 100, spread: 1 });"
-                        "  second = particles.emit({ count: 300000000, life: 100 }); };",
-                        2000,
-                        &took);
-    DTR_ASSERT(!con->runtime->error_active);
-    DTR_ASSERT(took < 1500);
+    con = prv_run_frame("globalThis._update = () => {};", 2000);
+
+    // Each turn of the burst's loop draws one random number: a full pool's worth and no more
+    want = con->rng_state;
+    for (int32_t idx = 0; idx < CONSOLE_MAX_PARTICLES; ++idx) {
+        want ^= want << 13;
+        want ^= want >> 7;
+        want ^= want << 17;
+    }
+    DTR_ASSERT_EQ_INT(
+        prv_eval_int(con, "particles.emit({ count: 2147483647, life: 100, spread: 1 })"),
+        CONSOLE_MAX_PARTICLES);
+    DTR_ASSERT(con->rng_state == want);
     // The first burst filled the pool; the second made none
-    DTR_ASSERT_EQ_INT(prv_global_int(con, "first"), CONSOLE_MAX_PARTICLES);
-    DTR_ASSERT_EQ_INT(prv_global_int(con, "second"), 0);
+    DTR_ASSERT_EQ_INT(prv_eval_int(con, "particles.emit({ count: 300000000, life: 100 })"), 0);
     dtr_console_destroy(con);
     DTR_PASS();
 }
@@ -232,7 +224,6 @@ static void test_particle_burst_is_bounded(void)
 static void test_sprite_batch_is_stopped(void)
 {
     dtr_console_t *con;
-    uint64_t       took;
 
     // One call that would take minutes: stopped part way, before it returns
     con = prv_run_frame("globalThis.caught = 0; globalThis.calls = 0;"
@@ -242,11 +233,9 @@ static void test_sprite_batch_is_stopped(void)
                         "globalThis._draw = () => {"
                         "  try { for (;;) { gfx.sprBatch(batch); calls++; } }"
                         "  catch (e) { caught = 1; } };",
-                        200,
-                        &took);
+                        200);
     DTR_ASSERT(con->runtime->error_active);
     DTR_ASSERT(SDL_strstr(con->runtime->error_msg, "without returning") != NULL);
-    DTR_ASSERT(took < 4000);
     DTR_ASSERT_EQ_INT(prv_global_int(con, "caught"), 0);
     DTR_ASSERT_EQ_INT(prv_global_int(con, "calls"), 0);
     dtr_console_destroy(con);
@@ -259,12 +248,13 @@ static void test_sprite_batch_is_stopped(void)
     con = prv_run_frame("gfx.sheetCreate(512, 512, 512, 512);"
                         "for (let y = 0; y < 512; y += 7) gfx.sset(y, y, 3);"
                         "const batch = new Int32Array(5 * 2048);"
-                        "globalThis._draw = () => { for (;;) gfx.sprBatch(batch); };",
-                        200,
-                        &took);
+                        "globalThis.calls = 0;"
+                        "globalThis._draw = () => { for (;;) { gfx.sprBatch(batch); calls++; } };",
+                        200);
     DTR_ASSERT(con->runtime->error_active);
     DTR_ASSERT(SDL_strstr(con->runtime->error_msg, "without returning") != NULL);
-    DTR_ASSERT(took < 4000);
+    // Some tens of calls, where QuickJS alone would have let thousands through
+    DTR_ASSERT(prv_global_int(con, "calls") < 1000);
     dtr_console_destroy(con);
     DTR_PASS();
 }
@@ -273,13 +263,11 @@ static void test_sprite_batch_is_stopped(void)
 static void test_event_error_leaves_nothing_pending(void)
 {
     dtr_console_t *con;
-    uint64_t       took;
 
     con = prv_run_frame("evt.on('boom', () => { throw { toString() { throw 'STALE'; } }; });"
                         "evt.emit('boom');"
                         "globalThis._update = () => {};",
-                        2000,
-                        &took);
+                        2000);
     DTR_ASSERT(!con->runtime->error_active);
     DTR_ASSERT(!JS_HasException(con->runtime->ctx));
     dtr_console_destroy(con);
@@ -319,12 +307,10 @@ static void test_stuck_argument_is_stopped(void)
 
     for (size_t idx = 0; idx < SDL_arraysize(CARTS); ++idx) {
         dtr_console_t *con;
-        uint64_t       took;
 
-        con = prv_run_frame(CARTS[idx], 150, &took);
+        con = prv_run_frame(CARTS[idx], 150);
         DTR_ASSERT(con->runtime->error_active);
         DTR_ASSERT(SDL_strstr(con->runtime->error_msg, "without returning") != NULL);
-        DTR_ASSERT(took < 4000);
         dtr_console_destroy(con);
     }
     DTR_PASS();
@@ -334,15 +320,13 @@ static void test_stuck_argument_is_stopped(void)
 static void test_binding_leaves_no_exception(void)
 {
     dtr_console_t *con;
-    uint64_t       took;
 
     con = prv_run_frame("globalThis._update = () => {"
                         "  const bad = { valueOf() { throw new Error('old'); } };"
                         "  ui.press('a', { x: bad, y: 0, w: 1, h: 1 });"
                         "  globalThis.left = mus.set(0, 5) === false ? 1 : 0;"
                         "};",
-                        2000,
-                        &took);
+                        2000);
     DTR_ASSERT(!con->runtime->error_active);
     DTR_ASSERT_EQ_INT(prv_global_int(con, "left"), 1);
     DTR_ASSERT(!JS_HasException(con->runtime->ctx));
@@ -470,9 +454,8 @@ static const char *const USES_A_LITTLE =
 static void test_usage_counts_what_runs(void)
 {
     dtr_console_t *con;
-    uint64_t       took;
 
-    con = prv_run_frame(USES_A_LITTLE, 2000, &took);
+    con = prv_run_frame(USES_A_LITTLE, 2000);
     DTR_ASSERT(!con->runtime->error_active);
     DTR_ASSERT_EQ_INT(prv_eval_int(con, "(u => u.now * 1000 + u.most)(sys.usage('maxDrawCmds'))"),
                       7007);
@@ -528,9 +511,8 @@ static const char *const ASKS_TOO_MUCH =
 static void test_usage_most_passes_refused_limits(void)
 {
     dtr_console_t *con;
-    uint64_t       took;
 
-    con = prv_run_frame(ASKS_TOO_MUCH, 2000, &took);
+    con = prv_run_frame(ASKS_TOO_MUCH, 2000);
     DTR_ASSERT(!con->runtime->error_active);
     // The most is what was asked for; now is what the pool holds
     DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('maxDrawCmds').most"), 4100);
@@ -558,13 +540,11 @@ static void test_usage_most_passes_refused_limits(void)
 static void test_usage_counts_running_tweens(void)
 {
     dtr_console_t *con;
-    uint64_t       took;
 
     // A short tween every other frame, ticked as a game ticks them: one runs at once
     con = prv_run_frame("globalThis._update = () => { tween.update(0.1);"
                         "  if (sys.frame() % 2 === 0) tween.start(0, 1, 0.05); };",
-                        2000,
-                        &took);
+                        2000);
     for (int32_t frame = 0; frame < 40; ++frame) {
         dtr_console_iterate(con);
     }
@@ -578,8 +558,7 @@ static void test_usage_counts_running_tweens(void)
                         "for (let i = 0; i < 250; i++) tween.start(0, 1, 100);"
                         "globalThis.seq = tween.sequence(steps(7)).id;"
                         "globalThis._update = () => {};",
-                        2000,
-                        &took);
+                        2000);
     DTR_ASSERT_EQ_INT(prv_global_int(con, "seq"), -1);
     DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('maxTweens').most"), 257);
     DTR_ASSERT_EQ_INT(prv_eval_int(con, "tween.parallel(steps(8)).id"), -1);
@@ -595,12 +574,10 @@ static void test_usage_counts_running_tweens(void)
 static void test_usage_counts_saved_values(void)
 {
     dtr_console_t *con;
-    uint64_t       took;
 
-    con = prv_run_frame(
-        "cart.save('kept', 'k'.repeat(300)); globalThis._update = () => {};", 2000, &took);
+    con = prv_run_frame("cart.save('kept', 'k'.repeat(300)); globalThis._update = () => {};", 2000);
     dtr_console_destroy(con);
-    con = prv_run_frame("globalThis._update = () => {};", 2000, &took);
+    con = prv_run_frame("globalThis._update = () => {};", 2000);
     DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage('maxSaveValue').most"), 300);
     // A name that throws to be read is an exception, not an answer
     DTR_ASSERT_EQ_INT(prv_eval_int(con, "sys.usage({ toString() { throw 1; } }), 7"), -999);

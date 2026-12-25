@@ -33,6 +33,9 @@
   download a fifth larger.
 - **`dithrkit serve` answers for a folder inside the export** with the `index.html` in it, as web
   hosts do.
+- **The Promise of a tween gives no value,** as its type says. **Breaking:** it gave a
+  number, the tween's `id`, or for a sequence and a parallel the `id` of one of their steps, which
+  was of no use. Take `id` from what `tween.start` returns.
 
 ### Fixed
 
@@ -40,6 +43,17 @@
   gamepads by their buttons, among them the 8BitDo Micro and SNES30, the GameSir G7 Pro and the
   Flydigi Vader 5S Pro. On a Mac it keeps a game running while its window is moved, and sees keys
   such as Shift that were held down before the window had the keyboard.
+- **Type checking works with TypeScript 7** in a project of yours. `dithrkit dev` said that TypeScript
+  was not installed. It also stops version 7's compiler when you close the editor.
+- **`dithrkit export --cart --source` puts your own web page in,** the one that `web.shell` in
+  `cart.json` names. The project that `dithrkit unpack` made from such a cart named a page that it
+  didn't have.
+- **A place on the sprite sheet is rounded down as one on the screen is,** in `gfx.sspr`,
+  `gfx.nineSlice`, `gfx.dlSspr` and `gfx.dlNineSlice`. One between -1 and 0 was taken for 0.
+- **`sys.listFiles` puts `/` between folders on Windows too,** as in `"src/main.ts"`. It gave
+  `"src\main.ts"` for a cart in a folder, and `/` for one in a cart file.
+- **A schema that `$schema` in `cart.json` names in your project stays out of exports.** Only its line
+  was left out.
 
 ## 0.16.0
 
