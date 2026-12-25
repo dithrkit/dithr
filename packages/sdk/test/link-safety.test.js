@@ -431,7 +431,11 @@ test("serve answers files, refuses links and foreign hosts, and survives an unre
     const outer = tempDir(t);
     const root = path.join(outer, "web");
     const secret = path.join(outer, "secret");
-    writeFiles(root, { "index.html": "<html>home</html>", "a/b.txt": "b" });
+    writeFiles(root, {
+        "index.html": "<html>home</html>",
+        "a/b.txt": "b",
+        "game/index.html": "<html>game</html>",
+    });
     writeFiles(secret, { id_rsa: "private" });
     const port = await listen(t, createStaticHandler({ root, host: "127.0.0.1" }));
 
@@ -439,6 +443,8 @@ test("serve answers files, refuses links and foreign hosts, and survives an unre
     assert.equal(res.status, 200);
     assert.equal(res.body, "<html>home</html>");
     assert.equal((await get(port, "/a/b.txt")).status, 200);
+    assert.equal((await get(port, "/game/")).body, "<html>game</html>");
+    assert.equal((await get(port, "/a/")).status, 404);
     assert.equal((await get(port, "/missing")).status, 404);
     assert.equal((await get(port, "/..%2fsecret%2fid_rsa")).status, 403);
 

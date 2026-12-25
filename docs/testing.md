@@ -139,7 +139,7 @@ Node fails some of them.
 
 **Browser smoke tests.** `wasm-smoke.spec.js` loads the WASM build from
 `build/wasm/` (or `DTR_WASM_SERVE_DIR`) in headless Chromium and checks that it
-draws. `selector.spec.js` tests the Pages cartridge selector and runs only when
+draws. `selector.spec.js` tests the Pages list of carts and their pages, and runs only when
 `DTR_WASM_PLAYER_DIR` names a cart-free player build. Both need
 `npx playwright install chromium` once.
 

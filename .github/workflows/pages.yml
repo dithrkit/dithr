@@ -15,7 +15,7 @@ permissions:
 
 jobs:
     # --------------------------------------------------------------------------
-    #  One cart-free player, each example as a cart file, and the selector
+    #  One cart-free player, each example as a cart file with a page, and their list
     # --------------------------------------------------------------------------
     build:
         runs-on: ubuntu-latest
@@ -91,11 +91,14 @@ jobs:
             - name: Build
               run: cmake --build build/wasm
 
-            - name: Make the selector
+            - name: Make the list of carts and a page for each
+              env:
+                  # Where the site will be, for the pictures in the previews of its links
+                  SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
               run: |
                   test ! -e build/wasm/dithr.data
                   cp build/wasm/dithr.js build/wasm/dithr.wasm site/
-                  node tools/generate-pages-index.js site
+                  node tools/generate-pages-index.js site "$SITE_URL"
 
             - name: Upload Pages artifact
               uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

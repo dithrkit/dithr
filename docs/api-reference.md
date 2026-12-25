@@ -1157,7 +1157,7 @@ DithrWeb.isFullscreen();
 DithrWeb.enterFullscreen();
 DithrWeb.exitFullscreen();
 DithrWeb.toggleFullscreen();
-DithrWeb.carts(); // the carts the page lists: [{ url, title, cover? }]
+DithrWeb.carts(); // the carts the page lists: [{ url, title, cover?, page? }]
 DithrWeb.openCart(DithrWeb.carts()[0], { waitForStart: true }); // fetch, then start on a click
 ```
 
@@ -1166,12 +1166,16 @@ one cart at a time:
 
 - **One cart** (`dithrkit export --web`): the page fetches it on load, then
   waits for a click or a key press before it starts, so the browser lets it
-  play sound. It emits `dithr:waiting` while it waits.
+  play sound. It emits `dithr:waiting` while it waits. On a site of several
+  carts, a `back` address beside `carts` in the page's config shows the elements
+  with `data-dithr-back`, which go there.
 - **Several carts** (the selector): the page shows each cart's title, with its
   `cover` (the address of a picture) above it if it has one, in `#dithr-selector` (made if the page has none), and emits `dithr:selector`.
   Choosing one emits `dithr:chosen` and starts it; that click counts as the
   start. Elements with `data-dithr-back` are shown and go back to the
   selector by reloading the page, so nothing of one cart is left for the next.
+  A cart with a `page`, the address of a page of its own, is a link to it
+  instead. A list of only such carts needs no player.
 
 `openCart` refuses a cart the page doesn't list, and a second cart. It emits
 `dithr:progress` (`{ loaded, total }`) while the cart downloads and

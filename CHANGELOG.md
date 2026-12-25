@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Each example has an address of its own.** On the project's GitHub Pages site,
+  [Gravebell](https://dithrkit.github.io/dithr/gravebell/) is at `/dithr/gravebell/`, and so on, so
+  you can share one game rather than the list. A link to it is previewed in a chat with the
+  game's title, description and cover. The front page links to the games, and a game's page has
+  **All carts** to go back. A game now starts on a click or a key press on its own page, one click
+  more than before. Saves made on the site are still there. A page of your own that lists several
+  carts can give each a `page`, and a cart's page can say where the list is with `back`.
+
+### Changed
+
+- **`dithrkit serve` answers for a folder inside the export** with the `index.html` in it, as web
+  hosts do.
+
 ## 0.16.0
 
 ### Migrating from 0.15

@@ -266,7 +266,13 @@ Pushing to `main` triggers the `.github/workflows/pages.yml` workflow. It builds
 one cart-free WASM player and exports each example as a cart file with
 `dithrkit export --cart`, into `carts/*.dithr`, with its label picture beside it
 (`tools/copy-cover.js`). `tools/generate-pages-index.js` then writes the page that
-lists the carts by title, each with its picture, and plays the one you choose. The site is at [dithrkit.github.io/dithr](https://dithrkit.github.io/dithr/).
+lists the carts by title, each with its picture, and a page for each cart that plays it.
+The site is at [dithrkit.github.io/dithr](https://dithrkit.github.io/dithr/), and a cart's
+page has the name of its cart file, as in
+[dithrkit.github.io/dithr/gravebell/](https://dithrkit.github.io/dithr/gravebell/).
+A link to one is previewed in a chat with the game's title, description and picture. All the
+pages share one player and the files in `carts/`. A player's saves are kept by the address of
+the cart file, so renaming a cart leaves its saves behind.
 
 ## CMake cache variables
 
