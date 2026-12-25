@@ -20,7 +20,8 @@
   While the site can be reached, the page loads as it did before, so a new version reaches players
   as soon as it did.
 - **`web.icon` in `cart.json`** names a square PNG for the browser's tab and the home screen. Without one, a
-  game has dithr's icon. Seven of the examples have their own.
+  game has dithr's icon. Seven of the examples have their own. In the editor it is the Icon
+  row on the CART page of SETTINGS, which lists the project's pictures that can be it.
 - **Links to a web export show its title and description** in a chat.
 - **`DithrWeb.isInstalled()`** says whether the game was opened as an app, and elements with
   `data-dithr-install` in a custom shell are the button.

@@ -1784,6 +1784,62 @@ js_dev_save_picture(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
 }
 
 // ------------------------------------------------------------------
+// dev.pngInfo(path) — a picture of the project
+// ------------------------------------------------------------------
+
+/** What a PNG starts with: its signature and its header, the two sides first and last how it is
+ * laced. */
+#define DTR_PNG_START 29
+
+/** Its size as the header has it: whether the rest reads as a picture is not looked at. */
+static JSValue js_dev_png_info(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    static const uint8_t mark[] = {
+        0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+    const dtr_console_t *con = dtr_api_get_console(ctx);
+    const char          *rel;
+    SDL_IOStream        *file = NULL;
+    char                 full[1024];
+    uint8_t              head[DTR_PNG_START];
+    Sint64               bytes = 0;
+    Uint32               width;
+    Uint32               height;
+    JSValue              res;
+    bool                 is_png = false;
+
+    (void)this_val;
+    if (argc < 1 || con->cart == NULL || dtr_cart_fs_is_archive(con->cart)) {
+        return JS_NULL;
+    }
+    rel = JS_ToCString(ctx, argv[0]);
+    if (rel == NULL) {
+        return JS_EXCEPTION;
+    }
+    if (dtr_cart_fs_resolve_for(
+            con->cart, rel, DTR_CART_FS_READ, con->is_editor, full, sizeof(full))) {
+        file = SDL_IOFromFile(full, "rb");
+    }
+    JS_FreeCString(ctx, rel);
+    if (file != NULL) {
+        is_png = SDL_ReadIO(file, head, sizeof(head)) == sizeof(head) &&
+                 SDL_memcmp(head, mark, sizeof(mark)) == 0;
+        bytes  = SDL_GetIOSize(file);
+        SDL_CloseIO(file);
+    }
+    if (!is_png) {
+        return JS_NULL;
+    }
+    SDL_memcpy(&width, &head[sizeof(mark)], sizeof(width));
+    SDL_memcpy(&height, &head[sizeof(mark) + sizeof(width)], sizeof(height));
+    res = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, res, "width", JS_NewUint32(ctx, SDL_Swap32BE(width)));
+    JS_SetPropertyStr(ctx, res, "height", JS_NewUint32(ctx, SDL_Swap32BE(height)));
+    JS_SetPropertyStr(ctx, res, "interlaced", JS_NewBool(ctx, head[DTR_PNG_START - 1] != 0));
+    JS_SetPropertyStr(ctx, res, "bytes", JS_NewInt64(ctx, bytes));
+    return res;
+}
+
+// ------------------------------------------------------------------
 // dev.gameView(x, y, w, h, scale?) — the game's panel
 // ------------------------------------------------------------------
 
@@ -2427,6 +2483,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("gameMemory", 0, js_dev_game_memory),
     JS_CFUNC_DEF("gameUsage", 0, js_dev_game_usage),
     JS_CFUNC_DEF("savePicture", 1, js_dev_save_picture),
+    JS_CFUNC_DEF("pngInfo", 1, js_dev_png_info),
     JS_CFUNC_DEF("gameView", 5, js_dev_game_view),
     JS_CFUNC_DEF("popOut", 1, js_dev_pop_out),
     JS_CFUNC_DEF("gameWindow", 1, js_dev_game_window),

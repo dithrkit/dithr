@@ -36,8 +36,8 @@ export function labelAsked(): boolean {
     return asking;
 }
 
-/** Whether an exported project can hold a picture there (labelFile in the SDK's cart-files.js). */
-function canHold(path: string): boolean {
+/** Whether an exported project can hold a picture there (pictureFile in the SDK's cart-files.js). */
+export function canHold(path: string): boolean {
     const names = path.toLowerCase().split('/');
     return (
         /[^/]\.png$/.test(path.toLowerCase()) &&
@@ -58,7 +58,7 @@ function namedLabel(): string {
 }
 
 /** A path as the disk spells it, as far as it is there: the export wants it spelled so. */
-function asOnDisk(path: string): string {
+export function asOnDisk(path: string): string {
     const found: string[] = [];
 
     for (const name of path.split('/')) {
