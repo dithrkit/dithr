@@ -1165,9 +1165,10 @@ DithrWeb.openCart(DithrWeb.carts()[0], { waitForStart: true }); // fetch, then s
 A page plays only the carts it lists, which the exporter writes into it, and
 one cart at a time:
 
-- **One cart** (`dithrkit export --web`): the page fetches it on load, then
-  waits for a click or a key press before it starts, so the browser lets it
-  play sound. It emits `dithr:waiting` while it waits. On a site of several
+- **One cart** (`dithrkit export --web`): the page fetches it on load and starts
+  it. Most browsers keep the sound off until the player taps, clicks or presses a
+  key, and until then a crossed-out speaker (`#dithr-sound-off`) is in the
+  game's corner. The game runs meanwhile, and that first tap is the game's too. On a site of several
   carts, a `back` address beside `carts` in the page's config shows the elements
   with `data-dithr-back`, which go there.
 - **Several carts** (the selector): the page shows each cart's title, with its
@@ -1178,7 +1179,11 @@ one cart at a time:
   A cart with a `page`, the address of a page of its own, is a link to it
   instead. A list of only such carts needs no player.
 
-`openCart` refuses a cart the page doesn't list, and a second cart. It emits
+`openCart` refuses a cart the page doesn't list, and a second cart. With
+`waitForStart` it starts the cart on the first click or key press, and emits
+`dithr:waiting` when it is ready for that. The page opens its one cart itself
+when it has loaded, so call it before that: from a script right after
+`{{{ DITHR_SCRIPTS }}}` in a shell of your own. It emits
 `dithr:progress` (`{ loaded, total }`) while the cart downloads and
 `dithr:error` (`{ message }`) if it can't be loaded, and the player emits
 `dithr:ready` when the cart has started.

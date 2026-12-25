@@ -233,6 +233,7 @@
             "--dithr-viewport-top",
             (viewport.offsetTop || 0) + "px",
         );
+        placeSound();
         return size.width / logicalWidth;
     }
 
@@ -322,6 +323,7 @@
     function emitFullscreenChange() {
         var active = isFullscreen();
         updateControls();
+        placeSound();
         fitSoon();
         root.dispatchEvent(
             new CustomEvent("dithr:fullscreenchange", {
@@ -421,6 +423,97 @@
         installed = appWindow;
         if (root.__dithrReady) setImmersiveLayout(installed);
         updateInstall();
+    }
+
+    // --- Sound: browsers play it only once the player has tapped or pressed a key ---
+
+    /** How long a browser that needs no tap gets to begin, before the page says it is off */
+    var SOUND_WAIT_MS = 400;
+    var SPEAKER_OFF =
+        '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"' +
+        ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M11 6 7 9.5H4v5h3l4 3.5z" fill="currentColor"/>' +
+        '<path d="M14.5 9.5a3.5 3.5 0 0 1 0 5M17 7a7 7 0 0 1 0 10"/><path d="M4 4l16 16"/></svg>';
+    var soundWatched = null;
+
+    /** What the player plays through, or null: before it starts, or for a game without sound */
+    function audioContext() {
+        var sdl = (root.Module || {}).SDL3;
+        return (sdl && sdl.audioContext) || null;
+    }
+
+    /** Only from a tap or a key press, which is when a browser allows it */
+    function resumeSound() {
+        var context = audioContext();
+        if (!context || context.state === "running" || context.state === "closed") return;
+        // Refused for a key such as Escape, which doesn't count. The next one may
+        Promise.resolve(context.resume()).catch(function () {});
+    }
+
+    /**
+     * The sign that the sound is off, in the game's top right corner. A tap anywhere turns the
+     * sound on and is the game's as well; one on the sign is not.
+     */
+    function soundButton() {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.id = "dithr-sound-off";
+        button.hidden = true;
+        button.title = "Sound is off: turn it on";
+        button.setAttribute("aria-label", button.title);
+        button.innerHTML = SPEAKER_OFF;
+        button.style.cssText =
+            "position: fixed; display: none; z-index: 2147483646; box-sizing: border-box;" +
+            " width: 44px; height: 44px; padding: 9px; line-height: 0;" +
+            " border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 50%;" +
+            " background: rgba(0, 0, 0, 0.6); color: #fff;" +
+            " cursor: pointer; touch-action: manipulation;";
+        return button;
+    }
+
+    /** Put the sign in the corner of the game, or of what the window shows of it. */
+    function placeSound() {
+        var button = document.getElementById("dithr-sound-off");
+        var canvas = document.getElementById("canvas");
+        if (!button || button.hidden || !canvas) return;
+        // In fullscreen only what is in that element shows
+        var full = document.fullscreenElement || document.webkitFullscreenElement;
+        var home = full && full !== canvas ? full : document.body;
+        if (button.parentNode !== home) home.appendChild(button);
+        var game = canvas.getBoundingClientRect();
+        var right = Math.min(game.right, document.documentElement.clientWidth);
+        // Beside the button that leaves fullscreen, which has the corner there
+        button.style.left = right - (isFullscreen() ? 2 : 1) * (44 + 8) + "px";
+        button.style.top = Math.max(game.top, 0) + 8 + "px";
+    }
+
+    function updateSound() {
+        var context = audioContext();
+        var off = Boolean(context) && context.state !== "running" && context.state !== "closed";
+        var button = document.getElementById("dithr-sound-off");
+        if (!button) {
+            if (!off) return;
+            button = soundButton();
+            document.body.appendChild(button);
+        }
+        button.hidden = !off;
+        // A page's own style for its buttons may show a hidden one
+        button.style.display = off ? "block" : "none";
+        placeSound();
+    }
+
+    /** Say while the sound is off, also when a phone stopped it, such as for a call. */
+    function watchSound() {
+        var context = audioContext();
+        if (!context || context === soundWatched) return;
+        soundWatched = context;
+        root.setTimeout(function () {
+            context.addEventListener("statechange", updateSound);
+            // Also on a page that sizes its canvas itself
+            root.addEventListener("resize", placeSound);
+            root.addEventListener("scroll", placeSound, true);
+            updateSound();
+        }, SOUND_WAIT_MS);
     }
 
     // --- Installing: a button for it, where the browser lets a page offer that ---
@@ -705,9 +798,8 @@
     }
 
     /**
-     * Resolve on the first click or key press: browsers play sound only
-     * after one, so the player starts on it. One that is for installing
-     * the game doesn't start it.
+     * Resolve on the first click or key press, for a page of an author's that starts its
+     * game on one. One that is for installing the game doesn't start it.
      */
     function whenStarted() {
         return new Promise(function (resolve) {
@@ -851,7 +943,7 @@
             });
         }
         if (list.length === 1 && !list[0].page) {
-            openCart(list[0], { waitForStart: true }).catch(function () {});
+            openCart(list[0]).catch(function () {});
         } else if (list.length > 0) {
             showSelector(list);
         }
@@ -871,6 +963,10 @@
         openCart: openCart,
     };
 
+    // Which of these a browser counts differs: for a finger, it is the end of a tap
+    ["pointerdown", "pointerup", "touchend", "click", "keydown"].forEach(function (type) {
+        root.addEventListener(type, resumeSound, true);
+    });
     document.addEventListener("pointerdown", revealExit, true);
     document.addEventListener(
         "pointermove",
@@ -886,9 +982,10 @@
     root.addEventListener("resize", fitCanvas);
     root.addEventListener("orientationchange", fitSoon);
     root.addEventListener("dithr:ready", function () {
-        // Not before: the layout is over the page's splash, which asks for the first tap
+        // Not before: the layout is over the page's splash, which says how loading goes
         if (installed) setImmersiveLayout(true);
         fitSoon();
+        watchSound();
         keepForOffline();
     });
     root.addEventListener("load", fitSoon);

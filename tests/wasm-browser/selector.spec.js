@@ -76,6 +76,7 @@ test.beforeAll(async () => {
                 sys.log("size " + sys.width() + "x" + sys.height());
                 evt.on("sys:resize", () => sys.log("resized " + sys.width() + "x" + sys.height()));
             }
+            export function _update() { if (mouse.btnp(0)) sys.log("pressed"); }
             export function _draw() { gfx.cls(3); }`,
         ),
     );
@@ -125,10 +126,8 @@ async function choose(page, title, index = 0) {
     await start(page);
 }
 
+/** Wait for a cart's page to start it, which needs no click */
 async function start(page) {
-    // The first click lets the page play sound, so the player waits for one
-    await page.waitForFunction(() => window.__dithrWaitingForStart === true);
-    await page.locator("#splash").click();
     await page.waitForFunction(() => window.__dithrReady === true, null, { timeout: 30000 });
 }
 
@@ -190,7 +189,6 @@ test("a page whose carts have no pages starts the one chosen itself", async ({ p
     await expect(page.locator("#dithr-selector")).toBeHidden();
     await expect(page.locator("#splash")).toBeHidden();
     await expect.poll(() => logs.some((line) => /cart A runs: \d+/.test(line))).toBe(true);
-    expect(await page.evaluate(() => window.__dithrWaitingForStart === true)).toBe(false);
 
     // The button beside the game goes back to the selector, reloading the page
     const back = page.locator("[data-dithr-back]");
@@ -199,6 +197,132 @@ test("a page whose carts have no pages starts the one chosen itself", async ({ p
     await expect(page.locator("#dithr-selector")).toBeVisible();
     expect(await page.evaluate(() => window.__dithrReady === true)).toBe(false);
     expect(errors).toEqual([]);
+});
+
+/**
+ * Open a cart's page as a player does who hasn't touched it. The browser takes whatever a
+ * test looks at for a tap, so nothing is looked at until the game runs, and SDL, which asks
+ * the browser for taps, hears of none: only the page's own code turns the sound on.
+ */
+async function openUntouched(page) {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: false } });
+        window.addEventListener("dithr:ready", () => console.log("game started"));
+    });
+    const started = page.waitForEvent("console", (message) => message.text() === "game started");
+    await page.goto(`${BASE_URL}/expand/`, { waitUntil: "load" });
+    await started;
+}
+
+const soundOf = (page) => page.evaluate(() => Module.SDL3.audioContext.state);
+
+test("a game starts without sound, says so, and has it from the first tap", async ({ page }) => {
+    const logs = watchLogs(page);
+    await openUntouched(page);
+    const sign = page.locator("#dithr-sound-off");
+    await expect(sign).toBeVisible();
+    expect(await soundOf(page)).toBe("suspended");
+    // In the game's top right corner, also when that moves
+    const corner = () =>
+        page.evaluate(() => {
+            const game = document.getElementById("canvas").getBoundingClientRect();
+            const box = document.getElementById("dithr-sound-off").getBoundingClientRect();
+            return [game.right - box.right, box.top - game.top].map(Math.round);
+        });
+    await expect.poll(corner).toEqual([8, 8]);
+    await page.setViewportSize({ width: 500, height: 700 });
+    await expect.poll(corner).toEqual([8, 8]);
+
+    // The tap is the game's as well
+    expect(logs).not.toContain("pressed");
+    const { x, y, width, height } = await page.locator("#canvas").boundingBox();
+    await page.touchscreen.tap(x + width / 2, y + height / 2);
+    await expect(sign).toBeHidden();
+    expect(await soundOf(page)).toBe("running");
+    await expect.poll(() => logs.some((line) => line.includes("pressed"))).toBe(true);
+
+    // A phone stops the sound for a call. The next tap has it back
+    await page.evaluate(() => Module.SDL3.audioContext.suspend());
+    await expect(sign).toBeVisible();
+    await page.touchscreen.tap(x + width / 2, y + height / 2);
+    await expect(sign).toBeHidden();
+});
+
+test("the sign that the sound is off turns it on, and a key does", async ({ page, context }) => {
+    const logs = watchLogs(page);
+    const sign = page.locator("#dithr-sound-off");
+    await openUntouched(page);
+    await sign.click();
+    await expect(sign).toBeHidden();
+    expect(await soundOf(page)).toBe("running");
+    expect(logs.some((line) => line.includes("pressed"))).toBe(false);
+
+    const other = await context.newPage();
+    await openUntouched(other);
+    await expect(other.locator("#dithr-sound-off")).toBeVisible();
+    await other.keyboard.press("a");
+    await expect(other.locator("#dithr-sound-off")).toBeHidden();
+    expect(await soundOf(other)).toBe("running");
+});
+
+test("the sign holds on a page with styles and a layout of its own, and in fullscreen", async ({
+    page,
+}) => {
+    // Shows hidden buttons, moves the body, and sizes the canvas itself
+    await page.addInitScript(() => {
+        window.addEventListener("DOMContentLoaded", () => {
+            document.getElementById("canvas").removeAttribute("data-dithr-fit");
+            const style = document.createElement("style");
+            style.textContent =
+                "button { display: inline-flex; }" +
+                "body { position: relative; margin: 60px 0 900px 40px; }";
+            document.head.appendChild(style);
+        });
+    });
+    await openUntouched(page);
+    const sign = page.locator("#dithr-sound-off");
+    const corner = () =>
+        page.evaluate(() => {
+            const game = document.getElementById("canvas").getBoundingClientRect();
+            const box = document.getElementById("dithr-sound-off").getBoundingClientRect();
+            const right = Math.min(game.right, document.documentElement.clientWidth);
+            return [right - box.right, box.top - Math.max(game.top, 0)].map(Math.round);
+        });
+    await expect(sign).toBeVisible();
+    await expect.poll(corner).toEqual([8, 8]);
+    await page.setViewportSize({ width: 700, height: 500 });
+    await expect.poll(corner).toEqual([8, 8]);
+    await page.evaluate(() => window.scrollTo(0, 30));
+    await expect.poll(corner).toEqual([8, 8]);
+    await sign.click();
+    await expect(sign).toBeHidden();
+
+    // Stopped while the game has the whole screen, where only what is in it shows
+    await page.evaluate(() => window.DithrWeb.enterFullscreen());
+    await page.waitForFunction(() => document.fullscreenElement !== null);
+    await page.evaluate(() => Module.SDL3.audioContext.suspend());
+    await expect(sign).toBeVisible();
+    const onTop = () => {
+        const box = document.getElementById("dithr-sound-off").getBoundingClientRect();
+        return document.elementFromPoint(box.x + 22, box.y + 22)?.closest("button")?.id;
+    };
+    await expect.poll(() => page.evaluate(onTop)).toBe("dithr-sound-off");
+});
+
+test("a page of one's own can have its game wait for a click", async ({ page }) => {
+    await page.goto(`${BASE_URL}/own.html`, { waitUntil: "domcontentloaded" });
+    await page.evaluate(() => {
+        document.getElementById("dithr-selector").hidden = true;
+        void window.DithrWeb.openCart(window.DithrWeb.carts()[0], { waitForStart: true });
+    });
+    await page.waitForFunction(() => window.__dithrWaitingForStart === true);
+    await expect(page.locator("#splash-status")).toHaveText("click or tap to start");
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.__dithrReady === true)).toBe(false);
+    await page.locator("#splash").click();
+    await start(page);
+    // That click counts for the sound too
+    await expect.poll(() => soundOf(page)).toBe("running");
 });
 
 test("saves from two carts with the same title stay apart", async ({ page }) => {
@@ -255,7 +379,6 @@ test("the page's button installs the game, and is there only when that can be", 
     page,
 }) => {
     await page.goto(`${BASE_URL}/expand/`, { waitUntil: "load" });
-    const onSplash = page.locator("#dithr-splash-install");
     const inToolbar = page.locator("#dithr-toolbar [data-dithr-install]");
     await page.evaluate(() => {
         // What Chrome sends once it would install the page
@@ -273,7 +396,6 @@ test("the page's button installs the game, and is there only when that can be", 
     expect(await page.evaluate(() => window.prompts)).toBe(1);
     // Each offer is good for one question
     await expect(inToolbar).toBeHidden();
-    await expect(onSplash).toBeHidden();
     await page.evaluate(() => window.offer());
     await expect(inToolbar).toBeVisible();
     await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
@@ -326,26 +448,25 @@ async function iphonePage(browser, { standalone = false } = {}) {
     return { context, page };
 }
 
-test("on an iPhone the button says how, without starting the game", async ({ browser }) => {
+test("on an iPhone the button says how", async ({ browser }) => {
     const { context, page } = await iphonePage(browser);
     await page.goto(`${BASE_URL}/expand/`, { waitUntil: "load" });
-    await page.waitForFunction(() => window.__dithrWaitingForStart === true);
-    await page.locator("#dithr-splash-install").tap();
+    await start(page);
+    const button = page.locator("#dithr-toolbar [data-dithr-install]");
+    await button.tap();
     const hint = page.locator("#dithr-install-hint");
     await expect(hint).toContainText("Add to Home Screen");
     await hint.locator("button").tap();
     await expect(hint).toBeHidden();
-    // Nor does a key while the hint is open, wherever the focus is, and Escape closes it
-    await page.locator("#dithr-splash-install").tap();
+    // Escape closes it too, wherever the focus is
+    await button.tap();
     await page.evaluate(() => document.activeElement.blur());
     await page.keyboard.press("a");
     await expect(hint).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(hint).toBeHidden();
-    expect(await page.evaluate(() => window.__dithrWaitingForStart)).toBe(true);
     expect(await page.evaluate(() => window.DithrWeb.isInstalled())).toBe(false);
-    await start(page);
-    await expect(page.locator("#dithr-toolbar [data-dithr-install]")).toBeVisible();
+    await expect(button).toBeVisible();
     await context.close();
 });
 
@@ -355,9 +476,11 @@ test("an installed game has the whole screen, but keeps its way back to a list",
     const { context, page } = await iphonePage(browser, { standalone: true });
     const toolbar = page.locator("#dithr-toolbar");
     await page.goto(`${BASE_URL}/expand/`, { waitUntil: "load" });
-    await page.waitForFunction(() => window.__dithrWaitingForStart === true);
-    // Nothing is over what asks for the tap
-    const top = () => document.elementFromPoint(195, 422).closest("#splash") !== null;
+    // Nothing is over what says how loading goes, while it does
+    const top = () => {
+        const over = document.elementFromPoint(195, 422);
+        return window.__dithrReady === true || over.closest("#splash") !== null;
+    };
     expect(await page.evaluate(top)).toBe(true);
     await start(page);
     expect(await page.evaluate(() => window.DithrWeb.isInstalled())).toBe(true);

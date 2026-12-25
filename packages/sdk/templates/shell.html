@@ -124,7 +124,6 @@
                 color: #aaa;
                 font: 1rem monospace;
                 z-index: 10;
-                cursor: pointer;
             }
             #splash.hidden {
                 display: none;
@@ -142,32 +141,6 @@
                 height: 100%;
                 background: #6cf;
                 transition: width 0.2s;
-            }
-            #start-prompt {
-                display: none;
-                margin-top: 16px;
-                color: #ccc;
-                font-size: 0.9rem;
-            }
-            #dithr-splash-install {
-                margin-top: 32px;
-                padding: 10px 16px;
-                border: 1px solid #555;
-                border-radius: 6px;
-                background: #222;
-                color: #ddd;
-                font: inherit;
-                font-size: 0.9rem;
-                touch-action: manipulation;
-            }
-            #dithr-splash-install[hidden] {
-                display: none;
-            }
-            /* A computer has the button under the game, and little to gain from it */
-            @media not all and (pointer: coarse) {
-                #dithr-splash-install {
-                    display: none;
-                }
             }
             #dithr-selector {
                 position: fixed;
@@ -237,10 +210,6 @@
         <div id="splash">
             <div id="splash-status">loading…</div>
             <div id="progress-bar"><div id="progress-fill"></div></div>
-            <div id="start-prompt">click or press a key to start</div>
-            <button type="button" id="dithr-splash-install" data-dithr-install hidden>
-                Add to home screen
-            </button>
         </div>
         <div id="dithr-selector" hidden>
             <h1>{{{ DITHR_TITLE }}}</h1>
@@ -292,11 +261,9 @@
                 var pct = ((event.detail.loaded / event.detail.total) * 100).toFixed(0);
                 if (fill) fill.style.width = pct + "%";
             });
+            // Only a page that has its game wait for a click gets this
             window.addEventListener("dithr:waiting", function () {
-                var prompt = document.getElementById("start-prompt");
-                if ("ontouchstart" in window) prompt.textContent = "tap to start";
-                prompt.style.display = "block";
-                document.getElementById("progress-fill").style.width = "100%";
+                document.getElementById("splash-status").textContent = "click or tap to start";
             });
             window.addEventListener("dithr:ready", function () {
                 document.getElementById("splash").classList.add("hidden");
