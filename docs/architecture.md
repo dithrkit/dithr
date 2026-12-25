@@ -99,10 +99,13 @@ a console with its own texture.
   Gamepad input goes to the newest program, which is the game while it runs,
   and each new program is handed the pads already connected.
 - **Pacing:** each program steps when its frame is due, by its own
-  `timing.fps` (`sys.setTargetFps`). On the desktop the host runs at the
-  fastest program's rate through `SDL_HINT_MAIN_CALLBACK_RATE`, so a 30 FPS
-  game steps every other frame of a 60 FPS editor. On the web frames follow the
-  display (`requestAnimationFrame`) and programs step when due.
+  `timing.fps` (`sys.setTargetFps`), so a 30 FPS game steps every other frame of
+  a 60 FPS editor. On the desktop one window waits for the display
+  (`dtr_host_update_vsync`): the game's, or else the main one, unless the program
+  has `display.vsync` off. When none waits, as with a hidden window or a driver that
+  doesn't hold the wait, the host runs at the fastest program's rate through
+  `SDL_HINT_MAIN_CALLBACK_RATE`. On the web frames follow the display
+  (`requestAnimationFrame`) and programs step when due.
 - **Pausing the game:** the main program can make the game stand still
   (`dtr_host_pause_game`). The host then runs no frame of it, and holds its
   console (`dtr_console_set_held`): its sound device is paused, and the time
@@ -136,13 +139,15 @@ typedef struct dtr_console {
     dtr_key_state_t *    keys;       // keyboard
     dtr_mouse_state_t *  mouse;      // mouse
     dtr_gamepad_state_t *gamepads;   // gamepads (up to 4)
-    dtr_touch_state_t *  touch;      // touch points and gestures
+    dtr_touch_state_t *  touch;      // touch points
     dtr_input_state_t *  input;      // virtual action map
     dtr_event_bus_t *    events;     // JS event bus
     dtr_cart_t *         cart;       // loaded cart data
     dtr_tween_t          tween;      // managed tweens
     dtr_particles_t *    particles;  // particle pool
+    dtr_usage_t          usage;      // how much of each limit the game uses
     dtr_ui_t *           ui;         // ui layout context
+    dtr_ui_pointer_t     ui_pointer; // which rect holds each mouse button
 
     // timing, flags, dimensions...
 } dtr_console_t;
@@ -197,7 +202,8 @@ All rendering is **software**. The graphics subsystem owns:
 
 - A flat `uint8_t` framebuffer (`fb_width * fb_height`).
 - A 256-entry palette (each entry is `{ r, g, b, a }`).
-- A spritesheet image (a PNG) decoded by SDL3 into an indexed pixel buffer.
+- A sprite sheet, from a PNG (decoded by SDL3) or a `.hex` file, as an indexed
+  pixel buffer.
 - 16 flags for each sprite, as a `uint16_t`.
 - Draw state: current colour, camera offset, clip rectangle, cursor position,
   draw palette (colour remapping), transparency mask, and 4×4 fill pattern.
@@ -227,7 +233,7 @@ colour parameter uses whatever was last set with `gfx.color()`.
 
 ### Framebuffer flip
 
-`dtr_gfx_flip_to` converts the 8-bit indexed framebuffer to RGBA for
+`dtr_gfx_flip_argb_to` converts the 8-bit indexed framebuffer to ARGB for
 texture upload. A 256-entry LUT is built once per frame from the screen
 palette, then applied 8 pixels at a time: one 64-bit load of the framebuffer
 gives 8 indices, each looked up and stored. On the 320×180 (57 600 pixel)
@@ -250,7 +256,7 @@ Input comes in two kinds of state, and the JS namespaces expose both.
 1. **Raw state** — `dtr_key_state_t`, `dtr_mouse_state_t`,
    `dtr_gamepad_state_t` and `dtr_touch_state_t` (`touch.c`) track the current
    and previous frame for `btn` (held) and `btnp` (just pressed) queries.
-   Touch also tracks each finger's position and pressure, and gestures.
+   Touch also tracks each finger's position, movement and pressure.
 2. **Virtual actions** — `dtr_input_state_t` maps named actions (e.g.
    `"jump"`) to up to 8 bindings (keyboard key, gamepad button, gamepad
    axis, mouse button or touch). Bindings are defined in `cart.json` or at
@@ -276,8 +282,10 @@ All sound comes from the synth. `audio.c` opens one SDL playback device
 - **Synth data and music** — `audio.sfx` and `audio.music` in `cart.json` load
   the editor's `sfx.json` and `music.json` (`synth_json.c`) into the synth's
   256 SFX slots and 256 music patterns. The music player in `api/synth_api.c`
-  starts each pattern's SFX on the 4 pattern voices and advances patterns
-  once per frame, from the console's frame time.
+  starts each pattern's SFX on the 4 pattern voices. The voices count samples on
+  the audio thread and start the next pattern on the sample the last one ends; the
+  main thread readies it, once per frame. The console's frame time is the clock only
+  when there is no audio device.
 
 ## Event Bus (`event.h` / `event.c`)
 
@@ -305,8 +313,8 @@ These functions are stateless — they don't touch engine state and return
 
 ## Camera Helpers (`api/cam_api.c`)
 
-Convenience wrappers around `dtr_gfx_camera()` exposed as the `cam` JS
-namespace:
+Convenience wrappers around the `dtr_gfx_camera*` functions exposed as the `cam`
+JS namespace:
 
 - **`cam.set(x, y)`** — set camera position, and where `cam.follow` goes on from.
 - **`cam.get()`** — return `{ x, y }` object.
@@ -351,58 +359,64 @@ in the dev runtime. It is internal: the editor declares its types in
 `packages/editor/src/dev.d.ts`, and it is in neither `dithr.d.ts` nor the API
 reference.
 
-| Call                                 | Does                                                                                                          |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `dev.layer(name?)`                   | Draw into `'ui'` (the default) or `'content'`, each with its own `gfx.font` size; returns which               |
-| `dev.paletteSize()`                  | Colours in the project's palette                                                                              |
-| `dev.palette()`                      | The project's palette, as `0xRRGGBB` numbers                                                                  |
-| `dev.setPalette(colors)`             | Replace the palette with 1 to 256 colours; the sheet keeps its colour numbers                                 |
-| `dev.uiColors(colors)`               | Give the interface layer up to 239 colours besides its 16, numbered from 17                                   |
-| `dev.loadPalette(text)`              | Replace the palette with `palette.hex` text                                                                   |
-| `dev.removeColor(index, repl)`       | Remove a colour: its pixels become `repl`, and the colours above it move down one, sheet too                  |
-| `dev.sheetNewColors()`               | The colours of the PNG sheet last loaded that the palette does not have                                       |
-| `dev.loadSheet(path?)`               | Load the project's sprite sheet again from its file, PNG or hex, or from another one                          |
-| `dev.loadFonts(paths)`               | Replace the fonts with those in the files; returns the paths of the files that could not be loaded            |
-| `dev.setFont(path, text)`            | Give the font of one of those files another text, as it is edited; false if it has an error                   |
-| `dev.builtInFont(size, family)`      | One of dithr's own fonts in the form of a font's file, to start a font from; null if there is none            |
-| `dev.loadMap(path, slot?)`           | Replace the map in a slot (the first) with a project file in the editor's `map.json` format                   |
-| `dev.saveMap(path, slot?, name?)`    | Write the map in a slot to a file, under its own name or another; the tiles stay out of the JS heap           |
-| `dev.mapName(path)`                  | The name in a map file, without loading the map                                                               |
-| `dev.drawMapSmall(layer, …)`         | A part of a layer as `map.draw` draws it, its tiles shrunk: the map view below zoom 1, a layer in one call    |
-| `dev.layerTiles(layer)`              | A layer's tiles as an `Int32Array`, with its width                                                            |
-| `dev.setLayerTiles(layer, tiles, w)` | Put back tiles that `dev.layerTiles` gave                                                                     |
-| `dev.tilesOver(layer, most, slot?)`  | The first cell of a layer whose tile is past a number, and how many are; the tiles stay out of the JS heap    |
-| `dev.removeMap(slot)`                | Take a map out of the project in memory; the ones after it move down a slot                                   |
-| `dev.moveLayer(from, to)`            | Put a layer of the map in use at another place in its stack                                                   |
-| `dev.roomSize()`                     | The room size of the map in use as `{ w, h }` in tiles, zeroes for a map with no rooms                        |
-| `dev.setRoomSize(w, h)`              | Give the map in use a room size; `0, 0` is no rooms                                                           |
-| `dev.playSfx(idx, note, channel?)`   | Play one of the editor's sounds from a note on                                                                |
-| `dev.playPattern(idx)`               | Play one of the editor's music patterns round and round                                                       |
-| `dev.setNames(kind, names)`          | Give the engine, and the game that plays, the names of the sounds (`'sfx'`) or patterns (`'music'`)           |
-| `dev.musicTime()`                    | Seconds into the pattern that the editor's music plays                                                        |
-| `dev.fileChanges(now?)`              | Project files changed on disk since the last call; `now` looks at once                                        |
-| `dev.listFolder(dir?)`               | The files and the folders in one project folder, and nothing below it                                         |
-| `dev.moveFile(from, to)`, `copyFile` | Give a project file another name, or make a second one of it; `false` if `to` is there                        |
-| `dev.makeFolder(path)`               | Make a folder in one that is there                                                                            |
-| `dev.moveFolder(from, to)`           | Put a project folder somewhere else, with all that is in it; `false` if `to` is there                         |
-| `dev.deleteFolder(path)`             | Delete a project folder and all that is in it; a link in it goes, not what it leads to                        |
-| `dev.play()`, `dev.stop()`           | Play the project as the game, or stop it, once the frame ends                                                 |
-| `dev.playing()`, `dev.gameFocused()` | Whether a game plays, and whether it has the keys (`true` gives it them, in its panel)                        |
-| `dev.pause(on?)`, `dev.step()`       | Make the game stand still or go on, and run one frame of it while it stands still                             |
-| `dev.gameStats()`                    | The game's frames over its last second and in all, its rate, and the uncaught error that stopped its code     |
-| `dev.gameFrames(after?)`             | What each of the game's last 64 frames took, after a frame number: update, fixed steps, draw and markers      |
-| `dev.gameMemory()`                   | The memory the game's code holds and the most it may, in bytes                                                |
-| `dev.gameView(x, y, w, h, scale?)`   | Reserve the game's panel; returns where the game is drawn and its zoom                                        |
-| `dev.popOut(out?)`                   | Show the game in its own window or its panel, now and for later games; returns which                          |
-| `dev.gameWindow(rect?)`              | Where the game's window opens, `{ x, y, w, h }` in desktop coordinates, or set it                             |
-| `dev.push(kind)`                     | Copy an edited asset (`'sheet'`, `'flags'`, `'map'`, `'sfx'`, `'music'`, `'palette'`, `'font'`) into the game |
-| `dev.messages()`                     | Console panel messages since the last call, oldest first                                                      |
-| `dev.request(text)`                  | Ask `dithrkit dev` for work only it does, such as an export: one line of JSON; false when nothing was sent    |
-| `dev.replies()`                      | What `dithrkit dev` answered since the last call: lines of JSON, the first one what it can be asked for       |
-| `dev.uiScale(scale?)`                | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use                        |
-| `dev.settings(text?)`                | Read, or write, the editor's personal settings file, the same for every project                               |
-| `dev.settingsPath()`                 | Where that file is, for the settings page to show                                                             |
-| `dev.saveError()`                    | Why the last write of a file failed, asked right after it did                                                 |
+| Call                                        | Does                                                                                                          |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `dev.layer(name?)`                          | Draw into `'ui'` (the default) or `'content'`, each with its own `gfx.font` size; returns which               |
+| `dev.paletteSize()`                         | Colours in the project's palette                                                                              |
+| `dev.palette()`                             | The project's palette, as `0xRRGGBB` numbers                                                                  |
+| `dev.setPalette(colors)`                    | Replace the palette with 1 to 256 colours; the sheet keeps its colour numbers                                 |
+| `dev.uiColors(colors)`                      | Give the interface layer up to 239 colours besides its 16, numbered from 17                                   |
+| `dev.loadPalette(text)`                     | Replace the palette with `palette.hex` text                                                                   |
+| `dev.removeColor(index, repl)`              | Remove a colour: its pixels become `repl`, and the colours above it move down one, sheet too                  |
+| `dev.sheetNewColors()`                      | The colours of the PNG sheet last loaded that the palette does not have                                       |
+| `dev.loadSheet(path?)`                      | Load the project's sprite sheet again from its file, PNG or hex, or from another one                          |
+| `dev.loadFonts(paths)`                      | Replace the fonts with those in the files; returns the paths of the files that could not be loaded            |
+| `dev.setFont(path, text)`                   | Give the font of one of those files another text, as it is edited; false if it has an error                   |
+| `dev.builtInFont(size, family)`             | One of dithr's own fonts in the form of a font's file, to start a font from; null if there is none            |
+| `dev.loadMap(path, slot?)`                  | Replace the map in a slot (the first) with a project file in the editor's `map.json` format                   |
+| `dev.saveMap(path, slot?, name?)`           | Write the map in a slot to a file, under its own name or another; the tiles stay out of the JS heap           |
+| `dev.mapName(path)`                         | The name in a map file, without loading the map                                                               |
+| `dev.drawMapSmall(layer, …)`                | A part of a layer as `map.draw` draws it, its tiles shrunk: the map view below zoom 1, a layer in one call    |
+| `dev.layerTiles(layer)`                     | A layer's tiles as an `Int32Array`, with its width                                                            |
+| `dev.setLayerTiles(layer, tiles, w)`        | Put back tiles that `dev.layerTiles` gave                                                                     |
+| `dev.tilesOver(layer, most, slot?)`         | The first cell of a layer whose tile is past a number, and how many are; the tiles stay out of the JS heap    |
+| `dev.tilesWith(layer, tiles, slot?, most?)` | The cells of a layer that hold one of a list of tiles: how many, and the first ones, 4096 at the most         |
+| `dev.removeMap(slot)`                       | Take a map out of the project in memory; the ones after it move down a slot                                   |
+| `dev.moveLayer(from, to)`                   | Put a layer of the map in use at another place in its stack                                                   |
+| `dev.roomSize(slot?)`                       | The room size of a map, the one in use unless given, as `{ w, h }` in tiles, zeroes for one with no rooms     |
+| `dev.setRoomSize(w, h)`                     | Give the map in use a room size; `0, 0` is no rooms                                                           |
+| `dev.playSfx(idx, note, channel?)`          | Play one of the editor's sounds from a note on                                                                |
+| `dev.playPattern(idx)`                      | Play one of the editor's music patterns round and round                                                       |
+| `dev.setNames(kind, names)`                 | Give the engine, and the game that plays, the names of the sounds (`'sfx'`) or patterns (`'music'`)           |
+| `dev.musicTime()`                           | Seconds into the pattern that the editor's music plays                                                        |
+| `dev.fileChanges(now?)`                     | Project files changed on disk since the last call; `now` looks at once                                        |
+| `dev.listFolder(dir?)`                      | The files and the folders in one project folder, and nothing below it                                         |
+| `dev.moveFile(from, to)`, `copyFile`        | Give a project file another name, or make a second one of it; `false` if `to` is there                        |
+| `dev.makeFolder(path)`                      | Make a folder in one that is there                                                                            |
+| `dev.moveFolder(from, to)`                  | Put a project folder somewhere else, with all that is in it; `false` if `to` is there                         |
+| `dev.deleteFolder(path)`                    | Delete a project folder and all that is in it; a link in it goes, not what it leads to                        |
+| `dev.play()`, `dev.stop()`                  | Play the project as the game, or stop it, once the frame ends                                                 |
+| `dev.playing()`, `dev.gameFocused()`        | Whether a game plays, and whether it has the keys (`true` gives it them, in its panel)                        |
+| `dev.pause(on?)`, `dev.step()`              | Make the game stand still or go on, and run one frame of it while it stands still                             |
+| `dev.gameStats()`                           | The game's frames over its last second and in all, its rate, and the uncaught error that stopped its code     |
+| `dev.gameFrames(after?)`                    | What each of the game's last 64 frames took, after a frame number: update, fixed steps, draw and markers      |
+| `dev.gameMemory()`                          | The memory the game's code holds and the most it may, in bytes                                                |
+| `dev.gameUsage()`                           | What `sys.usage` gives the game, for every name it takes                                                      |
+| `dev.savePicture(path)`                     | Save the game's picture as a PNG for the label of the cartridge, 640×360 at the most                          |
+| `dev.gameView(x, y, w, h, scale?)`          | Reserve the game's panel; returns where the game is drawn and its zoom                                        |
+| `dev.popOut(out?)`                          | Show the game in its own window or its panel, now and for later games; returns which                          |
+| `dev.gameWindow(rect?)`                     | Where the game's window opens, `{ x, y, w, h }` in desktop coordinates, or set it                             |
+| `dev.push(kind)`                            | Copy an edited asset (`'sheet'`, `'flags'`, `'map'`, `'sfx'`, `'music'`, `'palette'`, `'font'`) into the game |
+| `dev.messages()`                            | Console panel messages since the last call, oldest first                                                      |
+| `dev.request(text)`                         | Ask `dithrkit dev` for work only it does, such as an export: one line of JSON; false when nothing was sent    |
+| `dev.replies()`                             | What `dithrkit dev` answered since the last call: lines of JSON, the first one what it can be asked for       |
+| `dev.uiScale(scale?)`                       | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use                        |
+| `dev.settings(text?)`                       | Read, or write, the editor's personal settings file, the same for every project                               |
+| `dev.settingsPath()`                        | Where that file is, for the settings page to show                                                             |
+| `dev.themeFiles()`                          | The themes folder, beside that file, and the theme files in it                                                |
+| `dev.themeFile(file)`                       | A theme file's text                                                                                           |
+| `dev.showThemes()`                          | Open the themes folder in the system's file manager                                                           |
+| `dev.saveError()`                           | Why the last write of a file failed, asked right after it did                                                 |
 
 ### The editor's screen follows the window
 
@@ -477,7 +491,8 @@ the two take about 0.15 ms a frame at 800×450, 0.39 ms at 1280×720 and
 The editor's screen is its shell around the tab shown
 (`packages/editor/src/`):
 
-- **The top bar** (`shell.ts`, 20 pixels), in three parts: the six tabs that
+- **The top bar** (`shell.ts`, 20 pixels): BACK and FORWARD (`way_back.ts`), which
+  go to where you were before a jump, and then three parts: the six tabs that
   edit; GAME, set apart, with RUN beside it, which is STOP while a game plays;
   and at the right undo and redo for the tab shown, SAVE ALL, HELP and
   SETTINGS. SAVE, for the file shown, is at the end of the code tab's row of
@@ -490,8 +505,9 @@ The editor's screen is its shell around the tab shown
 - **The panel** (`panel.ts`): a drawer above the status bar, the same on every
   tab, opened and shut with its button or Ctrl+J and never by itself. The tab
   shown makes room for it: `FOOT_H`, the foot every tab's layout leaves, is
-  the status bar and the open panel (`layout.ts`). It has two pages,
-  PROBLEMS and the console. Its top edge drags (`dividers.ts`), between 54
+  the status bar and the open panel (`layout.ts`). It has five pages:
+  PROBLEMS, the console, PERFORMANCE (`perf_page.ts`), LIMITS (`limits_page.ts`) and
+  USES (`uses_page.ts`). Its top edge drags (`dividers.ts`), between 54
   pixels and what leaves the tab 120; a double click puts it back at 112. (A
   window too short for both gives the tab its 120 first.)
   Whether it is open, its page and its height are kept in
@@ -507,9 +523,12 @@ The editor's screen is its shell around the tab shown
   console's `build` and `types` messages, so a new build or check replaces
   the last one's, after one for each file that `cart.json` names and the
   project does not have (`missingFiles` in `cart_files.ts`, looked at when a
-  file changes). The PROBLEMS page lists each with its place and its text. A
+  file changes). After them come the warnings of `asset_checks.ts`: a tile that is not on
+  the sheet, a pattern that plays an empty sound, a limit of the engine that is nearly
+  used up, and a name in the code that no sound, pattern, map or font has. The PROBLEMS page lists each with its place and its text. A
   press on one, or F8 and Shift+F8 (Alt+Down and Alt+Up) from any tab, shows
-  the code tab with the file open at the line and column.
+  the code tab with the file open at the line and column, or the tab that a problem
+  of an asset is on.
 - **The help** (`help_tour.ts`; F1, Ctrl+?, HELP) is a tour of the tab shown:
   `help_cards.ts` has a card for each of its parts, with the part's rect from
   the tab's layout, and `editui/tour.ts` draws the one it is at. `editui/` is
@@ -535,16 +554,16 @@ The editor's screen is its shell around the tab shown
   [the SFX tab's](editor-redesign/keys-3.png), and
   [a tip with both keys](editor-redesign/keys-4.png).
 - **The GAME tab** (`game.ts`) is where the game plays: a bar with PAUSE, STEP,
-  RESTART, the scale, the game's frames a second and POP OUT, and the
-  rest of the tab for the game. When no game shows there, the room says why
+  RESTART, the scale, the game's frames a second (a press opens PERFORMANCE), SET
+  LABEL (`label_art.ts`, the picture on the cartridge) and POP OUT, and the rest of the tab for the game. When no game shows there, the room says why
   (`gameState`), with one button: nothing plays (RUN);
   [the code is being built](editor-redesign/play-build.png) (STOP on the top
   bar gives that up); the last F5 found errors in the build and played nothing, so
   that the build before it is not taken for this one (the first error with a
   link to its place, and SHOW PROBLEMS); or the game's code threw (the error, a
   link to the place its stack names first, RESTART, and SHOW CONSOLE). The
-  tab's label carries a green mark while the game plays and a red one for the
-  last two.
+  tab's label carries a green mark while the game plays, one in the colour of a warning
+  while it is paused, and a red one for the last two.
 - **A tab with nothing to show** says so with `uikit.emptyState`: a line, and at
   most the one button that mends it. They are
   [no file open](editor-redesign/empty-code.png),
@@ -561,8 +580,12 @@ The editor's screen is its shell around the tab shown
   how it went (`saveEnded`). It is forgotten once the file is saved or has no
   edits left (`watchFailed` in `save.ts`); what could not be saved counts as
   edited, so that it is kept and tried again.
-- **The code tab** (`layout.ts`'s `codeShell`) is a left column, then the
-  open files' tabs over the code. The column (`side.ts`) is two panes with
+- **GO TO** (`goto_pop.ts`, Ctrl+P) finds a thing of the project by its name, from any
+  tab, and goes to it.
+- **The code tab** (`layout.ts`'s `codeShell`) is a left column, the open files'
+  tabs over the code, and at the right API HELP (`api_pane.ts`), which tells about the
+  function the caret is on. `complete_list.ts` offers the names that go on from the one
+  being typed, and `call_hint.ts` shows the arguments of the call the caret is in. The left column (`side.ts`) is two panes with
   one head, FILES and SEARCH as tabs in it (`st.sideTab`); it is as wide as
   the pane it shows, and folds away to a strip (`st.sideShut`, Ctrl+B, kept
   with the project's personal settings). The FILES pane (`files_pane.ts`) is the
@@ -617,6 +640,11 @@ The editor's screen is its shell around the tab shown
   (`code_marks.ts`, drawn by `draw.ts`). A build names a place in the file as it
   was saved: the marks start there and are moved with each edit by `mark_text.ts`,
   which knows nothing of the editor and is tested by `tests/js/test_mark_text.js`.
+- **The FONT tab** (`font_layout.ts`) has FONTS over FONT at the left, then the tools and the
+  canvas (`font_view.ts`), LETTERS over LETTER at the right, and TRY IT and IN YOUR GAME along
+  the foot. `font_panes.ts` draws the panes and gives back what a press asks for;
+  `font_editor.ts` has the mouse and the keys, and does what the panes ask. `font_data.ts` has the
+  project's fonts, their undo history and their files, and `fonts.ts` what can be done to a letter.
 - **The sprite tab** is panes: PALETTE, the tool rail, the CANVAS, SHEET over SPRITE, and
   ANIMATION and PREVIEW along the foot. `sprite_layout.ts` has their rects,
   and what gives way when the panel is dragged up over them: the animation
@@ -760,10 +788,10 @@ one before, tells the editor. It does not wait when no build was ever heard of,
 and for 3 seconds at most, as the file may be one that no build reads. A code
 file that cannot be saved, or has to be asked about, plays nothing.
 Before the game's code first runs, the host also copies the editor's palette,
-sheet, flags, maps, sound effects and music over them (`DTR_HOST_GAME_ASSETS`), which covers an
+sheet, flags, maps, fonts, sound effects and music over them (`DTR_HOST_GAME_ASSETS`), which covers an
 asset the editor has not saved because it is asking about a change on disk.
 It does so again whenever the game reloads its assets from disk: when it
-restarts. Under the editor the game's file watcher reloads code
+restarts, or calls `cart.reloadAssets`. Under the editor the game's file watcher reloads code
 only (`watch_assets` is off): the editor reloads assets changed on disk and
 pushes them, as an asset reload would stop the game's sounds on every save.
 
@@ -816,19 +844,20 @@ dropped.
 
 ### The console
 
-On the panel's CONSOLE page, the editor lists messages from four sources in
+On the panel's CONSOLE page, the editor lists messages from five sources in
 one scrolling list (`packages/editor/src/console_panel.ts`). A message that
 names a place ends in it, as a link that opens the file there:
 
-| Source  | What                                                                                    | From                                                   |
-| ------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `game`  | The game's `sys.log`, `sys.warn`, `sys.error` and uncaught errors                       | `sys_api.c`, `dtr_runtime_capture_exception`           |
-| `dev`   | Notes on the game: started, stopped, code reloaded or not, a window call ignored        | `host.c`, `console.c` (`dtr_host_note`)                |
-| `build` | esbuild's errors and warnings                                                           | `dithrkit dev`, from esbuild's log                     |
-| `types` | Type errors from the project's TypeScript compiler (`tsc --noEmit --watch`), or why off | `dithrkit dev`, which runs the compiler in the project |
+| Source   | What                                                                                    | From                                                   |
+| -------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `game`   | The game's `sys.log`, `sys.warn`, `sys.error` and uncaught errors                       | `sys_api.c`, `dtr_runtime_capture_exception`           |
+| `dev`    | Notes on the game: started, stopped, code reloaded or not, a window call ignored        | `host.c`, `console.c` (`dtr_host_note`)                |
+| `build`  | esbuild's errors and warnings                                                           | `dithrkit dev`, from esbuild's log                     |
+| `types`  | Type errors from the project's TypeScript compiler (`tsc --noEmit --watch`), or why off | `dithrkit dev`, which runs the compiler in the project |
+| `editor` | What the editor's status bar said                                                       | `console_panel.ts`; the runtime never sends one        |
 
-The host keeps the messages in a log (`dtr_dev_log_t`, `src/dev_msg.h`) of
-256, dropping the oldest with a note when the editor falls behind, and the
+The host keeps the messages in a log (`dtr_dev_log_t`, `src/dev_msg.h`) of 256. When the editor falls behind, the oldest that the game or the host sent goes, with a
+note, so that the results of a build stay whole. The
 editor takes them each frame with `dev.messages()`. Only the game's own logs go
 there, and only when the main program is the editor.
 
@@ -870,16 +899,17 @@ game reloads it. Undo stays in memory for the session.
 The editor keeps its settings in three places (`packages/editor/src/settings.ts`).
 Its settings page (Ctrl+,, `settings_screen.ts`) has the whole window: while it
 is open neither the tab nor the shell is drawn, and only a question lies over
-it. It is a list of groups with a pane each, and says beside each setting whom
-it is for and at its foot which file that is. It writes the shared ones into
+it. It has two pages. EDITOR is a list of groups with a pane each, and says beside each
+setting whom it is for and at its foot which file that is. CART (`cart_page.ts`) is a form
+for what `cart.json` says of the game, with EXPORT (`cart_export.ts`). Both write into
 `cart.json` with a text edit that leaves the rest of the file as it was
 (`json_edit.ts`):
 
-| Whose                   | Settings                                                                                                                                                                                                                                                                                                                                                                                                                             | Where                                                                                                                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Personal, per project   | Last tab, what was chosen on each tab (the sprite, the map and its layer, the sound, the SFX brush, the pattern), the sheet's zoom, the map's zoom, the tiles painted with lately, the size of the palette's swatches, the animation folded away, the panel, the game's scale, its own window, the FILES pane's open folders, the code tab's and the map tab's column and the Music tab's SONG folded away, the side columns' widths | `.dithr/editor.json` in the project                                                                                                                                                        |
-| Personal, everywhere    | UI scale, the code's text size                                                                                                                                                                                                                                                                                                                                                                                                       | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
-| Shared with the project | Indent                                                                                                                                                                                                                                                                                                                                                                                                                               | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
+| Whose                   | Settings                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Where                                                                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Personal, per project   | Last tab, what was chosen on each tab (the sprite, the map and its layer, the sound, the SFX brush, the pattern), the sheet's zoom, the map's zoom, the tiles painted with lately, the size of the palette's swatches, the animation folded away, the panel, the game's scale, its own window, the FILES pane's open folders, the code tab's and the map tab's column and the Music tab's SONG folded away, the side columns' widths, API HELP and OUTLINE folded away, the FONT tab's text to try and its scale, where the game's window was | `.dithr/editor.json` in the project                                                                                                                                                        |
+| Personal, everywhere    | UI scale, the theme, the code's text size                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
+| Shared with the project | Indent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
 
 When the main program is the editor, the host creates the project's `.dithr/`
 folder, where the editor keeps its own settings for the project, and watches the project folder
@@ -1059,7 +1089,8 @@ the engine: [the first set](editor-redesign/uikit-1.png) with a tip open,
 
 In the dev runtime (`dithr-dev`, or any `DEV_BUILD`), the engine polls the cart
 folder for changes every 200 ms, skipping `node_modules`. A changed `.js` file
-reloads the code; a changed `.hex`, `.png` or `.json` file reloads the assets.
+reloads the code; a changed `.hex`, `.png` or `.json` file other than `cart.json`
+reloads the assets. Either waits until 300 ms after the change was seen.
 TypeScript is not watched: `dithrkit dev` rebuilds it into the `.js` the cart
 runs. When a code change is detected (or the user presses **F5**),
 `dtr_console_reload()` executes a 10-step process:
@@ -1086,10 +1117,13 @@ via the dev server's SSE-based hot-reload system.
 
 A cart is a `cart.json` file that describes the game:
 
-- **Metadata** — title, author, version.
-- **Display** — framebuffer dimensions, window scale.
-- **Sprites** — path to spritesheet PNG, tile dimensions.
-- **Audio** — channel count.
+- **Metadata** — title, author, version, description, id.
+- **Display** — the size of the screen and of the window, fullscreen, vsync, scale mode, the
+  palette's file.
+- **Timing and runtime** — the frame rates, and the limits of the code's memory.
+- **Sprites** — the files of the sprite sheet (PNG or hex) and its flags, tile dimensions.
+- **Audio** — on or off, and the files of the sounds and the music.
+- **Fonts** — the cart's own.
 - **Input** — default action-to-binding mappings.
 - **Maps** — `map.json` files from the editor.
 - **Code** — path to the main JS file.
@@ -1101,7 +1135,8 @@ See [cart-format.md](cart-format.md) for the full schema.
 Every file a cart names or reads goes through `dtr_cart_fs_load`: the sprite
 sheet, palette, maps, sound, code (at start and on hot reload), imported
 modules and `sys.readFile`. `sys.writeFile` and the other file calls join
-their paths with `dtr_cart_fs_resolve`. So there is one path rule and one
+their paths with `dtr_cart_fs_resolve_for`, which also refuses links and, for a
+game, writes to the files that make up its project. So there is one path rule and one
 size limit, with no second copy to drift:
 
 - A path is relative to the cart's folder, or for its code to `code_dir`
@@ -1134,8 +1169,9 @@ is a cart to read from.
 
 ## Memory Management
 
-All allocations go through `DTR_MALLOC`, `DTR_CALLOC`, `DTR_REALLOC`, and
-`DTR_FREE`. These macros are defined in two layers:
+The engine allocates with `DTR_MALLOC`, `DTR_CALLOC`, `DTR_REALLOC`, and
+`DTR_FREE`. What SDL frees, or is freed with `SDL_free` as SDL's own data is, comes from
+SDL's functions. These macros are defined in two layers:
 
 - **`console_defs.h`** — maps them to standard C `malloc`/`free`. This header
   is SDL-free and can be included by modules that don't need SDL (e.g.
@@ -1154,6 +1190,7 @@ src/
 ├── main.c              SDL_MAIN_USE_CALLBACKS entry point
 ├── console_defs.h      SDL-free constants, forward types, stdlib memory macros
 ├── host.c/h            The window: presentation, window events, restart
+├── panel.c/h           The physical pixels of the display a window is on
 ├── dev_msg.c/h         Console panel messages: parser, log, stdin reader (dev runtime)
 ├── dev_watch.c/h       Project files changed on disk, for the editor (dev runtime)
 ├── console.c/h         One running cart: create/event/iterate/destroy
@@ -1172,9 +1209,10 @@ src/
 ├── event.c/h           Event bus
 ├── mouse.c/h           Mouse state
 ├── gamepad.c/h         Gamepad state (up to 4)
-├── touch.c/h           Touch points and gestures
+├── touch.c/h           Touch points
 ├── tween.c/h           Managed tweens and standalone easing
 ├── particles.c/h       Fixed-pool particle system
+├── usage.c/h           How much of each limit a game uses (sys.usage)
 ├── ui.c/h              ui layout helpers: rect splitting, stacking, groups
 ├── ui_flex.c/h         Flexbox-style layout solver (no SDL)
 ├── ui_pointer.c/h      Pointer presses with capture

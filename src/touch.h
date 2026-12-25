@@ -1,6 +1,6 @@
 /**
  * \file            touch.h
- * \brief           Touch state — multi-finger position, pressure, gestures
+ * \brief           Touch state — multi-finger position, movement, pressure
  */
 
 #ifndef DTR_TOUCH_H
