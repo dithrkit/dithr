@@ -89,7 +89,7 @@ test("each cart has a page that plays only it, and leads back to the list", (t) 
         "other.dithr": '{"title":"Other"}',
     });
     fs.writeFileSync(
-        path.join(dir, "carts", "other-icon.png"),
+        path.join(dir, "carts", "other.icon.png"),
         picture(16, 16, Array(256).fill("00ff00")),
     );
     generateSite(dir);

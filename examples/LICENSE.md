@@ -22,8 +22,8 @@ this table. Those are under the
 
 Gravebell's `sfx.json` and `music.json` are not in the table: they are under the MIT License.
 
-The pictures that this repository shows of the art in the table, those in `docs/ritekeeper/` and
-`docs/gravebell/art/`, are under the same license as the art.
+The pictures that this repository shows of the art in the table, those in `docs/ritekeeper/`,
+`docs/gravebell/art/` and `docs/web-install/`, are under the same license as the art.
 
 You may share and change the files in the table if you give credit, link to the license and say
 what you changed. You may not use them commercially: you may not sell them, or a game that has

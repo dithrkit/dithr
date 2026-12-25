@@ -110,3 +110,30 @@ test("tags go at the end of a page's head, safe to have any title", () => {
     assert.equal(withHeadTags("<canvas>", ["<meta />"]), null);
     assert.ok(hasManifest("<link href=a.json rel=manifest>"));
 });
+
+test("a page's own icon, description and preview stay the only ones", () => {
+    const tags = [
+        ...appTags({ title: "Game" }),
+        ...previewTags({ title: "Game", description: "Fun" }),
+    ];
+    const added = (head) => {
+        const html = withHeadTags(`<head>${head}</head>`, tags);
+        return html.slice(`<head>${head}`.length);
+    };
+    assert.match(added(""), /rel="icon"[^]*name="description"[^]*og:title[^]*twitter:card/);
+    for (const icon of [
+        '<link rel="icon" href="a.ico">',
+        "<link href=a.ico rel='shortcut icon'>",
+    ]) {
+        assert.doesNotMatch(added(icon), /rel="icon"/);
+        assert.match(added(icon), /rel="apple-touch-icon"/);
+    }
+    // An iPhone's icon is not the tab's
+    assert.match(added('<link rel="apple-touch-icon" href="a.png">'), /rel="icon"/);
+    const described = added('<meta name="description" content="Mine">');
+    assert.doesNotMatch(described, /name="description"/);
+    assert.match(described, /og:description/);
+    const previewed = added('<meta property="og:image" content="https://a.example/b.png">');
+    assert.doesNotMatch(previewed, /og:|twitter:/);
+    assert.match(previewed, /name="description"/);
+});

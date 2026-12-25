@@ -296,12 +296,12 @@ function exportWeb({ root, cart, code, log, warn }, out, shownOut, shellOverride
     try {
         const shellPath = resolveShellPath(path.join(root, "cart.json"), cart, shellOverride);
         html = renderShell(shellPath, cart.title, scripts);
-        app = appFiles(cart, readIcon(root, cart));
+        // A page with a manifest of its own says itself what it is, and its files stay
+        app = hasManifest(html) ? [] : appFiles(cart, readIcon(root, cart));
     } catch (error) {
         throw asExportError(error);
     }
-    // A page with a manifest of its own says itself what it is
-    if (!hasManifest(html)) {
+    if (app.length > 0) {
         const description = typeof cart.description === "string" ? cart.description : "";
         const named = { title: title || "dithr", description };
         const tagged = withHeadTags(html, [...appTags(named), ...previewTags(named)]);

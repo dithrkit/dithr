@@ -278,6 +278,36 @@ test("the page's button installs the game, and is there only when that can be", 
     await expect(inToolbar).toBeVisible();
     await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
     await expect(inToolbar).toBeHidden();
+
+    // A page with no such button leaves the offer to the browser
+    await page.evaluate(() => {
+        for (const button of document.querySelectorAll("[data-dithr-install]")) button.remove();
+    });
+    expect(await page.evaluate(() => window.offer())).toBe(false);
+});
+
+test("a game that a computer installs while it runs fills its new window", async ({ page }) => {
+    // The page's window becomes an app's, and a tab again, as Chrome does it: without a reload
+    await page.addInitScript(() => {
+        const real = window.matchMedia.bind(window);
+        const own = Object.assign(new EventTarget(), { matches: false });
+        window.matchMedia = (query) => (query === "(display-mode: standalone)" ? own : real(query));
+        window.moveToApp = (matches) => {
+            own.matches = matches;
+            own.dispatchEvent(Object.assign(new Event("change"), { matches }));
+        };
+    });
+    await page.goto(`${BASE_URL}/expand/`, { waitUntil: "load" });
+    await start(page);
+    const toolbar = page.locator("#dithr-toolbar");
+    await expect(toolbar).toBeVisible();
+    await page.evaluate(() => window.moveToApp(true));
+    await expect(toolbar).toBeHidden();
+    expect(await page.evaluate(() => window.DithrWeb.isInstalled())).toBe(true);
+    const width = () => page.evaluate(() => document.getElementById("canvas").clientWidth);
+    await expect.poll(width).toBe(page.viewportSize().width);
+    await page.evaluate(() => window.moveToApp(false));
+    await expect(toolbar).toBeVisible();
 });
 
 /** A page as an iPhone has it, as far as the player can tell */
@@ -304,6 +334,13 @@ test("on an iPhone the button says how, without starting the game", async ({ bro
     const hint = page.locator("#dithr-install-hint");
     await expect(hint).toContainText("Add to Home Screen");
     await hint.locator("button").tap();
+    await expect(hint).toBeHidden();
+    // Nor does a key while the hint is open, wherever the focus is, and Escape closes it
+    await page.locator("#dithr-splash-install").tap();
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press("a");
+    await expect(hint).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(hint).toBeHidden();
     expect(await page.evaluate(() => window.__dithrWaitingForStart)).toBe(true);
     expect(await page.evaluate(() => window.DithrWeb.isInstalled())).toBe(false);
@@ -342,6 +379,8 @@ test("an installed game has the whole screen, but keeps its way back to a list",
     await choose(page, "Expand");
     await expect(toolbar).toBeVisible();
     await expect(page.locator("[data-dithr-back]")).toBeVisible();
+    // That window has no Share menu either, to install the game by
+    await expect(page.locator("#dithr-toolbar [data-dithr-install]")).toBeHidden();
     await context.close();
 });
 

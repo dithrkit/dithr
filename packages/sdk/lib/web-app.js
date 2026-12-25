@@ -183,7 +183,24 @@ function hasManifest(html) {
 }
 
 /**
- * Put tags at the end of a page's head.
+ * Those of the tags that a page has none of, so that an author's own icon or preview stays
+ * the only one. Its preview is taken as a whole: a title of ours beside its picture would
+ * be half of each.
+ */
+function missingTags(html, tags) {
+    const has = (attribute, value) =>
+        new RegExp(`<(?:link|meta)\\b[^>]*\\b${attribute}=(["']?)${value}`, "i").test(html);
+    const previewed = has("(?:property|name)", "(?:og|twitter):");
+    return tags.filter((tag) => {
+        const [, attribute, value] = /\b(rel|name|property)="([^"]+)"/.exec(tag);
+        if (/^(?:og|twitter):/.test(value)) return !previewed;
+        if (value === "icon") return !has("rel", "(?:shortcut )?icon\\b");
+        return !has(attribute, `${value}(?![\\w:-])`);
+    });
+}
+
+/**
+ * Put those of the tags that a page doesn't have at the end of its head.
  *
  * @param {string} html
  * @param {string[]} tags
@@ -192,7 +209,9 @@ function hasManifest(html) {
 function withHeadTags(html, tags) {
     const end = /[ \t]*<\/head\s*>/i.exec(html);
     if (!end) return null;
-    const lines = tags.map((tag) => `        ${tag}\n`).join("");
+    const lines = missingTags(html, tags)
+        .map((tag) => `        ${tag}\n`)
+        .join("");
     return html.slice(0, end.index) + lines + html.slice(end.index);
 }
 

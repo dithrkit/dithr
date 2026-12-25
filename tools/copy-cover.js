@@ -29,7 +29,7 @@ function copyCover(cartDir, cartsDir) {
     const stem = path.parse(cartFileName(cart.title)).name;
     const copies = [
         [labelFile(cartDir, cart), `${stem}.png`],
-        [iconFile(cartDir, cart), `${stem}-icon.png`],
+        [iconFile(cartDir, cart), `${stem}.icon.png`],
     ].filter(([file]) => file !== null);
     return copies.map(([file, name]) => {
         const out = path.join(cartsDir, name);

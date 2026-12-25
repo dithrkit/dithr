@@ -24,6 +24,8 @@
 
     var SCALE_MODES = ["integer", "letterbox", "stretch", "overscan", "expand"];
     var DEFAULT_WINDOW_SCALE = 3;
+    /** How wide the toolbar is with everything it can hold in one row, in CSS pixels */
+    var TOOLBAR_ROW = 430;
 
     function webConfig() {
         var config = root.__dithrWebConfig || {};
@@ -62,21 +64,24 @@
     }
 
     /**
-     * Whether the game was opened as an app, from the home screen or as a program, where the
-     * browser shows none of its own controls. Only its own page counts: one reached by a link
-     * from another page of the site, such as its list of carts, keeps the toolbar, as nothing
-     * else there leads back. Asked once, as the page loads: a page that goes fullscreen later
-     * also matches "display-mode: fullscreen".
+     * Whether the page is in a window of its own, from a home screen or as a program, where
+     * the browser shows none of its controls. Asked as the page loads: a page that goes
+     * fullscreen later also matches "display-mode: fullscreen".
+     */
+    var appWindow =
+        !isEmbedded() &&
+        (Boolean(root.navigator && root.navigator.standalone) ||
+            mediaMatches("(display-mode: standalone)") ||
+            (isTouchScreen() && mediaMatches("(display-mode: fullscreen)")));
+
+    /**
+     * Whether that window is the game's. One reached by a link from another page of the site,
+     * such as its list of carts, keeps the toolbar, as nothing else there leads back.
      */
     var installed = (function () {
         var origin = root.location && root.location.origin;
-        if (isEmbedded()) return false;
-        if (origin && (document.referrer || "").indexOf(origin + "/") === 0) return false;
-        return (
-            Boolean(root.navigator && root.navigator.standalone) ||
-            mediaMatches("(display-mode: standalone)") ||
-            (isTouchScreen() && mediaMatches("(display-mode: fullscreen)"))
-        );
+        var linked = origin && (document.referrer || "").indexOf(origin + "/") === 0;
+        return appWindow && !linked;
     })();
 
     function isInstalled() {
@@ -163,7 +168,8 @@
             else toolbar.style.setProperty("display", "none", "important");
         }
         var viewport = root.visualViewport || root;
-        var boxWidth = viewport.width || root.innerWidth;
+        var pageWidth = viewport.width || root.innerWidth;
+        var boxWidth = pageWidth;
         var boxHeight =
             (viewport.height || root.innerHeight) - (toolbar ? toolbar.offsetHeight : 0);
 
@@ -199,7 +205,12 @@
         });
         document.documentElement.style.setProperty("--dithr-canvas-width", size.width + "px");
         document.documentElement.style.setProperty("--dithr-canvas-height", size.height + "px");
-        if (toolbar) toolbar.style.setProperty("width", size.width + "px", "important");
+        if (toolbar) {
+            // As wide as the game, or as its buttons need where the page has the room: in a
+            // second row they would take height from the game, and make it narrower still
+            var barWidth = Math.max(size.width, Math.min(pageWidth, TOOLBAR_ROW));
+            toolbar.style.setProperty("width", barWidth + "px", "important");
+        }
         var sizeKey = size.width + "x" + size.height + (root.__dithrReady ? "r" : "");
         if (sizeKey !== fittedSize) {
             fittedSize = sizeKey;
@@ -211,7 +222,6 @@
                 });
             }
         }
-        var pageWidth = viewport.width || root.innerWidth;
         var pageHeight = viewport.height || root.innerHeight;
         document.documentElement.style.setProperty("--dithr-viewport-width", pageWidth + "px");
         document.documentElement.style.setProperty("--dithr-viewport-height", pageHeight + "px");
@@ -404,6 +414,15 @@
         return isFullscreen() ? exitFullscreen() : enterFullscreen();
     }
 
+    // A computer's browser moves the page it installs to a window of its own, as it is
+    function followWindow(event) {
+        if (isFullscreen() || isEmbedded() || event.matches === appWindow) return;
+        appWindow = event.matches;
+        installed = appWindow;
+        if (root.__dithrReady) setImmersiveLayout(installed);
+        updateInstall();
+    }
+
     // --- Installing: a button for it, where the browser lets a page offer that ---
 
     var installPrompt = null;
@@ -419,7 +438,7 @@
     }
 
     function canInstall() {
-        if (installed || isEmbedded()) return false;
+        if (appWindow || isEmbedded()) return false;
         if (installPrompt) return true;
         return isAppleTouch() && Boolean(document.querySelector('link[rel="manifest"]'));
     }
@@ -433,6 +452,15 @@
             },
         );
         fitSoon();
+    }
+
+    function installHintOpen() {
+        var hint = document.getElementById("dithr-install-hint");
+        return Boolean(hint) && hint.style.display !== "none";
+    }
+
+    function closeInstallHint() {
+        document.getElementById("dithr-install-hint").style.display = "none";
     }
 
     /** How to install the game on an iPhone, where the player has to do it. */
@@ -469,8 +497,9 @@
             close.style.cssText =
                 "display: block; width: 100%; padding: 10px; border: 1px solid #555;" +
                 " border-radius: 6px; background: #2c2c2c; color: #eee; font: inherit;";
-            close.addEventListener("click", function () {
-                hint.style.display = "none";
+            close.addEventListener("click", closeInstallHint);
+            document.addEventListener("keydown", function (event) {
+                if (event.key === "Escape" && installHintOpen()) closeInstallHint();
             });
             box.appendChild(close);
             hint.appendChild(box);
@@ -494,7 +523,8 @@
     }
 
     root.addEventListener("beforeinstallprompt", function (event) {
-        // Offered by the page's own button rather than by a bar over the game
+        // Offered by the page's own button rather than by a bar over the game, if it has one
+        if (!document.querySelector("[data-dithr-install]")) return;
         event.preventDefault();
         installPrompt = event;
         updateInstall();
@@ -607,13 +637,8 @@
         return new Promise(function (resolve) {
             function start(event) {
                 var target = event.target;
-                if (
-                    target &&
-                    target.closest &&
-                    target.closest("[data-dithr-install], #dithr-install-hint")
-                ) {
-                    return;
-                }
+                if (installHintOpen()) return;
+                if (target && target.closest && target.closest("[data-dithr-install]")) return;
                 document.removeEventListener("click", start, true);
                 document.removeEventListener("keydown", start, true);
                 root.__dithrWaitingForStart = false;
@@ -778,6 +803,10 @@
         },
         true,
     );
+    var ownWindow = root.matchMedia && root.matchMedia("(display-mode: standalone)");
+    if (ownWindow && ownWindow.addEventListener) {
+        ownWindow.addEventListener("change", followWindow);
+    }
     root.addEventListener("resize", fitCanvas);
     root.addEventListener("orientationchange", fitSoon);
     root.addEventListener("dithr:ready", function () {

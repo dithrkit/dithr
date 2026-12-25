@@ -30,9 +30,9 @@ test("a cover gets the name of the cart file it belongs to", (t) => {
     fs.writeFileSync(path.join(dir, "i.png"), "an icon");
     assert.deepEqual(copyCover(dir, out), [
         path.join(out, "my-game.png"),
-        path.join(out, "my-game-icon.png"),
+        path.join(out, "my-game.icon.png"),
     ]);
-    assert.equal(fs.readFileSync(path.join(out, "my-game-icon.png"), "utf-8"), "an icon");
+    assert.equal(fs.readFileSync(path.join(out, "my-game.icon.png"), "utf-8"), "an icon");
     assert.equal(cartFileName("My Game!"), "my-game.dithr");
     assert.equal(fs.readFileSync(path.join(out, "my-game.png"), "utf-8"), "a picture");
 });

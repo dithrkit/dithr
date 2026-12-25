@@ -10,7 +10,7 @@
  * <siteDir> holds the cart-free player (dithr.js, dithr.wasm) and carts/*.dithr. A
  * picture beside a cart, with its name and .png, is its cover in the list and in a
  * preview of a link to its page, which needs [siteUrl], where the site will be. One with
- * its name and -icon.png is its icon on a phone's home screen.
+ * its name and .icon.png is its icon on a phone's home screen.
  * Writes index.html, dithr-web.js, NOTICES.txt, the logo and the icons beside them, and
  * a folder for each cart.
  */
@@ -144,7 +144,7 @@ function writeCartPage(siteDir, { cart, json }, siteUrl) {
         image = { url: new URL("preview.png", url).href, width, height };
     }
 
-    const iconPath = path.join(siteDir, "carts", `${path.basename(dir)}-icon.png`);
+    const iconPath = path.join(siteDir, "carts", `${path.basename(dir)}.icon.png`);
     const icon = fs.existsSync(iconPath)
         ? decodeIcon(fs.readFileSync(iconPath), path.basename(iconPath))
         : null;

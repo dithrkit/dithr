@@ -392,6 +392,21 @@ test("export --web writes a player page that lists the one cart file beside it",
         assert.equal(/no <\/head>/.test(own.stderr), warned, head);
     }
 
+    // ... and then an export leaves its files alone, whatever they are called
+    fs.writeFileSync(
+        path.join(dir, "shell.html"),
+        `<head><link rel="manifest" href="manifest.json"></head>${canvas}`,
+    );
+    for (const name of ["manifest.json", "icon-192.png"]) {
+        fs.writeFileSync(path.join(out, name), "mine");
+    }
+    const kept = runExport(dir, "--web", "--web-shell", "shell.html");
+    assert.equal(kept.status, 0, kept.stderr);
+    assert.doesNotMatch(kept.stdout, /manifest\.json|icon-192/);
+    for (const name of ["manifest.json", "icon-192.png"]) {
+        assert.equal(fs.readFileSync(path.join(out, name), "utf-8"), "mine");
+    }
+
     // An icon that can't be used stops the export before anything is written
     fs.rmSync(out, { recursive: true });
     fs.writeFileSync(path.join(dir, "icon.png"), encodePng(20, 16, Buffer.alloc(20 * 16 * 4)));
