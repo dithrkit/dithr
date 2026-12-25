@@ -17,6 +17,13 @@
 - **`dithrkit serve` answers for a folder inside the export** with the `index.html` in it, as web
   hosts do.
 
+### Fixed
+
+- **The window, the sound and the input are SDL 3.4.22,** where they were 3.4.20. It knows more
+  gamepads by their buttons, among them the 8BitDo Micro and SNES30, the GameSir G7 Pro and the
+  Flydigi Vader 5S Pro. On a Mac it keeps a game running while its window is moved, and sees keys
+  such as Shift that were held down before the window had the keyboard.
+
 ## 0.16.0
 
 ### Migrating from 0.15
