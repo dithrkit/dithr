@@ -343,6 +343,7 @@ test("export --web writes a player page that lists the one cart file beside it",
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(fs.readdirSync(out).sort(), [
         "NOTICES.txt",
+        "dithr-sw.js",
         "dithr-web.js",
         "dithr.js",
         "dithr.wasm",
@@ -365,6 +366,7 @@ test("export --web writes a player page that lists the one cart file beside it",
     assert.deepEqual(JSON.parse(config[1]).carts, [
         { url: "web-script-game.dithr", title: "Web </script> Game" },
     ]);
+    assert.equal(JSON.parse(config[1]).offline, "dithr-sw.js");
     // The helper loads before the runtime, so its hook is in place in time
     assert.ok(html.indexOf("dithr-web.js") < html.indexOf('src="dithr.js"'));
     const cart = readCart(dir, path.join("web", "web-script-game.dithr"));

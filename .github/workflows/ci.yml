@@ -791,7 +791,7 @@ jobs:
               working-directory: tests/wasm-browser
               env:
                   DTR_WASM_PLAYER_DIR: ${{ github.workspace }}/build/wasm-player
-              run: npx playwright test selector.spec.js
+              run: npx playwright test selector.spec.js offline.spec.js
 
             - name: Download touch browser build
               uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
