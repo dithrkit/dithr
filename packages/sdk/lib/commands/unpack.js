@@ -165,8 +165,15 @@ for (const entry of entries) {
 function rootFileAllowed(name, base) {
     if (base === "cart.json" || base === "tsconfig.json" || ROOT_DOCS.test(base)) return true;
     if (ROOT_DATA.has(path.extname(base))) return true;
-    // Code at the root only when cart.json names it as the cart's code
+    // Code at the root only when cart.json names it as the cart's code, and a page
+    // when it names it for web exports
+    if (path.extname(base) === ".html") return isNamed(name, cart.web?.shell);
     return name === cart.code && path.extname(base) === ".js";
+}
+
+/** Whether a value of cart.json names this file, with either separator, or "./" before it */
+function isNamed(name, value) {
+    return typeof value === "string" && path.posix.normalize(value.replaceAll("\\", "/")) === name;
 }
 
 let outStat = null;

@@ -107,6 +107,15 @@ test("runtimeFiles includes files referenced from cart.json outside assets/", (t
     ]);
 });
 
+test("runtimeFiles does not take $schema for a file of the game's", (t) => {
+    const { dir } = makeCart(
+        t,
+        { $schema: "./tools/cart.schema.json", code: "main.js" },
+        { "main.js": "game", "tools/cart.schema.json": "{}" },
+    );
+    assert.deepEqual(runtimeFiles(dir), ["cart.json", "main.js"]);
+});
+
 test("runtimeFiles ignores references outside the cart and symlinks", (t) => {
     const { root, dir } = makeCart(
         t,

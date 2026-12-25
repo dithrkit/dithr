@@ -201,6 +201,34 @@ test("cartFileList holds the runtime files, and with source the source and packa
     ]);
 });
 
+test("cartFileList holds the page that web.shell names, with source alone", (t) => {
+    const listed = (shell, options) => {
+        const dir = makeProject(t, {
+            "cart.json": JSON.stringify({ code: "main.js", web: { shell } }),
+            "main.js": "game",
+            "web/shell.html": "<canvas id=canvas>",
+            "web/other.html": "another page",
+            "build/shell.html": "never in a cart",
+        });
+        return cartFileList(dir, options).filter((rel) => rel.endsWith(".html"));
+    };
+    assert.deepEqual(listed("web/shell.html"), []);
+    assert.deepEqual(listed("web/shell.html", { source: true }), ["web/shell.html"]);
+    assert.deepEqual(listed("web\\shell.html", { source: true }), ["web/shell.html"]);
+    // One that is not there, is spelt in another way, is outside, can't be in a cart, or is no name
+    for (const shell of [
+        "web/gone.html",
+        "web/Shell.html",
+        "../shell.html",
+        "build/shell.html",
+        "web",
+        "",
+        7,
+    ]) {
+        assert.deepEqual(listed(shell, { source: true }), [], String(shell));
+    }
+});
+
 test("writeCartFile carries the exported cart.json", (t) => {
     const dir = makeProject(t, {
         "cart.json": JSON.stringify({ title: "T", code: "main.js", editor: { indent: 4 } }),

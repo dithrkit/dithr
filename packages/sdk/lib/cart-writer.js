@@ -12,6 +12,7 @@ const {
     labelFile,
     readCartJson,
     runtimeFiles,
+    shellFile,
 } = require("./cart-files.js");
 
 // The engine's limits (CONSOLE_MAX_CART_* in src/console_defs.h)
@@ -96,8 +97,8 @@ function treeFiles(root, dir) {
 
 /**
  * The files a cart file holds: the runtime files, and when asked for, the
- * project's source (src/), package files, label art and icon too. Sorted, without the files a
- * cart file never holds.
+ * project's source (src/), package files, label art, icon and web page too. Sorted,
+ * without the files a cart file never holds.
  *
  * @param {string} cartDir  Directory containing cart.json
  * @param {{ source?: boolean }} [options]
@@ -108,8 +109,9 @@ function cartFileList(cartDir, { source = false } = {}) {
     const files = new Set(runtimeFiles(root));
     if (source) {
         const cart = readCartJson(root);
-        for (const picture of [labelFile(root, cart), iconFile(root, cart)]) {
-            if (picture) files.add(picture);
+        for (const named of [labelFile, iconFile, shellFile]) {
+            const rel = named(root, cart);
+            if (rel) files.add(rel);
         }
         for (const rel of treeFiles(root, path.join(root, "src"))) files.add(rel);
         for (const name of SOURCE_ROOT_FILES) {

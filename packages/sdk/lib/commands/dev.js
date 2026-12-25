@@ -13,7 +13,12 @@ const {
     makeMetafile,
     reportOutsideInputs,
 } = require("../build-helper.js");
-const { childExitCode, esbuildWatchArgs, onEsbuildBuild } = require("../child-process.js");
+const {
+    childExitCode,
+    esbuildWatchArgs,
+    onEsbuildBuild,
+    stopTree,
+} = require("../child-process.js");
 const { readCartJson } = require("../cart-files.js");
 const { devRuntimeArgs, editorBundle } = require("../editor.js");
 const {
@@ -120,7 +125,7 @@ function cleanup() {
         esbuildProc = null;
     }
     if (tscProc) {
-        tscProc.kill();
+        stopTree(tscProc);
         tscProc = null;
     }
 }

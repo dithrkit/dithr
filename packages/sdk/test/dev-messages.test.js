@@ -188,6 +188,33 @@ test("findTsc finds the project's compiler, or says why type checking is off", (
     }
 });
 
+test("findTsc finds TypeScript 7, whose package doesn't let its bin/tsc be asked for", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-tsc7-"));
+    try {
+        const pkg = path.join(dir, "node_modules", "typescript");
+        fs.mkdirSync(path.join(pkg, "bin"), { recursive: true });
+        fs.writeFileSync(path.join(dir, "tsconfig.json"), "{}");
+        fs.writeFileSync(
+            path.join(pkg, "package.json"),
+            JSON.stringify({
+                name: "typescript",
+                type: "module",
+                bin: { tsc: "bin/tsc" },
+                exports: { ".": "./lib/version.cjs", "./package.json": "./package.json" },
+            }),
+        );
+        // A package without its compiler is none
+        assert.match(findTsc(dir, true).off, /install TypeScript/);
+        fs.writeFileSync(path.join(pkg, "bin", "tsc"), "");
+        assert.equal(
+            fs.realpathSync(findTsc(dir, true).tsc),
+            fs.realpathSync(path.join(pkg, "bin", "tsc")),
+        );
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 test("tscWatchArgs checks types only, in watch mode, in a format onTscCheck reads", () => {
     const args = tscWatchArgs("/x/tsc");
     assert.equal(args[0], "/x/tsc");

@@ -332,7 +332,8 @@ Gatekeeper warns on first run.
 file, and the minified code and the assets are in it.
 
 **To share the project**, `dithrkit export --cart --source` adds `src/`,
-`tsconfig.json` and `package.json`, and leaves the code readable. It writes
+`tsconfig.json`, `package.json` and the page that `web.shell` names, and leaves the
+code readable. It writes
 `<title>-source.dithr`, a name of its own so that it isn't published in place of
 the game, and [`dithrkit unpack`](#dithrkit-unpack) makes a folder of it again.
 `--source` works with `--cart` and `--png` only. `--sealed`, which used to leave the source
@@ -449,7 +450,8 @@ left out, such as `workspaces`, `overrides`, `peerDependencies`,
 path, tarball, git repository or `npm:` alias. At the project's root unpack
 writes only `cart.json`, `package.json`, `tsconfig.json`, README, LICENSE and
 similar notes, files ending in `.json`, `.hex`, `.png`, `.wav` or `.ogg`, and the
-`.js` file `cart.json` names as the code; any other root file is left out.
+`.js` file `cart.json` names as the code and the `.html` file it names as `web.shell`; any
+other root file is left out.
 Unpack prints what it left out. It refuses a cart that holds a tool
 configuration, `eslint.config.*`, `prettier.config.*`, `package.yaml`,
 `package.json5`, `binding.gyp`, `pnpm-workspace.yaml` or `bunfig.toml`, anywhere, and names that a file system

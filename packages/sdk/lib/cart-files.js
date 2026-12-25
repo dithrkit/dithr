@@ -8,8 +8,9 @@ const { findLink } = require("./safe-path.js");
 // cart.json keys whose values are not runtime file references. Carts made
 // before 0.10 may still carry a buildCommand, which nothing runs any more.
 // The editor section holds the editor's settings shared with the project, and label
-// is the art of the picture that export --png makes, which no player reads.
-const NON_RUNTIME_KEYS = new Set(["buildCommand", "code", "editor", "label", "web"]);
+// is the art of the picture that export --png makes, which no player reads. $schema
+// is for the project's editor.
+const NON_RUNTIME_KEYS = new Set(["$schema", "buildCommand", "code", "editor", "label", "web"]);
 
 // The old Georgian capitals, U+10A0 to U+10C5, which HFS+ pairs with the modern
 // letters at U+10D0 (Unicode pairs them with U+2D00, and U+10D0 with U+1C90)
@@ -230,6 +231,26 @@ function iconFile(cartDir, cart) {
     return pictureFile(cartDir, cart.web?.icon, "web.icon", "icon");
 }
 
+/**
+ * The page cart.json names for web exports, as a path relative to the cart
+ * directory. Null when it names none, or none that a cart with its source can hold:
+ * a web export says what is wrong with it.
+ *
+ * @param {string} cartDir  Directory containing cart.json
+ * @param {{ web?: { shell?: unknown } }} cart  Its cart.json
+ * @returns {string | null}  A POSIX-style path
+ */
+function shellFile(cartDir, cart) {
+    const shell = cart.web?.shell;
+    if (typeof shell !== "string" || shell.includes("\0")) return null;
+    const root = path.resolve(cartDir);
+    const files = new Set();
+    addFile(root, files, shell.replaceAll("\\", "/"));
+    const [rel] = files;
+    // One spelt in another way is not found on every system, and its name could clash
+    return rel !== undefined && !isExcluded(rel) && spelledSo(root, rel) ? rel : null;
+}
+
 // The engine's limits (CONSOLE_FB_* in src/console_defs.h)
 const SCREEN = { width: 320, height: 180 };
 const MIN_SIDE = 64;
@@ -380,6 +401,7 @@ module.exports = {
     checkScreen,
     checkFormat,
     readCartJson,
+    shellFile,
     missingFiles,
     exportedCartJson,
 };

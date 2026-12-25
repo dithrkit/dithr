@@ -3914,10 +3914,11 @@ void dtr_gfx_map_draw_small(dtr_graphics_t *gfx,
                 int32_t        idx;
                 int64_t        left;
 
-                idx = row_tiles[src_x + tx] - 1;
-                if (idx < 0 || idx >= sht->count) {
+                idx = row_tiles[src_x + tx];
+                if (idx <= 0 || idx > sht->count) {
                     continue;
                 }
+                --idx;
                 src_row = &sht->pixels[(ptrdiff_t)((idx / sht->cols) * sht->tile_h + from_y) *
                                            sht->width +
                                        (ptrdiff_t)(idx % sht->cols) * sht->tile_w];

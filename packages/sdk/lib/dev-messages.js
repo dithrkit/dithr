@@ -205,7 +205,10 @@ function findTsc(cartDir, trusted = startedFromProject(cartDir)) {
     }
     let tsc;
     try {
-        tsc = require.resolve("typescript/bin/tsc", { paths: [cartDir] });
+        // By its package.json: from version 7 on, its "exports" don't let bin/tsc be asked for
+        const manifest = require.resolve("typescript/package.json", { paths: [cartDir] });
+        tsc = path.join(path.dirname(manifest), "bin", "tsc");
+        fs.accessSync(tsc);
     } catch {
         return {
             off: "Type checking is off: install TypeScript in the project (npm install -D typescript)",

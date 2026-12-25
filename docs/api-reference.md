@@ -143,8 +143,8 @@ export function _restore(s) {
 ## `gfx` — Drawing, Palette, Sprites
 
 A place between two pixels is rounded down: a sprite at `x` 3.7 is drawn at 3, and one at
--0.3 at -1. The camera, the clip rectangle, `map.draw`, particles, the mouse and the rectangles of `ui` go by the
-same rule, so things that move together stay together, on both sides of 0.
+-0.3 at -1. The camera, the clip rectangle, `map.draw`, particles, the mouse, the rectangles of `ui` and the places
+on the sprite sheet go by the same rule, so things that move together stay together, on both sides of 0.
 
 ### Drawing primitives
 
@@ -1213,13 +1213,13 @@ falls back to an immersive fixed-layout mode sized to the visual viewport.
 
 ### File I/O (sandboxed to cart directory)
 
-| Function     | Parameters      | Returns    | Description                                                    |
-| ------------ | --------------- | ---------- | -------------------------------------------------------------- |
-| `readFile`   | `path`          | `string`   | Read a text file. Returns `undefined` if not found             |
-| `writeFile`  | `path, content` | `bool`     | Write a text file. Returns `true` on success                   |
-| `deleteFile` | `path`          | `bool`     | Delete a cart-local file. Returns `true` on success            |
-| `listFiles`  | `dir?`          | `string[]` | List files in a directory (relative to cart). Defaults to root |
-| `listDirs`   | `dir?`          | `string[]` | List subdirectories in a directory (relative to cart)          |
+| Function     | Parameters      | Returns    | Description                                                                                                                  |
+| ------------ | --------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `readFile`   | `path`          | `string`   | Read a text file. Returns `undefined` if not found                                                                           |
+| `writeFile`  | `path, content` | `bool`     | Write a text file. Returns `true` on success                                                                                 |
+| `deleteFile` | `path`          | `bool`     | Delete a cart-local file. Returns `true` on success                                                                          |
+| `listFiles`  | `dir?`          | `string[]` | Everything in a folder: its files, its folders and what is in those, as `"src"` and `"src/main.ts"`. Defaults to the top one |
+| `listDirs`   | `dir?`          | `string[]` | The names of the folders in a folder, and nothing below them                                                                 |
 
 All paths are relative to the cart directory, with `/` or `\` between
 folders. Absolute paths, `:` (drive letters), control characters and `..`

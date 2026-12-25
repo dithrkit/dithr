@@ -54,12 +54,12 @@ static void prv_clear_promise(JSContext *ctx, int32_t idx)
 }
 
 /**
- * Resolve a tween's Promise with its handle, or reject it as cancelled, and
+ * Resolve a tween's Promise with no value, or reject it as cancelled, and
  * forget it. The callbacks are called in the context that made them: during
  * a hot reload that is not the caller's, and a value of one runtime must
  * never be called or freed through another.
  */
-static void prv_settle(JSContext *ctx, int32_t idx, bool resolve, int32_t handle)
+static void prv_settle(JSContext *ctx, int32_t idx, bool resolve)
 {
     dtr_tween_promises_t *prm;
     JSContext            *own;
@@ -71,7 +71,7 @@ static void prv_settle(JSContext *ctx, int32_t idx, bool resolve, int32_t handle
     }
     prm = prv_promises(ctx);
     own = prm->owner[idx];
-    arg = resolve ? JS_NewInt32(own, handle) : JS_NewString(own, "tween cancelled");
+    arg = resolve ? JS_UNDEFINED : JS_NewString(own, "tween cancelled");
     ret = JS_Call(own, resolve ? prm->resolve[idx] : prm->reject[idx], JS_UNDEFINED, 1, &arg);
     if (JS_IsException(ret)) {
         JS_FreeValue(own, JS_GetException(own));
@@ -212,7 +212,7 @@ static void prv_resolve_finished(JSContext *ctx)
         if (ent->elapsed >= ent->duration) {
             ent->resolved = true;
             if (prv_has(ctx, idx)) {
-                prv_settle(ctx, idx, true, dtr_tween_handle(twn, idx));
+                prv_settle(ctx, idx, true);
             }
         }
     }
@@ -227,19 +227,17 @@ static JSValue prv_no_tween(JSContext *ctx)
     JSValue resolve_funcs[2];
     JSValue promise;
     JSValue result;
-    JSValue arg;
 
     promise = JS_NewPromiseCapability(ctx, resolve_funcs);
     if (JS_IsException(promise)) {
         return promise;
     }
-    arg = JS_NewInt32(ctx, -1);
-    JS_FreeValue(ctx, JS_Call(ctx, resolve_funcs[0], JS_UNDEFINED, 1, &arg));
+    JS_FreeValue(ctx, JS_Call(ctx, resolve_funcs[0], JS_UNDEFINED, 0, NULL));
     JS_FreeValue(ctx, resolve_funcs[0]);
     JS_FreeValue(ctx, resolve_funcs[1]);
 
     result = JS_NewObject(ctx);
-    JS_SetPropertyStr(ctx, result, "id", arg);
+    JS_SetPropertyStr(ctx, result, "id", JS_NewInt32(ctx, -1));
     JS_SetPropertyStr(ctx, result, "done", promise);
     return result;
 }
@@ -429,12 +427,12 @@ static JSValue js_tween_cancel(JSContext *ctx, JSValueConst this_val, int argc, 
 
     // Reject the Promise, if it has not been settled
     if (idx >= 0) {
-        prv_settle(ctx, idx, false, 0);
+        prv_settle(ctx, idx, false);
         dtr_tween_cancel(TWN(ctx), idx);
     }
     if (seq_idx >= 0) {
         for (int32_t step = 0; step < TWN(ctx)->seqs[seq_idx].step_count; ++step) {
-            prv_settle(ctx, TWN(ctx)->seqs[seq_idx].steps[step], false, 0);
+            prv_settle(ctx, TWN(ctx)->seqs[seq_idx].steps[step], false);
         }
         dtr_tween_seq_cancel(TWN(ctx), seq_idx);
     }
@@ -459,7 +457,7 @@ js_tween_cancel_all(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     // Reject all pending Promises
     for (idx = 0; idx < twn->count; ++idx) {
         if (prv_has(ctx, idx)) {
-            prv_settle(ctx, idx, false, 0);
+            prv_settle(ctx, idx, false);
         }
     }
     dtr_tween_cancel_all(twn);

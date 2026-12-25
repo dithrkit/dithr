@@ -627,8 +627,8 @@ static JSValue js_gfx_sspr(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 {
     (void)this_val;
     dtr_gfx_sspr(GFX(ctx),
-                 dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                 dtr_api_opt_int(ctx, argc, argv, 1, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                 dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
                  dtr_api_opt_int(ctx, argc, argv, 2, 8),
                  dtr_api_opt_int(ctx, argc, argv, 3, 8),
                  dtr_api_opt_pixel(ctx, argc, argv, 4, 0),
@@ -645,8 +645,8 @@ js_gfx_nine_slice(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 {
     (void)this_val;
     dtr_gfx_nine_slice(GFX(ctx),
-                       dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                       dtr_api_opt_int(ctx, argc, argv, 1, 0),
+                       dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                       dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
                        dtr_api_opt_int(ctx, argc, argv, 2, 8),
                        dtr_api_opt_int(ctx, argc, argv, 3, 8),
                        dtr_api_opt_pixel(ctx, argc, argv, 4, 0),
@@ -1038,8 +1038,8 @@ static JSValue js_gfx_dl_sspr(JSContext *ctx, JSValueConst this_val, int argc, J
     (void)this_val;
     dtr_gfx_dl_sspr(GFX(ctx),
                     dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                    dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                    dtr_api_opt_int(ctx, argc, argv, 2, 0),
+                    dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
+                    dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
                     dtr_api_opt_int(ctx, argc, argv, 3, 0),
                     dtr_api_opt_int(ctx, argc, argv, 4, 0),
                     dtr_api_opt_pixel(ctx, argc, argv, 5, 0),
@@ -1057,8 +1057,8 @@ js_gfx_dl_nine_slice(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     (void)this_val;
     dtr_gfx_dl_nine_slice(GFX(ctx),
                           dtr_api_opt_int(ctx, argc, argv, 0, 0),
-                          dtr_api_opt_int(ctx, argc, argv, 1, 0),
-                          dtr_api_opt_int(ctx, argc, argv, 2, 0),
+                          dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
+                          dtr_api_opt_pixel(ctx, argc, argv, 2, 0),
                           dtr_api_opt_int(ctx, argc, argv, 3, 8),
                           dtr_api_opt_int(ctx, argc, argv, 4, 8),
                           dtr_api_opt_pixel(ctx, argc, argv, 5, 0),

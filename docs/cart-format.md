@@ -585,9 +585,14 @@ Each binding string in `input.mappings` has one of these forms:
 | `PAD_<button>`    | `PAD_A`, `PAD_L1`, `PAD_START`   | Gamepad button |
 | `PAD_AXIS_<axis>` | `PAD_AXIS_LX`, `PAD_AXIS_RY`     | Gamepad axis   |
 | `MOUSE_<button>`  | `MOUSE_LEFT`, `MOUSE_RIGHT`      | Mouse button   |
+| `TOUCH_<finger>`  | `TOUCH_0`, `TOUCH_1`             | Touch point    |
 
 A stick presses its action once it is moved a quarter of the way. For another
 distance, bind it with [`input.map`](api-reference.md#input--virtual-actions).
+
+`TOUCH_0` presses its action while the first finger is down, wherever it is on the
+screen, and `TOUCH_1` while a second one is that was put down beside it. They go up to
+`TOUCH_9`. A finger keeps its number until it is lifted.
 
 ## Sprite sheet
 

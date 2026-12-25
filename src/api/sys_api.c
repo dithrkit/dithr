@@ -993,6 +993,14 @@ prv_list_tree_cb(void *userdata, const char *dirname, const char *fname)
         dtr_cart_fs_is_link(full)) {
         return SDL_ENUM_CONTINUE;
     }
+#ifdef SDL_PLATFORM_WINDOWS
+    // SDL gives the folder with \ here; the names a cart gets have / on every system
+    for (char *pos = full + ld->skip; *pos != '\0'; ++pos) {
+        if (*pos == '\\') {
+            *pos = '/';
+        }
+    }
+#endif
     JS_SetPropertyUint32(ld->ctx, ld->arr, ld->idx, JS_NewString(ld->ctx, full + ld->skip));
     ++ld->idx;
     if (ld->depth < PRV_LIST_MAX_DEPTH && SDL_GetPathInfo(full, &info) &&

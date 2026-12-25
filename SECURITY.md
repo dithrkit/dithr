@@ -2,9 +2,9 @@
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in dithr, please report it
-responsibly by emailing the maintainer directly rather than opening a
-public issue.
+If you discover a security vulnerability in dithr, please
+[report it privately on GitHub](https://github.com/dithrkit/dithr/security/advisories/new)
+rather than opening a public issue. Only the maintainers see the report.
 
 Include:
 

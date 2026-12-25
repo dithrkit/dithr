@@ -292,6 +292,27 @@ static void test_gfx_map_draw_small_refuses_sizes(void)
     DTR_PASS();
 }
 
+// A cell that names no tile draws nothing, the smallest and the largest number too
+static void test_gfx_map_draw_small_skips_unknown_tiles(void)
+{
+    uint8_t         sheet[32 * 32];
+    int32_t         tiles[4] = {INT32_MIN, INT32_MAX, 17, 16};
+    dtr_graphics_t *gfx      = dtr_gfx_create(32, 32);
+
+    memset(sheet, 6, sizeof(sheet));
+    prv_small_setup(gfx, sheet);
+    DTR_ASSERT_EQ_INT(gfx->sheet.count, 16);
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_map_draw_small(gfx, tiles, 2, 2, 0, 0, 2, 2, 0, 0, 1, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 0), 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 1), 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 1), 6);
+    gfx->sheet.pixels = NULL;
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Palt / clip_reset
 // ------------------------------------------------------------------
@@ -1006,6 +1027,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_map_draw_matches_sprites);
     DTR_RUN_TEST(test_gfx_map_draw_small_matches_sspr);
     DTR_RUN_TEST(test_gfx_map_draw_small_refuses_sizes);
+    DTR_RUN_TEST(test_gfx_map_draw_small_skips_unknown_tiles);
     DTR_RUN_TEST(test_gfx_palt);
     DTR_RUN_TEST(test_gfx_palt_reset);
     DTR_RUN_TEST(test_gfx_clip_reset);
