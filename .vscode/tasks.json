@@ -224,6 +224,7 @@
         "examples/cinderdeep",
         "examples/gravebell",
         "examples/ritekeeper",
+        "examples/keybreaker",
         "examples/spritemark",
         "examples/synth_demo",
         "examples/touch_demo"
