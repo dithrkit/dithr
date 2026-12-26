@@ -57,6 +57,17 @@
       "preLaunchTask": "Build (Debug)"
     },
     {
+      "name": "Keybreaker",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/debug/Debug/dithr.exe",
+      "args": ["${workspaceFolder}/examples/keybreaker/cart.json"],
+      "cwd": "${workspaceFolder}",
+      "environment": [],
+      "console": "integratedTerminal",
+      "preLaunchTask": "Build (Debug)"
+    },
+    {
       "name": "Release",
       "type": "cppvsdbg",
       "request": "launch",
@@ -77,7 +88,8 @@
         "${workspaceFolder}/examples/hello_world/cart.json",
         "${workspaceFolder}/examples/cinderdeep/cart.json",
         "${workspaceFolder}/examples/gravebell/cart.json",
-        "${workspaceFolder}/examples/ritekeeper/cart.json"
+        "${workspaceFolder}/examples/ritekeeper/cart.json",
+        "${workspaceFolder}/examples/keybreaker/cart.json"
       ],
       "default": "${workspaceFolder}/examples/hello_world/cart.json"
     }
