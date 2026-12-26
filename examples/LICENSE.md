@@ -19,11 +19,12 @@ this table. Those are under the
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | Ritekeeper | `sprites.hex`, `palette.hex`, `flags.hex`, `arena.json`, `sfx.json`, `music.json`, `cover.png`, `icon.png`, `fonts/`                                                                    | Its first release |
 | Gravebell  | `sprites.hex`, `palette.hex`, `flags.hex`, `village.json`, `indoors.json`, `barrow.json`, `manor.json`, `tower.json`, `cover.png`, `icon.png`, and the title's letters in `src/logo.ts` | 0.16.0            |
+| Keybreaker | `sprites.hex`, `palette.hex`, `sfx.json`, `music.json`, `cover.png`, `icon.png`                                                                                                         | Its first release |
 
 Gravebell's `sfx.json` and `music.json` are not in the table: they are under the MIT License.
 
 The pictures that this repository shows of the art in the table, those in `docs/ritekeeper/`,
-`docs/gravebell/art/` and `docs/web-install/`, are under the same license as the art.
+`docs/gravebell/art/`, `docs/keybreaker/` and `docs/web-install/`, are under the same license as the art.
 
 You may share and change the files in the table if you give credit, link to the license and say
 what you changed. You may not use them commercially: you may not sell them, or a game that has
@@ -40,8 +41,8 @@ under "Since", stays under the MIT License.
 
 ## Names
 
-No license here gives you the right to use the names Ritekeeper, Cinderdeep, Gravebell or
-Lamplighter for your own game, or to present your game as one of these or as approved by their
+No license here gives you the right to use the names Ritekeeper, Keybreaker, Cinderdeep,
+Gravebell or Lamplighter for your own game, or to present your game as one of these or as approved by their
 author. You may say that your game is based on one of them.
 
 ## Selling a game made from an example

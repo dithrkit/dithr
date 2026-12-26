@@ -4,6 +4,14 @@
 
 ### Added
 
+- **Keybreaker, an example that teaches touch typing.** Enemy ships carry words, and each right key
+  shoots a letter off. A short typing test finds where to start. Eight sectors then add the keys a few at a
+  time, from the home row to capitals and punctuation, and their words use only the keys learned so
+  far. The enemies come as fast as the player types, and keys that go badly come back more often.
+  Every sector ends with a mothership that has whole sentences in its windows, and the flagship waits after
+  the last one. There are three-minute patrols for a score, a ship's log that shows progress, and a
+  cruise mode with no danger. It needs a real keyboard, and teaches QWERTY for now.
+  [Play it in the browser](https://dithrkit.github.io/dithr/keybreaker/).
 - **Each example has an address of its own.** On the project's GitHub Pages site,
   [Gravebell](https://dithrkit.github.io/dithr/gravebell/) is at `/dithr/gravebell/`, and so on, so
   you can share one game rather than the list. A link to it is previewed in a chat with the
@@ -20,7 +28,7 @@
   While the site can be reached, the page loads as it did before, so a new version reaches players
   as soon as it did.
 - **`web.icon` in `cart.json`** names a square PNG for the browser's tab and the home screen. Without one, a
-  game has dithr's icon. Seven of the examples have their own. In the editor it is the Icon
+  game has dithr's icon. Eight of the examples have their own. In the editor it is the Icon
   row on the CART page of SETTINGS, which lists the project's pictures that can be it.
 - **Links to a web export show its title and description** in a chat.
 - **`DithrWeb.isInstalled()`** says whether the game was opened as an app, and elements with

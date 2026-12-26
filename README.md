@@ -260,6 +260,7 @@ The `examples/` directory contains playable demo carts. Each link plays one in y
 | [`cinderdeep`](https://dithrkit.github.io/dithr/cinderdeep/)   | Brogue-style roguelike: monsters, items, sight        |
 | [`gravebell`](https://dithrkit.github.io/dithr/gravebell/)     | Top-down adventure on a map of rooms, each a screen   |
 | [`ritekeeper`](https://dithrkit.github.io/dithr/ritekeeper/)   | Survivors-like: hold a seal for ten minutes           |
+| [`keybreaker`](https://dithrkit.github.io/dithr/keybreaker/)   | Space shooter that teaches touch typing               |
 | [`spritemark`](https://dithrkit.github.io/dithr/spritemark/)   | Bunnymark-style sprite benchmark (SOA data layout)    |
 | [`synth_demo`](https://dithrkit.github.io/dithr/synth-demo/)   | Procedural sound synthesis with the synth API         |
 | [`touch_demo`](https://dithrkit.github.io/dithr/touch-demo/)   | Multi-touch input — finger trails and taps            |
