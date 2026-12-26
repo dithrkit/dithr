@@ -27,8 +27,11 @@ export const BEAM_TIME = 0.4;
 /** What the beam takes off the shield. */
 const HARM = 2;
 /** The gun gives this many times what the word takes, and some seconds more to read. */
-const SLACK = 1.5;
-const TO_READ = 3;
+const SLACK = 1.45;
+const TO_READ = 2.5;
+/** That of the flagship charges faster with each sentence: this is what the last one gives. */
+const LAST_SLACK = 1.05;
+const LAST_TO_READ = 0.9;
 /** What the ship gets back before the fight. */
 const MENDED = 4;
 
@@ -108,7 +111,9 @@ export function windowX(foe: Foe, letter: number): number {
 function chargeAnew(foe: Foe): void {
     const end = foe.word.indexOf(' ', foe.typed);
     const left = (end < 0 ? foe.word.length : end + 1) - foe.typed;
-    gunTime = (left / run.pace) * SLACK + TO_READ;
+    const part = run.mode === 'flagship' ? mothership.deck / (FLAGSHIP_DECKS - 1) : 0;
+    const slack = math.lerp(SLACK, LAST_SLACK, part);
+    gunTime = (left / run.pace) * slack + math.lerp(TO_READ, LAST_TO_READ, part);
     mothership.charge = 0;
 }
 

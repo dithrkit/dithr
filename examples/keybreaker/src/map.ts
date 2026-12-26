@@ -127,7 +127,13 @@ function drawChosen(): void {
     const go = 'Enter: fly';
     gfx.print(go, x + BOX_W - 12 - gfx.textWidth(go), y + 8, WHITE);
     gfx.font('md', 'mavee');
-    if (isLast) gfx.print('Six sentences, with all you have learned', x + 12, y + 24, cream[3]);
+    if (isLast)
+        gfx.print(
+            'Six sentences with all you have learned. Points count double',
+            x + 12,
+            y + 24,
+            cream[3],
+        );
     else drawNewKeys(place, x + 12, y + 24);
     gfx.font('md', 'mavee');
     const done = [

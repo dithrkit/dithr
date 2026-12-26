@@ -22,6 +22,8 @@ const TIMES_KEYS = 10;
 const TIMES_MOST = 4;
 /** Points at the end for each word a minute. */
 const SPEED_POINTS = 10;
+/** Seconds that the enemies hold back after a hit. */
+const RELIEF_TIME = 4;
 /** A pause between two keys counts as typing up to this many seconds. */
 const LONGEST_GAP = 4;
 
@@ -46,6 +48,8 @@ export const run = {
     drive: 0,
     /** How well it goes, 0 to 1. The enemies hurry more the higher it is. */
     heat: 0,
+    /** Seconds that the enemies still hold back after a hit. */
+    relief: 0,
     streak: 0,
     bestStreak: 0,
     right: 0,
@@ -66,7 +70,7 @@ export function resetRun(sector: number, mode: Mode, calm: boolean): void {
     Object.assign(run, { mode, calm, points: 0 });
     // The pace stays, as it is the same player
     Object.assign(run, { sector, keys: knownKeys(sector), time: 0, shield: SHIELD_MOST });
-    Object.assign(run, { drive: 0, heat: 0, gap: 0, missed: false });
+    Object.assign(run, { drive: 0, heat: 0, relief: 0, gap: 0, missed: false });
     Object.assign(run, { streak: 0, bestStreak: 0, right: 0, wrong: 0, typing: 0, broken: 0 });
     run.records = new Map();
 }
@@ -74,6 +78,7 @@ export function resetRun(sector: number, mode: Mode, calm: boolean): void {
 /** Count the time for the next key, if there is something to type. */
 export function updateRun(dt: number, busy: boolean): void {
     run.time += dt;
+    run.relief = math.max(run.relief - dt, 0);
     if (busy) run.gap += dt;
 }
 
@@ -105,7 +110,9 @@ export function countRight(char: string, isFirst: boolean): void {
     if (run.streak % STREAK_HEALS === 0) run.shield = math.min(run.shield + 1, SHIELD_MOST);
     // The first keys tell most about a new player
     const weight = run.right < 15 ? 0.15 : 0.06;
-    run.pace = math.clamp(math.lerp(run.pace, 1 / math.max(took, 0.05), weight), 0.3, 12);
+    // It is the time that is averaged. Of the speeds, one lucky key would count more than all others.
+    const usual = math.lerp(1 / run.pace, took, weight);
+    run.pace = math.clamp(1 / math.max(usual, 0.05), 0.3, 12);
 }
 
 /** Count a wrong key, for the key that was meant if that is known. */
@@ -119,9 +126,10 @@ export function countWrong(meant: string | undefined): void {
     run.streak = 0;
 }
 
-/** Give the player some air after a hit. */
+/** Give the player some air after a hit, so that it isn't followed by the next one at once. */
 export function cool(): void {
     run.heat *= 0.4;
+    run.relief = RELIEF_TIME;
 }
 
 /** Give a part of the shield back. */
@@ -143,7 +151,9 @@ export function times(): number {
 /** Count the points for a word that was typed to its end. Gives how many there were. */
 export function scoreWord(letters: number): number {
     if (run.calm) return 0;
-    const points = letters * LETTER_POINTS * times();
+    // The last fight counts double
+    const each = run.mode === 'flagship' ? LETTER_POINTS * 2 : LETTER_POINTS;
+    const points = letters * each * times();
     run.points += points;
     return points;
 }

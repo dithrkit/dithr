@@ -93,6 +93,10 @@ function drawSector(ending: Ending, middle: number, y: number, ready: boolean): 
     printMiddle(isOn ? `Enter: on to ${place}` : 'Enter: fly again', middle, y + 170, WHITE);
     gfx.font('md', 'mavee');
     if (isOn) printMiddle('Space: fly this one again', middle, y + 185, cream[3]);
+    if (!won) {
+        const text = 'Too hard? C on the star map is cruise mode, with no danger';
+        printMiddle(text, middle, y + 200, steel[4]);
+    }
     printMiddle('Esc: to the star map', middle, y + (isOn ? 199 : 185), cream[3]);
 }
 

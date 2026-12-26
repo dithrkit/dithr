@@ -123,6 +123,8 @@ export function updateWaves(dt: number): void {
     if (now.freighters.some(starts)) freighters++;
     if (now.groups.some(starts)) grouped = 3;
 
+    // After a hit no more come for a while
+    if (run.relief > 0) return;
     wait -= dt;
     // The next one comes in its time, or sooner if there is little left to type
     if (lettersLeft() < run.pace * now.backlog) wait = math.min(wait, 0.35);
@@ -137,7 +139,9 @@ export function updateWaves(dt: number): void {
 function secondsFor(word: string): number {
     const { slack } = waves[wave.number];
     const needed = ((lettersLeft() + word.length) / run.pace) * slack;
-    return math.clamp((needed + 5) * math.lerp(1, 0.58, run.heat), 6, 60);
+    // Whoever types fast finds words fast too, and so gets a little less
+    const least = math.clamp(math.remap(run.pace, 1.5, 5, 0.6, 0.5), 0.5, 0.6);
+    return math.clamp((needed + 5) * math.lerp(1, least, run.heat), 6, 60);
 }
 
 function freeRow(): number {
