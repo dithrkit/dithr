@@ -2,13 +2,13 @@
 
 import { SHIP_X, WINDOW, type Foe } from './foes';
 import { lock, lockShake } from './lock';
-import { BEAM_TIME, BREAK_TIME, DECKS, mothership, windowX } from './mothership';
+import { BEAM_TIME, BREAK_TIME, decks, mothership, windowX } from './mothership';
 import { run } from './run';
 import { SENTENCE_MOST } from './sentences';
 import { drawPiece, INK, NEXT, PIECES, RAMP, WHITE } from './sheet';
 import { box, printMiddle, view } from './view';
 
-const { cream, fire, lamp, sea, steel, sun } = RAMP;
+const { cream, fire, lamp, sea, space, steel, sun } = RAMP;
 
 /** The frame round the windows has another colour in each sector: its light and its dark edge. */
 const FRAMES = [
@@ -17,10 +17,17 @@ const FRAMES = [
     [lamp[3], lamp[2], lamp[1]],
     [sun[2], sun[1], sun[0]],
 ];
+/** The flagship's hull has these colours in place of the steel ones. */
+const FLAGSHIP_HULL = [steel[0], lamp[0], space[4], space[6], cream[2]];
 /** Seconds between two windows that light up. */
 const LIGHT_EACH = 0.025;
 /** Parts of the bar that shows the gun. */
 const GUN_PARTS = 8;
+
+/** Draw all that is steel in the colours of the flagship, until the next `gfx.pal()`. */
+export function useFlagshipHull(): void {
+    FLAGSHIP_HULL.forEach((to, i) => gfx.pal(steel[i], to));
+}
 
 /** The part of the hull that is still there, as it breaks apart from its nose. */
 function drawHull(foe: Foe, y: number): void {
@@ -45,15 +52,17 @@ export function drawMothership(): void {
     const { foe, state } = mothership;
     if (!foe || state === 'gone') return;
     const y = math.flr(foe.y);
+    if (run.mode === 'flagship') useFlagshipHull();
     drawHull(foe, y);
+    gfx.pal();
     if (state === 'breaking') return;
     drawWindows(foe, y);
-    if (state === 'fight') drawGun(foe, y);
+    if (state === 'fight' && !run.calm) drawGun(foe, y);
     if (mothership.beam > 0) drawBeam(foe, y);
 }
 
 function drawWindows(foe: Foe, y: number): void {
-    const [light, middle, dark] = FRAMES[run.sector % FRAMES.length];
+    const [light, middle, dark] = FRAMES[run.mode === 'flagship' ? 2 : run.sector % FRAMES.length];
     const left = windowX(foe, 0) - 8;
     const w = SENTENCE_MOST * WINDOW + 16;
     box(left, y - 15, w, 31, INK, 1);
@@ -68,7 +77,7 @@ function drawWindows(foe: Foe, y: number): void {
         drawWindow(foe, i, windowX(foe, i), y - 10, isLit);
     }
     // A lamp for each sentence that is left
-    for (let i = 0; i < DECKS; i++) {
+    for (let i = 0; i < decks(); i++) {
         const isOut = i < mothership.deck;
         box(left + 4 + i * 8, y - 19, 6, 3, INK);
         box(left + 5 + i * 8, y - 19, 4, 2, isOut ? steel[2] : lamp[2]);
@@ -149,7 +158,8 @@ function drawBeam(foe: Foe, y: number): void {
 
 /** Say once in each fight how the gun is held back. */
 export function drawGunHelp(): void {
-    if (mothership.state !== 'fight' || mothership.deck > 0 || mothership.since > 9) return;
+    if (mothership.state !== 'fight' || run.calm) return;
+    if (mothership.deck > 0 || mothership.since > 9) return;
     gfx.font('md', 'mavee', 'bold');
     const text = 'Finish a word, and the space after it, to set the gun back';
     const w = gfx.textWidth(text);

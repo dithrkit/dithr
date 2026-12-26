@@ -143,14 +143,14 @@ export function drawTest(): void {
         drawResult(middle);
         return;
     }
-    gfx.font('md');
+    gfx.font('md', 'mavee');
     printMiddle('Type as you always do. It stops where it gets hard.', middle, 34, cream[3]);
     layout.lessons.forEach((_, i) => {
         const x = middle - layout.lessons.length * 12 + i * 24;
         box(x, 54, 20, 5, i < test.sector ? cyan[1] : i === test.sector ? NEXT : steel[1]);
     });
     drawLine(middle, math.flr(view.field / 2) - 4);
-    gfx.font('md');
+    gfx.font('md', 'mavee');
     printMiddle('Esc: skip the test', middle, view.field - 24, steel[4]);
 }
 
@@ -182,7 +182,7 @@ function drawResult(middle: number): void {
     figures.forEach(([figure, what], i) => {
         gfx.font('xl', 'mavee', 'bold');
         printMiddle(figure, x + 90 + i * 120, 54, NEXT);
-        gfx.font('md');
+        gfx.font('md', 'mavee');
         printMiddle(what, x + 90 + i * 120, 76, cream[3]);
     });
     printMiddle('The best place for you to start is', middle, 102, cream[3]);
@@ -190,6 +190,6 @@ function drawResult(middle: number): void {
     const { name } = layout.lessons[test.start];
     printMiddle(`Sector ${test.start + 1}: ${name}`, middle, 116, WHITE);
     printMiddle('Enter: fly there', middle, 142, WHITE);
-    gfx.font('md');
-    printMiddle('Esc: to the title', middle, 157, cream[3]);
+    gfx.font('md', 'mavee');
+    printMiddle('Esc: to the star map', middle, 157, cream[3]);
 }

@@ -40,15 +40,15 @@ export function drawLog(): void {
     gfx.font('lg', 'mavee', 'bold');
     printMiddle("Ship's log", middle, 8, WHITE);
     if (saved.flights.length === 0) {
-        gfx.font('md');
-        printMiddle('No flights yet. Fly a sector, and it is written here.', middle, 90, cream[3]);
+        gfx.font('md', 'mavee');
+        printMiddle('No flights yet. Fly one, and it is written here.', middle, 90, cream[3]);
     } else {
         drawFigures(middle);
         drawSpeeds(middle - CHART_W - 6, 94);
         drawRights(middle + 32, 94);
     }
-    gfx.font('md');
-    printMiddle('Esc: to the title', middle, view.field - 20, steel[4]);
+    gfx.font('md', 'mavee');
+    printMiddle('Esc: to the star map', middle, view.field - 20, steel[4]);
     drawKeys();
 }
 
@@ -69,7 +69,7 @@ function drawFigures(middle: number): void {
         const x = middle + (i - (figures.length - 1) / 2) * 140;
         gfx.font('xl', 'mavee', 'bold');
         printMiddle(figure, x, 30, NEXT);
-        gfx.font('md');
+        gfx.font('md', 'mavee');
         printMiddle(what, x, 51, cream[3]);
     });
 }
@@ -127,7 +127,7 @@ function drawKeys(): void {
     const sides = drawBoard((char) => LOOKS[strengthOf(char)]);
     if (!sides) return;
     const y = view.field + 6;
-    gfx.font('md');
+    gfx.font('md', 'mavee');
     const words: [Strength, string][] = [
         ['learned', 'You know it'],
         ['fair', 'Nearly there'],
@@ -139,7 +139,7 @@ function drawKeys(): void {
         box(sides.left + 1, y + i * 14 + 1, 7, 1, edge);
         gfx.print(text, sides.left + 14, y + i * 14, cream[3]);
     });
-    const open = [...knownKeys(saved.sector)].filter((char) => {
+    const open = [...knownKeys(saved.place)].filter((char) => {
         return !['new', 'learned'].includes(strengthOf(char));
     });
     const weak = weakKeys(open.join(''), 3);

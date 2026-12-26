@@ -2,7 +2,7 @@
 
 import type { Foe } from './foes';
 import { drawPiece, PIECES, RAMP, WHITE } from './sheet';
-import { box, view } from './view';
+import { box, printMiddle, view } from './view';
 
 interface Burst {
     piece: (typeof PIECES)['spark'] | (typeof PIECES)['burst'] | (typeof PIECES)['hit'];
@@ -39,6 +39,15 @@ interface Plate {
     left: number;
 }
 
+/** Points that rise from where they were won. */
+interface Gain {
+    x: number;
+    y: number;
+    text: string;
+    colour: number;
+    age: number;
+}
+
 interface Puff {
     x: number;
     y: number;
@@ -50,6 +59,7 @@ const FRAME = 0.05;
 const RING_TIME = 0.45;
 const PUFF_TIME = 1.1;
 const FLASH_TIME = 0.5;
+const GAIN_TIME = 0.8;
 /** The most pieces of each kind at a time. */
 const PIECES_MOST = 260;
 /** Where a mothership burns after each lost sentence, from its nose. */
@@ -64,6 +74,7 @@ let chips: Chip[] = [];
 let rings: Ring[] = [];
 let plates: Plate[] = [];
 let puffs: Puff[] = [];
+let gains: Gain[] = [];
 /** Seconds that the field is still bright. */
 let flash = 0;
 
@@ -73,6 +84,7 @@ export function resetEffects(): void {
     rings = [];
     plates = [];
     puffs = [];
+    gains = [];
     flash = 0;
 }
 
@@ -111,6 +123,12 @@ export function addPlate(x: number, y: number): void {
         frame: math.rndInt(PIECES.plate.frames),
         left: math.rndRange(0.9, 1.8),
     });
+}
+
+/** Show the points for a word. They are brighter the more often its letters counted. */
+export function addGain(x: number, y: number, points: number, times: number): void {
+    const colour = [RAMP.steel[4], RAMP.cream[3], RAMP.sun[2], RAMP.cyan[2]][times - 1];
+    gains.push({ x, y, text: `+${points}`, colour, age: 0 });
 }
 
 /** Smoke and sparks from the first fires of a mothership. */
@@ -166,6 +184,11 @@ export function updateEffects(dt: number): void {
         puff.y -= 9 * dt;
     }
     puffs = puffs.filter((puff) => puff.age < PUFF_TIME);
+    for (const gain of gains) {
+        gain.age += dt;
+        gain.y -= 22 * dt;
+    }
+    gains = gains.filter((gain) => gain.age < GAIN_TIME);
     flash = math.max(flash - dt, 0);
 }
 
@@ -198,6 +221,12 @@ export function drawEffects(): void {
     }
     for (const { piece, x, y, age } of bursts) {
         if (age >= 0) drawPiece(piece, x, y, math.flr(age / FRAME));
+    }
+    gfx.font('md', 'mavee', 'bold');
+    for (const { x, y, text, colour } of gains) {
+        const at = math.min(x, view.w - 24);
+        printMiddle(text, at + 1, y + 1, RAMP.space[0]);
+        printMiddle(text, at, y, colour);
     }
     if (flash <= 0) return;
     // Fewer and fewer pixels are bright, so that it fades

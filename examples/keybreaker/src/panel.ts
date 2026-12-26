@@ -6,7 +6,7 @@
 
 import { BOARD_W, drawBoard, fingerLook, type Hint } from './keyboard';
 import { FINGERS, fingerOf, keyOf } from './layout';
-import { DRIVE_MOST, run, SHIELD_MOST } from './run';
+import { DRIVE_MOST, run, SHIELD_MOST, times } from './run';
 import { HINTS, saved } from './save';
 import { NEXT, RAMP, WHITE } from './sheet';
 import { strengthOf } from './skill';
@@ -39,14 +39,20 @@ export function drawPanel(next: string | undefined): void {
     }
     const { left, right } = sides;
     gfx.font('md');
-    gfx.print('Shield', left, top + 6, cream[3]);
+    gfx.print(run.calm ? 'Cruise mode' : 'Shield', left, top + 6, cream[3]);
     gfx.print('Hyperdrive', right, top + 6, cream[3]);
     drawShield(left, top + 21);
     const isFull = run.drive >= DRIVE_MOST;
     const colour = isFull && math.flr(run.time * 4) % 2 === 1 ? cyan[2] : cyan[1];
     drawMeter(right, top + 21, run.drive, DRIVE_MOST, colour, isFull ? WHITE : cyan[2]);
     gfx.font('md', 'mavee', 'bold');
-    gfx.print(`Streak ${run.streak}`, left, top + 33, NEXT);
+    const streak = `Streak ${run.streak}`;
+    gfx.print(streak, left, top + 33, NEXT);
+    const count = times();
+    if (count > 1 && !run.calm) {
+        const x = left + gfx.textWidth(streak) + 8;
+        gfx.print(`${count}x points`, x, top + 33, count > 3 ? cyan[2] : WHITE);
+    }
     if (next !== undefined && hint === 'full') gfx.print(fingerText(next), right, top + 33, WHITE);
 }
 

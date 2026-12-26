@@ -20,7 +20,9 @@
     "tileH": 16
   },
   "audio": {
-    "enabled": true
+    "enabled": true,
+    "sfx": "sfx.json",
+    "music": "music.json"
   },
   "code": "dist/main.js",
   "cartFormat": 3

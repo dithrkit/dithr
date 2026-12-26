@@ -1,6 +1,8 @@
 // The mothership at the end of a sector. Its windows spell a sentence, and there are three of them, one
 // after the other. It stays where it is, but its gun charges all the time: each word that is typed to
 // its end, with the space after it, sets the gun back. So a steady typist is never hit.
+//
+// The flagship is the last of them, with twice as many sentences from all sectors.
 
 import { addBurst, addChips, addPlate, addRing, addSmoke, flashField } from './effects';
 import { FIRST_WINDOW, foes, resetFoes, SHIP_X, WINDOW, type Foe } from './foes';
@@ -11,8 +13,9 @@ import { sentencesFrom } from './sentences';
 import { play } from './sound';
 import { shake, view } from './view';
 
-/** Sentences of one mothership. */
-export const DECKS = 3;
+/** Sentences of one mothership, and of the flagship. */
+const DECKS = 3;
+const FLAGSHIP_DECKS = 6;
 /** Where its nose stops, from the right edge. */
 const LENGTH = 348;
 /** Seconds it takes to come, to light the next sentence, and to break apart. */
@@ -53,6 +56,11 @@ export function resetMothership(): void {
     Object.assign(mothership, { charge: 0, beam: 0 });
 }
 
+/** How many sentences this one has. */
+export function decks(): number {
+    return run.mode === 'flagship' ? FLAGSHIP_DECKS : DECKS;
+}
+
 function enter(state: typeof mothership.state): void {
     mothership.state = state;
     mothership.since = 0;
@@ -78,15 +86,17 @@ export function startMothership(): void {
 
 function pickSentence(): string {
     const { keys, capitals } = layout.lessons[run.sector];
+    const isLast = run.mode === 'flagship';
     const all = sentencesFrom(run.keys, capitals === true);
+    if (isLast) all.push(...sentencesFrom(run.keys, false));
     const isNew = (line: string): boolean =>
-        capitals === true || [...keys].some((char) => line.includes(char));
+        isLast || capitals === true || [...keys].some((char) => line.includes(char));
     const fresh = all.filter((line) => !lately.includes(line));
     const best = fresh.filter(isNew);
     // Another layout may have none for a sector: then its words have to do
     const from = [best, fresh, all].find((lines) => lines.length > 0) ?? ['fff jjj'];
     const line = from[math.rndInt(from.length)];
-    lately = [...lately, line].slice(-DECKS * 2);
+    lately = [...lately, line].slice(-decks() * 2);
     return line;
 }
 
@@ -138,8 +148,8 @@ function openFire(foe: Foe): void {
 }
 
 function updateGun(dt: number, foe: Foe): void {
-    // It waits for the shots after the last letter
-    if (foe.typed >= foe.word.length) return;
+    // It waits for the shots after the last letter, and in cruise mode it never shoots
+    if (run.calm || foe.typed >= foe.word.length) return;
     mothership.charge += dt / gunTime;
     if (mothership.charge < 1) return;
     mothership.beam = BEAM_TIME;
@@ -189,7 +199,7 @@ function loseDeck(foe: Foe): void {
     shake(0.45);
     addRing(windowX(foe, 12), foe.y, 130);
     for (let i = 0; i < 5; i++) addPlate(windowX(foe, i * 5), foe.y + (i % 2 === 0 ? -34 : 34));
-    if (mothership.deck < DECKS) {
+    if (mothership.deck < decks()) {
         enter('change');
         foe.word = pickSentence();
         foe.typed = foe.landed = 0;

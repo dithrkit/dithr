@@ -1,5 +1,6 @@
-// What comes when. A flight is three waves with a breath between them, and each brings something new:
-// scouts and mines, then freighters, then scouts in groups.
+// What comes when. A sector is three waves with a breath between them, and each brings something new:
+// scouts and mines, then freighters, then scouts in groups. A patrol is one long wave that ends with
+// its time, and the flagship comes alone.
 
 import { addFoe, foes, isRowFree, isTyped, lettersLeft, rowCount } from './foes';
 import { keyOf, layout } from './layout';
@@ -23,10 +24,22 @@ interface Wave {
     groups: readonly number[];
 }
 
-export const WAVES: readonly Wave[] = [
+const SECTOR: readonly Wave[] = [
     { time: 32, backlog: 4, slack: 1.5, mines: 2.2, freighters: [], groups: [] },
     { time: 38, backlog: 5, slack: 1.45, mines: 2, freighters: [3, 24], groups: [] },
     { time: 42, backlog: 6, slack: 1.4, mines: 2, freighters: [15, 32], groups: [2, 25] },
+];
+/** Seconds of a patrol. */
+export const PATROL_TIME = 180;
+const PATROL: readonly Wave[] = [
+    {
+        time: PATROL_TIME,
+        backlog: 5.5,
+        slack: 1.45,
+        mines: 2,
+        freighters: [14, 40, 64, 90, 114, 138, 162],
+        groups: [26, 52, 78, 102, 126, 150, 172],
+    },
 ];
 /** Seconds between two waves. */
 const BREAK = 3;
@@ -35,6 +48,9 @@ export const NAME_TIME = 2.4;
 const FOES_MOST = 6;
 /** Scouts carry words up to this long. */
 const SCOUT_WORD = 7;
+
+/** The waves of this flight. */
+export let waves: readonly Wave[] = SECTOR;
 
 export const wave = {
     /** Which one it is, from 0. */
@@ -56,14 +72,18 @@ let grouped = 0;
 
 export function resetWaves(): void {
     lately = [];
+    waves = { sector: SECTOR, patrol: PATROL, flagship: [] }[run.mode];
     wave.number = 0;
     wave.time = -1.2;
     wait = 0;
     freighters = grouped = 0;
-    const words = wordsOf(run.sector);
     const { keys, capitals } = layout.lessons[run.sector];
+    // On a patrol all that is known comes, and in a sector mostly what it teaches
+    const isPatrol = run.mode === 'patrol';
+    const words = wordsOf(run.sector);
+    if (isPatrol && capitals) words.push(...wordsOf(run.sector - 1));
     const hasNew = (word: string): boolean =>
-        capitals === true || [...keys].some((char) => word.includes(char));
+        isPatrol || capitals === true || [...keys].some((char) => word.includes(char));
     scoutWords = words.filter((word) => word.length <= SCOUT_WORD);
     newWords = scoutWords.filter(hasNew);
     longWords = words.filter((word) => word.length > SCOUT_WORD && hasNew(word));
@@ -73,21 +93,27 @@ export function resetWaves(): void {
 
 /** Whether all waves have come and nothing is left of them: time for the mothership. */
 export function isOver(): boolean {
-    return wave.number >= WAVES.length - 1 && !isComing() && foes.length === 0;
+    if (run.mode === 'patrol') return false;
+    return wave.number >= waves.length - 1 && !isComing() && foes.length === 0;
+}
+
+/** Seconds that a patrol still has. */
+export function timeLeft(): number {
+    return math.clamp(PATROL_TIME - wave.time, 0, PATROL_TIME);
 }
 
 function isComing(): boolean {
-    return wave.time < WAVES[wave.number].time || freighters > 0;
+    return waves.length > 0 && (wave.time < waves[wave.number].time || freighters > 0);
 }
 
 export function updateWaves(dt: number): void {
     const before = wave.time;
-    const now = WAVES[wave.number];
     wave.time += dt;
-    if (wave.time < 0) return;
+    if (wave.time < 0 || waves.length === 0) return;
+    const now = waves[wave.number];
     if (before < 0) play('wave');
     if (!isComing()) {
-        if (foes.length === 0 && wave.number < WAVES.length - 1) {
+        if (foes.length === 0 && wave.number < waves.length - 1) {
             wave.number++;
             wave.time = -BREAK;
         }
@@ -109,7 +135,7 @@ export function updateWaves(dt: number): void {
 
 /** Seconds an enemy gets to the ship: enough for all in sight, less when the player does well. */
 function secondsFor(word: string): number {
-    const { slack } = WAVES[wave.number];
+    const { slack } = waves[wave.number];
     const needed = ((lettersLeft() + word.length) / run.pace) * slack;
     return math.clamp((needed + 5) * math.lerp(1, 0.58, run.heat), 6, 60);
 }

@@ -38,6 +38,8 @@ export const SHIP_X = 54;
 const REACH = 36;
 /** From this far on an enemy turns to the ship. */
 const TURN = 150;
+/** In cruise mode the enemies wait at this part of the picture until they are typed. */
+const WAIT_AT = 0.42;
 /** An enemy flies in this much faster, until its word is in the picture. */
 const FLY_IN = 5;
 /** The width of a container, and of the tug behind them. */
@@ -143,6 +145,7 @@ export function updateFoes(dt: number): void {
                 other.row === foe.row && other.x < foe.x && startOf(foe) < endOf(other) + GAP,
         );
         const comesIn = endOf(foe) > view.w - (foe.kind === 'freighter' ? 4 : 24);
+        if (run.calm && (isBehind || foe.x < view.w * WAIT_AT)) continue;
         foe.x -= foe.speed * (isBehind ? 0.5 : comesIn ? FLY_IN : 1) * dt;
         const near = math.clamp(1 - (foe.x - SHIP_X - REACH) / (TURN - REACH), 0, 1);
         foe.y = math.lerp(rowY(foe.row), shipY, near * near);

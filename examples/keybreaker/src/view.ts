@@ -1,6 +1,7 @@
 // The size of the picture and what is in it: the field where the ships fly, and the panel below it.
 // The picture follows the screen's shape, so nothing here is a fixed number but the panel's height.
 
+import { saved } from './save';
 import { NEXT, RAMP } from './sheet';
 
 export const PANEL = 58;
@@ -18,7 +19,7 @@ export function updateView(dt: number): void {
 }
 
 export function shake(seconds: number): void {
-    shaking = math.max(shaking, seconds);
+    if (saved.shake) shaking = math.max(shaking, seconds);
 }
 
 /** Move all that is drawn next, by a pixel or two while the picture shakes. */

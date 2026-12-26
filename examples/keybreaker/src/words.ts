@@ -89,5 +89,5 @@ Again? Still? Lost? Anyone? Zero, Quick, Keep, Good. Nice. Lights. Gravity. Bewa
 
 /** The words of a sector. */
 export function wordsOf(sector: number): string[] {
-    return layout.lessons[sector].capitals ? MARKED : wordsFrom(knownKeys(sector));
+    return layout.lessons[sector].capitals ? [...MARKED] : wordsFrom(knownKeys(sector));
 }

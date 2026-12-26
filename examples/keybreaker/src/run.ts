@@ -3,12 +3,25 @@
 import { keyOf, knownKeys, layout } from './layout';
 import { learn } from './skill';
 
+/**
+ * What is flown: a sector with its waves and a mothership, a patrol of three minutes for points, or
+ * the flagship, which is the last fight of all.
+ */
+export type Mode = 'sector' | 'patrol' | 'flagship';
+
 export const SHIELD_MOST = 12;
 /** The hyperdrive is full with this many pieces, and so many right keys in a row make one. */
 export const DRIVE_MOST = 12;
 const DRIVE_KEYS = 6;
 /** This many right keys in a row give a piece of the shield back. */
 const STREAK_HEALS = 20;
+/** Points for each letter of a word that is typed to its end. */
+const LETTER_POINTS = 10;
+/** So many right keys in a row make them count once more, up to this many times. */
+const TIMES_KEYS = 10;
+const TIMES_MOST = 4;
+/** Points at the end for each word a minute. */
+const SPEED_POINTS = 10;
 /** A pause between two keys counts as typing up to this many seconds. */
 const LONGEST_GAP = 4;
 
@@ -21,6 +34,10 @@ interface KeyRecord {
 }
 
 export const run = {
+    mode: 'sector' as Mode,
+    /** Cruise mode: nothing can hurt the ship, and there are no points. */
+    calm: false,
+    points: 0,
     /** The sector, from 0, and the keys that are known in it. */
     sector: 0,
     keys: '',
@@ -45,7 +62,8 @@ export const run = {
     records: new Map<string, KeyRecord>(),
 };
 
-export function resetRun(sector: number): void {
+export function resetRun(sector: number, mode: Mode, calm: boolean): void {
+    Object.assign(run, { mode, calm, points: 0 });
     // The pace stays, as it is the same player
     Object.assign(run, { sector, keys: knownKeys(sector), time: 0, shield: SHIELD_MOST });
     Object.assign(run, { drive: 0, heat: 0, gap: 0, missed: false });
@@ -112,8 +130,27 @@ export function mend(amount: number): void {
 }
 
 export function hurt(amount: number): void {
+    if (run.calm) return;
     run.shield = math.max(run.shield - amount, 0);
     run.streak = 0;
+}
+
+/** How many times the letters count, by the right keys in a row. */
+export function times(): number {
+    return math.min(1 + math.flr(run.streak / TIMES_KEYS), TIMES_MOST);
+}
+
+/** Count the points for a word that was typed to its end. Gives how many there were. */
+export function scoreWord(letters: number): number {
+    if (run.calm) return 0;
+    const points = letters * LETTER_POINTS * times();
+    run.points += points;
+    return points;
+}
+
+/** Points for the speed of a whole flight. They are few: clean typing is what counts. */
+export function speedPoints(): number {
+    return run.calm ? 0 : math.round(wordsPerMinute()) * SPEED_POINTS;
 }
 
 /** Words a minute, where a word is five keys. */

@@ -45,6 +45,11 @@ export function saveSkills(): void {
     saveGroups(NAME, all);
 }
 
+export function eraseSkills(): void {
+    skills.clear();
+    saveSkills();
+}
+
 /** Count a try at a key. `took` is the seconds it took, if they say something about the key. */
 export function learn(char: string, isRight: boolean, took?: number): void {
     const skill = skills.get(char) ?? { tries: 0, right: 0, time: 0 };

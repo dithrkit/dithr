@@ -50,6 +50,9 @@ export const PIECES = {
     hit: { x: 512, y: 304, w: 72, h: 72, midX: 36, midY: 36, frames: 5 },
     mothership: { x: 0, y: 352, w: 368, h: 158, midX: 2, midY: 79, frames: 1 },
     plate: { x: 384, y: 360, w: 30, h: 22, midX: 15, midY: 11, frames: 3 },
+    world: { x: 384, y: 392, w: 40, h: 40, midX: 20, midY: 20, frames: 8 },
+    flagship: { x: 712, y: 392, w: 64, h: 40, midX: 32, midY: 20, frames: 1 },
+    heroSmall: { x: 784, y: 392, w: 30, h: 24, midX: 13, midY: 12, frames: 1 },
 } as const;
 
 /** Draw a piece with its middle at a place. */
