@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.17.0
+
+### Migrating from 0.16
+
+Update a project with `npm install --save-dev @dithrkit/sdk@latest`. Two things may need a look:
+
+- **The value of a tween's Promise.** `await tween.start(…).done` gives nothing now, where it gave the
+  tween's `id`. Take `id` from what `tween.start` returns. `npm run typecheck` finds code that uses
+  the value, as its type never had one.
+- **What a web game does first.** It runs as soon as it is loaded, without sound until the
+  player's first tap or key press. If yours goes straight into play or opens with music that has to be heard,
+  give it a title screen that waits for the player. To have the page wait for a click as before,
+  call `DithrWeb.openCart(DithrWeb.carts()[0], { waitForStart: true })` in a shell of your own, in a
+  script right after `{{{ DITHR_SCRIPTS }}}`.
+
+A shell of your own, from `dithrkit export --web --init-shell` or by hand, works as it is. To show the
+new Install button in it, add `<button type="button" data-dithr-install hidden>Install</button>`.
 
 ### Added
 
