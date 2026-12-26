@@ -7,9 +7,11 @@
 // A sector's words have only the keys that are known by then, and the enemies come as fast as the
 // player types. Right keys in a row charge the hyperdrive, which Enter lets go. Esc pauses.
 //
+// After three waves comes a mothership with sentences in its windows.
+//
 // The first start is a typing test, which finds the sector to begin in.
 
-import { drawEffects, resetEffects, updateEffects } from './effects';
+import { drawEffects, drawSmoke, resetEffects, updateEffects } from './effects';
 import { drawDrive, isDriving, resetDrive, startDrive, updateDrive } from './drive';
 import { drawFoes } from './foeart';
 import { foeFor, isTyped, nearest, resetFoes, SHIP_X, updateFoes } from './foes';
@@ -17,6 +19,14 @@ import { lightKey, updateKeyboard } from './keyboard';
 import { layout } from './layout';
 import { lock, missLock, setLock, updateLock } from './lock';
 import { drawLog } from './log';
+import {
+    mothership,
+    resetMothership,
+    startMothership,
+    typedOn,
+    updateMothership,
+} from './mothership';
+import { drawGunHelp, drawMothership } from './mothershipart';
 import { drawPanel } from './panel';
 import { drawTest, startTest, test, updateTest } from './placement';
 import {
@@ -54,6 +64,8 @@ import { isOver, NAME_TIME, resetWaves, updateWaves, wave, WAVES } from './waves
 /** Seconds after the end before a key goes on, as the player is still typing. */
 const GO_ON_AFTER = 1.2;
 
+/** Seconds after the mothership is gone until the flight ends. */
+const END_TIME = 1.3;
 /** Whoever clears a sector with this part of the keys right goes on to the next. */
 const GO_ON_RIGHT = 0.9;
 /** A flight is written in the log from this many right keys on. */
@@ -92,6 +104,7 @@ function startFlight(): void {
     resetRun(saved.sector);
     resetFoes();
     resetWaves();
+    resetMothership();
     resetDrive();
     resetEffects();
     resetShip();
@@ -215,22 +228,26 @@ function updateFlight(dt: number, typed: string[]): void {
     }
     if (key.btnp(key.BACKSPACE)) letGo();
     if (key.btnp(key.ENTER)) startDrive(SHIP_X, ship.y);
-    for (const char of typed) type(char.toLowerCase());
+    const { capitals } = layout.lessons[run.sector];
+    for (const char of typed) type(capitals ? char : char.toLowerCase());
     updateRun(dt, nearest() !== undefined);
     updateWaves(dt);
     updateFoes(dt);
+    if (isOver() && mothership.state === 'none') startMothership();
+    updateMothership(dt);
     updateDrive(dt);
     // It may have reached the ship
     if (lock.foe && isTyped(lock.foe)) setLock(undefined);
     updateLock(dt);
     updateShip(dt);
     updateEffects(dt);
-    if (run.shield > 0 && !isOver()) return;
+    if (run.shield > 0 && !(mothership.state === 'gone' && mothership.since > END_TIME)) return;
     endFlight();
 }
 
-/** Leave a word, which is then whole again. */
+/** Leave a word, which is then whole again. A mothership can't be left. */
 function letGo(): void {
+    if (lock.foe?.kind === 'mothership') return;
     if (lock.foe) {
         lock.foe.typed = lock.foe.landed = 0;
         dropShots(lock.foe);
@@ -239,6 +256,8 @@ function letGo(): void {
 }
 
 function type(char: string): void {
+    // While a mothership comes or changes there is nothing to type
+    if (!lock.foe && mothership.state !== 'none') return;
     const foe = lock.foe ?? foeFor(char);
     if (!foe || foe.word[foe.typed] !== char) {
         countWrong(lock.foe?.word[lock.foe.typed]);
@@ -249,12 +268,13 @@ function type(char: string): void {
         return;
     }
     const wasFull = run.drive >= DRIVE_MOST;
-    countRight(char, foe !== lock.foe);
+    countRight(char, foe.typed === 0);
     if (!wasFull && run.drive >= DRIVE_MOST) play('full');
     lightKey(char, true);
     playKey();
     shoot(foe, foe.typed);
     foe.typed++;
+    if (foe.kind === 'mothership') typedOn(foe);
     setLock(isTyped(foe) ? undefined : foe);
 }
 
@@ -270,13 +290,18 @@ export function _draw(): void {
 
 function drawFlight(): void {
     beginField();
+    drawMothership();
+    drawSmoke();
     drawShipAim();
     drawFoes();
     drawShip();
     drawEffects();
     drawDrive();
     endField();
-    if (screen === 'flight') drawWords();
+    if (screen === 'flight') {
+        drawWords();
+        drawGunHelp();
+    }
     drawPanel(screen === 'flight' ? nextKey() : undefined);
 }
 
@@ -288,8 +313,9 @@ function nextKey(): string | undefined {
 
 /** Draw what is said over the field: where the flight is, a new wave, and a full hyperdrive. */
 function drawWords(): void {
-    const name = `Wave ${wave.number + 1} of ${WAVES.length}`;
-    const what = wave.time < NAME_TIME ? sectorName() : name;
+    const isBoss = mothership.state !== 'none';
+    const name = isBoss ? 'Mothership' : `Wave ${wave.number + 1} of ${WAVES.length}`;
+    const what = !isBoss && wave.time < NAME_TIME ? sectorName() : name;
     gfx.font('md');
     // Dark below, for when the planet is there
     box(5, 4, math.max(gfx.textWidth(what), 52) + 11, 31, INK, 1);
@@ -297,10 +323,15 @@ function drawWords(): void {
     gfx.font('md', 'mavee', 'bold');
     gfx.print(`Sector ${run.sector + 1}`, 10, 6, WHITE);
     const middle = math.flr(view.w / 2);
-    if (wave.time < NAME_TIME - 1.4 && wave.time > -1.2) {
+    const isComing = isBoss
+        ? mothership.state === 'coming'
+        : wave.time < NAME_TIME - 1.4 && wave.time > -1.2;
+    if (isComing) {
         gfx.font('xl', 'mavee', 'bold');
-        printMiddle(name, middle + 1, math.flr(view.field / 2) - 9, INK);
-        printMiddle(name, middle, math.flr(view.field / 2) - 10, WHITE);
+        // The mothership fills the middle, so its name is above it
+        const y = isBoss ? 14 : math.flr(view.field / 2) - 10;
+        printMiddle(name, middle + 1, y + 1, INK);
+        printMiddle(name, middle, y, WHITE);
     }
     if (run.drive >= DRIVE_MOST && !isDriving()) drawDriveSign();
 }

@@ -3,12 +3,12 @@
 // is over in seconds for a beginner, and in half a minute for someone who types well.
 
 import { drawBoard, fingerLook, lightKey } from './keyboard';
-import { knownKeys, layout } from './layout';
+import { keyOf, knownKeys, layout } from './layout';
 import { INK, NEXT, RAMP, WHITE } from './sheet';
 import { learn } from './skill';
 import { play, playKey } from './sound';
 import { box, printMiddle, view } from './view';
-import { wordsFrom } from './words';
+import { wordsOf } from './words';
 
 const { cream, cyan, lamp, steel } = RAMP;
 
@@ -62,12 +62,17 @@ function startLine(sector: number): void {
     times = [];
 }
 
+/** The keys that type a word. */
+function keysIn(word: string): string {
+    return [...word].map((char) => keyOf(char).key).join('');
+}
+
 /** A word with as many of the sector's new keys as can be, apart from those that another one has. */
 function pickWord(sector: number, other: string): string {
-    const wanted = [...layout.lessons[sector].keys].filter((char) => !other.includes(char));
+    const wanted = [...layout.lessons[sector].keys].filter((char) => !keysIn(other).includes(char));
     const value = (word: string): number =>
-        wanted.filter((char) => word.includes(char)).length + math.rnd() * 0.9;
-    return wordsFrom(knownKeys(sector))
+        wanted.filter((char) => keysIn(word).includes(char)).length + math.rnd() * 0.9;
+    return wordsOf(sector)
         .filter((word) => word.length >= 4 && word.length <= 7 && word !== other)
         .map((word) => ({ word, value: value(word) }))
         .reduce((best, next) => (next.value > best.value ? next : best)).word;
@@ -81,7 +86,8 @@ export function updateTest(dt: number, typed: string[]): void {
         return;
     }
     test.gap += dt;
-    for (const char of typed) type(char.toLowerCase());
+    for (const char of typed)
+        type(layout.lessons[test.sector].capitals ? char : char.toLowerCase());
     if (test.typed >= test.line.length) endLine();
     else if (test.gap > GIVE_UP_AFTER) finish();
 }
@@ -95,12 +101,12 @@ function type(char: string): void {
         test.misses++;
         allMisses++;
         test.shake = SHAKE_TIME;
-        if (wanted !== ' ') learn(wanted, false);
+        if (wanted !== ' ') learn(keyOf(wanted).key, false);
         play('wrong');
         return;
     }
     if (test.typed > 0) times.push(test.gap);
-    if (wanted !== ' ') learn(char, true, test.typed > 0 ? test.gap : undefined);
+    if (wanted !== ' ') learn(keyOf(char).key, true, test.typed > 0 ? test.gap : undefined);
     test.typed++;
     test.gap = 0;
     playKey();

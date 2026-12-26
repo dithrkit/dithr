@@ -1,7 +1,7 @@
 // The picture of the keyboard, at the bottom of every screen where something is typed. The flight colours
 // the keys by finger, and the ship's log by how well they go.
 
-import { fingerOf, layout } from './layout';
+import { fingerOf, keyOf, layout } from './layout';
 import { INK, NEXT, RAMP, WHITE } from './sheet';
 import { box, view } from './view';
 
@@ -34,7 +34,7 @@ export type Hint = 'full' | 'faint' | 'none';
 const pressed = new Map<string, { left: number; right: boolean }>();
 
 export function lightKey(char: string, right: boolean): void {
-    pressed.set(char, { left: 0.16, right });
+    pressed.set(keyOf(char).key, { left: 0.16, right });
 }
 
 export function updateKeyboard(dt: number): void {
@@ -74,19 +74,36 @@ export function drawBoard(
     const y = top - 2;
     box(left, y - 4, BOARD_W, view.h - y + 5, steel[2], 1);
     box(left + 1, y - 3, BOARD_W - 2, view.h - y + 4, INK, 1);
+    const wanted = next === undefined ? undefined : keyOf(next);
     gfx.font('sm', 'mavee mono', 'bold');
     layout.rows.forEach((row, j) => {
         for (let i = 0; i < row.length; i++) {
-            const shown = row[i] === next ? hint : 'none';
+            const shown = row[i] === wanted?.key ? hint : 'none';
             drawKey(row[i], x + i * KEY_W + INDENT[j], y + j * KEY_H, lookOf(row[i]), shown);
         }
     });
-    const isSpace = next === ' ' && hint !== 'none';
-    box(x + 40, y + 3 * KEY_H, 86, 10, isSpace ? NEXT : steel[1], 1);
-    box(x + 41, y + 3 * KEY_H, 84, 1, isSpace ? WHITE : steel[3]);
+    drawBar(x + 40, y + 3 * KEY_H, 86, ' ', next === ' ' && hint !== 'none');
+    // Shift is for the other hand than the one that types the letter
+    const isShift = wanted?.shift === true && hint !== 'none';
+    const isLeft = next !== undefined && fingerOf(next) < 4;
+    drawBar(x + 2, y + 3 * KEY_H, 34, 'Shift', isShift && !isLeft);
+    drawBar(x + 130, y + 3 * KEY_H, 34, 'Shift', isShift && isLeft);
 
     const side = math.flr((left - SIDE_W) / 2);
     return side >= 3 ? { left: side, right: left + BOARD_W + side } : undefined;
+}
+
+/** Draw a key of the lowest row: the space bar, or a Shift key with its name. */
+function drawBar(x: number, y: number, w: number, name: string, isNext: boolean): void {
+    const light = pressed.get(name);
+    let [face, edge, ink]: number[] = [steel[1], steel[3], steel[3]];
+    if (isNext) [face, edge, ink] = [NEXT, WHITE, INK];
+    if (light) [face, edge] = light.right ? [WHITE, WHITE] : [lamp[2], lamp[3]];
+    box(x, y, w, 10, face, 1);
+    box(x + 1, y, w - 2, 1, edge);
+    if (name === ' ') return;
+    gfx.font('sm');
+    gfx.print(name, x + math.flr((w - gfx.textWidth(name)) / 2), y, ink);
 }
 
 function drawKey(char: string, x: number, y: number, look: KeyLook, hint: Hint): void {

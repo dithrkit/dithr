@@ -1,6 +1,6 @@
 // One flight: how long it is, what the ship has left, and how the player types.
 
-import { knownKeys, layout } from './layout';
+import { keyOf, knownKeys, layout } from './layout';
 import { learn } from './skill';
 
 export const SHIELD_MOST = 12;
@@ -60,10 +60,11 @@ export function updateRun(dt: number, busy: boolean): void {
 }
 
 function recordOf(char: string): KeyRecord {
-    let record = run.records.get(char);
+    const { key } = keyOf(char);
+    let record = run.records.get(key);
     if (!record) {
         record = { right: 0, wrong: 0, time: 0 };
-        run.records.set(char, record);
+        run.records.set(key, record);
     }
     return record;
 }
@@ -73,7 +74,7 @@ export function countRight(char: string, isFirst: boolean): void {
     const took = math.min(run.gap, LONGEST_GAP);
     run.gap = 0;
     run.missed = false;
-    learn(char, true, isFirst ? undefined : took);
+    learn(keyOf(char).key, true, isFirst ? undefined : took);
     const record = recordOf(char);
     record.right++;
     record.time += took;
@@ -93,7 +94,7 @@ export function countRight(char: string, isFirst: boolean): void {
 export function countWrong(meant: string | undefined): void {
     if (meant) {
         recordOf(meant).wrong++;
-        learn(meant, false);
+        learn(keyOf(meant).key, false);
     }
     run.missed = true;
     run.wrong++;
@@ -103,6 +104,11 @@ export function countWrong(meant: string | undefined): void {
 /** Give the player some air after a hit. */
 export function cool(): void {
     run.heat *= 0.4;
+}
+
+/** Give a part of the shield back. */
+export function mend(amount: number): void {
+    run.shield = math.min(run.shield + amount, SHIELD_MOST);
 }
 
 export function hurt(amount: number): void {

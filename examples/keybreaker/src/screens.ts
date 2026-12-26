@@ -71,7 +71,7 @@ export function drawEnd(ending: Ending, ready: boolean): void {
         weak.forEach((char, i) => {
             const at = middle + (i - (weak.length - 1) / 2) * 88;
             gfx.font('lg', 'mavee mono', 'bold');
-            printMiddle(char.toUpperCase(), at, y + 126, WHITE);
+            printMiddle((char === '/' ? '?' : char).toUpperCase(), at, y + 126, WHITE);
             gfx.font('sm');
             printMiddle(FINGERS[fingerOf(char)].replace(' finger', ''), at, y + 144, steel[4]);
         });

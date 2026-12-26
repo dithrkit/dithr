@@ -6,6 +6,8 @@
 export interface Lesson {
     name: string;
     keys: string;
+    /** Whether its words have capitals and marks, so that Shift is needed. */
+    capitals?: boolean;
 }
 
 export interface Layout {
@@ -43,6 +45,7 @@ const QWERTY: Layout = {
         { name: 'N, W and C', keys: 'nwc' },
         { name: 'M, Y and P', keys: 'myp' },
         { name: 'B, V, X, Q and Z', keys: 'bvxqz' },
+        { name: 'Capitals and . , ?', keys: '.,/', capitals: true },
     ],
 };
 
@@ -57,10 +60,18 @@ export function knownKeys(sector: number): string {
         .join('');
 }
 
-/** The finger for a key, as a place in FINGERS, or -1 for a key that is not in the layout. */
+/** The key that types a character, and whether Shift is held for it. */
+export function keyOf(char: string): { key: string; shift: boolean } {
+    if (char === '?') return { key: '/', shift: true };
+    const key = char.toLowerCase();
+    return { key, shift: key !== char };
+}
+
+/** The finger for a character, as a place in FINGERS, or -1 for one that is not in the layout. */
 export function fingerOf(char: string): number {
+    const { key } = keyOf(char);
     for (let row = 0; row < layout.rows.length; row++) {
-        const at = layout.rows[row].indexOf(char);
+        const at = layout.rows[row].indexOf(key);
         if (at >= 0) return Number(layout.fingers[row][at]);
     }
     return -1;

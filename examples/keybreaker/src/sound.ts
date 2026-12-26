@@ -2,7 +2,18 @@
 // a mistake is a gap in it.
 
 export type Sound =
-    'wrong' | 'break' | 'crack' | 'hurt' | 'start' | 'wave' | 'drive' | 'full' | 'end';
+    | 'wrong'
+    | 'break'
+    | 'crack'
+    | 'hurt'
+    | 'start'
+    | 'wave'
+    | 'drive'
+    | 'full'
+    | 'end'
+    | 'alarm'
+    | 'gun'
+    | 'boom';
 
 /** The tune, as steps of the scale below. */
 const TUNE = [
@@ -13,6 +24,7 @@ const SCALE = [0, 3, 5, 7, 10];
 const LOWEST = 46;
 
 const TRIANGLE = 0;
+const SAW = 2;
 const PULSE = 4;
 const NOISE = 6;
 const DROP = 3;
@@ -40,6 +52,9 @@ export function play(sound: Sound): void {
     if (sound === 'full') later = [5, 7, 10].map((n, i) => ({ note: n, wait: i * 0.07 }));
     if (sound === 'wave') later = [0, 4].map((n, i) => ({ note: n, wait: i * 0.14 }));
     if (sound === 'hurt') synth.playNote(18, NOISE, 6, DROP, 28, 3);
+    if (sound === 'gun') synth.playNote(34, SAW, 5, DROP, 26, 2);
+    if (sound === 'gun' || sound === 'boom') synth.playNote(14, NOISE, 7, FADE_OUT, 40, 3);
+    if (sound === 'alarm') later = [1, 0, 1, 0].map((n, i) => ({ note: n, wait: i * 0.3 }));
     if (sound === 'start') later = [0, 2, 4, 5].map((n, i) => ({ note: n, wait: i * 0.09 }));
     if (sound === 'end') later = [5, 4, 2, 0].map((n, i) => ({ note: n, wait: i * 0.16 }));
 }

@@ -2,11 +2,11 @@
 // scouts and mines, then freighters, then scouts in groups.
 
 import { addFoe, foes, isRowFree, isTyped, lettersLeft, rowCount } from './foes';
-import { layout } from './layout';
+import { keyOf, layout } from './layout';
 import { run } from './run';
 import { weakKeys } from './skill';
 import { play } from './sound';
-import { wordsFrom } from './words';
+import { wordsOf } from './words';
 
 interface Wave {
     /** Seconds that enemies come for. */
@@ -60,9 +60,10 @@ export function resetWaves(): void {
     wave.time = -1.2;
     wait = 0;
     freighters = grouped = 0;
-    const words = wordsFrom(run.keys);
-    const { keys } = layout.lessons[run.sector];
-    const hasNew = (word: string): boolean => [...keys].some((char) => word.includes(char));
+    const words = wordsOf(run.sector);
+    const { keys, capitals } = layout.lessons[run.sector];
+    const hasNew = (word: string): boolean =>
+        capitals === true || [...keys].some((char) => word.includes(char));
     scoutWords = words.filter((word) => word.length <= SCOUT_WORD);
     newWords = scoutWords.filter(hasNew);
     longWords = words.filter((word) => word.length > SCOUT_WORD && hasNew(word));
@@ -70,7 +71,7 @@ export function resetWaves(): void {
     if (longWords.length < 5) longWords = newWords.filter((word) => word.length >= 5);
 }
 
-/** Whether all waves have come and nothing is left of them. */
+/** Whether all waves have come and nothing is left of them: time for the mothership. */
 export function isOver(): boolean {
     return wave.number >= WAVES.length - 1 && !isComing() && foes.length === 0;
 }
@@ -140,18 +141,21 @@ function sendSmall(now: Wave): void {
     wait = (word.length + 1.2) / (run.pace * math.lerp(0.9, 1.15, run.heat));
 }
 
-/** The first letters on the screen. No two words may start with the same one. */
+/** The keys of the first letters on the screen. No two words may start with the same one. */
 function takenLetters(): string[] {
-    return foes.filter((foe) => !isTyped(foe)).map((foe) => foe.word[0]);
+    return foes.filter((foe) => !isTyped(foe)).map((foe) => keyOf(foe.word[0]).key);
 }
 
 function pickWord(from: string[]): string | undefined {
     const taken = takenLetters();
-    const free = from.filter((word) => !taken.includes(word[0]) && !lately.includes(word));
+    const free = from.filter(
+        (word) => !taken.includes(keyOf(word[0]).key) && !lately.includes(word),
+    );
     if (free.length === 0) return undefined;
     // Of a few the one with the most weak keys is taken
     const weak = weakKeys(run.keys, 3);
-    const weakIn = (word: string): number => [...word].filter((c) => weak.includes(c)).length;
+    const weakIn = (word: string): number =>
+        [...word].filter((c) => weak.includes(keyOf(c).key)).length;
     let best = free[math.rndInt(free.length)];
     for (let i = 0; i < 2; i++) {
         const other = free[math.rndInt(free.length)];
@@ -165,7 +169,13 @@ function pickWord(from: string[]): string | undefined {
 function pickLetter(): string | undefined {
     const taken = takenLetters();
     const weak = weakKeys(run.keys, 3).filter((char) => !taken.includes(char));
-    if (weak.length > 0 && math.rnd() < 0.7) return weak[math.rndInt(weak.length)];
+    if (weak.length > 0 && math.rnd() < 0.7) return onMine(weak[math.rndInt(weak.length)]);
     const free = [...run.keys].filter((char) => !taken.includes(char));
-    return free[math.rndInt(free.length)];
+    return free.length > 0 ? onMine(free[math.rndInt(free.length)]) : undefined;
+}
+
+/** What a key writes on a mine: the slash has a question mark, which is what is learned. */
+function onMine(char: string): string {
+    if (char === '/') return '?';
+    return layout.lessons[run.sector].capitals ? char.toUpperCase() : char;
 }

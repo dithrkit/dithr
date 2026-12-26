@@ -1,6 +1,8 @@
 // The words. There is one list for all sectors and layouts: a sector takes those that its known keys
 // can spell. The blank lines are only for the reader: each part needs one more sector of QWERTY.
 
+import { knownKeys, layout } from './layout';
+
 const WORDS = `
 add alas alfalfa all ash ask asks dad dads dash fad fads fall falls flag flags flak flash flask
 flasks gaff gala gas gash glad glads glass had half hall halls has hash jag jags lad lads lash lass
@@ -70,6 +72,22 @@ wax zebra zero zigzag zip zone zoom
     .split(/\s+/);
 
 /** The words that some keys can spell. */
-export function wordsFrom(keys: string): string[] {
+function wordsFrom(keys: string): string[] {
     return WORDS.filter((word) => [...word].every((char) => keys.includes(char)));
+}
+
+/** The words with capitals and marks, for the sector that teaches those. */
+const MARKED = `
+Mars Venus Earth Saturn Jupiter Pluto Neptune Mercury Titan Europa Callisto Ganymede Phobos
+Orion Vega Rigel Sirius Polaris Andromeda Cassiopeia Betelgeuse Aldebaran Enceladus Captain,
+Commander, Hello, Sorry, Okay, Listen, Wait, Yes, No, Well, Now, Then, First, Stop. Fire. Help. Go.
+Done. Over. Ready. Clear. Landed. Launch. Goodbye. Who? What? Why? Where? When? How? Ready? Really?
+Again? Still? Lost? Anyone? Zero, Quick, Keep, Good. Nice. Lights. Gravity. Beware. Understood.
+`
+    .trim()
+    .split(/\s+/);
+
+/** The words of a sector. */
+export function wordsOf(sector: number): string[] {
+    return layout.lessons[sector].capitals ? MARKED : wordsFrom(knownKeys(sector));
 }

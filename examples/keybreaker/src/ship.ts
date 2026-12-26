@@ -76,7 +76,10 @@ export function updateShip(dt: number): void {
 
 /** Draw the line to the target, which is below the ships. */
 export function drawShipAim(): void {
-    if (lock.foe) drawAim(SHIP_X + NOSE + 6, ship.y, hitX(lock.foe, lock.foe.landed) - 14);
+    // At a mothership there is nothing to find
+    if (lock.foe && lock.foe.kind !== 'mothership') {
+        drawAim(SHIP_X + NOSE + 6, ship.y, hitX(lock.foe, lock.foe.landed) - 14);
+    }
 }
 
 export function drawShip(): void {

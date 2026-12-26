@@ -12,10 +12,12 @@ export function drawFoes(): void {
     // Without a lock the nearest word shows its first letter, which is the key the panel lights
     const hint = lock.foe ? undefined : nearest();
     for (const foe of foes) if (foe !== lock.foe) drawFoe(foe, foe === hint);
-    if (lock.foe && foes.includes(lock.foe)) drawTarget(lock.foe);
+    const { foe } = lock;
+    if (foe && foe.kind !== 'mothership' && foes.includes(foe)) drawTarget(foe);
 }
 
 function drawFoe(foe: Foe, isHint: boolean): void {
+    if (foe.kind === 'mothership') return;
     const y = foe.y + bobOf(foe);
     if (foe.kind === 'freighter') {
         drawFreighter(foe, y, isHint);

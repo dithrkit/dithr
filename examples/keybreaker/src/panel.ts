@@ -5,7 +5,7 @@
 // it, and no more once it is learned. Whoever gets stuck or misses sees it again.
 
 import { BOARD_W, drawBoard, fingerLook, type Hint } from './keyboard';
-import { FINGERS, fingerOf } from './layout';
+import { FINGERS, fingerOf, keyOf } from './layout';
 import { DRIVE_MOST, run, SHIELD_MOST } from './run';
 import { HINTS, saved } from './save';
 import { NEXT, RAMP, WHITE } from './sheet';
@@ -22,7 +22,7 @@ function hintFor(char: string): Hint {
     if (setting !== 'auto') return setting === 'always' ? 'full' : 'none';
     const isStuck = run.gap > math.clamp(2.2 / run.pace, STUCK_AFTER[0], STUCK_AFTER[1]);
     if (run.missed || isStuck) return 'full';
-    const strength = strengthOf(char);
+    const strength = strengthOf(keyOf(char).key);
     if (strength === 'learned') return 'none';
     return strength === 'fair' ? 'faint' : 'full';
 }
@@ -47,8 +47,14 @@ export function drawPanel(next: string | undefined): void {
     drawMeter(right, top + 21, run.drive, DRIVE_MOST, colour, isFull ? WHITE : cyan[2]);
     gfx.font('md', 'mavee', 'bold');
     gfx.print(`Streak ${run.streak}`, left, top + 33, NEXT);
-    const finger = next === undefined || hint !== 'full' ? -1 : fingerOf(next);
-    if (finger >= 0) gfx.print(FINGERS[finger], right, top + 33, WHITE);
+    if (next !== undefined && hint === 'full') gfx.print(fingerText(next), right, top + 33, WHITE);
+}
+
+/** Say which finger is for a character. */
+function fingerText(char: string): string {
+    if (char === ' ') return 'Either thumb';
+    const finger = FINGERS[fingerOf(char)] ?? '';
+    return keyOf(char).shift ? `Shift, ${finger.replace(' finger', '').toLowerCase()}` : finger;
 }
 
 function drawShield(x: number, y: number): void {

@@ -1,8 +1,10 @@
 // The hyperdrive. Right keys in a row charge it, and Enter lets it go: a ring of light runs from the ship
-// over the field and takes every small enemy with it. A freighter is too heavy: it is thrown back.
+// over the field and takes every small enemy with it. A freighter is too heavy: it is thrown back. A
+// mothership loses the word that is being typed.
 
 import { destroy, endOf, foes, isTyped } from './foes';
 import { lock, setLock } from './lock';
+import { stunMothership } from './mothership';
 import { run, DRIVE_MOST } from './run';
 import { RAMP } from './sheet';
 import { play } from './sound';
@@ -47,7 +49,10 @@ export function updateDrive(dt: number): void {
     const reach = drive.x + drive.age * RING_SPEED;
     for (const foe of foes) {
         if (foe.x > reach || foe.x > view.w || isTyped(foe)) continue;
-        if (foe.kind !== 'freighter') {
+        if (foe.kind === 'mothership') {
+            if (!pushed.has(foe)) stunMothership();
+            pushed.add(foe);
+        } else if (foe.kind !== 'freighter') {
             if (foe === lock.foe) setLock(undefined);
             destroy(foe);
         } else if (!pushed.has(foe)) {

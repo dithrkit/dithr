@@ -5,13 +5,13 @@
 // for each letter, and its first container left is where it is: every shot makes it shorter, and so
 // takes it further from the ship.
 
-import { addBurst, addChips } from './effects';
+import { addBurst, addChips, addPlate, addRing } from './effects';
 import { cool, hurt, run } from './run';
 import { play } from './sound';
 import { shake, view } from './view';
 
 export interface Foe {
-    kind: 'scout' | 'mine' | 'freighter';
+    kind: 'scout' | 'mine' | 'freighter' | 'mothership';
     word: string;
     /** Letters typed, and letters that a shot has reached. */
     typed: number;
@@ -25,7 +25,7 @@ export interface Foe {
 }
 
 /** What an enemy takes off the shield. */
-const HARM = { scout: 3, mine: 2, freighter: 4 };
+const HARM = { scout: 3, mine: 2, freighter: 4, mothership: 0 };
 /** The height of a ship with its word below it. */
 const ROW = 46;
 /** The least room between two enemies of a row. */
@@ -43,6 +43,9 @@ const FLY_IN = 5;
 /** The width of a container, and of the tug behind them. */
 export const CONTAINER = 16;
 const TUG = 34;
+/** Where a mothership's first window is, from its nose, and the width of each. */
+export const FIRST_WINDOW = 32;
+export const WINDOW = 13;
 
 export let foes: Foe[] = [];
 
@@ -50,7 +53,12 @@ export function resetFoes(): void {
     foes = [];
 }
 
-export function addFoe(kind: Foe['kind'], word: string, row: number, seconds: number): void {
+export function addFoe(
+    kind: 'scout' | 'mine' | 'freighter',
+    word: string,
+    row: number,
+    seconds: number,
+): void {
     const x = view.w + (kind === 'freighter' ? 6 : 34);
     const width = kind === 'freighter' ? word.length * CONTAINER + TUG : 44;
     const speed = math.max(view.w - width - SHIP_X - REACH, 60) / seconds;
@@ -87,6 +95,7 @@ function startOf(foe: Foe): number {
 
 /** Where a shot at a letter of an enemy goes. */
 export function hitX(foe: Foe, letter: number): number {
+    if (foe.kind === 'mothership') return foe.x + FIRST_WINDOW + (letter + 0.5) * WINDOW;
     if (foe.kind !== 'freighter') return foe.x - 14;
     return foe.x + math.max(letter - foe.landed, 0) * CONTAINER;
 }
@@ -124,6 +133,8 @@ export function lettersLeft(): number {
 export function updateFoes(dt: number): void {
     const shipY = view.field / 2;
     for (const foe of foes) {
+        // The mothership goes its own way
+        if (foe.kind === 'mothership') continue;
         foe.age += dt;
         // One that is typed only waits for the shots
         if (isTyped(foe)) continue;
@@ -137,7 +148,7 @@ export function updateFoes(dt: number): void {
         foe.y = math.lerp(rowY(foe.row), shipY, near * near);
         if (foe.x < SHIP_X + REACH) reachShip(foe);
     }
-    foes = foes.filter((foe) => foe.landed < foe.word.length);
+    foes = foes.filter((foe) => foe.kind === 'mothership' || foe.landed < foe.word.length);
 }
 
 function reachShip(foe: Foe): void {
@@ -155,6 +166,14 @@ function reachShip(foe: Foe): void {
 /** A shot has reached an enemy. */
 export function land(foe: Foe): void {
     if (foe.landed >= foe.word.length) return;
+    if (foe.kind === 'mothership') {
+        // The hyperdrive may have taken the letter already
+        if (foe.landed >= foe.typed) return;
+        addBurst('spark', hitX(foe, foe.landed), foe.y);
+        addChips(hitX(foe, foe.landed), foe.y, 3);
+        foe.landed++;
+        return;
+    }
     foe.landed++;
     if (foe.landed === foe.word.length) {
         destroy(foe);
@@ -174,9 +193,13 @@ export function land(foe: Foe): void {
 export function destroy(foe: Foe): void {
     if (foe.kind === 'freighter') {
         addTrail(foe, 'burst');
+        addRing(foe.x + 20, foe.y, 60);
+        addPlate(foe.x + 10, foe.y);
+        addPlate(foe.x + 24, foe.y);
         shake(0.3);
     } else {
         addBurst('burst', foe.x, foe.y);
+        addRing(foe.x, foe.y, 34);
         addChips(foe.x, foe.y, foe.kind === 'mine' ? 8 : 14);
     }
     foe.typed = foe.landed = foe.word.length;

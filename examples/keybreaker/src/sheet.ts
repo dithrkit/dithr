@@ -48,6 +48,8 @@ export const PIECES = {
     spark: { x: 512, y: 192, w: 40, h: 40, midX: 20, midY: 20, frames: 5 },
     burst: { x: 512, y: 232, w: 72, h: 72, midX: 36, midY: 36, frames: 5 },
     hit: { x: 512, y: 304, w: 72, h: 72, midX: 36, midY: 36, frames: 5 },
+    mothership: { x: 0, y: 352, w: 368, h: 158, midX: 2, midY: 79, frames: 1 },
+    plate: { x: 384, y: 360, w: 30, h: 22, midX: 15, midY: 11, frames: 3 },
 } as const;
 
 /** Draw a piece with its middle at a place. */
