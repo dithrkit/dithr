@@ -93,8 +93,9 @@ jobs:
 
             - name: Make the list of carts and a page for each
               env:
-                  # Where the site will be, for the pictures in the previews of its links
-                  SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+                  # Where the site will be, for the pictures in the previews of its links. The
+                  # domain comes from the organization's site; a fork has none
+                  SITE_URL: https://${{ github.repository_owner == 'dithrkit' && 'dithrkit.com' || format('{0}.github.io', github.repository_owner) }}/${{ github.event.repository.name }}/
               run: |
                   test ! -e build/wasm/dithr.data
                   cp build/wasm/dithr.js build/wasm/dithr.wasm site/

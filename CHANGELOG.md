@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- dithr has a website, [dithrkit.com](https://dithrkit.com/), with an arcade to play the example games
+  in. The games' own pages moved to `dithrkit.com/dithr/`, and their old addresses lead there. A game saved
+  at `dithrkit.github.io` starts anew, as a browser keeps saves by the address.
+
 ## 0.17.0
 
 ### Migrating from 0.16
