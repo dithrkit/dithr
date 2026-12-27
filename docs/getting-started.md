@@ -406,6 +406,6 @@ Everyone who works on the project should update at the same time.
   and system functions
 - Study the [examples](https://github.com/dithrkit/dithr/tree/main/examples)
   for working demos of each engine feature, or play them in the browser at
-  [dithrkit.github.io/dithr](https://dithrkit.github.io/dithr/)
+  [dithrkit.com/arcade](https://dithrkit.com/arcade/)
 - Read the [Cart Format](cart-format.md) docs for advanced configuration
 - See the [CLI Reference](cli.md) for all SDK commands and options
