@@ -10,7 +10,8 @@ the spirit of Pico-8, without its limits. One package holds everything a game ne
 for code, sprites, maps, fonts, sound effects and music, with the game playing in the
 same window. A finished game exports to one cart file, the web, Windows, Linux and macOS.
 
-**[Play the examples in your browser](https://dithrkit.github.io/dithr/)** ·
+**[dithrkit.com](https://dithrkit.com/)** ·
+[Play the examples in your browser](https://dithrkit.com/arcade/) ·
 [Getting started](docs/getting-started.md) · [The editor](docs/editor.md) ·
 [API reference](docs/api-reference.md)
 
@@ -253,17 +254,17 @@ docs/          Documentation
 
 The `examples/` directory contains playable demo carts. Each link plays one in your browser:
 
-| Example                                                        | Description                                           |
-| -------------------------------------------------------------- | ----------------------------------------------------- |
-| [`lamplighter`](https://dithrkit.github.io/dithr/lamplighter/) | Flagship game, its art, map and sound in editor files |
-| [`hello_world`](https://dithrkit.github.io/dithr/hello-world/) | Minimal starter — prints text on screen               |
-| [`cinderdeep`](https://dithrkit.github.io/dithr/cinderdeep/)   | Brogue-style roguelike: monsters, items, sight        |
-| [`gravebell`](https://dithrkit.github.io/dithr/gravebell/)     | Top-down adventure on a map of rooms, each a screen   |
-| [`ritekeeper`](https://dithrkit.github.io/dithr/ritekeeper/)   | Survivors-like: hold a seal for ten minutes           |
-| [`keybreaker`](https://dithrkit.github.io/dithr/keybreaker/)   | Space shooter that teaches touch typing               |
-| [`spritemark`](https://dithrkit.github.io/dithr/spritemark/)   | Bunnymark-style sprite benchmark (SOA data layout)    |
-| [`synth_demo`](https://dithrkit.github.io/dithr/synth-demo/)   | Procedural sound synthesis with the synth API         |
-| [`touch_demo`](https://dithrkit.github.io/dithr/touch-demo/)   | Multi-touch input — finger trails and taps            |
+| Example                                                  | Description                                           |
+| -------------------------------------------------------- | ----------------------------------------------------- |
+| [`lamplighter`](https://dithrkit.com/dithr/lamplighter/) | Flagship game, its art, map and sound in editor files |
+| [`hello_world`](https://dithrkit.com/dithr/hello-world/) | Minimal starter — prints text on screen               |
+| [`cinderdeep`](https://dithrkit.com/dithr/cinderdeep/)   | Brogue-style roguelike: monsters, items, sight        |
+| [`gravebell`](https://dithrkit.com/dithr/gravebell/)     | Top-down adventure on a map of rooms, each a screen   |
+| [`ritekeeper`](https://dithrkit.com/dithr/ritekeeper/)   | Survivors-like: hold a seal for ten minutes           |
+| [`keybreaker`](https://dithrkit.com/dithr/keybreaker/)   | Space shooter that teaches touch typing               |
+| [`spritemark`](https://dithrkit.com/dithr/spritemark/)   | Bunnymark-style sprite benchmark (SOA data layout)    |
+| [`synth_demo`](https://dithrkit.com/dithr/synth-demo/)   | Procedural sound synthesis with the synth API         |
+| [`touch_demo`](https://dithrkit.com/dithr/touch-demo/)   | Multi-touch input — finger trails and taps            |
 
 Run any example after building:
 
