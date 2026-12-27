@@ -203,21 +203,12 @@ function exportFlagship(projectDir) {
     const example = path.join(__dirname, "..", "examples", "lamplighter");
     const flagship = path.join(workDir, "lamplighter");
     fs.rmSync(flagship, { recursive: true, force: true });
-    fs.mkdirSync(path.join(flagship, "src"), { recursive: true });
-    for (const file of [
-        "cart.json",
-        "palette.hex",
-        "sprites.hex",
-        "flags.hex",
-        "map.json",
-        "sfx.json",
-        "music.json",
-    ]) {
-        fs.copyFileSync(path.join(example, file), path.join(flagship, file));
-    }
-    for (const file of fs.readdirSync(path.join(example, "src"))) {
-        fs.copyFileSync(path.join(example, "src", file), path.join(flagship, "src", file));
-    }
+    // As the example is in git, without what installing and building it leaves behind
+    const made = ["node_modules", "build", "dist"];
+    fs.cpSync(example, flagship, {
+        recursive: true,
+        filter: (file) => !made.includes(path.relative(example, file)),
+    });
 
     const cli = path.join(projectDir, "node_modules", "@dithrkit", "sdk", "bin", "dithrkit.js");
     run(process.execPath, [cli, "export", "--web", "--out", "build/web"], flagship);
