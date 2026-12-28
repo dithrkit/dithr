@@ -190,6 +190,11 @@ your browser. With `--host 0.0.0.0` (or `::`) it also answers requests that
 name an address as a number. It never serves a file reached through a symbolic
 link, and answers 500 for a file it cannot read.
 
+Don't judge a game's speed or sound on an iPhone through such an address. iOS 27
+runs the code of a plain `http://` page from the local network 30 to 40 times
+slower than usual, in Safari and other browsers alike, so that a game which is
+smooth elsewhere stutters there. Put the export on a site with `https://` for that.
+
 ### `dithrkit export`
 
 Build the cart's code, then export the cart for distribution.
