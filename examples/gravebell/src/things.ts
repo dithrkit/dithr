@@ -5,7 +5,8 @@
 //           against, and without it stood on. `hour` keeps it for one hour; `shut` is what
 //           to say when it does not open
 //   read    a stone, a sign, a book: `text`, and `hour` for one that is there for one hour
-//   talk    someone behind a shutter: `text` in the waking hour, `dead` in the dead hour
+//   talk    someone behind a shutter: `text` in the waking hour, `dead` in the dead hour.
+//           `manor` and `tower` are said in place of `text` once the night leads there
 //   bell    an hour bell, or with `rings` set to `den` or `belfry` the bell of a creature's den
 //   name    a lost name under soft earth: `flag` is its number and `text` the name
 //   pickup  a thing to walk onto: the spade, or one that is kept, which has a `flag`: a
@@ -14,7 +15,8 @@
 //   lock    a door that a key opens, and `biglock` one that the great key opens
 //   gate    bars that rise when the `switch` with the same `flag` is struck
 //   crack   cracked stone that the hammer's peal brings down
-//   web     a cobweb or a briar that the lantern burns away
+//   web     a cobweb or a briar that the lantern burns away: `text` is what to call it,
+//           and `climbs` how many rows of the map it is drawn climbing over what is behind it
 //   dark    lies over a whole room, which is drawn dark: see light.ts. With `until`, the
 //           room is dark only until that flag is set
 //   sconce  lit with the lantern, it lights the dark round it. One with a `flag` stays lit;
@@ -388,6 +390,11 @@ export function countFlags(): void {
     });
 }
 
+/** Whether a flag of the world is set, for what is not a thing of the map in use. */
+export function flagSet(flag: number): boolean {
+    return flags.has(flag);
+}
+
 function howManySet(among: number[]): number {
     return among.filter((flag) => flags.has(flag)).length;
 }
@@ -555,6 +562,11 @@ export function holdsBigKey(): boolean {
 /** The things to keep that lie in the room in view, not yet taken. */
 export function keptHere(): DithrMapObject[] {
     return inRoom.filter((thing) => isKept(thing) && !done(thing));
+}
+
+/** The briar in the room in view that climbs over what is behind it, not yet burnt. */
+export function climbingHere(): DithrMapObject[] {
+    return inRoom.filter((thing) => typeof thing.props.climbs === 'number' && !done(thing));
 }
 
 /** Take the thing to keep the apprentice stands on, if there is one. Returns it. */

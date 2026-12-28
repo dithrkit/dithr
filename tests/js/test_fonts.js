@@ -323,7 +323,34 @@ assertEq(
     "éù’…か\ud83d\ude00",
     "of a text",
 );
-assertEq(["é", "É", "ß", "ı", "か", "1", "ŉ"].map(F.capitalOf).join(), "É,,ẞ,I,,,", "the capital");
+assertEq(
+    ["é", "É", "ß", "ı", "か", "1", "ŉ", "ϕ", "ς"].map(F.capitalOf).join(),
+    "É,,ẞ,I,,,,,Σ",
+    "the capital",
+);
+{
+    const shows = (has, char, more) => F.showsCapital(new Set(has), char, more);
+    assertEq(
+        [shows("É", "é", true), shows("E", "é", true)].join(),
+        "true,false",
+        "its own capital",
+    );
+    assertEq([shows("I", "ı", false), shows("I", "ı", true)].join(), "false,true", "an ASCII one");
+    assertEq(shows("I", "i", false), true, "of an ASCII letter");
+}
+// An accent that has no letter to be one with stays apart, in the text of a list of letters too
+{
+    const some = F.lettersIn("für за\u0301мок");
+    assertEq(some.join(), "ü,\u0301,а,з,к,м,о", "an accent apart");
+    assertEq(F.lettersIn(F.textOf(some)).join(), some.join(), "and again");
+    assertEq(F.lettersIn("\u0301e\u0301").join(), "é,\u0301", "at the start");
+    const ends = "x".repeat(4095);
+    assertEq(F.lettersIn(`${ends}e\u0301${ends}\ud83d\ude00`).join(), "é,\u{1f600}", "at a seam");
+    assertEq(F.lettersIn(`${ends}\ud83d\ude00`).join(), "\u{1f600}", "in the middle of one");
+    // A long text does not use up the engine's memory, as one string for each character did
+    assertEq(F.lettersIn("é" + "x".repeat(2000000) + "ç").join(), "ç,é", "a long text");
+    assertEq(F.lettersIn("\u3042\u4e00".repeat(500000)).join(), "\u3042,\u4e00", "of long pieces");
+}
 assertEq(
     ["é", "Ộ", "Й", "Ж", "e", "か", "が"].map(F.plainOf).join(),
     "e,O,И,,,,か",

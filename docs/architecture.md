@@ -647,7 +647,8 @@ The editor's screen is its shell around the tab shown
   the foot. `font_panes.ts` draws the panes and gives back what a press asks for;
   `font_editor.ts` has the mouse and the keys, and does what the panes ask. `font_data.ts` has the
   project's fonts, their undo history and their files, and `fonts.ts` what can be done to a letter.
-  `font_add.ts` is the pop-up that adds letters past ASCII, and `stand_in.ts` gives the shapes
+  `font_add.ts` is the pop-up that adds letters past ASCII, `font_used.ts` finds those in the
+  texts of the game's code (`textsIn` in `code_text.ts`), and `stand_in.ts` gives the shapes
   that show which letter is still to be drawn.
 - **The sprite tab** is panes: PALETTE, the tool rail, the CANVAS, SHEET over SPRITE, and
   ANIMATION and PREVIEW along the foot. `sprite_layout.ts` has their rects,

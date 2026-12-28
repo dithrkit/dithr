@@ -374,7 +374,7 @@ export function fontText(font: Font): string {
 }
 
 /** Characters in the order of their code points, each once. */
-function inOrder(chars: string[]): string[] {
+export function inOrder(chars: readonly string[]): string[] {
     return [...new Set(chars)].sort((one, two) => one.codePointAt(0)! - two.codePointAt(0)!);
 }
 
@@ -391,12 +391,34 @@ export function pastAscii(font: Font): readonly string[] {
     return chars;
 }
 
-/** The characters past ASCII in a text that a font can have letters for: no spaces or unseen marks. */
+/** How much of a text lettersIn takes apart at a time: all of a long one would fill the memory. */
+const PIECE = 4096;
+
+/**
+ * The characters past ASCII in a text that a font can have letters for, in the order of their
+ * codes: no spaces or unseen marks.
+ */
 export function lettersIn(text: string): string[] {
-    const chars = [...text.normalize('NFC')].filter(
-        (char) => isWide(char) && /^[\p{L}\p{M}\p{N}\p{P}\p{S}]$/u.test(char),
-    );
-    return inOrder(chars);
+    const found = new Set<string>();
+    let at = 0;
+    while (at < text.length) {
+        let end = Math.min(at + PIECE, text.length);
+        // Not between a letter and its accent, nor in the middle of a character
+        while (end < text.length && /[\p{M}\udc00-\udfff]/u.test(text[end])) end++;
+        const piece = text.slice(at, end);
+        at = end;
+        if (!/[^\0-\x7f]/.test(piece)) continue;
+        for (const char of piece.normalize('NFC')) {
+            if (found.has(char) || !isWide(char)) continue;
+            if (/^[\p{L}\p{M}\p{N}\p{P}\p{S}]$/u.test(char)) found.add(char);
+        }
+    }
+    return inOrder([...found]);
+}
+
+/** Letters as a text that lettersIn gives them back from: an accent alone is not put on another. */
+export function textOf(letters: readonly string[]): string {
+    return letters.map((char) => (/^\p{M}$/u.test(char) ? ` ${char}` : char)).join('');
 }
 
 /** A font that is to have more characters past ASCII: they are there to be drawn. */
@@ -422,12 +444,28 @@ export function plainOf(char: string): string {
     return plain === char ? '' : plain;
 }
 
+/** Small letters that are not what their capital gives in lower case, and use it all the same. */
+const ODD_SMALL = 'µßıſς';
+
 /** The capital that the engine draws for a small letter that a font lacks, or '' for none. */
 export function capitalOf(char: string): string {
-    // Its usual capital is two letters
-    if (char === 'ß') return 'ẞ';
-    const capital = char.toUpperCase();
-    return capital === char || [...capital].length > 1 ? '' : capital;
+    // The usual capital of this one is two letters
+    const capital = char === 'ß' ? 'ẞ' : char.toUpperCase();
+    if (capital === char || [...capital].length > 1) return '';
+    return capital.toLowerCase() === char || ODD_SMALL.includes(char) ? capital : '';
+}
+
+/**
+ * Whether a font that has these characters shows a small letter as its capital. An ASCII one, as
+ * the I for a Turkish ı, stands for a letter past ASCII only in a font with others of those.
+ */
+export function showsCapital(
+    has: { has(char: string): boolean },
+    char: string,
+    more: boolean,
+): boolean {
+    const capital = capitalOf(char);
+    return has.has(capital) && (more || isWide(capital) || !isWide(char));
 }
 
 // ─── A letter ────────────────────────────────────────────────────────────────

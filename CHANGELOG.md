@@ -17,6 +17,8 @@ open one. Update everyone who works on the project with
   does not have, or those of an alphabet: Western or Eastern Europe, Greek, Cyrillic or kana. They are gray
   until they are drawn. `é` can start from the font's own `e`, which shows faintly under it. Letters still to
   draw are in the font's file as `"more": "âçî"`, which the engine ignores.
+- **The FONT tab says which letters the game needs.** It reads the texts in the game's code, but not its
+  comments, counts the letters past ASCII that a font does not have, and lists them for you to add.
 - **`sys.locales()`** gives the languages the player's system or browser is set to, the preferred one
   first, as in `["fr-CA", "en-US"]`.
 - **The editor shows letters past ASCII.** Most accented letters, Greek and Cyrillic are readable in the
@@ -39,6 +41,11 @@ open one. Update everyone who works on the project with
   at your light: she burns when a lit lamp is in her way. The old cavern is gone, and best times start
   anew. Oil jars have a bright outline and glint in the dark, the lamplighter goes behind a lamp or before
   it instead of over it, and he slips round the corners of the rock.
+- **Gravebell says where to go next.** The pause box has the keeper's ledger, which tells how each of the
+  three graves is and what to do now. The villagers have new lines after each burial, the burials themselves
+  hint at the next place, and the stones drowned in the mere say why they cannot be walked. Black briar closes the
+  bell tower until you have the lantern to burn it, as nobody could finish the tower without one. A
+  saved game goes on as before.
 - **Lamplighter's new art and map have a license of their own,** CC BY-NC 4.0, which does not allow
   commercial use. `examples/LICENSE.md` lists the files. Its older art, up to 0.17.0, stays MIT, as do
   its code and sound.
