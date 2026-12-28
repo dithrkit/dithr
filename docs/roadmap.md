@@ -42,7 +42,7 @@ This is not a schedule. One item is agreed at a time, before it is begun.
 - **The rest of the editor's design.** What was drawn and is not built: HISTORY.
   Section 1 of [the editor's design](editor-redesign-design.md) has the list.
 - **More for games in more than one language.** Letters past ASCII in a cart's own
-  fonts and `sys.locales()` are built. Not agreed yet: those letters in the FONT tab,
+  fonts and `sys.locales()` are built. So are those letters in the FONT tab. Not agreed yet:
   accented letters in dithr's own fonts, and line breaks for Japanese and Chinese.
   [The design](localization-design.md#7-what-could-follow) has the list.
 - **A cart format that has settled, and then 1.0.** `1.0` comes once the cart

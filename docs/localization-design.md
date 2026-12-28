@@ -179,8 +179,8 @@ for a game in French, Russian or Japanese.
 
 Each is a decision of its own.
 
-- **Letters past ASCII in the FONT tab.** Its grid and its count of letters are made for 95. It needs a way to add a letter, and to list those the game's text uses and the font
-  lacks.
+- **Letters past ASCII in the FONT tab.** Built since: `+ ADD…` in LETTERS gives a font
+  letters from any text or alphabet, to be drawn there.
 - **Accented letters in `mavee` and `mavee mono`.** For Western Europe that is roughly 100
   letters in each of 17 files, drawn by hand. Capitals with accents may not fit `xs`,
   which is 6 rows high.

@@ -15,6 +15,7 @@ import { closeFile } from './buffer.js';
 import { fileThere, isFileAt, normalPath, readText, removeText, writeText } from './fileio.js';
 import {
     BOLD,
+    boldAgain,
     FONT_NAME_MAX,
     REGULAR,
     fontNameError,
@@ -23,6 +24,7 @@ import {
     newFont,
     readFont,
     withBold,
+    withoutBold,
 } from './fonts.js';
 import type { Font, Letter, Style } from './fonts.js';
 import { status, statusError } from './helpers.js';
@@ -493,11 +495,11 @@ export function switchBold(on: boolean): void {
     editFont((font) => {
         if (on === (font.bold !== null)) return null;
         if (font.bold) boldWas.set(path, font.bold);
-        if (!on) return { ...font, bold: null };
+        if (!on) return withoutBold(font);
         const was = boldWas.get(path);
         // Those of another height are of no use
         const fits = was && [...was.values()].every(({ rows }) => rows.length === font.height);
-        return fits ? { ...font, bold: was } : withBold(font);
+        return fits ? boldAgain(font, was) : withBold(font);
     });
     if (!on && st.fontStyle === BOLD) st.fontStyle = REGULAR;
 }

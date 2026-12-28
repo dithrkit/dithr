@@ -500,6 +500,7 @@ out for a map with no rooms. A wrong size is ignored with a log message.
 | `width`    | No     | Gives every letter this width, 1 to 32. Pixels past it are cut off, and the letters' own widths are ignored                                                         |
 | `baseline` | No     | The row that letters stand on, counted from the top. The box for a missing letter ends there. The default leaves a sixth of the height below it                     |
 | `lines`    | No     | Where the editor draws its guides. The engine does nothing with them                                                                                                |
+| `more`     | No     | Letters past ASCII that are still to be drawn, as one string: `"âçî"`. The editor shows them in gray. The engine does nothing with them                             |
 
 - **A letter** has a `width` from 1 to 32, and `rows`: one hex number for each row,
   from the top, with two digits for every 8 pixels. The first bit is the leftmost

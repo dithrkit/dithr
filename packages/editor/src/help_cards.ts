@@ -169,7 +169,7 @@ function fontCards(): TourStep[] {
         column('right', {
             title: 'LETTERS',
             rect: lettersPane ?? none,
-            text: 'The 95 characters that a font has. The gray ones are not drawn yet: a game shows a box with an X for them, or the capital of a small letter.',
+            text: 'The 95 characters that every font has. + ADD… gives it others, such as é or Ж, in rows of their own under them. The gray ones are not drawn yet: a game shows a box with an X for them, or the capital of a small letter.',
             keys: [
                 ['Arrows', 'the next letter, that way'],
                 ['N', 'go to a letter by typing it'],

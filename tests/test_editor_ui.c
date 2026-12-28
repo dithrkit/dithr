@@ -22311,6 +22311,148 @@ static void test_font_letter(void)
     DTR_PASS();
 }
 
+#define PAST_ASCII "fonts.pastAscii(fontData.chosenFont()).join('')"
+
+// Letters past ASCII: added from any text or an alphabet, drawn from the plain one, taken out
+static void test_font_past_ascii(void)
+{
+    dtr_console_t *con = prv_open_fonts();
+    int            rect[4];
+
+    (void)prv_js(con,
+                 "fontData.editFont((font) => fonts.withLetter(font, 0, 'e',"
+                 " { width: 3, rows: [0, 0x40000000, 0xe0000000, 0] })); 0");
+    // Any text is pasted, of many lines too: what is new in it is added, in the order of the codes,
+    // and shown
+    prv_press(con, "fontLetters:add");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.focus()"), "fontAdd:text");
+    (void)prv_js(con, "sys.clipboardSet('\\nL\\u2019\u00e9t\u00e9\\n\u00e0 No\u00ebl \u304b'); 0");
+    prv_ctrl(con, SDL_SCANCODE_V);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownAdd().letters.join('')"), "\u00e0\u00e9\u00eb\u2019\u304b");
+    DTR_ASSERT_EQ_STR(prv_js(con, PAST_ASCII), "");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" PAST_ASCII ", st.fontChar, shownAdd()].join()"),
+                      "\u00e0\u00e9\u00eb\u2019\u304b,\u00e0,");
+    // It is one step back, which chooses a letter that is there
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" PAST_ASCII ", st.fontChar].join()"), ",A");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    prv_frames(con, 2);
+
+    // They begin a row of their own under the others. The arrow keys pass the place before it
+    (void)prv_js(con, "st.fontChar = '~'; 0");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontChar"), "\u00e0");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontChar"), "\u00e9");
+    prv_tap(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontChar"), "u");
+    prv_tap(con, SDL_SCANCODE_DOWN);
+    prv_frames(con, 2);
+    // ... and the list has scrolled there: a click on the last row it shows is on them
+    prv_area(con, "fontGrid", rect);
+    prv_click(con, rect[0] + rect[2] / 12 * 2 + 3, rect[1] + rect[3] - 4);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontChar"), "\u00eb");
+
+    // Held just under the list, which has scrolled by a row, it chooses nothing though the rows go
+    // on there
+    (void)prv_js(con, "st.fontChar = 'A'; 0");
+    prv_frames(con, 2);
+    prv_move(con, rect[0] + 3, rect[1] + 3);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_move(con, rect[0] + rect[2] / 12 * 2 + 3, rect[1] + rect[3] + 3);
+    prv_frames(con, 6);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontChar"), ",");
+    (void)prv_js(con, "st.fontChar = '\u00eb'; 0");
+
+    // One begins as wide as the plain letter, and from it, with a press
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "none");
+    prv_press(con, "fontLetter:plain");
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "3:0 40 e0 0");
+    prv_font_drag(con, SDL_BUTTON_LEFT, (int[]){2, 0}, (int[]){2, 0});
+    DTR_ASSERT_EQ_STR(prv_js(con, LETTER_NOW), "3:20 40 e0 0");
+    // The game has it, and the file, with those still to draw
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.font('talk'); gfx.textWidth('\u00e9')"), "3");
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_file("fonts/talk.json"), "\"more\": \"\u00e0\u00eb\u2019\u304b\"") !=
+               NULL);
+    DTR_ASSERT(strstr(prv_file("fonts/talk.json"),
+                      "\"\u00e9\": { \"width\": 3, \"rows\": \"20 40 e0 00\" }") != NULL);
+    // Cleared, it is there to be drawn again
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" LETTER_NOW ", st.fontChar].join()"), "none,\u00e9");
+
+    // The menu takes it out, and the next is chosen
+    prv_press(con, "fontLetters:more");
+    prv_press(con, "fontLetters:more:menu:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" PAST_ASCII ", st.fontChar].join()"),
+                      "\u00e0\u00eb\u2019\u304b,\u00eb");
+    // N goes to one the font has, and says how to get another. An accent typed apart is one with it
+    prv_tap(con, SDL_SCANCODE_N);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('\u00e9')"),
+                      "It is not in the font: + ADD\u2026 adds it");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('a\u0300')"), "");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontChar"), "\u00e0");
+
+    // A font without it shows its plain letter, or the A
+    prv_click_row(con, "fontList", 1);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontChar"), "a");
+    // An alphabet has every letter of its languages, and pressed twice it is added once
+    prv_press(con, "fontLetters:add");
+    prv_press(con, "fontAdd:EAST");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[...'\u00f3\u0142\u017c\u00e1\u0159\u016f\u00fd\u0151\u00e7\u011f\u0131"
+               "\u0130\u00e2\u0219\u021b'].every((char) => shownAdd().letters.includes(char))"),
+        "true");
+    prv_press(con, "fontAdd:cancel");
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownAdd()"), "null");
+    prv_press(con, "fontLetters:add");
+    prv_press(con, "fontAdd:CYRILLIC");
+    prv_press(con, "fontAdd:CYRILLIC");
+    prv_press(con, "fontAdd:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" PAST_ASCII ".length, st.fontChar].join()"), "98,\u0400");
+    // No more than a font can have, and with nothing new there is nothing to add
+    prv_press(con, "fontLetters:add");
+    (void)prv_js(con,
+                 "sys.clipboardSet(String.fromCodePoint(...Array.from({ length: 4000 }, (_, at) =>"
+                 " 0x4e00 + at))); 0");
+    prv_ctrl(con, SDL_SCANCODE_V);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownAdd().letters.length"), "4000");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[shownAdd() !== null, " PAST_ASCII ".length].join()"),
+                      "true,98");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownAdd()"), "null");
+
+    // With the panel dragged up there is no room for the button, and it lies over no letter
+    (void)prv_js(con, "st.fontChar = ' '; st.panelOpen = true; st.panelH = 9999; 0");
+    prv_frames(con, 3);
+    prv_area(con, "fontGrid", rect);
+    prv_click(con, rect[0] + 3, rect[1] + rect[3] / 8 * 7 + 3);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.fontChar, shownAdd()].join()"), "t,");
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
 // What goes for the whole font: mono, its numbers, bold, italic, and the code to paste
 static void test_font_whole(void)
 {
@@ -23332,6 +23474,7 @@ int main(void)
     DTR_RUN_TEST(test_font_new);
     DTR_RUN_TEST(test_font_from_a_copy);
     DTR_RUN_TEST(test_font_letter);
+    DTR_RUN_TEST(test_font_past_ascii);
     DTR_RUN_TEST(test_font_whole);
     DTR_RUN_TEST(test_font_list);
     DTR_RUN_TEST(test_font_files);

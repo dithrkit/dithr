@@ -48,7 +48,7 @@ const TRY_H = 88;
 
 /** The least FONTS and LETTERS have before the pane under each goes, and the canvas before the foot does. */
 const MIN_LIST_H = 60;
-const MIN_GRID_H = kit.size.title + GRID_ROWS * CELL_MIN + kit.size.inner;
+const MIN_GRID_H = kit.size.title + GRID_ROWS * CELL_MIN + ROW_H + kit.size.inner;
 const MIN_MAIN_H = 200;
 
 /** The rects the tab had last. */
@@ -158,11 +158,23 @@ export function canvasRect(pane: DithrRect): DithrRect {
     return { x: pane.x + 1, y: pane.y + title, w: pane.w - 2, h: Math.max(0, pane.h - title - 1) };
 }
 
-/** The places of the letters in LETTERS: the first one's, and how far apart they are. */
-export function letterGrid(pane: DithrRect): DithrRect & { cellW: number; cellH: number } {
+/** Whether LETTERS has room for + ADD… under its letters: with the panel dragged up it may not. */
+export function hasFoot(pane: DithrRect): boolean {
+    return pane.h >= MIN_GRID_H;
+}
+
+/**
+ * The places of the letters in LETTERS: the first one's, and how far apart they are. With more
+ * rows than the pane shows, `h` is that of those it does and there is a bar beside them.
+ */
+export function letterGrid(
+    pane: DithrRect,
+    rows = GRID_ROWS,
+): DithrRect & { cellW: number; cellH: number } {
     const { title, inner } = kit.size;
-    const w = pane.w - 2 * inner;
-    const room = Math.floor((pane.h - title - inner) / GRID_ROWS);
+    const w = pane.w - 2 * inner - (rows > GRID_ROWS ? kit.size.bar : 0);
+    const foot = hasFoot(pane) ? ROW_H : 0;
+    const room = Math.floor((pane.h - title - inner - foot) / GRID_ROWS);
     const cellW = Math.floor(w / GRID_COLS);
     const cellH = Math.max(CELL_MIN, Math.min(CELL_MAX, room));
 

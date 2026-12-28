@@ -38,6 +38,8 @@ export interface FieldOpts extends ControlOpts {
     allow?: string;
     /** Only digits may be typed. */
     numeric?: boolean;
+    /** What is taken of a text that is pasted, which has line breaks. Default: its first line. */
+    paste?: (text: string) => string;
     /** Enter leaves it the keys, as in a field for what to find. */
     keepKeys?: boolean;
 }
@@ -128,7 +130,8 @@ function editKeys(text: string, opts: FieldOpts): Edit {
                 caret = anchor = from;
             }
         } else if (key.btnp(key.V)) {
-            const add = taken(sys.clipboardGet(), opts, room);
+            const pasted = sys.clipboardGet();
+            const add = taken(opts.paste ? opts.paste(pasted) : pasted, opts, room);
             text = text.slice(0, from) + add + text.slice(upto);
             caret = anchor = from + add.length;
         }

@@ -274,9 +274,9 @@ its name, with `gfx.font("talk")`. `+ NEW` in FONTS makes one, with no letters y
 or as a copy of one of dithr's own fonts, for you to change.
 
 - **Draw the letters** on CANVAS: the left button draws, the right one erases. The
-  letter stands between the two beside it in the text of TRY IT. LETTERS shows all
-  95, with the ones that are still to draw in gray. The arrow keys go from one to
-  the next.
+  letter stands between the two beside it in the text of TRY IT. LETTERS shows the
+  95 of ASCII, with the ones that are still to draw in gray. The arrow keys go from
+  one to the next.
 - **Drag the green edge** to set how wide the letter is. With **MONO** in FONT every
   letter has the same width, so that columns of numbers line up. Back on VARIABLE,
   each has its own width again.
@@ -289,9 +289,21 @@ or as a copy of one of dithr's own fonts, for you to change.
 - **TRY IT** shows any text in the font, as a game draws it. **COPY THE CODE** gives
   you the lines that draw it.
 
-The tab shows the ASCII letters. A font can have others, such as `é` or `か`, written in
-its file. They are kept, and change with the font when you change its height, move all
-its letters or make them bold.
+![Adding letters to a font: those of a pasted French text](editor/font-add.png)
+
+**`+ ADD…`** gives a font letters past ASCII, for games in other languages. Type them, or
+paste any text that has them, such as a file of the game's texts: only the letters that the
+font does not have are added.
+A button adds an alphabet: those of Western Europe or Eastern Europe, Greek, Cyrillic, or
+kana. In LETTERS they are in rows of their own under the others, gray until you draw them.
+
+- **`é` starts from your `e`.** The canvas shows the plain letter, faint, to draw over, and
+  FROM e in LETTER copies it, so that only the accent is left to draw.
+- **A letter that is only in gray is not in the game yet.** It shows the capital of a small
+  letter, or the box. A kanji's place shows its code, not its shape.
+- **Take the letter out**, in the menu of LETTERS, removes one from the font.
+
+See [games in more than one language](localization.md) for the rest.
 
 A font has one size. Draw another for a title, or use the `scale` of `gfx.print`.
 Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.

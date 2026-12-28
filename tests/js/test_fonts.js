@@ -91,7 +91,7 @@ const TEXT = `{
     assertEq(font.bold, null, "no bold");
     assertEq(file({ bold: {} }).bold.size, 0, "bold, with no letter yet");
 }
-// Letters past ASCII, which the tab does not show, change with the font
+// Letters past ASCII change with the font
 {
     const font = read(TEXT);
     const tall = F.resized(font, 4);
@@ -279,6 +279,61 @@ assertEq(picture(F.thickened(letter("#".repeat(32)))), "#".repeat(32), "no wider
     assertEq([slant.right, slant.left].join(), "3,6", "a slant to start from");
     assertEq([0, 3, 6, 9].map((row) => F.slantOf(leaning, row)).join(), "1,0,-1,-1", "its rows");
     assertEq(F.slantOf(font, 0), 0, "upright");
+}
+
+// Letters past ASCII: those added are in the file until they are drawn
+{
+    const added = F.withMore(file({}), "éЖaеé");
+    assertEq(F.pastAscii(added).join(""), "éЖе", "in the order of their codes, each once");
+    assertEq(F.fontText(added).includes('"more": "éЖе"'), true, "in the file");
+    assertEq(F.pastAscii(read(F.fontText(added))).join(""), "éЖе", "and read again");
+    assertEq(
+        read(JSON.stringify({ name: "x", height: 2, letters: {}, more: 4 })).more,
+        "",
+        "no text",
+    );
+
+    const drawn = F.withLetter(added, F.REGULAR, "Ж", letter("#/#"));
+    assertEq(F.fontText(drawn).includes('"more": "éе"'), true, "one that is drawn needs no more");
+    const saved = read(F.fontText(drawn));
+    assertEq(F.pastAscii(saved).join(""), "éЖе", "it is a letter of the font");
+    const cleared = F.withLetter(saved, F.REGULAR, "Ж", null);
+    assertEq(F.pastAscii(cleared).join(""), "éЖе", "cleared, it is there to be drawn again");
+    assertEq(F.withLetter(saved, F.REGULAR, "A", null).more, saved.more, "one of ASCII always is");
+
+    const bold = F.withoutChar(F.withBold(saved), "Ж");
+    assertEq(
+        [bold.letters.size, bold.bold.size].join(),
+        "0,0",
+        "taken out, it is in neither weight",
+    );
+    assertEq(F.pastAscii(F.withoutChar(bold, "é")).join(""), "е", "one not drawn too");
+    // Bold put off and on again: one it alone had is there to be drawn, and one taken out is gone
+    const both = F.withLetter(F.withBold(saved), F.BOLD, "é", letter("#/#"));
+    const off = F.withoutBold(both);
+    assertEq([off.bold, F.pastAscii(off).join("")].join(), ",éЖе", "put off");
+    assertEq([...F.boldAgain(off, both.bold).bold.keys()].join(""), "Жé", "as it was");
+    const again = F.boldAgain(F.withoutChar(off, "Ж"), both.bold);
+    assertEq([...again.bold.keys()].join(""), "é", "without what was taken out");
+    const all = F.withoutChar(F.withoutChar(bold, "é"), "е");
+    assertEq(F.fontText(all).includes("more"), false, "with none there is no field");
+}
+assertEq(
+    F.lettersIn("Où\u00a0? L’été… e\u0301 \ud83d\ude00\u200b か").join(""),
+    "éù’…か\ud83d\ude00",
+    "of a text",
+);
+assertEq(["é", "É", "ß", "ı", "か", "1", "ŉ"].map(F.capitalOf).join(), "É,,ẞ,I,,,", "the capital");
+assertEq(
+    ["é", "Ộ", "Й", "Ж", "e", "か", "が"].map(F.plainOf).join(),
+    "e,O,И,,,,か",
+    "the plain letter",
+);
+{
+    const font = file({ height: 12, letters: { e: { width: 5, rows: "00 ".repeat(12).trim() } } });
+    const wide = ["é", "è", "Ж", "か", "漢"].map((char) => F.shownWidth(font, F.REGULAR, char));
+    assertEq(wide.join(), "5,5,6,12,12", "how wide one is begun");
+    assertEq(F.shownWidth({ ...font, mono: 7 }, F.REGULAR, "か"), 7, "in a mono font as any other");
 }
 
 // A bold letter with a mistake gives way to one that is drawn: a key is in the file once
