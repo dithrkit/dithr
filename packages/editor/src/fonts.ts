@@ -11,10 +11,10 @@ import { fitName } from './fit_name.js';
 export const CHARS = Array.from({ length: 95 }, (_, at) => String.fromCharCode(32 + at));
 
 /**
- * Whether a key of a file's letters is one character past ASCII. The engine draws those too, so
- * they change with the font, though the tab has no place for them yet.
+ * Whether a key of a file's letters is one character past ASCII. The engine draws those too, and
+ * the tab shows those that a font has or is to have, after the ASCII ones.
  */
-function isWide(char: string): boolean {
+export function isWide(char: string): boolean {
     const code = char.codePointAt(0) ?? 0;
     // Half of a surrogate pair is no character
     return [...char].length === 1 && code >= 0xa0 && (code < 0xd800 || code > 0xdfff);
@@ -54,6 +54,8 @@ export interface Font {
     readonly italic: { readonly right: number; readonly left: number } | null;
     readonly letters: Letters;
     readonly bold: Letters | null;
+    /** Characters past ASCII that were added to it, drawn or not, in the order of their codes. */
+    readonly more: string;
     /** What else its file has, kept as it is: its other fields, and letters the engine leaves out. */
     readonly rest: {
         readonly fields: Readonly<Record<string, unknown>>;
@@ -103,6 +105,7 @@ export function newFont(name: string): Font {
         italic: null,
         letters: new Map(),
         bold: null,
+        more: '',
         rest: { fields: {}, letters: [], bold: [] },
     };
 }
@@ -243,7 +246,18 @@ function readItalic(value: unknown, height: number): Font['italic'] {
 }
 
 /** The fields of a file that are read into a font. */
-const FIELDS = ['name', 'height', 'gap', 'baseline', 'width', 'lines', 'italic', 'letters', 'bold'];
+const FIELDS = [
+    'name',
+    'height',
+    'gap',
+    'baseline',
+    'width',
+    'lines',
+    'italic',
+    'letters',
+    'bold',
+    'more',
+];
 
 function fontFrom(text: string): Font {
     let file: unknown;
@@ -278,6 +292,7 @@ function fontFrom(text: string): Font {
         italic,
         letters: letters.known,
         bold: bold?.known ?? null,
+        more: typeof file.more === 'string' ? inOrder([...file.more].filter(isWide)).join('') : '',
         rest: {
             fields: Object.fromEntries(
                 Object.entries(file).filter(([field]) => !FIELDS.includes(field)),
@@ -348,12 +363,71 @@ export function fontText(font: Font): string {
     if (font.mono > 0) fields.push(['width', String(font.mono)]);
     fields.push(['lines', `{ "capitals": ${lines.capitals}, "small": ${lines.small} }`]);
     if (italic) fields.push(['italic', `{ "right": ${italic.right}, "left": ${italic.left} }`]);
+    const toDraw = pastAscii(font).filter((char) => !font.letters.has(char));
+    if (toDraw.length > 0) fields.push(['more', JSON.stringify(toDraw.join(''))]);
     for (const [field, value] of Object.entries(font.rest.fields)) {
         fields.push([field, JSON.stringify(value)]);
     }
     fields.push(['letters', lettersText(font.letters, font.rest.letters)]);
     if (font.bold) fields.push(['bold', lettersText(font.bold, font.rest.bold)]);
     return `{\n${fields.map(([field, value]) => `    ${JSON.stringify(field)}: ${value}`).join(',\n')}\n}\n`;
+}
+
+/** Characters in the order of their code points, each once. */
+function inOrder(chars: string[]): string[] {
+    return [...new Set(chars)].sort((one, two) => one.codePointAt(0)! - two.codePointAt(0)!);
+}
+
+/** What pastAscii gave for each font. */
+const pastOf = new WeakMap<Font, readonly string[]>();
+
+/** The characters past ASCII that a font has, in either weight, and those added to it to be drawn. */
+export function pastAscii(font: Font): readonly string[] {
+    const known = pastOf.get(font);
+    if (known) return known;
+    const drawn = [...font.letters.keys(), ...(font.bold?.keys() ?? [])].filter(isWide);
+    const chars = inOrder([...font.more, ...drawn]);
+    pastOf.set(font, chars);
+    return chars;
+}
+
+/** The characters past ASCII in a text that a font can have letters for: no spaces or unseen marks. */
+export function lettersIn(text: string): string[] {
+    const chars = [...text.normalize('NFC')].filter(
+        (char) => isWide(char) && /^[\p{L}\p{M}\p{N}\p{P}\p{S}]$/u.test(char),
+    );
+    return inOrder(chars);
+}
+
+/** A font that is to have more characters past ASCII: they are there to be drawn. */
+export function withMore(font: Font, chars: string): Font {
+    return { ...font, more: inOrder([...font.more, ...[...chars].filter(isWide)]).join('') };
+}
+
+/** A font without a character past ASCII: not drawn in it, nor waiting to be. */
+export function withoutChar(font: Font, char: string): Font {
+    const less = (letters: Letters): Letters =>
+        new Map([...letters].filter(([key]) => key !== char));
+    return {
+        ...font,
+        letters: less(font.letters),
+        bold: font.bold && less(font.bold),
+        more: [...font.more].filter((one) => one !== char).join(''),
+    };
+}
+
+/** The letter that an accented one is drawn from, as `e` for `é`, or '' for one with no other in it. */
+export function plainOf(char: string): string {
+    const [plain] = char.normalize('NFD');
+    return plain === char ? '' : plain;
+}
+
+/** The capital that the engine draws for a small letter that a font lacks, or '' for none. */
+export function capitalOf(char: string): string {
+    // Its usual capital is two letters
+    if (char === 'ß') return 'ẞ';
+    const capital = char.toUpperCase();
+    return capital === char || [...capital].length > 1 ? '' : capital;
 }
 
 // ─── A letter ────────────────────────────────────────────────────────────────
@@ -496,12 +570,22 @@ export function withLetter(font: Font, style: Style, char: string, letter: Lette
     const letters = new Map(lettersOf(font, style));
     if (letter) letters.set(char, letter);
     else letters.delete(char);
-    return style === BOLD ? { ...font, bold: letters } : { ...font, letters };
+    // One past ASCII is still a character of the font, to be drawn again
+    const from = !letter && isWide(char) ? withMore(font, char) : font;
+    return style === BOLD ? { ...from, bold: letters } : { ...from, letters };
+}
+
+/** Whether a character is as wide as it is high: those of Chinese, Japanese and Korean. */
+function isSquare(char: string): boolean {
+    return /^[\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff01-\uff60\u{20000}-\u{3ffff}]$/u.test(
+        char,
+    );
 }
 
 /** The width a character has that is not drawn yet, as it is begun. */
 export function firstWidth(font: Font, char: string): number {
     if (font.mono > 0) return font.mono;
+    if (isSquare(char)) return font.height;
     const part = char === ' ' ? font.height / 3 : font.height / 2;
     return Math.min(SIZE_MAX, Math.max(1, char === ' ' ? Math.floor(part) : Math.ceil(part)));
 }
@@ -509,7 +593,9 @@ export function firstWidth(font: Font, char: string): number {
 /** How many columns of a character show. */
 export function shownWidth(font: Font, style: Style, char: string): number {
     if (font.mono > 0) return font.mono;
-    const regular = font.letters.get(char)?.width ?? firstWidth(font, char);
+    // One with an accent begins as wide as the plain one
+    const like = font.letters.get(char) ?? font.letters.get(plainOf(char));
+    const regular = like?.width ?? firstWidth(font, char);
     return lettersOf(font, style).get(char)?.width ?? regular;
 }
 
@@ -564,6 +650,17 @@ export function shifted(font: Font, dy: -1 | 1): Font | null {
 /** A font with every letter as wide as its pixels are. */
 export function allFitted(font: Font): Font {
     return eachLetter(font, fitted);
+}
+
+/** A font with its bold letters put off. One past ASCII that only they had is there to be drawn. */
+export function withoutBold(font: Font): Font {
+    return { ...withMore(font, pastAscii(font).join('')), bold: null };
+}
+
+/** A font with the bold letters it had before, but for those taken out of it since. */
+export function boldAgain(font: Font, bold: Letters): Font {
+    const has = new Set(pastAscii(font));
+    return { ...font, bold: new Map([...bold].filter(([char]) => !isWide(char) || has.has(char))) };
 }
 
 /** A font with bold letters, each made from the regular one. */

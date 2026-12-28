@@ -132,7 +132,8 @@ export function askName(
  * with none typed closes the pop-up.
  */
 export function askChar(title: string, go: string, run: (char: string) => string): void {
-    const take = (char: string): string => (char === '' ? '' : run(char));
+    // An accent may come after its letter, as two characters
+    const take = (char: string): string => (char === '' ? '' : run(char.normalize('NFC')));
 
     openAsk({
         form: {
