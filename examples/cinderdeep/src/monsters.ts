@@ -17,7 +17,7 @@
 // falls into embers and rises again.
 
 import * as C from './colours';
-import { article, game, hurtPlayer, say, sees } from './game';
+import { game, hurtPlayer, say, sees } from './game';
 import {
     DIRS8,
     F_SOLID,
@@ -37,25 +37,28 @@ import { WARDEN_SPOT } from './gen';
 import {
     dropAt,
     Item,
-    itemName,
     loose,
     playerAccuracy,
     playerArmour,
     removeFromPack,
     sneakFactor,
     stealthRange,
+    thingOf,
     weaponDamage,
 } from './items';
+import { text } from './lang';
 import { canStep, clearLine, floorDistanceMap, UNREACHED } from './path';
 import { hashCell, Rng } from './rng';
 import { play } from './sound';
 import { hazardFor, ignite, isWater } from './terrain';
+import { Being, Death, SpeciesId } from './text/facts';
 
 /** A thief that has what it came for runs. A captive waits to be freed. */
 export type State = 'sleep' | 'wander' | 'hunt' | 'flee' | 'captive';
 
 export interface Species {
-    name: string;
+    /** What it is in the texts, which have its name. */
+    id: SpeciesId;
     /** Its portrait. How it stands on the floor is in figures.ts. */
     sprite: number;
     hp: number;
@@ -83,8 +86,6 @@ export interface Species {
     lifetime?: number;
     /** Steals an item instead of hurting, then runs. */
     steals?: boolean;
-    /** There is only one: "the Warden", not "a Warden". */
-    unique?: boolean;
     fireImmune?: boolean;
     /** Sleeps until it is hurt or what it guards is taken. */
     guards?: boolean;
@@ -92,13 +93,11 @@ export interface Species {
     relentless?: boolean;
     /** Falls into embers instead of dying, and rises again. */
     reforms?: boolean;
-    verb: string;
-    about: string;
 }
 
-export const SPECIES: Record<string, Species> = {
+export const SPECIES: Record<SpeciesId, Species> = {
     rat: {
-        name: 'rat',
+        id: 'rat',
         sprite: 34,
         hp: 6,
         acc: 70,
@@ -109,11 +108,9 @@ export const SPECIES: Record<string, Species> = {
         depths: [1, 3],
         pack: [1, 1],
         weight: 10,
-        verb: 'bites',
-        about: 'A cave rat, thin and hungry.',
     },
     jackal: {
-        name: 'jackal',
+        id: 'jackal',
         sprite: 35,
         hp: 8,
         acc: 70,
@@ -124,11 +121,9 @@ export const SPECIES: Record<string, Species> = {
         depths: [1, 4],
         pack: [1, 3],
         weight: 7,
-        verb: 'bites',
-        about: 'Jackals run in packs, twice as fast as you.',
     },
     kobold: {
-        name: 'kobold',
+        id: 'kobold',
         sprite: 36,
         hp: 7,
         acc: 70,
@@ -139,11 +134,9 @@ export const SPECIES: Record<string, Species> = {
         depths: [1, 3],
         pack: [1, 1],
         weight: 10,
-        verb: 'stabs',
-        about: 'A small scaly thing with a sharpened stick.',
     },
     goblin: {
-        name: 'goblin',
+        id: 'goblin',
         sprite: 37,
         hp: 15,
         acc: 70,
@@ -154,11 +147,9 @@ export const SPECIES: Record<string, Species> = {
         depths: [3, 7],
         pack: [1, 3],
         weight: 8,
-        verb: 'slashes',
-        about: 'A goblin warrior, quick with its blade.',
     },
     archer: {
-        name: 'goblin archer',
+        id: 'archer',
         sprite: 38,
         hp: 10,
         acc: 70,
@@ -170,11 +161,9 @@ export const SPECIES: Record<string, Species> = {
         pack: [1, 2],
         weight: 5,
         range: 6,
-        verb: 'shoots',
-        about: 'It keeps its distance and shoots.',
     },
     ooze: {
-        name: 'cave ooze',
+        id: 'ooze',
         sprite: 39,
         hp: 40,
         acc: 50,
@@ -186,11 +175,9 @@ export const SPECIES: Record<string, Species> = {
         pack: [1, 1],
         weight: 5,
         splits: true,
-        verb: 'smothers',
-        about: 'Each blow splits it in two. Fight it in a corridor.',
     },
     cultist: {
-        name: 'cultist',
+        id: 'cultist',
         sprite: 40,
         hp: 10,
         acc: 60,
@@ -202,11 +189,9 @@ export const SPECIES: Record<string, Species> = {
         pack: [1, 1],
         weight: 4,
         summons: true,
-        verb: 'strikes',
-        about: 'It calls up spirit blades, and keeps away from you.',
     },
     blade: {
-        name: 'spirit blade',
+        id: 'blade',
         sprite: 41,
         hp: 1,
         acc: 70,
@@ -218,11 +203,9 @@ export const SPECIES: Record<string, Species> = {
         pack: [1, 1],
         weight: 0,
         lifetime: 15,
-        verb: 'cuts',
-        about: 'A blade of light. It fades in a few turns.',
     },
     monkey: {
-        name: 'monkey',
+        id: 'monkey',
         sprite: 43,
         hp: 12,
         acc: 100,
@@ -234,11 +217,9 @@ export const SPECIES: Record<string, Species> = {
         pack: [1, 1],
         weight: 6,
         steals: true,
-        verb: 'grabs at',
-        about: 'Mischievous and quick. It steals what it can and runs; kill it to get it back.',
     },
     ogre: {
-        name: 'ogre',
+        id: 'ogre',
         sprite: 42,
         hp: 55,
         acc: 125,
@@ -249,11 +230,9 @@ export const SPECIES: Record<string, Species> = {
         depths: [5, 8],
         pack: [1, 1],
         weight: 4,
-        verb: 'clubs',
-        about: 'It swings slowly. Each blow could be your last.',
     },
     warden: {
-        name: 'Warden',
+        id: 'warden',
         sprite: 44,
         hp: 90,
         acc: 115,
@@ -264,13 +243,10 @@ export const SPECIES: Record<string, Species> = {
         depths: [0, 0],
         pack: [1, 1],
         weight: 0,
-        unique: true,
         fireImmune: true,
         guards: true,
         relentless: true,
         reforms: true,
-        verb: 'burns',
-        about: 'Ember-flesh in the shape of a knight. Fire does not hurt it; water does.',
     },
 };
 
@@ -344,11 +320,6 @@ export function makeMonster(kind: Species, x: number, y: number, state: State): 
     };
 }
 
-/** "a jackal", or "the Warden". */
-export function aName(kind: Species): string {
-    return kind.unique ? `the ${kind.name}` : `${article(kind.name)} ${kind.name}`;
-}
-
 /** Whether the Warden is doused just now. */
 export function doused(m: Monster): boolean {
     return game.turn < m.dousedUntil;
@@ -362,12 +333,9 @@ export function seenAs(m: Monster): Species {
     return SEEN_AS[hashCell(m.id, game.turn, 7) % SEEN_AS.length];
 }
 
-export function the(m: Monster): string {
-    return `${m.ally ? 'your' : 'the'} ${seenAs(m).name}`;
-}
-
-export function The(m: Monster): string {
-    return `${m.ally ? 'Your' : 'The'} ${seenAs(m).name}`;
+/** A monster for a text about it, as what the player takes it for. */
+export function beingOf(m: Monster): Being {
+    return { id: seenAs(m).id, ally: m.ally };
 }
 
 // ---------------------------------------------------------------------
@@ -532,7 +500,7 @@ export function wardenArrives(floor: Floor, at: Point, hp: number): void {
     w.hp = Math.min(hp, w.maxHp);
     w.lastSeen = game.turn;
     floor.monsters.push(w);
-    say('A roar of flame from the stairs: the Warden has followed you!', C.ORANGE_RED, true);
+    say(text.wardenFollowed, C.ORANGE_RED, true);
     play('warden');
     evt.emit('alert', { x: spot.x, y: spot.y });
 }
@@ -591,7 +559,7 @@ function defence(m: Monster): number {
 function strike(floor: Floor, m: Monster): void {
     const unaware = m.state !== 'hunt' && m.state !== 'flee';
     if (!unaware && game.rng.next() * 100 >= hitChance(playerAccuracy(), defence(m))) {
-        say(`You miss ${the(m)}.`, C.STONE);
+        say(text.youMiss(beingOf(m)), C.STONE);
         evt.emit('miss', { x: m.x, y: m.y });
         wake(m);
         return;
@@ -608,22 +576,18 @@ function strike(floor: Floor, m: Monster): void {
  */
 export type Hurt = 'hit' | 'sneak' | 'bolt' | 'firebolt' | 'fire' | 'poison' | 'blast' | 'melee';
 
-const DEATHS: Record<Hurt, (m: Monster) => string> = {
-    hit: (m) => `You kill ${the(m)}.`,
-    sneak: (m) => `You slay the ${state(m)} ${seenAs(m).name}.`,
-    bolt: (m) => `${The(m)} dies.`,
-    firebolt: (m) => `${The(m)} dies.`,
-    fire: (m) => `${The(m)} burns to death.`,
-    poison: (m) => `${The(m)} dies of poison.`,
-    blast: (m) => `${The(m)} is blown apart.`,
-    melee: (m) => `${The(m)} dies.`,
-};
+/** The death of a monster, for a text: by what hurt it, and whether it slept. */
+function deathOf(m: Monster, how: Hurt): Death {
+    if (how === 'sneak') return m.state === 'sleep' ? 'asleep' : 'unaware';
+    if (how === 'bolt' || how === 'firebolt' || how === 'melee') return 'other';
+    return how;
+}
 
 /** Hurt a monster. */
 export function damageMonster(floor: Floor, m: Monster, dmg: number, how: Hurt): void {
     const fiery = how === 'fire' || how === 'blast' || how === 'firebolt';
     if (fiery && m.kind.fireImmune) {
-        if (how !== 'fire' && sees(m.x, m.y)) say(`The flames wash over ${the(m)}.`, C.ORANGE);
+        if (how !== 'fire' && sees(m.x, m.y)) say(text.flamesWash(beingOf(m)), C.ORANGE);
         if (m.state === 'sleep' && how !== 'fire') wake(m);
         return;
     }
@@ -643,15 +607,15 @@ export function damageMonster(floor: Floor, m: Monster, dmg: number, how: Hurt):
         }
         // A death out of sight goes unseen
         if (sees(m.x, m.y) || how === 'hit' || how === 'sneak')
-            say(DEATHS[how](m), m.ally ? C.RED : C.PALE);
-        evt.emit('kill', { x: m.x, y: m.y, name: m.kind.name });
+            say(text.deaths[deathOf(m, how)](beingOf(m)), m.ally ? C.RED : C.PALE);
+        evt.emit('kill', { x: m.x, y: m.y });
         if (m.carried !== null && dropAt(floor, m.carried, m.x, m.y)) {
-            say(`${The(m)} drops ${itemName(m.carried)}.`, C.PALE);
+            say(text.drops(beingOf(m), thingOf(m.carried)), C.PALE);
         }
         return;
     }
     if (how === 'hit' || how === 'sneak')
-        say(how === 'sneak' ? `You strike ${the(m)} unawares!` : `You hit ${the(m)}.`, C.PALE);
+        say(how === 'sneak' ? text.youSurprise(beingOf(m)) : text.youHit(beingOf(m)), C.PALE);
     // Fire and gas wake a sleeper, but it does not know who to blame. The Warden wakes for
     // a blow, and allies and captives stay as they are.
     if (!foe(m)) {
@@ -673,13 +637,9 @@ export function damageMonster(floor: Floor, m: Monster, dmg: number, how: Hurt):
             twin.fromY = m.y;
             twin.lastSeen = game.turn;
             floor.monsters.push(twin);
-            say(`${The(m)} splits in two!`, C.PURPLE);
+            say(text.splits(beingOf(m)), C.PURPLE);
         }
     }
-}
-
-function state(m: Monster): string {
-    return m.state === 'sleep' ? 'sleeping' : 'unaware';
 }
 
 export function wake(m: Monster): void {
@@ -691,8 +651,8 @@ export function wake(m: Monster): void {
 /** The Warden falls into embers, to rise again. */
 function fall(floor: Floor, m: Monster): void {
     floor.embers = { x: m.x, y: m.y, turn: game.turn + REFORM_TURNS };
-    evt.emit('kill', { x: m.x, y: m.y, name: m.kind.name });
-    say(`${The(m)} falls into a heap of embers. They still glow.`, C.ORANGE, true);
+    evt.emit('kill', { x: m.x, y: m.y });
+    say(text.fallsToEmbers(beingOf(m)), C.ORANGE, true);
 }
 
 /** The Warden rises from its embers when their time comes. */
@@ -705,13 +665,7 @@ function rise(floor: Floor): void {
     const w = makeMonster(SPECIES.warden, spot.x, spot.y, 'hunt');
     w.lastSeen = game.turn;
     floor.monsters.push(w);
-    say(
-        sees(spot.x, spot.y)
-            ? 'The embers flare up, and the Warden rises again!'
-            : 'Somewhere, a roar of flame: the Warden has risen.',
-        C.ORANGE_RED,
-        true,
-    );
+    say(sees(spot.x, spot.y) ? text.wardenRises : text.wardenRisen, C.ORANGE_RED, true);
     play('warden');
     evt.emit('alert', { x: spot.x, y: spot.y });
 }
@@ -722,12 +676,12 @@ export function emberTaken(floor: Floor): void {
     if (w !== undefined) {
         w.state = 'hunt';
         w.lastSeen = game.turn;
-        say('The Warden wakes, and comes for the Ember!', C.ORANGE_RED, true);
+        say(text.wardenWakes, C.ORANGE_RED, true);
         play('warden');
         evt.emit('alert', { x: w.x, y: w.y });
     } else if (floor.embers !== null) {
         floor.embers.turn = Math.min(floor.embers.turn, game.turn + 5);
-        say('The embers in the hall begin to stir.', C.ORANGE_RED, true);
+        say(text.embersStir, C.ORANGE_RED, true);
     }
 }
 
@@ -741,14 +695,14 @@ function swing(m: Monster, target: Point): void {
 function monsterAttacks(m: Monster): void {
     swing(m, game);
     if (game.rng.next() * 100 >= hitChance(m.kind.acc, playerArmour() * 10)) {
-        say(`${The(m)} misses you.`, C.STONE);
+        say(text.itMisses(beingOf(m)), C.STONE);
         evt.emit('miss', { x: game.x, y: game.y });
         return;
     }
     if (m.kind.steals && steal(m)) return;
     const dmg = game.rng.range(m.kind.dmg[0], m.kind.dmg[1]);
-    say(`${The(m)} ${m.kind.verb} you.`, C.ORANGE_RED);
-    hurtPlayer(dmg, aName(m.kind), m.kind.fireImmune && !doused(m) ? 'fire' : 'blow');
+    say(text.itHits(beingOf(m)), C.ORANGE_RED);
+    hurtPlayer(dmg, m.kind.id, m.kind.fireImmune && !doused(m) ? 'fire' : 'blow');
 }
 
 /** One monster strikes another: an ally a foe, or a foe an ally. */
@@ -756,12 +710,12 @@ function attackMonster(floor: Floor, m: Monster, target: Monster): void {
     swing(m, target);
     const seen = sees(m.x, m.y) || sees(target.x, target.y);
     if (game.rng.next() * 100 >= hitChance(m.kind.acc, defence(target))) {
-        if (seen) say(`${The(m)} misses ${the(target)}.`, C.STONE);
+        if (seen) say(text.itMissesOther(beingOf(m), beingOf(target)), C.STONE);
         return;
     }
     const dmg = game.rng.range(m.kind.dmg[0], m.kind.dmg[1]);
     if (seen && target.hp > dmg * (doused(target) ? 2 : 1))
-        say(`${The(m)} ${m.kind.verb} ${the(target)}.`, target.ally ? C.ORANGE_RED : C.PALE);
+        say(text.itHitsOther(beingOf(m), beingOf(target)), target.ally ? C.ORANGE_RED : C.PALE);
     damageMonster(floor, target, dmg, 'melee');
     if (target.hp > 0 && foe(target)) wake(target);
 }
@@ -775,7 +729,7 @@ function steal(m: Monster): boolean {
     m.carried = item;
     m.state = 'flee';
     m.lastSeen = game.turn;
-    say(`${The(m)} steals ${itemName(item)}!`, C.ORANGE_RED, true);
+    say(text.steals(beingOf(m), thingOf(item)), C.ORANGE_RED, true);
     return true;
 }
 
@@ -805,11 +759,7 @@ export function monstersAct(floor: Floor): void {
     for (const m of floor.monsters) {
         if (m.state === 'flee' && game.turn - m.lastSeen > 20 && !sees(m.x, m.y)) {
             m.expires = game.turn;
-            if (m.carried !== null)
-                say(
-                    `You hear ${the(m)} chatter, far away. Your ${itemName(m.carried, false)} is gone.`,
-                    C.STONE,
-                );
+            if (m.carried !== null) say(text.goneWith(beingOf(m), thingOf(m.carried)), C.STONE);
         }
     }
     floor.monsters = floor.monsters.filter((m) => game.turn < m.expires);
@@ -818,7 +768,7 @@ export function monstersAct(floor: Floor): void {
         // Allies heal, slowly
         if (m.ally && m.hp < m.maxHp && game.turn % 10 === 0) m.hp++;
         if (m.dousedUntil === game.turn && sees(m.x, m.y))
-            say(`${The(m)}'s flames roar back.`, C.ORANGE, true);
+            say(text.flamesReturn(beingOf(m)), C.ORANGE, true);
     }
     rise(floor);
 }
@@ -839,7 +789,7 @@ function act(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
     if (m.state === 'sleep') {
         if (inSight && dist <= stealth && game.rng.chance(dist <= stealth / 2 ? 0.2 : 0.08)) {
             wake(m);
-            say(`${The(m)} wakes up!`, C.ORANGE);
+            say(text.wakes(beingOf(m)), C.ORANGE);
             evt.emit('alert', { x: m.x, y: m.y });
         }
         return 100;
@@ -847,7 +797,7 @@ function act(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
     if (m.state === 'wander' && inSight && dist <= stealth) {
         if (dist <= stealth / 2 || game.rng.chance(0.5)) {
             wake(m);
-            say(`${The(m)} notices you!`, C.ORANGE);
+            say(text.notices(beingOf(m)), C.ORANGE);
             evt.emit('alert', { x: m.x, y: m.y });
         }
     }
@@ -916,7 +866,7 @@ function act(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
 function douse(m: Monster, floor: Floor): void {
     if (!isWater(floor.tiles[idx(m.x, m.y)])) return;
     if (!doused(m) && sees(m.x, m.y)) {
-        say(`${The(m)} hisses as the water douses its flames! It slows.`, C.LIGHT_WATER, true);
+        say(text.dousedNow(beingOf(m)), C.LIGHT_WATER, true);
         evt.emit('douse', { x: m.x, y: m.y });
     }
     m.dousedUntil = game.turn + DOUSED_TURNS;
@@ -966,7 +916,7 @@ function allyAct(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
 export function freeCaptive(m: Monster): void {
     m.state = 'hunt';
     m.ally = true;
-    say(`You unlock the ${m.kind.name}'s shackles. It will fight beside you.`, C.LIGHT_GREEN);
+    say(text.freed({ id: m.kind.id, ally: false }), C.LIGHT_GREEN);
     evt.emit('freed', { x: m.x, y: m.y });
 }
 
@@ -1040,7 +990,7 @@ function summon(floor: Floor, m: Monster): void {
     }
     m.cooldown = 14;
     if (made > 0) {
-        say(`${The(m)} calls up spirit blades!`, C.LIGHT_WATER);
+        say(text.callsBlades(beingOf(m)), C.LIGHT_WATER);
         evt.emit('summon', { x: m.x, y: m.y });
         swing(m, game);
     }

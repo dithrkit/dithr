@@ -26,7 +26,6 @@ import {
     W,
 } from './level';
 import {
-    aName,
     drawnByEmber,
     freeCaptive,
     freeNear,
@@ -58,6 +57,8 @@ import {
 import { canStep, floorDistanceMap, UNREACHED } from './path';
 import { flammable, ignite, resetTerrainNews, terrainCatchUp } from './terrain';
 import { hashText, Rng } from './rng';
+import { text } from './lang';
+import { Killer } from './text/facts';
 import { play } from './sound';
 import * as C from './colours';
 
@@ -110,8 +111,8 @@ export interface Game {
     /** Whether the player rested this turn: half as easy to notice. */
     resting: boolean;
     nextSpawn: number;
-    /** What killed the player, or '' while they live. */
-    killedBy: string;
+    /** What killed the player, or null while they live. */
+    killedBy: Killer | null;
     /** The player has come out with the Ember. */
     won: boolean;
     /** The Warden on its way up or down the stairs after the player, if it is. */
@@ -139,13 +140,6 @@ export interface Effects {
     darkness: number;
     hallucination: number;
 }
-
-const EFFECT_ENDS: Record<keyof Effects, string> = {
-    haste: 'You feel yourself slow down.',
-    telepathy: 'Your senses close in again.',
-    darkness: 'Your lantern burns brightly again.',
-    hallucination: 'The world looks ordinary again.',
-};
 
 export let game: Game;
 
@@ -177,7 +171,7 @@ export function newGame(seed: string): void {
         confirm: -1,
         resting: false,
         nextSpawn: 150,
-        killedBy: '',
+        killedBy: null,
         won: false,
         pursuit: null,
         toldGrass: false,
@@ -185,7 +179,7 @@ export function newGame(seed: string): void {
     };
     game.weapon = addToPack(makeItem(KINDS.dagger, null));
     game.armour = addToPack(makeItem(KINDS.leather, null));
-    say('You enter Cinderdeep. Eight floors down, the Eternal Ember burns.', C.YELLOW);
+    say(text.enter, C.YELLOW);
     enterFloor(1, 'down');
 }
 
@@ -194,29 +188,17 @@ export function floor(): Floor {
 }
 
 /** Add a message to the log. One that `interrupts` stops travelling and exploring. */
-export function say(text: string, col: number = C.PALE, interrupts = false): void {
+export function say(line: string, col: number = C.PALE, interrupts = false): void {
     if (interrupts) game.alerts++;
     const last = game.log[game.log.length - 1];
-    if (last && last.text === text && last.turn >= game.turn - 1) {
+    if (last && last.text === line && last.turn >= game.turn - 1) {
         last.count++;
         last.turn = game.turn;
         return;
     }
-    game.log.push({ text, col, turn: game.turn, count: 1 });
+    game.log.push({ text: line, col, turn: game.turn, count: 1 });
     if (game.log.length > 200) game.log.shift();
 }
-
-const ARRIVALS = [
-    '',
-    '',
-    'The air grows cooler.',
-    'Water drips somewhere in the dark.',
-    'The walls here are old, and scored with claw marks.',
-    'Roots break through the ceiling.',
-    'The stone is warm to the touch.',
-    'A dull red glow seeps from the cracks.',
-    'The heat is fierce. The Ember is near.',
-];
 
 /**
  * Go to a floor, arriving by the stairs that lead back the way the player came, or, falling,
@@ -240,15 +222,15 @@ export function enterFloor(depth: number, going: 'down' | 'up' | 'fall'): void {
     for (const m of f.monsters) m.next = Math.max(m.next, game.time);
     if (depth > game.deepest) {
         game.deepest = depth;
-        if (depth > 1) say(`You go down to depth ${depth}. ${ARRIVALS[depth]}`, C.LIGHT_STONE);
+        if (depth > 1) say(text.arrive(depth), C.LIGHT_STONE);
     } else {
-        say(`You are back on depth ${depth}.`, C.LIGHT_STONE);
+        say(text.backOn(depth), C.LIGHT_STONE);
     }
     // The Ember's light draws up what lives below, once on each floor
     if (hasEmber() && !f.stirred) {
         f.stirred = true;
         drawnByEmber(f);
-        say("The Ember's light draws things up from below.", C.ORANGE, true);
+        say(text.drawnUp, C.ORANGE, true);
     }
     evt.emit('floor', depth);
     // The world of a floor left behind stood still; it goes on from now
@@ -311,7 +293,7 @@ export function updateSight(): Point[] {
     });
     for (const s of found) {
         const t = tileAt(f, s.x, s.y);
-        if (t === T_DOWN) say('You see stairs going down.', C.YELLOW, true);
+        if (t === T_DOWN) say(text.seeStairs, C.YELLOW, true);
     }
     spotItems(f);
     return found;
@@ -334,11 +316,7 @@ export function step(dx: number, dy: number): StepResult {
         // Freed on a second try, so that a captive is not freed by walking into it
         if (game.confirm !== i) {
             game.confirm = i;
-            say(
-                `The ${m.kind.name} is in shackles. Move into it again to free it, and it will fight for you.`,
-                C.YELLOW,
-                true,
-            );
+            say(text.inShackles({ id: m.kind.id, ally: false }), C.YELLOW, true);
             return 'blocked';
         }
         game.confirm = -1;
@@ -355,17 +333,17 @@ export function step(dx: number, dy: number): StepResult {
         if (hasEmber()) {
             game.won = true;
             play('win');
-            say('You climb out into the daylight, with the Eternal Ember!', C.YELLOW);
+            say(text.daylight, C.YELLOW);
             return 'floor';
         }
-        say("Daylight, far above. You can't leave without the Ember.", C.PALE_YELLOW);
+        say(text.notWithout, C.PALE_YELLOW);
         return 'blocked';
     }
     // Into fire, gas or deep water only on a second try
     const warning = hazardWarning(f, nx, ny);
     if (warning !== '' && game.confirm !== i) {
         game.confirm = i;
-        say(`${warning} Move there again to go on.`, C.YELLOW, true);
+        say(warning, C.YELLOW, true);
         return 'blocked';
     }
     game.confirm = -1;
@@ -395,15 +373,18 @@ export function step(dx: number, dy: number): StepResult {
     return 'moved';
 }
 
-/** Where the Warden is, for the sidebar, while the player has the Ember. */
-export function wardenNews(): string {
+/** Where the Warden is, for the sidebar, while the player has the Ember, and whether they see it. */
+export function wardenNews(): { line: string; seen: boolean } {
     const w = wardenOn(floor());
-    if (w !== undefined) return sees(w.x, w.y) ? 'Warden: seen!' : 'Warden: here';
+    if (w !== undefined) {
+        const seen = sees(w.x, w.y);
+        return { line: seen ? text.wardenSeen : text.wardenHere, seen };
+    }
     const p = game.pursuit;
-    if (p !== null) return `Warden in ${Math.max(1, p.turn - game.turn)}`;
+    if (p !== null) return { line: text.wardenIn(Math.max(1, p.turn - game.turn)), seen: false };
     const lying = game.floors.find((f) => f !== null && f.embers !== null);
-    if (lying !== undefined) return `Warden: ash ${lying.embers.turn - game.turn}`;
-    return '';
+    const line = lying !== undefined ? text.wardenAsh(lying.embers.turn - game.turn) : '';
+    return { line, seen: false };
 }
 
 /** Carried, the Ember sets light to the grass the player walks off. */
@@ -412,7 +393,7 @@ function emberTrail(f: Floor, left: Point): void {
     ignite(f, left.x, left.y);
     if (!game.toldGrass) {
         game.toldGrass = true;
-        say('The grass catches behind you, in the heat of the Ember.', C.ORANGE, true);
+        say(text.grassCatches, C.ORANGE, true);
     }
 }
 
@@ -459,7 +440,7 @@ function wardenComes(f: Floor): void {
         const climbs = Math.abs(other.depth - game.depth);
         const at = other.depth > game.depth ? f.down : f.up;
         game.pursuit = { depth: game.depth, at, turn: game.turn + PURSUIT_TURNS * climbs, hp: 90 };
-        say('Far below, a roar of flame: the Warden has risen, and is coming.', C.ORANGE_RED, true);
+        say(text.wardenComing, C.ORANGE_RED, true);
         play('warden');
     }
 }
@@ -468,13 +449,13 @@ function wardenComes(f: Floor): void {
 function unlockVault(f: Floor, x: number, y: number): StepResult {
     const key = game.pack.find((it) => it.kind.id === 'key' && it.opens === game.depth);
     if (key === undefined) {
-        say('The vault door is locked. Its key lies somewhere on this floor.', C.STONE);
+        say(text.vaultLocked, C.STONE);
         play('bump');
         return 'blocked';
     }
     removeFromPack(key);
     setTile(f, { x, y }, T_VAULT_FLOOR);
-    say('The key turns, and the vault door swings open.', C.YELLOW);
+    say(text.vaultOpens, C.YELLOW);
     play('unlock');
     endTurn();
     return 'acted';
@@ -510,10 +491,9 @@ function bringAlong(party: Monster[]): void {
 function hazardWarning(f: Floor, x: number, y: number): string {
     const here = idx(game.x, game.y);
     const i = idx(x, y);
-    if (f.fire[i] > 0 && game.burning === 0) return 'That is on fire!';
-    if (f.caustic[i] >= 1 && f.caustic[here] < 1) return 'That is full of caustic gas.';
-    if (isDeep(f.tiles[i]) && !isDeep(f.tiles[here]))
-        return 'That is deep water: things may slip from your pack as you swim.';
+    if (f.fire[i] > 0 && game.burning === 0) return text.fireAhead;
+    if (f.caustic[i] >= 1 && f.caustic[here] < 1) return text.gasAhead;
+    if (isDeep(f.tiles[i]) && !isDeep(f.tiles[here])) return text.deepAhead;
     return '';
 }
 
@@ -526,20 +506,16 @@ export function rest(): void {
 /** How a creature was hurt, for how it looks. */
 export type Harm = 'blow' | 'fire' | 'poison';
 
-/** Hurt the player. `by` says what did it, "a jackal" or "fire", for the end of the run. */
-export function hurtPlayer(dmg: number, by: string, harm: Harm = 'blow'): void {
+/** Hurt the player. `by` is what did it, for the end of the run. */
+export function hurtPlayer(dmg: number, by: Killer, harm: Harm = 'blow'): void {
     game.hp -= dmg;
     evt.emit('hit', { x: game.x, y: game.y, dmg, monster: false, harm });
-    if (game.hp <= 0 && game.killedBy === '') {
+    if (game.hp <= 0 && game.killedBy === null) {
         game.hp = 0;
         game.killedBy = by;
-        say(`You die, killed by ${by}.`, C.RED);
+        say(text.youDie(by), C.RED);
         evt.emit('death', by);
     }
-}
-
-export function article(name: string): string {
-    return /^[aeiou]/.test(name) ? 'an' : 'a';
 }
 
 /** The rest of the world takes its turn after the player's. */
@@ -569,7 +545,7 @@ function tickEffects(): void {
     for (const k of Object.keys(e) as (keyof Effects)[]) {
         if (e[k] <= 0) continue;
         e[k]--;
-        if (e[k] === 0) say(EFFECT_ENDS[k], C.LIGHT_STONE);
+        if (e[k] === 0) say(text.effectEnds[k], C.LIGHT_STONE);
     }
 }
 
@@ -582,15 +558,8 @@ export function noticeMonsters(f: Floor): void {
         if (m.ally || !sees(m.x, m.y)) continue;
         const last = game.lastSeen.get(m.id);
         if (last === undefined || game.turn - last > FORGET_TURNS) {
-            const how =
-                m.state === 'sleep'
-                    ? ', asleep'
-                    : m.state === 'wander'
-                      ? ', wandering'
-                      : m.state === 'captive'
-                        ? ', in shackles'
-                        : '';
-            say(`You see ${aName(m.kind)}${how}.`, C.ORANGE, true);
+            const doing = m.state === 'flee' ? 'hunt' : m.state;
+            say(text.youSee(m.kind.id, doing), C.ORANGE, true);
         }
         game.lastSeen.set(m.id, game.turn);
     }

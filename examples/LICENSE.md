@@ -22,10 +22,10 @@ this table. Those are under the
 | Keybreaker  | `sprites.hex`, `palette.hex`, `sfx.json`, `music.json`, `cover.png`, `icon.png`                                                                                                         | Its first release |
 | Knavefall   | `sprites.hex`, `palette.hex`, `sfx.json`, `music.json`, `cover.png`, `icon.png`                                                                                                         | Its first release |
 | Lamplighter | `sprites.hex`, `palette.hex`, `flags.hex`, `map.json`, `cover.png`, `icon.png`                                                                                                          | 0.18.0            |
-| Cinderdeep  | `sprites.hex`, `palette.hex`, `cover.png`, `icon.png`, `fonts/`                                                                                                                         | 0.18.0            |
+| Cinderdeep  | `sprites.hex`, `palette.hex`, `cover.png`, `icon.png`, `fonts/cinder.json`, `fonts/cinder-large.json`                                                                                   | 0.18.0            |
 
 The `sfx.json` and `music.json` of Gravebell, Lamplighter and Cinderdeep, Lamplighter's and
-Gravebell's `fonts/`, and Ritekeeper's `fonts/note.json` and `fonts/page.json` are not in the table: they are under the MIT License.
+Gravebell's `fonts/`, Cinderdeep's `fonts/note.json`, and Ritekeeper's `fonts/note.json` and `fonts/page.json` are not in the table: they are under the MIT License.
 
 The pictures that this repository shows of the art in the table, those in `docs/ritekeeper/`,
 `docs/gravebell/art/`, `docs/keybreaker/`, `docs/knavefall/`, `docs/lamplighter/`, `docs/cinderdeep/redraw/` and

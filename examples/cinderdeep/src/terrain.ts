@@ -11,7 +11,8 @@
 import * as C from './colours';
 import { play } from './sound';
 import { floor, game, hurtPlayer, say, sees } from './game';
-import { dropAt, itemName, loose, removeFromPack } from './items';
+import { dropAt, loose, removeFromPack, thingOf } from './items';
+import { text } from './lang';
 import {
     DIRS8,
     F_DOOR,
@@ -30,7 +31,7 @@ import {
     tileHas,
     W,
 } from './level';
-import { damageMonster, Monster, monsterAt, The } from './monsters';
+import { beingOf, damageMonster, Monster, monsterAt } from './monsters';
 
 /** Turns a creature alight burns for, unless water puts it out. */
 const BURN_TURNS = 4;
@@ -91,13 +92,13 @@ function catchFire(f: Floor, x: number, y: number): void {
 
 function setPlayerAlight(): void {
     if (isWater(floor().tiles[idx(game.x, game.y)])) return;
-    if (game.burning === 0) say('You catch fire!', C.ORANGE_RED, true);
+    if (game.burning === 0) say(text.youCatchFire, C.ORANGE_RED, true);
     game.burning = BURN_TURNS;
 }
 
 export function setAlight(m: Monster): void {
     if (m.kind.fireImmune || isWater(floor().tiles[idx(m.x, m.y)])) return;
-    if (m.burning === 0 && sees(m.x, m.y)) say(`${The(m)} catches fire!`, C.ORANGE);
+    if (m.burning === 0 && sees(m.x, m.y)) say(text.catchesFire(beingOf(m)), C.ORANGE);
     m.burning = BURN_TURNS;
 }
 
@@ -125,15 +126,15 @@ function explode(f: Floor, x: number, y: number): void {
     }
     if (here(f)) {
         evt.emit('blast', { cells });
-        if (cells.some((c) => sees(c.x, c.y))) say('The methane explodes!', C.ORANGE_RED, true);
-        else say('You hear an explosion.', C.ORANGE, true);
+        if (cells.some((c) => sees(c.x, c.y))) say(text.methaneExplodes, C.ORANGE_RED, true);
+        else say(text.explosionHeard, C.ORANGE, true);
     }
     for (const c of cells) {
         const i = idx(c.x, c.y);
         if (!isWater(f.tiles[i])) f.fire[i] = Math.max(f.fire[i], 2);
         const dmg = game.rng.range(8, 14);
         if (here(f) && c.x === game.x && c.y === game.y) {
-            hurtPlayer(dmg, 'an explosion', 'fire');
+            hurtPlayer(dmg, 'explosion', 'fire');
             setPlayerAlight();
         }
         const m = monsterAt(f, c.x, c.y);
@@ -209,7 +210,7 @@ function spreadFire(f: Floor): void {
         const fi = f.items.find((o) => idx(o.x, o.y) === i);
         if (fi !== undefined && fi.item.kind.category === 'scroll') {
             f.items = f.items.filter((o) => o !== fi);
-            if (here(f) && sees(x, y)) say(`${capital(itemName(fi.item))} burns up.`, C.ORANGE);
+            if (here(f) && sees(x, y)) say(text.burnsUp(thingOf(fi.item)), C.ORANGE);
         }
     }
     for (const n of lit) ignite(f, n % W, Math.floor(n / W));
@@ -286,24 +287,24 @@ function playerTerrain(f: Floor): void {
     const t = f.tiles[i];
     if (isWater(t) && game.burning > 0) {
         game.burning = 0;
-        say('The water puts out the flames.', C.LIGHT_WATER);
+        say(text.waterPutsOut, C.LIGHT_WATER);
     }
     if (f.fire[i] > 0) setPlayerAlight();
     if (game.burning > 0) {
         game.burning--;
-        hurtPlayer(game.rng.range(2, 4), 'burning', 'fire');
+        hurtPlayer(game.rng.range(2, 4), 'fire', 'fire');
         ignite(f, game.x, game.y);
-        if (game.burning === 0 && game.hp > 0) say('You are no longer burning.', C.LIGHT_STONE);
+        if (game.burning === 0 && game.hp > 0) say(text.burningOver, C.LIGHT_STONE);
     }
     const p = poisonFrom(f, i);
     if (p > 0) {
-        if (game.poison === 0) say('The caustic gas burns your lungs!', C.LIGHT_GREEN, true);
+        if (game.poison === 0) say(text.gasBurns, C.LIGHT_GREEN, true);
         game.poison += p;
     }
     if (game.poison > 0 && game.hp > 0) {
         game.poison--;
-        hurtPlayer(1, 'caustic gas', 'poison');
-        if (game.poison === 0 && game.hp > 0) say('You feel less sick.', C.LIGHT_STONE);
+        hurtPlayer(1, 'gas', 'poison');
+        if (game.poison === 0 && game.hp > 0) say(text.lessSick, C.LIGHT_STONE);
     }
     // Swimming, the pack may lose something
     if (isDeep(t) && game.rng.chance(0.5)) {
@@ -312,11 +313,7 @@ function playerTerrain(f: Floor): void {
             const it = game.rng.pick(can);
             removeFromPack(it);
             dropAt(f, it, game.x, game.y);
-            say(
-                `Your ${itemName(it, false)} slips from your pack and floats away!`,
-                C.LIGHT_WATER,
-                true,
-            );
+            say(text.floatsAway(thingOf(it)), C.LIGHT_WATER, true);
         }
     }
 }
@@ -363,14 +360,10 @@ function news(f: Floor): void {
         if (f.fire[i] > 0) fire = true;
         if (f.caustic[i] >= 1) gas = true;
     }
-    if (fire && !toldFire) say('You see flames.', C.ORANGE, true);
-    if (gas && !toldGas) say('You see a cloud of caustic gas.', C.LIGHT_GREEN, true);
+    if (fire && !toldFire) say(text.seeFlames, C.ORANGE, true);
+    if (gas && !toldGas) say(text.seeGas, C.LIGHT_GREEN, true);
     toldFire = fire;
     toldGas = gas;
-}
-
-function capital(text: string): string {
-    return text[0].toUpperCase() + text.slice(1);
 }
 
 // ---------------------------------------------------------------------
