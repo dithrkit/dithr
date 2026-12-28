@@ -7,7 +7,7 @@
 // and the log are laid out with ui.layout.
 
 import * as C from './colours';
-import { floor, game, Message, monstersInView, sees, wardenNews } from './game';
+import { floor, game, Message, monstersInView, sees, sightRadius, wardenNews } from './game';
 import {
     FloorItem,
     hasEmber,
@@ -20,26 +20,15 @@ import {
 } from './items';
 import { drawItemSprite, withItemColours } from './pack';
 import {
-    F_DOOR,
-    FLOOR_SPRITES,
+    Floor,
     H,
     idx,
-    isWall,
     Point,
     S_ALLY,
-    S_ALTAR,
     S_CAGE,
-    S_DEEP_2,
-    S_DOOR_OPEN,
-    S_EMBERS,
-    S_FIRE,
-    S_HEARTH_2,
-    S_PLAYER,
-    S_ROCK_2,
     S_SHACKLES,
+    SHEET_COLS,
     S_WARDEN_DOUSED,
-    S_WALL_FACE,
-    S_WALL_MOSS,
     T_ALTAR,
     T_ASH,
     T_BONES,
@@ -48,7 +37,6 @@ import {
     T_DOOR,
     T_DOWN,
     T_EXIT,
-    T_FLOOR,
     T_GRASS,
     T_GRASS2,
     T_HEARTH,
@@ -60,23 +48,47 @@ import {
     T_VAULT_FLOOR,
     T_VENT,
     T_WALL,
-    tileAt,
-    tileHas,
     TILE,
     W,
 } from './level';
-import { drawFx, shakeOffset } from './fx';
+import {
+    drawArc,
+    drawFallen,
+    drawFigure,
+    drawFigureLarge,
+    Figure,
+    figureOf,
+    flash,
+    HEAP,
+    isBig,
+    PLAYER_FIGURE,
+    PLAYER_ID,
+    turn,
+} from './figures';
+import { drawFx, embers, shakeOffset } from './fx';
+import { L_KNOWN, L_SEEN, lookOf, spritesAt, updateGround } from './ground';
+import { heading, headingWidth } from './letters';
+import { BRIGHT, DARK, drawLit, Light, lightAt, MIDDLE } from './light';
 import { aName, doused, Monster, monsterAt, seenAs } from './monsters';
 import { hashCell } from './rng';
 
 export const MAP_W = W * TILE;
 export const MAP_H = H * TILE;
 const LINE = 7;
-// Cells this close to the player are in the lantern's full light
-const LANTERN = 5;
-// And the Ember's, when it is carried
-const EMBER_LIGHT = 8;
+// The middle of a cell
+const HALF = TILE / 2;
 const S_EMBER = 59;
+const S_SHADOW = 474;
+// Three frames of each: a flame on a cell, and the hearth's, two cells wide
+const S_FLAME = 480;
+const S_HEARTH_FLAME = 484;
+
+// How far lights reach, in pixels. The player's own goes as far as they see
+const FIRE_LIGHT = 46;
+const HEARTH_LIGHT = 132;
+const WARDEN_LIGHT = 60;
+// Of a large fire, only so many flames light the floor
+const MOST_FIRES = 16;
 
 /**
  * Where everything goes on the screen. `side` is the sidebar of a keyboard and mouse
@@ -242,24 +254,6 @@ function edgeInset(r: DithrRect, edge: 'left' | 'right'): DithrRect {
 // The floor
 // ---------------------------------------------------------------------
 
-/** The sprite that shows a tile in a cell. Walls show their face above an open cell. */
-function spriteFor(x: number, y: number, tile: number): number {
-    const f = floor();
-    if (tile === T_WALL) {
-        if (isWall(tileAt(f, x, y + 1))) return hashCell(x, y, 7) % 2 === 0 ? T_WALL - 1 : S_ROCK_2;
-        return hashCell(x, y, f.depth) % 6 === 0 ? S_WALL_MOSS : S_WALL_FACE;
-    }
-    if (tile === T_FLOOR) return FLOOR_SPRITES[hashCell(x, y, 9) % FLOOR_SPRITES.length];
-    if (tileHas(tile, F_DOOR) && x === game.x && y === game.y) return S_DOOR_OPEN;
-    // Deep water moves: each cell between two frames, out of step with its neighbours
-    if (tile === T_DEEP && (math.flr(sys.time() * 1.5) + hashCell(x, y, 3)) % 2 === 1)
-        return S_DEEP_2;
-    // A cage stands over an altar, and is drawn over what lies on it
-    if (tile === T_CAGE) return S_ALTAR;
-    if (tile === T_HEARTH && math.flr(sys.time() * 4) % 2 === 1) return S_HEARTH_2;
-    return tile - 1;
-}
-
 /** The cells the view shows, at least in part. */
 function cellsInView(lay: Layout): { x0: number; y0: number; x1: number; y1: number } {
     const m = lay.map;
@@ -279,21 +273,21 @@ export function drawFloor(
     slide: number,
 ): void {
     const f = floor();
-    gfx.clip(lay.map.x, lay.map.y, lay.map.w, lay.map.h);
+    const m = lay.map;
+    gfx.clip(m.x, m.y, m.w, m.h);
+    gfx.rectfill(m.x, m.y, m.x + m.w - 1, m.y + m.h - 1, C.UNSEEN);
     const shake = shakeOffset();
     lay = { ...lay, ox: lay.ox + shake.x, oy: lay.oy + shake.y };
     const v = cellsInView(lay);
 
-    // Remembered cells, in the dark blues of memory
+    updateGround(f);
+    const lights = lightsInView(f, lay, playerPx);
+
+    // What is remembered, in the dark, then what the player sees, by the lights
+    C.setLight(DARK);
+    drawCells(lay, v, L_KNOWN, lay.map.y, lay.map.h);
+    gfx.pal();
     for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.MEMORY[c]);
-    for (let y = v.y0; y <= v.y1; y++) {
-        for (let x = v.x0; x <= v.x1; x++) {
-            const i = idx(x, y);
-            const t = f.seen[i];
-            if (t === 0 || game.visible[i] === 1) continue;
-            gfx.spr(spriteFor(x, y, t), lay.ox + x * TILE, lay.oy + y * TILE);
-        }
-    }
     // Items are remembered where they were seen
     for (const fi of f.items) {
         if (fi.spotted && game.visible[idx(fi.x, fi.y)] === 0)
@@ -301,44 +295,25 @@ export function drawFloor(
     }
     drawOver(lay, false);
     gfx.pal();
-
-    // What the player sees: bright near the lantern, a shade darker beyond its reach
-    const ember = hasEmber();
-    const reach = game.effects.darkness > 0 ? (ember ? 3 : 2) : ember ? EMBER_LIGHT : LANTERN;
-    const near = reach * reach;
-    for (let pass = 0; pass < 2; pass++) {
-        if (pass === 0) for (let c = 1; c < C.DIM.length; c++) gfx.pal(c, C.DIM[c]);
-        for (let y = v.y0; y <= v.y1; y++) {
-            for (let x = v.x0; x <= v.x1; x++) {
-                const i = idx(x, y);
-                if (game.visible[i] === 0) continue;
-                const d = (x - game.x) * (x - game.x) + (y - game.y) * (y - game.y);
-                if (d <= near !== (pass === 1)) continue;
-                gfx.spr(spriteFor(x, y, f.tiles[i]), lay.ox + x * TILE, lay.oy + y * TILE);
-            }
-        }
-        gfx.pal();
-    }
-
+    drawLit(lights, lay.map, math.flr(sys.time() * 2.5), (y, h) => {
+        drawCells(lay, v, L_SEEN, y, h);
+    });
+    // Gas lies on the floor: what stands or lies in it is drawn over it
+    eachCell(v, (i, px, py) => {
+        const clear = CLEAR_TILES.includes(f.tiles[i]);
+        drawGas(f.methane[i], lay.ox + px, lay.oy + py, clear, C.DARK_PURPLE, C.PURPLE);
+        drawGas(f.caustic[i], lay.ox + px, lay.oy + py, clear, C.DARK_GREEN, C.LEAF);
+    });
     // Items in sight
     for (const fi of f.items) {
-        if (game.visible[idx(fi.x, fi.y)] === 1)
-            drawItemSprite(fi.item, lay.ox + fi.x * TILE, lay.oy + fi.y * TILE);
+        if (game.visible[idx(fi.x, fi.y)] !== 1) continue;
+        if (!fi.altar) drawShadow(lights, lay.ox + fi.x * TILE, lay.oy + fi.y * TILE);
+        drawItemSprite(fi.item, lay.ox + fi.x * TILE, lay.oy + fi.y * TILE);
     }
     drawOver(lay, true);
-
-    // Fire and gas in sight
-    for (let y = v.y0; y <= v.y1; y++) {
-        for (let x = v.x0; x <= v.x1; x++) {
-            const i = idx(x, y);
-            if (game.visible[i] === 0) continue;
-            const px = lay.ox + x * TILE;
-            const py = lay.oy + y * TILE;
-            if (f.fire[i] > 0) drawFlame(px, py, x, y);
-            drawGas(f.methane[i], px, py, C.PURPLE);
-            drawGas(f.caustic[i], px, py, C.LIGHT_GREEN);
-        }
-    }
+    eachCell(v, (i, px, py) => {
+        if (f.fire[i] > 0) drawFlame(lay.ox + px, lay.oy + py, i % W, math.flr(i / W));
+    });
 
     // The route the mouse points at
     for (const c of routeCells) {
@@ -354,28 +329,148 @@ export function drawFloor(
         gfx.rect(px, py, px + TILE - 1, py + TILE - 1, C.YELLOW);
     }
 
-    // The monsters in sight, sliding from where they were, and with telepathy those out of
-    // sight too, in purple
+    drawStanding(lay, lights, playerPx, slide);
+    drawFx(lay.ox, lay.oy);
+    gfx.clip();
+}
+
+// Of the stairs, doors, vents and altars, gas hides little
+const CLEAR_TILES = [T_DOWN, T_UP, T_EXIT, T_DOOR, T_VAULT_DOOR, T_VENT, T_ALTAR, T_HEARTH];
+
+/** Call `fn` with the index and the place, in pixels, of each cell in sight. */
+function eachCell(
+    v: { x0: number; y0: number; x1: number; y1: number },
+    fn: (i: number, px: number, py: number) => void,
+): void {
+    for (let y = v.y0; y <= v.y1; y++) {
+        for (let x = v.x0; x <= v.x1; x++) {
+            const i = idx(x, y);
+            if (game.visible[i] !== 0) fn(i, x * TILE, y * TILE);
+        }
+    }
+}
+
+/**
+ * Who stands on the floor, from the far side to the near one: the player, the monsters, sliding
+ * from where they were, and the hearth's flames. The big ones come first, so that the player and
+ * the others are seen in front of them. With telepathy those out of sight are drawn too, in purple.
+ */
+function drawStanding(lay: Layout, lights: Light[], playerPx: Point, slide: number): void {
+    const f = floor();
+    const standing: { y: number; draw: () => void }[] = [];
+    if (f.hearth !== undefined && sees(f.hearth.x, f.hearth.y)) {
+        const frame = math.flr(sys.time() * 8) % 3;
+        const px = lay.ox + f.hearth.x * TILE - TILE / 2;
+        const py = lay.oy + f.hearth.y * TILE;
+        standing.push({
+            y: f.hearth.y * TILE - 1,
+            draw: () => gfx.spr(S_HEARTH_FLAME + frame * 2, px, py - 31, 2, 3),
+        });
+    }
+    // A step is a small hop
+    const hop = (moved: boolean): number =>
+        moved && slide < 1 ? math.round(Math.sin(slide * Math.PI) * 2) : 0;
     for (const m of f.monsters) {
         const seen = sees(m.x, m.y);
         if (!seen && game.effects.telepathy <= 0) continue;
-        const px = lay.ox + math.round(math.lerp(m.fromX * TILE, m.x * TILE, slide));
-        const py = lay.oy + math.round(math.lerp(m.fromY * TILE, m.y * TILE, slide));
-        if (seen) {
-            drawMonster(m, px, py);
-        } else {
-            for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, c === 8 ? C.WHITE : 29);
-            gfx.spr(m.kind.sprite, lay.ox + m.x * TILE, lay.oy + m.y * TILE);
-            gfx.pal();
-        }
+        const dx = math.round(math.lerp(m.fromX * TILE, m.x * TILE, slide));
+        const dy = math.round(math.lerp(m.fromY * TILE, m.y * TILE, slide));
+        const figure = figureOf(portrait(m));
+        const px = lay.ox + dx;
+        const py = lay.oy + dy;
+        standing.push({
+            y: isBig(figure) ? dy - MAP_H : dy,
+            draw: () => {
+                if (!seen) {
+                    for (let c = 1; c < C.FIGURE_COLOURS; c++) gfx.pal(c, c === 8 ? C.WHITE : 29);
+                    drawFigure(figure, m.id, lay.ox + m.x * TILE, lay.oy + m.y * TILE);
+                    gfx.pal();
+                    return;
+                }
+                drawShadow(lights, px, py, figure);
+                // However dark it is, a creature in sight can be told from the floor
+                const level = Math.min(MIDDLE, lightAt(lights, px + HALF, py + HALF));
+                const up = hop(m.x !== m.fromX || m.y !== m.fromY);
+                drawMonster(m, figure, px, py - up, level);
+            },
+        });
     }
+    const x = lay.ox + playerPx.x;
+    const y = lay.oy + playerPx.y;
+    standing.push({
+        y: playerPx.y,
+        draw: () => {
+            drawShadow(lights, x, y, PLAYER_FIGURE);
+            const moving = playerPx.x % TILE !== 0 || playerPx.y % TILE !== 0;
+            drawFigure(PLAYER_FIGURE, PLAYER_ID, x, moving ? y - 1 : y);
+            if (game.burning > 0) drawFlame(x, y - 4, game.x, game.y);
+        },
+    });
+    standing.sort((a, b) => a.y - b.y);
+    drawFallen(lay.ox, lay.oy);
+    for (const s of standing) s.draw();
 
-    // The player, the lantern flickering now and then
-    const frame = math.flr(sys.time() * 6) % 7 === 0 ? 1 : 0;
-    gfx.spr(S_PLAYER + frame, lay.ox + playerPx.x, lay.oy + playerPx.y);
-    if (game.burning > 0) drawFlame(lay.ox + playerPx.x, lay.oy + playerPx.y - 6, game.x, game.y);
-    drawFx(lay.ox, lay.oy);
-    gfx.clip();
+    // The blows, over all of them
+    for (const m of f.monsters) {
+        if (sees(m.x, m.y))
+            drawArc(figureOf(portrait(m)), m.id, lay.ox + m.x * TILE, lay.oy + m.y * TILE);
+    }
+    drawArc(PLAYER_FIGURE, PLAYER_ID, x, y);
+}
+
+/** The sprite of what a monster looks like now. */
+function portrait(m: Monster): number {
+    return doused(m) && game.effects.hallucination <= 0 ? S_WARDEN_DOUSED : seenAs(m).sprite;
+}
+
+/** Draw the rows of cells that are at least partly between y and y + h on the screen. */
+function drawCells(
+    lay: Layout,
+    v: { x0: number; y0: number; x1: number; y1: number },
+    layer: number,
+    y: number,
+    h: number,
+): void {
+    const first = Math.max(v.y0, math.flr((y - lay.oy) / TILE));
+    const last = Math.min(v.y1, math.flr((y + h - 1 - lay.oy) / TILE));
+    if (last < first) return;
+    const x = lay.ox + v.x0 * TILE;
+    for (let k = 0; k < 2; k++) {
+        const dy = lay.oy + first * TILE;
+        map.draw(v.x0, first, x, dy, v.x1 - v.x0 + 1, last - first + 1, layer + k);
+    }
+}
+
+/** What gives light in sight: the player's lantern or the Ember, fires, the hearth, the Warden. */
+function lightsInView(f: Floor, lay: Layout, playerPx: Point): Light[] {
+    const lights: Light[] = [];
+    const add = (px: number, py: number, r: number): void => {
+        lights.push({ x: lay.ox + px + HALF, y: lay.oy + py + HALF, r });
+    };
+    const waver = Math.sin(sys.time() * 7) + Math.sin(sys.time() * 11.3);
+    add(playerPx.x, playerPx.y, (sightRadius() + 0.5) * TILE + waver);
+    if (f.hearth !== undefined && sees(f.hearth.x, f.hearth.y))
+        add(f.hearth.x * TILE, f.hearth.y * TILE, HEARTH_LIGHT + waver * 2);
+    for (const m of f.monsters) {
+        if (!sees(m.x, m.y)) continue;
+        if (m.kind.guards && !doused(m)) add(m.x * TILE, m.y * TILE, WARDEN_LIGHT);
+        else if (m.burning > 0) add(m.x * TILE, m.y * TILE, FIRE_LIGHT);
+    }
+    let fires = 0;
+    for (let i = 0; i < f.fire.length && fires < MOST_FIRES; i++) {
+        if (f.fire[i] === 0 || game.visible[i] === 0) continue;
+        add((i % W) * TILE, math.flr(i / W) * TILE, FIRE_LIGHT + waver);
+        fires++;
+    }
+    return lights;
+}
+
+/** The flat shadow under what stands or lies in a cell. */
+function drawShadow(lights: Light[], px: number, py: number, figure?: Figure): void {
+    C.setLight(lightAt(lights, px + HALF, py + HALF));
+    const wide = figure?.shadow ?? 0;
+    for (let x = -wide; x <= wide; x += Math.max(1, wide / 2)) gfx.spr(S_SHADOW, px + x, py);
+    gfx.pal();
 }
 
 /**
@@ -397,50 +492,87 @@ function drawOver(lay: Layout, inSight: boolean): void {
     if (e !== null && shown(e.x, e.y)) {
         // The embers glow brighter as the Warden's time to rise comes near
         const soon = e.turn - game.turn < 20 && math.flr(sys.time() * 6) % 2 === 0;
-        if (soon && inSight) gfx.pal(C.DARK_RED, C.ORANGE_RED);
-        gfx.spr(S_EMBERS, lay.ox + e.x * TILE, lay.oy + e.y * TILE);
+        if (soon && inSight) gfx.pal(C.RED, C.ORANGE);
+        gfx.spr(HEAP, lay.ox + (e.x - 1) * TILE, lay.oy + (e.y - 1) * TILE - 1, 3, 2);
         if (soon && inSight) gfx.pal();
     }
 }
 
-function drawMonster(m: Monster, px: number, py: number): void {
-    if (m.flash > 0) for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.WHITE);
+function drawMonster(m: Monster, figure: Figure, px: number, py: number, level: number): void {
+    C.setLight(level);
+    if (m.flash > 0) flash(figure);
     // A spirit blade about to fade flickers
     const fading = m.expires - game.turn <= 3 && math.flr(sys.time() * 10) % 2 === 0;
-    const sprite =
-        doused(m) && game.effects.hallucination <= 0 ? S_WARDEN_DOUSED : seenAs(m).sprite;
-    if (!fading) gfx.spr(sprite, px, py);
+    if (!fading) drawFigure(figure, m.id, px, py);
     gfx.pal();
+    const top = py + TILE - 1 - figure.tall;
     if (m.state === 'captive') gfx.spr(S_SHACKLES, px, py);
-    if (m.ally) gfx.spr(S_ALLY, px, py);
-    if (m.burning > 0) drawFlame(px, py - 6, m.x, m.y);
+    if (m.ally) gfx.spr(S_ALLY, px, top - 7);
+    if (m.burning > 0) drawFlame(px, py - 4, m.x, m.y);
     if (m.state === 'sleep') {
         // A z that rises and comes again
         const t = (sys.time() * 0.8 + m.id * 0.37) % 1;
-        gfx.print('z', px + 12, py - 1 - math.flr(t * 8), t < 0.8 ? C.LIGHT_STONE : C.STONE);
+        gfx.print('z', px + 12, top - 1 - math.flr(t * 8), t < 0.8 ? C.LIGHT_STONE : C.STONE);
     }
 }
 
-/** Flames over a cell, flickering between two frames. */
+/** Flames over a cell, flickering. */
 function drawFlame(px: number, py: number, x: number, y: number): void {
-    const frame = (math.flr(sys.time() * 8) + hashCell(x, y, 5)) % 2;
-    gfx.spr(S_FIRE + frame, px, py);
+    // No two neighbours alike: another frame, turned over, a little higher or lower
+    const h = hashCell(x, y, 5);
+    const frame = (math.flr(sys.time() * 8) + h) % 3;
+    gfx.spr(S_FLAME + frame, px, py - 9 + ((h >>> 4) % 4), 1, 2, (h & 8) !== 0);
 }
 
-const GAS_PATTERNS = [0x8421, 0x5a5a, 0xedb7];
+// Thin, middling and thick gas: a haze, and wisps that rise in it. Even the thickest leaves
+// half of the floor to be seen
+const HAZE = [0, 0x8421, 0x5a5a];
+const WISPS = [0x8020, 0x8020, 0x8421];
 
-/** Gas over a cell, thicker the more of it there is. */
-function drawGas(amount: number, px: number, py: number, col: number): void {
+/** Gas over a cell, thicker the more of it there is; `thin` where it must not hide what is there. */
+function drawGas(
+    amount: number,
+    px: number,
+    py: number,
+    thin: boolean,
+    dark: number,
+    light: number,
+): void {
     if (amount < 0.5) return;
-    const level = amount < 4 ? 0 : amount < 15 ? 1 : 2;
-    gfx.fillp(GAS_PATTERNS[level]);
-    gfx.rectfill(px, py, px + TILE - 1, py + TILE - 1, col);
+    const level = thin || amount < 4 ? 0 : amount < 15 ? 1 : 2;
+    const fill = (pattern: number, col: number): void => {
+        gfx.fillp(pattern);
+        gfx.rectfill(px, py, px + TILE - 1, py + TILE - 1, col);
+    };
+    if (level > 0) fill(HAZE[level], dark);
+    // The wisps go up a row at a time
+    const row = (math.flr(sys.time() * 5) % 4) * 4;
+    const w = WISPS[level];
+    fill(((w << row) | (w >> (16 - row))) & 0xffff, light);
     gfx.fillp(0);
 }
 
-/** Monsters lose the flash of a hit over time. */
-export function updateMonsterFlash(dt: number): void {
-    for (const m of floor().monsters) if (m.flash > 0) m.flash -= dt;
+// Seconds until the next spark from what burns, and where the player was, to turn them
+let nextSpark = 0;
+let lastX = 0;
+
+/** Monsters lose the flash of a hit over time, all turn to where they go, and sparks fly. */
+export function updateStanding(dt: number): void {
+    const f = floor();
+    turn(PLAYER_ID, game.x - lastX);
+    lastX = game.x;
+    nextSpark -= dt;
+    const spark = nextSpark <= 0;
+    if (spark) nextSpark = 0.12;
+    for (const m of f.monsters) {
+        if (m.flash > 0) m.flash -= dt;
+        if (!sees(m.x, m.y)) continue;
+        // One that hunts looks at the player, also while it backs away
+        turn(m.id, m.state === 'hunt' && !m.ally ? game.x - m.x : m.x - m.fromX);
+        if (spark && m.kind.guards && !doused(m)) embers(m.x, m.y - 1, 1);
+    }
+    if (spark && f.hearth !== undefined && sees(f.hearth.x, f.hearth.y))
+        embers(f.hearth.x, f.hearth.y - 1, 1);
 }
 
 /** A dithered fade over the floor: 1 is black, 0 is clear. */
@@ -535,56 +667,55 @@ function capital(text: string): string {
     return text[0].toUpperCase() + text.slice(1);
 }
 
+// What the journal and the walls make of each look
+const PLACES = ['The dripping halls', 'The old fortress', 'The ember deeps'];
+
+/** A line across the sidebar, with a stud in its middle. */
+function rule(x: number, y: number, w: number): void {
+    const mid = x + math.flr(w / 2);
+    gfx.line(x, y, x + w - 1, y, C.NAVY);
+    gfx.line(mid - 2, y, mid + 2, y, C.SLATE);
+    gfx.line(mid, y - 1, mid, y + 1, C.SLATE);
+}
+
 export function drawSide(lay: Layout, hoverText: string): void {
     const r = lay.side;
     if (r === null) return;
     gfx.rectfill(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, C.NIGHT);
     gfx.line(r.x, r.y, r.x, r.y + r.h - 1, C.DARK_SLATE);
-    const x = r.x + 5;
-    const w = r.w - 10;
-    let y = r.y + 5;
+    gfx.line(r.x + 1, r.y, r.x + 1, r.y + r.h - 1, C.BLACK);
+    const x = r.x + 6;
+    const w = r.w - 11;
+    let y = r.y + 3;
 
-    gfx.print('CINDERDEEP', x, y, C.ORANGE);
-    y += 10;
+    heading('Cinderdeep', x, y, C.ORANGE);
+    if (hasEmber()) gfx.spr(S_EMBER, x + w - 15, y - 1);
+    y += 15;
     gfx.print(`Depth ${game.depth} of 8`, x, y, C.PALE);
-    y += 9;
-    if (hasEmber()) {
-        gfx.spr(S_EMBER, x - 3, y - 4);
-        gfx.print('The Ember', x + 14, y, C.YELLOW);
-        y += 10;
-        const news = wardenNews();
-        if (news !== '') {
-            gfx.print(news, x, y, news.endsWith('!') ? C.ORANGE_RED : C.ORANGE);
-            y += 9;
-        }
-    }
-
-    // Health
-    gfx.print('Health', x, y, C.LIGHT_STONE);
-    const hp = `${game.hp}/${game.maxHp}`;
-    gfx.print(hp, x + w - gfx.textWidth(hp), y, C.PALE);
-    y += 7;
-    gfx.rectfill(x, y, x + w - 1, y + 2, C.DARK_RED);
-    gfx.rectfill(x, y, x + math.flr(((w - 1) * game.hp) / game.maxHp), y + 2, C.RED);
     y += 8;
-
-    // What the player fights with, and what is on them
+    gfx.print(PLACES[lookOf(game.depth)], x, y, C.STONE);
+    y += 9;
+    const news = hasEmber() ? wardenNews() : '';
+    if (news !== '') {
+        gfx.print(news, x, y, news.endsWith('!') ? C.ORANGE_RED : C.ORANGE);
+        y += 9;
+    }
+    healthBar(x, y + 1, w);
+    y += 17;
     y = drawGear(x, y, w);
-    gfx.print(`Turn ${game.turn}`, x, y, C.STONE);
-    y += 7;
-    gfx.print(`Seed ${game.seed}`, x, y, C.STONE);
-    y += 12;
+    rule(x, y + 2, w);
+    y += 8;
 
     // The monsters in view, with their health, as in Brogue
     for (const m of monstersInView().slice(0, 6)) {
         if (y > r.y + r.h - 60) break;
         const k = seenAs(m);
-        gfx.spr(k.sprite, x - 2, y - 2);
+        gfx.spr(portrait(m), x - 2, y - 2);
         const name = k.name;
         const hunting = !m.ally && (m.state === 'hunt' || m.state === 'flee');
         gfx.print(name, x + 16, y + 3, m.ally ? C.LIGHT_GREEN : hunting ? C.ORANGE : C.PALE);
         const barY = y + 13;
-        gfx.rectfill(x, barY, x + w - 1, barY + 1, C.DARK_SLATE);
+        gfx.rectfill(x, barY, x + w - 1, barY + 2, C.BLACK);
         gfx.rectfill(x, barY, x + math.flr(((w - 1) * m.hp) / m.maxHp), barY + 1, C.ORANGE_RED);
         // Its state, where there is room; the name's colour says it anyway
         const tag = m.ally
@@ -603,7 +734,7 @@ export function drawSide(lay: Layout, hoverText: string): void {
         if (16 + gfx.textWidth(name) + 6 + gfx.textWidth(tag) <= w) {
             gfx.print(tag, x + w - gfx.textWidth(tag), y + 3, C.STONE);
         }
-        y += 18;
+        y += 19;
     }
 
     // What is in view
@@ -626,7 +757,12 @@ export function drawSide(lay: Layout, hoverText: string): void {
         y += 4;
     }
 
-    // What the mouse points at, then the keys, if there is room
+    // At the foot the run's numbers, and over them the keys while the player is on the first
+    // floor for the first time, if there is room. What the mouse points at comes above
+    const foot = r.y + r.h - 9;
+    const seed = `Seed ${game.seed}`;
+    gfx.print(`Turn ${game.turn}`, x, foot, C.SLATE);
+    gfx.print(seed, x + w - gfx.textWidth(seed), foot, C.SLATE);
     const keys = [
         'Arrows: move',
         'QEZC: diagonal',
@@ -637,18 +773,18 @@ export function drawSide(lay: Layout, hoverText: string): void {
         'Click: travel',
         'V: floor map',
     ];
-    const keysH = keys.length * LINE + 4;
-    const bottom = r.y + r.h - 4;
+    const keysH = game.deepest > 1 ? 0 : keys.length * LINE + 4;
+    const bottom = foot - 4;
     if (hoverText !== '') {
         const textH = gfx.textWrapHeight(hoverText, w);
         const ty = Math.max(y, bottom - keysH - textH - 6);
         gfx.printWrapped(hoverText, x, ty, w, C.PALE_YELLOW);
         y = ty + textH + 6;
     }
-    if (bottom - keysH >= y) {
+    if (keysH > 0 && bottom - keysH >= y) {
         let ky = bottom - keysH + 4;
         for (const k of keys) {
-            gfx.print(k, x, ky, C.SLATE);
+            gfx.print(k, x, ky, C.STONE);
             ky += LINE;
         }
     }
@@ -667,15 +803,18 @@ function drawGear(x: number, y: number, w: number): number {
     const wpn = game.weapon;
     const [lo, hi] = wpn !== null && !wpn.known ? wpn.kind.dmg : weaponDamage(wpn);
     const unsure = (it: Item | null): string => (it !== null && !it.known ? '?' : '');
-    gfx.print(wpn !== null ? capital(wpn.kind.name) : 'Fists', x, y, C.LIGHT_STONE);
-    const dmg = `${lo}-${hi}${unsure(wpn)}`;
-    gfx.print(dmg, x + w - gfx.textWidth(dmg), y, C.PALE);
-    y += 7;
-    gfx.print('Armour', x, y, C.LIGHT_STONE);
     const worn = game.armour;
-    const arm = `${worn !== null && !worn.known ? worn.kind.armour : playerArmour()}${unsure(worn)}`;
-    gfx.print(arm, x + w - gfx.textWidth(arm), y, C.PALE);
-    y += 9;
+    const stops = worn !== null && !worn.known ? worn.kind.armour : playerArmour();
+    drawSlot(x, y, wpn, wpn !== null ? capital(wpn.kind.name) : 'Fists');
+    const hits = `${lo}-${hi}${unsure(wpn)}`;
+    gfx.print('Damage', x + 23, y + 10, C.STONE);
+    gfx.print(hits, x + w - gfx.textWidth(hits), y + 10, C.PALE);
+    y += 21;
+    drawSlot(x, y, worn, worn !== null ? capital(worn.kind.name) : 'No armour');
+    const arm = `${stops}${unsure(worn)}`;
+    gfx.print('Armour', x + 23, y + 10, C.STONE);
+    gfx.print(arm, x + w - gfx.textWidth(arm), y + 10, C.PALE);
+    y += 22;
     if (game.burning > 0) {
         gfx.print('Burning', x, y, C.ORANGE_RED);
         y += 7;
@@ -697,39 +836,56 @@ function drawGear(x: number, y: number, w: number): number {
     return y;
 }
 
+/** A frame with an item in it, or an empty one, and its name beside it. */
+function drawSlot(x: number, y: number, it: Item | null, name: string): void {
+    gfx.rectfill(x, y, x + 18, y + 18, C.BLACK);
+    gfx.rect(x, y, x + 18, y + 18, C.DARK_SLATE);
+    gfx.line(x + 1, y, x + 17, y, C.SLATE);
+    if (it !== null) drawItemSprite(it, x + 1, y + 1);
+    gfx.print(name, x + 23, y + 2, C.LIGHT_STONE);
+}
+
 /** The depth and health, in a strip across the top or at the top of the right column. */
 export function drawStatus(lay: Layout): void {
     const r = lay.status;
     if (r === null) return;
     gfx.rectfill(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, C.NIGHT);
-    const hp = `${game.hp}/${game.maxHp}`;
     if (lay.kind === 'tall') {
         gfx.line(r.x, r.y + r.h - 1, r.x + r.w - 1, r.y + r.h - 1, C.DARK_SLATE);
-        const y = r.y + 6;
-        gfx.print('CINDERDEEP', r.x + 5, y, C.ORANGE);
-        if (hasEmber()) gfx.spr(S_EMBER, r.x + 8 + gfx.textWidth('CINDERDEEP'), y - 5);
+        heading('Cinderdeep', r.x + 5, r.y + 2, C.ORANGE);
+        if (hasEmber()) gfx.spr(S_EMBER, r.x + 6 + headingWidth('Cinderdeep'), r.y);
         const depth = `Depth ${game.depth}/8`;
-        const right = r.x + r.w - 5;
-        const hpX = right - gfx.textWidth(hp);
-        const barW = Math.max(16, Math.min(50, math.flr(r.w / 6)));
-        const barX = hpX - 4 - barW;
-        gfx.print(depth, barX - 8 - gfx.textWidth(depth), y, C.PALE);
-        healthBar(barX, y + 1, barW);
-        gfx.print(hp, hpX, y, C.PALE);
+        const barW = math.clamp(math.flr(r.w / 4), 40, 90);
+        const barX = r.x + r.w - 5 - barW;
+        gfx.print(depth, barX - 7 - gfx.textWidth(depth), r.y + 6, C.PALE);
+        healthBar(barX, r.y + 3, barW);
         return;
     }
     const x = r.x + 5;
     const w = r.w - 10;
-    gfx.print('CINDERDEEP', x, r.y + 6, C.ORANGE);
-    if (hasEmber()) gfx.spr(S_EMBER, x + w - 14, r.y + 1);
-    gfx.print(`Depth ${game.depth} of 8`, x, r.y + 17, C.PALE);
-    gfx.print(hp, x + w - gfx.textWidth(hp), r.y + 28, C.PALE);
-    healthBar(x, r.y + 29, w - gfx.textWidth(hp) - 4);
+    heading('Cinderdeep', x, r.y + 3, C.ORANGE);
+    if (hasEmber()) gfx.spr(S_EMBER, x + w - 13, r.y + 16);
+    gfx.print(`Depth ${game.depth} of 8`, x, r.y + 19, C.PALE);
+    healthBar(x, r.y + 30, w);
 }
 
+/** The player's health as a bar in a frame, 11 pixels high, with the numbers in it. */
 function healthBar(x: number, y: number, w: number): void {
-    gfx.rectfill(x, y, x + w - 1, y + 2, C.DARK_RED);
-    gfx.rectfill(x, y, x + math.flr(((w - 1) * game.hp) / game.maxHp), y + 2, C.RED);
+    const x1 = x + w - 1;
+    const full = math.flr(((w - 4) * game.hp) / game.maxHp);
+    gfx.rectfill(x, y, x1, y + 10, C.BLACK);
+    gfx.rect(x, y, x1, y + 10, C.SLATE);
+    // The frame's corners are cut
+    for (const cx of [x, x1]) for (const cy of [y, y + 10]) gfx.pset(cx, cy, C.NIGHT);
+    gfx.rectfill(x + 2, y + 2, x1 - 2, y + 8, C.DARK_RED);
+    if (full > 0) {
+        gfx.rectfill(x + 2, y + 2, x + 1 + full, y + 8, C.RED);
+        gfx.line(x + 2, y + 2, x + 1 + full, y + 2, C.ORANGE_RED);
+    }
+    const hp = `${game.hp}/${game.maxHp}`;
+    const tx = x + math.flr((w - gfx.textWidth(hp)) / 2);
+    gfx.print(hp, tx, y + 4, C.BLACK);
+    gfx.print(hp, tx, y + 3, C.WHITE);
 }
 
 // ---------------------------------------------------------------------
@@ -869,7 +1025,7 @@ export function drawOverview(sw: number, sh: number, touching: boolean): void {
         gfx.rectfill(px, py, px + s - 1, py + s - 1, C.WHITE);
     }
     const title = `Depth ${game.depth}: the map`;
-    gfx.print(title, o.x, o.y - 12, C.ORANGE);
+    heading(title, o.x, o.y - 15, C.ORANGE);
     const hint = touching ? 'Tap to go back' : 'V, Esc or a click: back';
     gfx.print(hint, o.x + W * s - gfx.textWidth(hint), o.y - 12, C.SLATE);
 }
@@ -898,37 +1054,50 @@ export function drawLoupe(lay: Layout, cell: Point, fx: number, fy: number, sw: 
     gfx.clip(x, y, size, size);
     const half = math.flr(LOUPE_CELLS / 2);
     const step = TILE * LOUPE_SCALE;
-    for (let pass = 0; pass < 2; pass++) {
-        // The remembered cells first, in memory's blues
-        if (pass === 0) for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.MEMORY[c]);
-        for (let j = -half; j <= half; j++) {
-            for (let i = -half; i <= half; i++) {
-                const cx = cell.x + i;
-                const cy = cell.y + j;
-                if (cx < 0 || cy < 0 || cx >= W || cy >= H) continue;
-                const n = idx(cx, cy);
-                const visible = game.visible[n] === 1;
-                if (visible !== (pass === 1) || f.seen[n] === 0) continue;
-                const t = visible ? f.tiles[n] : f.seen[n];
-                drawScaled(spriteFor(cx, cy, t), x + (i + half) * step, y + (j + half) * step);
-                if (pass === 1 && cx === game.x && cy === game.y) {
-                    drawScaled(S_PLAYER, x + (i + half) * step, y + (j + half) * step);
-                }
-                const fi = itemAt(f, cx, cy);
-                if (fi !== undefined && fi.spotted) {
-                    const [sx, sy] = [x + (i + half) * step, y + (j + half) * step];
-                    const draw = () => drawScaled(fi.item.kind.sprite, sx, sy);
+    for (let j = -half; j <= half; j++) {
+        for (let i = -half; i <= half; i++) {
+            const cx = cell.x + i;
+            const cy = cell.y + j;
+            if (cx < 0 || cy < 0 || cx >= W || cy >= H) continue;
+            const visible = sees(cx, cy);
+            const sx = x + (i + half) * step;
+            const sy = y + (j + half) * step;
+            C.setLight(visible ? BRIGHT : DARK);
+            for (const sprite of spritesAt({ x: cx, y: cy })) drawScaled(sprite, sx, sy);
+            gfx.pal();
+            const fi = itemAt(f, cx, cy);
+            if (fi !== undefined && fi.spotted) {
+                const draw = () => drawScaled(fi.item.kind.sprite, sx, sy);
+                if (visible) {
+                    withItemColours(fi.item, draw);
+                } else {
                     // A remembered item keeps memory's blues
-                    if (pass === 1) withItemColours(fi.item, draw);
-                    else draw();
+                    for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.MEMORY[c]);
+                    draw();
+                    gfx.pal();
                 }
-                const m = pass === 1 ? monsterAt(f, cx, cy) : undefined;
-                if (m !== undefined)
-                    drawScaled(seenAs(m).sprite, x + (i + half) * step, y + (j + half) * step);
             }
         }
-        gfx.pal();
     }
+    // Who stands there, over the cells, as they are taller than one. The big ones come first
+    const standing: { figure: Figure; id: number; sx: number; sy: number }[] = [];
+    for (let j = -half; j <= half; j++) {
+        for (let i = -half; i <= half; i++) {
+            const cx = cell.x + i;
+            const cy = cell.y + j;
+            if (cx < 0 || cy < 0 || cx >= W || cy >= H || !sees(cx, cy)) continue;
+            const m = monsterAt(f, cx, cy);
+            if (m === undefined && !(cx === game.x && cy === game.y)) continue;
+            standing.push({
+                figure: m === undefined ? PLAYER_FIGURE : figureOf(portrait(m)),
+                id: m?.id ?? PLAYER_ID,
+                sx: x + (i + half) * step,
+                sy: y + (j + half) * step,
+            });
+        }
+    }
+    standing.sort((a, b) => Number(isBig(b.figure)) - Number(isBig(a.figure)));
+    for (const s of standing) drawFigureLarge(s.figure, s.id, s.sx, s.sy, LOUPE_SCALE);
     gfx.clip();
     const tx = x + half * step;
     const ty = y + half * step;
@@ -941,8 +1110,8 @@ export function drawLoupe(lay: Layout, cell: Point, fx: number, fy: number, sw: 
 }
 
 function drawScaled(sprite: number, x: number, y: number): void {
-    const sx = (sprite % 16) * TILE;
-    const sy = math.flr(sprite / 16) * TILE;
+    const sx = (sprite % SHEET_COLS) * TILE;
+    const sy = math.flr(sprite / SHEET_COLS) * TILE;
     gfx.sspr(sx, sy, TILE, TILE, x, y, TILE * LOUPE_SCALE, TILE * LOUPE_SCALE);
 }
 

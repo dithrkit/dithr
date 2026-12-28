@@ -19,6 +19,9 @@
 //   terrain.ts fire, gas and water, and what they do to whoever is in them
 //   pack.ts    the list of what the player carries, made of the SDK's uikit as the title is
 //   fx.ts      what a fight looks like
+//   ground.ts  which sprites show the ground, by what is round each cell
+//   figures.ts how the creatures stand, turn and strike
+//   light.ts   drawing it bright near a light, and dimmer in steps further off
 //   sound.ts   the sounds and the music, from sfx.json and music.json
 //   view.ts    the layout, and drawing the floor, the sidebar and the log
 //   touch.ts   the d-pad and buttons of a touch screen
@@ -29,6 +32,7 @@
 
 import * as uikit from '@dithrkit/sdk/uikit';
 import * as C from './colours';
+import { clearFigures, initFigures, updateFigures } from './figures';
 import { clearFx, initFx, updateFx } from './fx';
 import { endTurn, floor, game, monstersInView, newGame, rest, say, step } from './game';
 import {
@@ -47,11 +51,14 @@ import {
     throwPotion,
     zap,
 } from './items';
+import { initGround, lookOf } from './ground';
+import { largeHeading } from './letters';
 import { aName, foe, Monster } from './monsters';
 import { initSound, musicIsOn, setScene, toggleMusic, Tune } from './sound';
 import { drawPack, openPack, Pack, PackAction, updatePack } from './pack';
 import { F_SOLID, F_STAIRS, idx, inside, Point, readTileFlags, TILE } from './level';
 import { distanceMap, downhill, frontier, route, UNREACHED } from './path';
+import { drawTitlePicture, titleHeight } from './title';
 import {
     AIM_BUTTONS,
     ButtonSpec,
@@ -77,7 +84,7 @@ import {
     Layout,
     layout,
     resetCamera,
-    updateMonsterFlash,
+    updateStanding,
 } from './view';
 
 type Mode = 'title' | 'play' | 'dead' | 'won';
@@ -159,11 +166,13 @@ let wins = 0;
 export function _init(): void {
     readTileFlags();
     initFx();
+    initFigures();
     initSound();
     initMenus();
     deepestEver = Number(cart.load(BEST_KEY)) || 0;
     wins = Number(cart.load(WINS_KEY)) || 0;
     map.create(50, 28, 'floor');
+    initGround();
     evt.on('floor', () => {
         resetCamera();
         overview = false;
@@ -176,6 +185,7 @@ function startRun(): void {
     const seed = seedText !== '' ? seedText : String(100000 + math.rndInt(900000));
     typeSeed(false);
     clearFx();
+    clearFigures();
     resetCamera();
     overview = false;
     newGame(seed);
@@ -191,14 +201,25 @@ function startRun(): void {
 // Update
 // =====================================================================
 
-// How far the palette has warmed, for the Ember
+// How far the palette is to be warmed, for the Ember
 let warmth = 0;
+// The look and the warmth it has now
+let paletteLook = C.FORTRESS;
+let paletteWarmth = 0;
 
 function updateWarmth(dt: number): void {
     const target = mode !== 'title' && game !== undefined && hasEmber() ? 1 : 0;
-    if (warmth === target) return;
-    warmth = target > warmth ? Math.min(target, warmth + dt / 2) : Math.max(target, warmth - dt);
-    C.warmPalette(warmth);
+    if (target > warmth) warmth = Math.min(target, warmth + dt / 2);
+    else warmth = Math.max(target, warmth - dt);
+}
+
+/** Set the palette for what is about to be drawn, if it is not the one there is. */
+function wearPalette(): void {
+    const look = mode === 'title' ? C.FORTRESS : lookOf(game.depth);
+    if (look === paletteLook && warmth === paletteWarmth) return;
+    paletteLook = look;
+    paletteWarmth = warmth;
+    C.setPalette(look, warmth);
 }
 
 /** The music for where the game is: none once a run is over. */
@@ -227,7 +248,8 @@ export function _update(dt: number): void {
     }
     lay = layout(screenW, screenH, playerPx(), touching);
     updateFx(dt);
-    updateMonsterFlash(dt);
+    updateFigures(dt);
+    updateStanding(dt);
     if (mode === 'dead' || mode === 'won') {
         deathTime += dt;
         if (
@@ -789,6 +811,7 @@ function playerPx(): Point {
 // =====================================================================
 
 export function _draw(): void {
+    wearPalette();
     gfx.cls(C.BLACK);
     if (mode === 'title') {
         drawTitle();
@@ -828,11 +851,18 @@ export function _draw(): void {
     if (mode === 'won') drawWin();
 }
 
+/** How wide the box at the end of a run is: as wide as its longest line needs. */
+function messageWidth(text: string): number {
+    gfx.font('xs');
+    return Math.min(Math.max(220, gfx.textWidth(text) + 24), screenW - 8);
+}
+
 function drawWin(): void {
     gfx.fillp(0x5a5a);
     gfx.rectfill(0, 0, screenW - 1, screenH - 1, C.BLACK);
     gfx.fillp(0);
-    const w = Math.min(240, screenW - 16);
+    const text = 'You came out of Cinderdeep with the Eternal Ember.';
+    const w = messageWidth(text);
     const h = 92;
     const x = math.flr((screenW - w) / 2);
     const y = math.flr((screenH - h) / 2);
@@ -840,11 +870,9 @@ function drawWin(): void {
     gfx.rect(x, y, x + w - 1, y + h - 1, C.YELLOW);
     gfx.spr(59, x + 8, y + 6);
     gfx.spr(59, x + w - 24, y + 6);
-    gfx.font('lg', 'mavee', 'bold');
-    centre('You escaped!', y + 8, C.YELLOW);
-    gfx.font('xs');
-    centre('You came out of Cinderdeep with the Eternal Ember.', y + 32, C.PALE);
-    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 44, C.STONE);
+    largeHeading('You escaped!', screenW / 2, y + 2, C.YELLOW);
+    centre(text, y + 34, C.PALE);
+    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 45, C.STONE);
     centre(wins === 1 ? 'Your first escape' : `Escapes so far: ${wins}`, y + 56, C.ORANGE);
     if (deathTime > 1)
         centre(touching ? 'Tap to go on' : 'Press Enter to go on', y + 74, C.LIGHT_STONE);
@@ -855,18 +883,17 @@ function drawDeath(): void {
     gfx.fillp(0x5a5a);
     gfx.rectfill(0, 0, screenW - 1, screenH - 1, C.BLACK);
     gfx.fillp(0);
-    const w = Math.min(220, screenW - 16);
+    const ember = hasEmber() ? ', with the Ember' : '';
+    const text = `Killed by ${game.killedBy} on depth ${game.depth}${ember}`;
+    const w = messageWidth(text);
     const h = 92;
     const x = math.flr((screenW - w) / 2);
     const y = math.flr((screenH - h) / 2);
     gfx.rectfill(x, y, x + w - 1, y + h - 1, C.NIGHT);
     gfx.rect(x, y, x + w - 1, y + h - 1, C.RED);
-    gfx.font('lg', 'mavee', 'bold');
-    centre('You died', y + 8, C.RED);
-    gfx.font('xs');
-    const ember = hasEmber() ? ', with the Ember' : '';
-    centre(`Killed by ${game.killedBy} on depth ${game.depth}${ember}`, y + 32, C.PALE);
-    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 44, C.STONE);
+    largeHeading('You died', screenW / 2, y + 2, C.RED);
+    centre(text, y + 34, C.PALE);
+    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 45, C.STONE);
     centre(
         deepestEver > game.deepest ? `Deepest ever: depth ${deepestEver}` : 'Your deepest yet',
         y + 56,
@@ -908,14 +935,21 @@ function typeSeed(on: boolean): void {
     seedTyped = on;
 }
 
+// Between the rows of the title's menu, and between the picture and the menu
+const MENU_GAP = 6;
+const TITLE_GAP = 26;
+
+/** How tall a row of the menu is: for a finger as tall as there is room for, as phones are small. */
+function titleRow(): number {
+    return largeTitle ? math.clamp(math.flr(screenH / 16), 20, 32) : 14;
+}
+
 /** The buttons of the title and the seed's field, from `y` down. */
 function drawTitleMenu(y: number): number {
-    if (!mouse.btn(mouse.LEFT)) largeTitle = touching;
-    // For a finger they are as tall as the screen has room for: a phone shows them small
-    const h = largeTitle ? math.clamp(math.flr(screenH / 16), 20, 32) : 14;
+    const h = titleRow();
     const w = largeTitle ? 220 : 150;
     const x = math.flr((screenW - w) / 2);
-    const row = (at: number): DithrRect => ({ x, y: y + at * (h + 6), w, h });
+    const row = (at: number): DithrRect => ({ x, y: y + at * (h + MENU_GAP), w, h });
 
     uikit.begin({ nav: true });
     if (uikit.button('begin', row(0), 'BEGIN', { kind: 'accent' }).pressed) begins = true;
@@ -931,32 +965,25 @@ function drawTitleMenu(y: number): number {
 }
 
 function drawTitle(): void {
-    const cx = math.flr(screenW / 2);
-    const cy = math.flr(screenH / 2) - 40;
+    // The picture, the menu and one line of text, in the middle of the screen from top to bottom.
+    // A keyboard gets a line of help at the foot of it
+    if (!mouse.btn(mouse.LEFT)) largeTitle = touching;
+    const foot = touching ? 6 : 20;
+    const menu = 3 * (titleRow() + MENU_GAP);
+    const art = titleHeight(screenW);
+    const free = screenH - foot - art - TITLE_GAP - menu - 12;
+    const top = Math.max(4, math.flr(free / 2));
+    drawTitlePicture(screenW, top, titleTime);
 
-    // The Ember's glow
-    const r = 38 + Math.sin(titleTime * 3) * 2;
-    gfx.fillp(0x0401);
-    gfx.circfill(cx, cy, r + 34, C.DARK_RED);
-    gfx.fillp(0x5a5a);
-    gfx.circfill(cx, cy, r + 16, C.DARK_RED);
-    gfx.fillp(0);
-    gfx.circfill(cx, cy, r, C.DARK_RED);
-    gfx.circfill(cx, cy + 2, 10 + Math.sin(titleTime * 7) * 1, C.ORANGE_RED);
-    gfx.circfill(cx, cy + 4, 6, C.ORANGE);
-    gfx.circfill(cx, cy + 5, 3, C.PALE_YELLOW);
-
-    gfx.font('xl', 'mavee', 'bold');
-    centre('CINDERDEEP', cy - 8 - 38, C.ORANGE);
-    gfx.font('sm', 'mavee');
-    centre('Bring the Eternal Ember up from the eighth floor.', cy + 48, C.PALE);
     gfx.font('xs');
-
-    const foot = drawTitleMenu(math.flr(screenH / 2) + 30);
-    if (deepestEver > 0) centre(`Deepest so far: depth ${deepestEver}`, foot + 4, C.ORANGE);
+    const y = Math.min(top + art + TITLE_GAP, screenH - foot - 12 - menu);
+    const below = drawTitleMenu(y) + 2;
+    if (deepestEver > 0) centre(`Deepest so far: depth ${deepestEver}`, below, C.ORANGE);
+    else centre('Bring the Eternal Ember up from the eighth floor.', below, C.PALE);
+    if (touching) return;
     centre(
         'Arrows or WASD move, QEZC diagonals, X explores, I opens your pack.',
-        screenH - 14,
+        screenH - 12,
         C.SLATE,
     );
 }

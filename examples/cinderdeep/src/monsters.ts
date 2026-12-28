@@ -56,6 +56,7 @@ export type State = 'sleep' | 'wander' | 'hunt' | 'flee' | 'captive';
 
 export interface Species {
     name: string;
+    /** Its portrait. How it stands on the floor is in figures.ts. */
     sprite: number;
     hp: number;
     /** Chance to hit, in percent, before armour. */
@@ -558,6 +559,7 @@ export function hitChance(acc: number, def: number): number {
  * with a dagger.
  */
 export function playerAttacks(floor: Floor, target: Monster): void {
+    evt.emit('swing', { id: 0, from: at(game), to: at(target) });
     const shape = game.weapon?.kind.shape ?? 'plain';
     const struck = [target];
     if (shape === 'line') {
@@ -633,6 +635,8 @@ export function damageMonster(floor: Floor, m: Monster, dmg: number, how: Hurt):
     if (sees(m.x, m.y)) evt.emit('hit', { x: m.x, y: m.y, dmg, monster: true, harm });
     if (m.hp <= 0) {
         floor.monsters = floor.monsters.filter((o) => o !== m);
+        if (sees(m.x, m.y))
+            evt.emit('fall', { id: m.id, x: m.x, y: m.y, sprite: seenAs(m).sprite });
         if (m.kind.reforms) {
             fall(floor, m);
             return;
@@ -727,7 +731,15 @@ export function emberTaken(floor: Floor): void {
     }
 }
 
+const at = (p: Point): Point => ({ x: p.x, y: p.y });
+
+/** Show a monster's blow, whether or not it hits. */
+function swing(m: Monster, target: Point): void {
+    if (sees(m.x, m.y)) evt.emit('swing', { id: m.id, from: at(m), to: at(target) });
+}
+
 function monsterAttacks(m: Monster): void {
+    swing(m, game);
     if (game.rng.next() * 100 >= hitChance(m.kind.acc, playerArmour() * 10)) {
         say(`${The(m)} misses you.`, C.STONE);
         evt.emit('miss', { x: game.x, y: game.y });
@@ -741,6 +753,7 @@ function monsterAttacks(m: Monster): void {
 
 /** One monster strikes another: an ally a foe, or a foe an ally. */
 function attackMonster(floor: Floor, m: Monster, target: Monster): void {
+    swing(m, target);
     const seen = sees(m.x, m.y) || sees(target.x, target.y);
     if (game.rng.next() * 100 >= hitChance(m.kind.acc, defence(target))) {
         if (seen) say(`${The(m)} misses ${the(target)}.`, C.STONE);
@@ -1029,5 +1042,6 @@ function summon(floor: Floor, m: Monster): void {
     if (made > 0) {
         say(`${The(m)} calls up spirit blades!`, C.LIGHT_WATER);
         evt.emit('summon', { x: m.x, y: m.y });
+        swing(m, game);
     }
 }

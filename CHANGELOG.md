@@ -49,6 +49,14 @@ open one. Update everyone who works on the project with
 - **Lamplighter's new art and map have a license of their own,** CC BY-NC 4.0, which does not allow
   commercial use. `examples/LICENSE.md` lists the files. Its older art, up to 0.17.0, stays MIT, as do
   its code and sound.
+- **Cinderdeep is redrawn.** Light falls off in round steps from the lantern, fires, the hearth and
+  the Warden, over near-black rock and water with a shore. Creatures stand up out of their cells,
+  turn to where they go and lunge into a blow, and the Warden is five cells tall with its sword.
+  The floors have three looks by depth: mossy slate, an old fortress with roots and claw marks, and
+  basalt that glows in its cracks. The cover, the title screen, the icon and the lettering are new, and the
+  sidebar shows the weapon and the armor. Its key list goes away after the first floor.
+- **Cinderdeep's new art has a license of its own,** CC BY-NC 4.0, as Lamplighter's has. Its older art,
+  up to 0.17.0, stays MIT, as do its code and sound.
 - Text is drawn, measured and wrapped by character instead of by byte. `é` took the room of two letters
   and `か` of three, with nothing drawn. Now each takes the room of one, and `gfx.printWrapped` breaks a
   line between them.
@@ -60,6 +68,9 @@ open one. Update everyone who works on the project with
 
 ### Fixed
 
+- Cinderdeep's vaults have their keys. None was ever placed, so no vault could be opened.
+- The boxes at the end of a game of Cinderdeep are as wide as their text.
+- Thick gas in Cinderdeep no longer hides the stairs and the items under it.
 - A long message on the screen for a runtime error goes on to the next line where the screen ends. On a
   320-pixel screen the last 16 letters of each full line were past its edge.
 
