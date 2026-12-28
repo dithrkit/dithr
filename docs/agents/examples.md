@@ -30,9 +30,8 @@ CC BY-NC 4.0; all others, and everything in
 
 - When a listed game gets a new art, map or sound file, or its cover, add the file to its row
   and to its `assets/LICENSE.txt`.
-- When Cinderdeep or Lamplighter gets redrawn art, add its row (only the files that
+- When Cinderdeep gets redrawn art, add its row (only the files that
   are new, and the version they ship in) and an `assets/LICENSE.txt` like Ritekeeper's, in the
   same PR. An export leaves out a license file beside `cart.json`, but ships what is in `assets/`.
 - `hello_world`, `touch_demo`, `synth_demo` and `spritemark` stay MIT.
 - Never copy a listed file into a template, a test fixture or another example.
-  Lamplighter's `palette.hex` is also the template's, so it stays MIT.

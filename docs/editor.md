@@ -324,7 +324,7 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
 
 ![The tiled view: a wall tile among copies of itself](editor/sprites-tiled.png)
 
-![Onion skin: the feet of the frame before show under the sprite](editor/sprites-onion.png)
+![Onion skin: the pole and the coat of the frame before show round the sprite](editor/sprites-onion.png)
 
 ## Map
 

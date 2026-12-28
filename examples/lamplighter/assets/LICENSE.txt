@@ -1,0 +1,13 @@
+Lamplighter, copyright (c) 2026 Jake Larson
+https://github.com/dithrkit/dithr
+
+The art and map (sprites.hex, palette.hex, flags.hex, map.json, cover.png
+and icon.png) are under the Creative Commons Attribution-NonCommercial 4.0
+International License: you may not use them commercially, which includes
+selling a game that has them.
+https://creativecommons.org/licenses/by-nc/4.0/legalcode.en
+
+The code, sounds and music are under the MIT License:
+https://github.com/dithrkit/dithr/blob/main/LICENSE
+
+Neither license covers the name Lamplighter.
