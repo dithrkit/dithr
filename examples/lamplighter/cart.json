@@ -26,6 +26,7 @@
     "sfx": "sfx.json",
     "music": "music.json"
   },
+  "fonts": ["fonts/lamp.json", "fonts/lamp-large.json"],
   "web": {
     "icon": "icon.png"
   },

@@ -107,11 +107,11 @@ cd ..
 # desktop from the packaged SDK, with no node_modules of its own
 flagship="$work_dir/lamplighter"
 rm -rf "$flagship"
-mkdir -p "$flagship/src"
+mkdir -p "$flagship"
 for file in cart.json icon.png palette.hex sprites.hex flags.hex map.json sfx.json music.json; do
     cp "$repo_dir/examples/lamplighter/$file" "$flagship/"
 done
-cp "$repo_dir"/examples/lamplighter/src/*.ts "$flagship/src/"
+cp -R "$repo_dir/examples/lamplighter/src" "$repo_dir/examples/lamplighter/fonts" "$flagship/"
 (
     cd "$flagship"
     npx dithrkit export --web --out build/web
