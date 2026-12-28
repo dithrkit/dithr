@@ -415,6 +415,7 @@ reference.
 | `dev.replies()`                             | What `dithrkit dev` answered since the last call: lines of JSON, the first one what it can be asked for       |
 | `dev.uiScale(scale?)`                       | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use                        |
 | `dev.cursor(name)`                          | The system's pointer over the editor: `'arrow'`, `'text'`, `'resizeX'`, `'resizeY'` or `'move'`               |
+| `dev.windowTitle(text)`                     | The title of the editor's window                                                                              |
 | `dev.systemTheme()`                         | Whether the system is `'light'` or `'dark'`; null when it does not say                                        |
 | `dev.settings(text?)`                       | Read, or write, the editor's personal settings file, the same for every project                               |
 | `dev.settingsPath()`                        | Where that file is, for the settings page to show                                                             |

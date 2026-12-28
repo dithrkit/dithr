@@ -2082,6 +2082,31 @@ static JSValue js_dev_cursor(JSContext *ctx, JSValueConst this_val, int argc, JS
 }
 
 // ------------------------------------------------------------------
+// dev.windowTitle(text) — the title of the editor's window
+// ------------------------------------------------------------------
+
+static JSValue
+js_dev_window_title(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_host_t *host = prv_host(ctx);
+    const char *text;
+
+    (void)this_val;
+    if (argc < 1 || !JS_IsString(argv[0])) {
+        return JS_ThrowTypeError(ctx, "dev.windowTitle: expected a string");
+    }
+    text = JS_ToCString(ctx, argv[0]);
+    if (text == NULL) {
+        return JS_EXCEPTION;
+    }
+    if (host != NULL && !SDL_SetWindowTitle(host->window, text)) {
+        SDL_Log("SDL_SetWindowTitle failed: %s", SDL_GetError());
+    }
+    JS_FreeCString(ctx, text);
+    return JS_UNDEFINED;
+}
+
+// ------------------------------------------------------------------
 // dev.systemTheme() — whether the system is light or dark
 // ------------------------------------------------------------------
 
@@ -2599,6 +2624,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("push", 1, js_dev_push),
     JS_CFUNC_DEF("uiScale", 1, js_dev_ui_scale),
     JS_CFUNC_DEF("cursor", 1, js_dev_cursor),
+    JS_CFUNC_DEF("windowTitle", 1, js_dev_window_title),
     JS_CFUNC_DEF("systemTheme", 0, js_dev_system_theme),
     JS_CFUNC_DEF("settings", 1, js_dev_settings),
     JS_CFUNC_DEF("settingsPath", 0, js_dev_settings_path),

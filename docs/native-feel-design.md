@@ -1,7 +1,7 @@
 # The editor at home on your system: design and order of work
 
-Status: **agreed** on 2026-12-28. The pointer and the theme (sections 2
-and 3) are built; the other two are not.
+Status: **agreed** on 2026-12-28. The pointer, the theme and the title
+bar (sections 2 to 4) are built; where the window opens is not.
 
 The editor keeps its own pixel look. This makes it match the system in four places where
 people notice: the pointer, the theme, the title bar, and where the window opens.
@@ -16,8 +16,8 @@ use. Exported games don't change.
   the whole program, so a game in the GAME tab also hid it over the top bar.
 - **The theme was Dark until you chose another.** Light and High contrast were built in. The
   system's own setting was not read.
-- **The title bar says `Coin Room - dithr editor`.** It is set once, as the editor opens. It
-  doesn't follow a new name given on the CART page, or say that code is unsaved.
+- **The title bar said `Coin Room - dithr editor`.** It was set once, as the editor opened. It
+  didn't follow a new name given on the CART page, or say that code was unsaved.
 - **The editor opens at its default size every time.** Only the game's own window is
   remembered, in the project's `.dithr/editor.json`.
 
@@ -69,7 +69,8 @@ so the editor can ask every frame, next to its check of the themes folder.
 
 The title becomes `* Coin Room - dithr editor` while something is unsaved.
 
-- **What counts as unsaved:** code files with edits, an asset whose save failed, and one
+- **What counts as unsaved:** code files with edits, an asset whose save failed, one
+  with edits whose file did not load, as the editor does not save over that, and one
   waiting on a question about a change on disk. Assets save themselves half a second after
   an edit, so counting those would make the mark flicker.
 - **The name follows `title` in `cart.json`** when it is saved. `Untitled` stays for a
