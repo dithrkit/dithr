@@ -79,6 +79,9 @@ open one. Update everyone who works on the project with
 - Thick gas in Cinderdeep no longer hides the stairs and the items under it.
 - A long message on the screen for a runtime error goes on to the next line where the screen ends. On a
   320-pixel screen the last 16 letters of each full line were past its edge.
+- `sys.clipboardSet` did nothing in a browser, except that the cart could read the text back. It now writes to
+  the browser's clipboard, from a press of a key, a button or a finger. A game still never reads the
+  browser's clipboard.
 
 ## 0.17.0
 

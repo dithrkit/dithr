@@ -65,6 +65,7 @@ test.beforeAll(async () => {
                 sys.clipboardSet("set by the cart");
                 sys.log("clipboard after: [" + sys.clipboardGet() + "]");
             }
+            export function _update() { if (mouse.btnp(0)) sys.clipboardSet("pressed: \u{1F7E9}"); }
             export function _draw() { gfx.cls(2); }`,
         ),
     );
@@ -545,6 +546,34 @@ test("sys.clipboardGet returns only what the cart itself set", async ({ page, co
         "after: [set by the cart]",
     );
     expect(logs.join("\n")).not.toContain("secret");
+});
+
+test("sys.clipboardSet reaches the browser's clipboard, but only after a press", async ({
+    page,
+    context,
+}) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const logs = watchLogs(page);
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await page.evaluate(() => navigator.clipboard.writeText("the visitor's own"));
+
+    // The cart sets a text as it starts, when nobody pressed anything on its page. Until the key
+    // below no script of the test may run there: Playwright runs each as if after a press.
+    await page.goto(`${BASE_URL}/clipboard/`, { waitUntil: "domcontentloaded" });
+    await expect.poll(() => logs.some((line) => line.includes("clipboard after:"))).toBe(true);
+    // Nor does that text wait for a key much later
+    await page.waitForTimeout(2100);
+    await page.keyboard.press("x");
+    await page.waitForTimeout(200);
+    expect(await clipboard()).toBe("the visitor's own");
+
+    await page.locator("#canvas").click({ delay: 100 });
+    await expect.poll(clipboard).toBe("pressed: \u{1F7E9}");
+
+    await page.evaluate(() => navigator.clipboard.writeText("something else"));
+    await page.locator("#canvas").tap();
+    await expect.poll(clipboard).toBe("pressed: \u{1F7E9}");
 });
 
 test("sys.locales gives the browser's languages", async ({ page }) => {

@@ -2938,7 +2938,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['text: string'],
                                 gives: 'void',
-                                text: 'Write to the system clipboard.',
+                                text: 'Write to the system clipboard. In a browser it works only from a press of a key, a button or a finger, on a page served by HTTPS or from `localhost`.',
                             },
                         ],
                         text: '',
