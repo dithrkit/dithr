@@ -7,6 +7,19 @@
 - dithr has a website, [dithrkit.com](https://dithrkit.com/), with an arcade to play the example games
   in. The games' own pages moved to `dithrkit.com/dithr/`, and their old addresses lead there. A game saved
   at `dithrkit.github.io` starts anew, as a browser keeps saves by the address.
+- Text is drawn, measured and wrapped by character instead of by byte. `é` took the room of two letters
+  and `か` of three, with nothing drawn. Now each takes the room of one, and `gfx.printWrapped` breaks a
+  line between them.
+- A character that a font does not have is a box with an X in it, in dithr's own fonts and in a cart's.
+  Text in a game that had gaps there shows boxes. The no-break space (U+00A0) is a space, where
+  `gfx.printWrapped` does not break the line.
+- `first` in `gfx.font(sx, sy, charW, charH, first, count)` can be any character's code point:
+  `gfx.font(0, 64, 8, 8, 0x410, 64)` uses a grid of Russian letters on the sprite sheet.
+
+### Fixed
+
+- A long message on the screen for a runtime error goes on to the next line where the screen ends. On a
+  320-pixel screen the last 16 letters of each full line were past its edge.
 
 ## 0.17.0
 

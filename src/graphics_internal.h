@@ -9,6 +9,7 @@
 
 #include "console_defs.h"
 #include "graphics.h"
+#include "utf8.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -33,6 +34,46 @@ static inline bool dtr_gfx_hex_nibble(uint8_t chr, int *out)
         return true;
     }
     return false;
+}
+
+/**
+ * \brief           Read the character at the start of a text, and move past it
+ * \param[in,out]   str: The text, not at its end
+ * \return          Its code point, or DTR_UTF8_BAD
+ */
+static inline uint32_t dtr_gfx_next_char(const char **str)
+{
+    uint8_t  chr = (uint8_t)**str;
+    uint32_t code;
+    int32_t  len;
+
+    if (chr < 0x80) {
+        ++*str;
+        return chr;
+    }
+    code = dtr_utf8_read(*str, &len);
+    *str += len;
+    return code;
+}
+
+/**
+ * \brief           Which of a font's letters draws a character
+ *
+ * A control character is a space, and so is the no-break space.
+ * \param[in]       code: What dtr_gfx_next_char gave
+ * \param[in]       count: How many letters the font has, from the space on
+ * \return          Its index, or \p count for the box that comes after them: the font does
+ *                  not have the character
+ */
+static inline int32_t dtr_gfx_letter(uint32_t code, int32_t count)
+{
+    // Below a space this wraps around, to far past the last letter
+    uint32_t idx = code - DTR_CART_FONT_FIRST;
+
+    if (idx < (uint32_t)count) {
+        return (int32_t)idx;
+    }
+    return code <= 0xA0 ? 0 : count;
 }
 
 /** What a text of bytes in hex, two digits each, holds */
