@@ -1,24 +1,40 @@
 // Lamplighter
 //
 // Light every lamp in the cavern before your lantern's oil runs out, then
-// leave by the door. Oil burns away as you walk, faster than you would like;
+// leave by the gate. Oil burns away as you walk, faster than you would like;
 // jars refill it, and standing in a lit lamp's glow stops the burn. Moths
-// fly to the nearest light. If that is you, they drink your oil.
+// fly to the nearest light. If that is you, they drink your oil. There are
+// four caverns, dug anew for every game, and then the lair of the Moth Queen.
 //
-// Everything the game shows and plays is in the editor's files beside
-// cart.json, so the whole cart can be opened and changed in `dithr-dev
-// --editor`:
+// The files:
+//   - main.ts: the game: its modes, the lamplighter, the moths, the screens
+//   - cavern.ts: digs a cavern, and chooses its tiles
+//   - queen.ts: the Moth Queen
+//   - darkness.ts, colours.ts: light, and the colours of the ground
+//   - touchstick.ts: dragging anywhere on a touch screen walks
+//
+// What the game shows and plays is in the editor's files beside cart.json:
 //   - sprites.hex, flags.hex: the sprite sheet, and flag 0 marking solid tiles
-//   - map.json: the cavern, with the start and the moths on an object layer
-//   - sfx.json, music.json: the sound effects and the looping cave tune
-//
-// On a touch screen, dragging anywhere walks: see touchstick.ts.
+//   - map.json: the lair, with where she and the lamplighter begin as objects
+//   - sfx.json, music.json: the sound effects and the tunes
 //
 // The game pauses itself: P or a pad's START (the `pause` action in cart.json),
 // a tap on the pause button at the top right, or the window losing focus. The
 // engine has no pause of its own, so this is all there is to it.
 
-import { drawLit, levelAt, Light, setGlitter, setLevel } from './darkness';
+import { Cavern, Cell, dig, Plan } from './cavern';
+import { Tint, tintGround } from './colours';
+import { drawLit, LEVEL_DARK, levelAt, Light, setGlitter, setLevel, View } from './darkness';
+import {
+    createQueen,
+    drawQueen,
+    drawQueenShadow,
+    Queen,
+    QUEEN_LIFE,
+    QueenEvents,
+    QueenLamp,
+    updateQueen,
+} from './queen';
 import { createStick, drawStick, releaseStick, stickHeld, updateStick } from './touchstick';
 
 // =====================================================================
@@ -32,34 +48,43 @@ const SCREEN_W = 480;
 const SCREEN_H = 270;
 const HUD_H = 20;
 
-// Sprites on the sheet
+// Sprites on the sheet, which is 32 of them wide
+const SHEET_COLS = 32;
+const S_JAR = 11;
 const S_FLASK = 12;
 const S_LAMP_ICON_LIT = 13;
 const S_LAMP_ICON = 14;
-const S_LAMP_TOP = 16; // the lamp's head, over the cell behind its foot
-const S_LAMP_TOP_LIT = 17; // three frames of its flame
-const S_LAMP_FOOT = 32;
-const S_LAMP_FOOT_LIT = 33;
-const S_DOOR = 22; // three sprites wide and two high, as the open one is
-const S_DOOR_OPEN = 25;
-const S_JAR = 11;
+const S_JAR_RIM = 15;
+const S_LAMP_TOP = 32; // the lamp, two cells high; after it, three frames of it lit
+const S_LAMP_FOOT = 64;
+const S_LAMP_FOOT_LIT = 65;
+const S_DOOR = 38; // three sprites wide and two high, as the open one is
+const S_DOOR_OPEN = 41;
 // The four steps of a walk, each 2 by 2 sprites
-const S_PLAYER_DOWN = 48;
-const S_PLAYER_SIDE = 56;
-const S_PLAYER_UP = 80;
-const SHEET_COLS = 16;
+const S_PLAYER_DOWN = 96;
+const S_PLAYER_SIDE = 104;
+const S_PLAYER_UP = 160;
+const S_EYE = 228;
+const S_EYE_SHUT = 229;
 
-// The title's large pieces: x, y, width and height on the sheet
+// Larger pieces: x, y, width and height on the sheet
 type Piece = readonly [number, number, number, number];
-const NAME_LAMP: Piece = [0, 924, 146, 40];
-const NAME_LIGHTER: Piece = [0, 964, 230, 40];
-const LANTERN: Piece = [232, 964, 24, 34];
-// The steps of the lamplighter's run, two to a row, and how far each is above or below the middle
-const RUN: Piece = [0, 416, 128, 148];
+const NAME_LAMP: Piece = [256, 480, 146, 40];
+const NAME_LIGHTER: Piece = [256, 520, 230, 40];
+const LANTERN: Piece = [488, 520, 24, 34];
+// The steps of the lamplighter's run on the title, and how far each is above or below the middle
+const RUN: readonly Piece[] = [
+    [256, 112, 128, 148],
+    [384, 112, 128, 148],
+    [256, 260, 128, 148],
+    [384, 260, 128, 148],
+    [0, 416, 128, 148],
+    [128, 416, 128, 148],
+];
 const RUN_BOB = [-1, 2, -1, -1, 2, -1];
 const POLE_H = 112;
 // A moth from the side, large and small: its wings up, level and down
-const FLIER: Piece = [0, 860, 80, 64];
+const FLIER: Piece = [256, 416, 80, 64];
 const SMALL_FLIER: Piece = [128, 80, 40, 32];
 const FLAP = [0, 1, 2, 1];
 // Those that follow him: where, whether large, and when in its flight each begins
@@ -76,15 +101,47 @@ const TIPS = [
     'Moths follow the brightest light',
 ];
 
+// The caverns, one after the other. The last is the queen's lair, which is not dug but drawn, in
+// map.json
+interface Stage {
+    name: string;
+    tint: Tint;
+    plan: Plan | null;
+}
+const STAGES: readonly Stage[] = [
+    {
+        name: 'The Old Workings',
+        tint: [1, 1, 1],
+        plan: { w: 40, h: 24, lamps: 4, jars: 3, moths: 2, pools: 1, growth: 1 },
+    },
+    {
+        name: 'The Moss Halls',
+        tint: [0.7, 0.92, 0.76],
+        plan: { w: 48, h: 28, lamps: 5, jars: 4, moths: 3, pools: 2, growth: 2.4 },
+    },
+    {
+        name: 'The Drowned Rooms',
+        tint: [0.66, 0.9, 1.2],
+        plan: { w: 56, h: 32, lamps: 6, jars: 5, moths: 4, pools: 9, growth: 1.2 },
+    },
+    {
+        name: 'The Ember Galleries',
+        tint: [1.04, 0.72, 0.72],
+        plan: { w: 64, h: 36, lamps: 8, jars: 7, moths: 7, pools: 0, growth: 0.2 },
+    },
+    { name: 'The Lair of the Moth Queen', tint: [0.86, 0.76, 1.22], plan: null },
+];
+const LAIR = 'lair';
+const DUG = 'cavern';
+
 // The map's layers
 const L_GROUND = 0; // the floor, the rock and the water
-const L_THINGS = 1; // lamps, jars, the door and small things on the floor
-const L_ABOVE = 2; // the lamps' heads
-const TILE_LAYERS = 3;
+const L_THINGS = 1; // lamps, the gate and small things on the floor
+const DRAWN_LAYERS = 2; // the lair has one more, with the lamps' heads: they show only in the editor
 
 // Map cells hold a sprite's number plus one (0 is an empty cell)
 const T_LAMP = S_LAMP_FOOT + 1;
-const T_OIL = S_JAR + 1;
+const T_JAR = S_JAR + 1;
 const T_DOOR = S_DOOR + SHEET_COLS + 2; // the middle of its foot
 const FLAG_SOLID = 0;
 
@@ -100,6 +157,7 @@ const COL_STEEL = 35;
 const COL_ORANGE = 54;
 const COL_YELLOW = 55;
 const COL_FLAME = 56;
+const COL_DUST = 51;
 const COL_GREY = 60;
 const COL_WHITE = 61;
 const COL_HALO = [126, 127, 190, 191]; // a glow on black, from faint to warm
@@ -116,13 +174,18 @@ const LOW_OIL = 25;
 const PLAYER_LIGHT_MIN = 36;
 const PLAYER_LIGHT_PER_OIL = 0.84;
 const LAMP_LIGHT = 108;
+const CORNER = 6; // how far into a corner he still slips past it
+const LAMP_BEHIND = 8; // how far a lamp keeps one who stands behind it, so that it hides only his boots
 const GLOW_TIME = 0.7; // how long a lamp's light takes to spread
 const LAMP_REACH = 24; // how close to a lamp's centre lights it
 const MOTH_SPEED = 54;
 const MOTH_FLEE_SPEED = 96;
 const MOTH_SENSE = 1.9; // senses a light this many radii away
 const MOTH_COOLDOWN = 2.2;
-const BEST_KEY = 'best';
+const QUEEN_BITE = 18;
+const HURT_TIME = 0.35; // how long he is thrown back for
+const CARD_TIME = 2.2;
+const BEST_KEY = 'best run';
 // The pause button, drawn at the right of the status strip on a touch screen. A
 // finger anywhere in the strip's right part presses it, the bars beside the game
 // included: a strip 20 pixels high is a small mark for a finger
@@ -134,13 +197,29 @@ const PAUSE_TAP_BOTTOM = 36;
 // State
 // =====================================================================
 
-type Mode = 'title' | 'play' | 'won' | 'lost';
+type Mode = 'title' | 'card' | 'play' | 'won' | 'lost';
 
 interface Lamp {
     cx: number;
     cy: number;
     lit: boolean;
     glow: number; // how far its light has spread, from 0 to 1
+}
+
+interface Jar {
+    x: number; // the middle of its foot
+    y: number;
+    fall: number; // how high over the floor it still is
+}
+
+// Dust, sparks and drops
+interface Speck {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    left: number; // seconds
+    col: number;
 }
 
 interface Moth {
@@ -159,19 +238,24 @@ interface Player {
     dir: 'down' | 'up' | 'left' | 'right';
     walk: number;
     moving: boolean;
+    pushX: number; // thrown back, in pixels a second
+    pushY: number;
+    hurt: number; // seconds he is thrown back for yet
 }
 
 let mode: Mode = 'title';
 let modeTime = 0;
+let stage = 0;
 let mapW = 0;
 let mapH = 0;
-let startX = 0;
-let startY = 0;
 let doorCx = 0;
 let doorCy = 0;
 let lamps: Lamp[] = [];
+let jars: Jar[] = [];
 let moths: Moth[] = [];
-let player: Player = { x: 0, y: 0, dir: 'down', walk: 0, moving: false };
+let specks: Speck[] = [];
+let queen: Queen | null = null;
+let player: Player = createPlayer(0, 0);
 let oil = OIL_MAX;
 let litCount = 0;
 let runTime = 0;
@@ -183,7 +267,7 @@ let shake = 0;
 let lowOilTimer = 0;
 let hint = '';
 let hintTime = 0;
-let originalThings: number[] = [];
+let lairThings: number[] = [];
 // Paused, play stands still: nothing moves, the oil does not burn and the clock stops
 let paused = false;
 
@@ -197,20 +281,17 @@ let touchInput = false;
 // =====================================================================
 
 export function _init(): void {
-    mapW = map.width();
-    mapH = map.height();
-
-    // Keep the map as drawn, to put back on every new game
-    originalThings = [];
-    for (let cy = 0; cy < mapH; cy++) {
-        for (let cx = 0; cx < mapW; cx++) {
-            originalThings.push(map.get(cx, cy, L_THINGS) ?? 0);
+    // Keep the lair as it is drawn, to put back whenever one comes there
+    map.load(LAIR);
+    lairThings = [];
+    for (let cy = 0; cy < map.height(); cy++) {
+        for (let cx = 0; cx < map.width(); cx++) {
+            lairThings.push(map.get(cx, cy, L_THINGS) ?? 0);
         }
     }
-
-    const spawn = map.objects('start')[0];
-    startX = spawn ? spawn.x : TILE * 2;
-    startY = spawn ? spawn.y : TILE * 2;
+    // The map that caverns are dug in
+    map.create(1, 1, DUG);
+    map.addLayer('Things');
 
     const saved = cart.load(BEST_KEY);
     best = saved ? Number(saved) || 0 : 0;
@@ -221,42 +302,92 @@ export function _init(): void {
     });
 }
 
-function newGame(): void {
+function createPlayer(x: number, y: number): Player {
+    return { x, y, dir: 'down', walk: 0, moving: false, pushX: 0, pushY: 0, hurt: 0 };
+}
+
+/** Come into a cavern: the next, or the same again, dug anew. */
+function enterStage(next: number): void {
+    stage = next;
     lamps = [];
+    jars = [];
+    moths = [];
+    specks = [];
+    queen = null;
+    oil = OIL_MAX;
+    litCount = 0;
+    shake = 0;
+    lowOilTimer = 0;
+    hint = '';
+
+    const { plan, tint } = STAGES[stage];
+    tintGround(tint);
+    if (plan) openCavern(dig(plan, () => math.rnd()));
+    else openLair();
+    centreCamera(true);
+    setMode('card');
+}
+
+/** Put a cavern in the map. */
+function openCavern(cavern: Cavern): void {
+    map.load(DUG);
+    map.resize(cavern.w, cavern.h);
+    mapW = cavern.w;
+    mapH = cavern.h;
     for (let cy = 0; cy < mapH; cy++) {
         for (let cx = 0; cx < mapW; cx++) {
-            const tile = originalThings[cy * mapW + cx];
-            map.set(cx, cy, tile, L_THINGS);
-            if (tile === T_LAMP) {
-                lamps.push({ cx, cy, lit: false, glow: 0 });
-                map.set(cx, cy - 1, S_LAMP_TOP + 1, L_ABOVE);
-            }
+            map.set(cx, cy, cavern.ground[cy * mapW + cx], L_GROUND);
+            map.set(cx, cy, cavern.things[cy * mapW + cx], L_THINGS);
+        }
+    }
+    for (const { cx, cy } of cavern.lamps) addLamp(cx, cy);
+    for (const { cx, cy } of cavern.jars) addJar(cx, cy);
+    for (const { cx, cy } of cavern.moths) addMoth(cx * TILE, cy * TILE);
+    doorCx = cavern.gate.cx;
+    doorCy = cavern.gate.cy;
+    setDoor(S_DOOR);
+    placePlayer(cavern.start);
+}
+
+/** Read the lair from the map that is drawn in the editor. */
+function openLair(): void {
+    map.load(LAIR);
+    mapW = map.width();
+    mapH = map.height();
+    for (let cy = 0; cy < mapH; cy++) {
+        for (let cx = 0; cx < mapW; cx++) {
+            const tile = lairThings[cy * mapW + cx];
+            map.set(cx, cy, tile === T_JAR ? 0 : tile, L_THINGS);
+            if (tile === T_LAMP) addLamp(cx, cy);
+            if (tile === T_JAR) addJar(cx, cy);
             if (tile === T_DOOR) {
                 doorCx = cx;
                 doorCy = cy;
             }
         }
     }
+    const start = map.object('start');
+    placePlayer({ cx: (start?.x ?? 0) / TILE, cy: (start?.y ?? 0) / TILE });
+    const at = map.object('queen');
+    queen = createQueen((at?.x ?? 0) + HALF, (at?.y ?? 0) + HALF);
+}
 
-    moths = map.objects('moth').map((o) => ({
-        x: o.x,
-        y: o.y,
-        homeX: o.x,
-        homeY: o.y,
-        angle: math.rnd(Math.PI * 2),
-        cooldown: 0,
-        left: false,
-    }));
+function placePlayer(cell: Cell): void {
+    player = createPlayer(cell.cx * TILE, cell.cy * TILE);
+}
 
-    player = { x: startX, y: startY, dir: 'down', walk: 0, moving: false };
-    oil = OIL_MAX;
-    litCount = 0;
-    runTime = 0;
-    shake = 0;
-    lowOilTimer = 0;
-    hint = '';
-    newBest = false;
-    centreCamera(true);
+function addLamp(cx: number, cy: number): void {
+    lamps.push({ cx, cy, lit: false, glow: 0 });
+    map.set(cx, cy, S_LAMP_FOOT + 1, L_THINGS);
+}
+
+function addJar(cx: number, cy: number): void {
+    jars.push({ x: cx * TILE + HALF, y: cy * TILE + TILE, fall: 0 });
+}
+
+function addMoth(x: number, y: number): void {
+    const angle = math.rnd(math.TAU);
+    moths.push({ x, y, homeX: x, homeY: y, angle, cooldown: 0, left: false });
 }
 
 function setMode(next: Mode): void {
@@ -286,10 +417,17 @@ export function _update(dt: number): void {
     switch (mode) {
         case 'title':
             if (startPressed()) {
-                newGame();
-                setMode('play');
+                runTime = 0;
+                newBest = false;
                 sfx.play('start');
-                mus.play('a');
+                enterStage(0);
+            }
+            break;
+        case 'card':
+            if (modeTime > CARD_TIME || (modeTime > 0.5 && startPressed())) {
+                setMode('play');
+                if (queen) mus.stop();
+                else if (stage === 0 || !mus.playing()) mus.play('a');
             }
             break;
         case 'play':
@@ -305,8 +443,14 @@ export function _update(dt: number): void {
             }
             break;
         case 'won':
+            if (modeTime > 1 && startPressed()) {
+                tintGround(STAGES[0].tint);
+                setMode('title');
+            }
+            break;
         case 'lost':
-            if (modeTime > 1 && startPressed()) setMode('title');
+            // The same cavern again, dug anew
+            if (modeTime > 1 && startPressed()) enterStage(stage);
             break;
     }
 }
@@ -345,12 +489,16 @@ function updatePlay(dt: number): void {
     if (hintTime > 0) hintTime -= dt;
     for (const lamp of lamps) {
         if (lamp.lit) lamp.glow = Math.min(1, lamp.glow + dt / GLOW_TIME);
+        else if (lamp.glow < 0) lamp.glow = Math.min(0, lamp.glow + dt);
     }
 
     updateStick(stick);
     movePlayer(dt);
-    touchTiles();
+    takeJars(dt);
+    lightLamps();
     updateMoths(dt);
+    updateLair(dt);
+    updateSpecks(dt);
     burnOil(dt);
     centreCamera(false);
 
@@ -359,6 +507,8 @@ function updatePlay(dt: number): void {
         mus.stop();
         sfx.play('lose');
         setMode('lost');
+    } else if (doorOpen() && math.dist(player.x + HALF, player.y + 10, doorX(), doorY()) < 20) {
+        leave();
     }
 }
 
@@ -387,72 +537,267 @@ function movePlayer(dt: number): void {
     player.moving = dx !== 0 || dy !== 0;
     if (player.moving) player.walk += dt;
 
-    const step = PLAYER_SPEED * dt;
-    if (!blocked(player.x + dx * step, player.y)) player.x += dx * step;
-    if (!blocked(player.x, player.y + dy * step)) player.y += dy * step;
+    let stepX = dx * PLAYER_SPEED * dt;
+    let stepY = dy * PLAYER_SPEED * dt;
+    if (player.hurt > 0) {
+        player.hurt -= dt;
+        stepX = player.pushX * dt;
+        stepY = player.pushY * dt;
+    }
+    const slide = PLAYER_SPEED * dt * 0.7;
+    if (!blocked(player.x + stepX, player.y)) player.x += stepX;
+    else if (dy === 0)
+        player.y += slide * wayRound((off) => blocked(player.x + stepX, player.y + off));
+    if (!blocked(player.x, player.y + stepY)) player.y += stepY;
+    else if (dx === 0)
+        player.x += slide * wayRound((off) => blocked(player.x + off, player.y + stepY));
+}
+
+/** Which way to slip past a corner that is only just in the way: -1, 1, or 0 when it is not one. */
+function wayRound(shut: (off: number) => boolean): number {
+    for (let off = 1; off <= CORNER; off++) {
+        if (!shut(-off)) return -1;
+        if (!shut(off)) return 1;
+    }
+    return 0;
+}
+
+/** Throw the lamplighter away from a place. */
+function throwBack(x: number, y: number, speed: number): void {
+    const px = player.x + HALF;
+    const py = player.y + HALF;
+    const d = Math.max(1, math.dist(x, y, px, py));
+    player.pushX = ((px - x) / d) * speed;
+    player.pushY = ((py - y) / d) * speed;
+    player.hurt = HURT_TIME;
 }
 
 // The player's feet: a 12x10 box at the bottom of the sprite
 function blocked(x: number, y: number): boolean {
     return (
         map.hits(x + 2, y + 6, 12, 10, FLAG_SOLID, L_GROUND) ||
-        map.hits(x + 2, y + 6, 12, 10, FLAG_SOLID, L_THINGS)
+        map.hits(x + 2, y + 6, 12, 10, FLAG_SOLID, L_THINGS) ||
+        behindLamp(x + 2, y + 6, 12, 10)
     );
 }
 
-function touchTiles(): void {
-    const px = player.x + HALF;
-    const py = player.y + 10;
+/** Whether a box is too close behind a lamp, where the lamp would hide it. */
+function behindLamp(x: number, y: number, w: number, h: number): boolean {
+    return lamps.some(
+        (l) =>
+            x < l.cx * TILE + TILE - 1 &&
+            x + w > l.cx * TILE + 1 &&
+            y < l.cy * TILE &&
+            y + h > l.cy * TILE - LAMP_BEHIND,
+    );
+}
 
-    // Oil jars
-    const cx = math.flr(px / TILE);
-    const cy = math.flr(py / TILE);
-    if (map.get(cx, cy, L_THINGS) === T_OIL) {
-        map.set(cx, cy, 0, L_THINGS);
+function takeJars(dt: number): void {
+    const px = player.x + HALF;
+    const py = player.y + 12;
+    jars = jars.filter((jar) => {
+        jar.fall = Math.max(0, jar.fall - dt * 90);
+        if (jar.fall > 4 || math.dist(px, py, jar.x, jar.y - 6) > 14) return true;
         oil = Math.min(OIL_MAX, oil + OIL_JAR);
         sfx.play('oil');
-    }
+        burst(jar.x, jar.y - 8, 10, 50, [COL_YELLOW, COL_FLAME]);
+        return false;
+    });
+}
 
-    // Lamps within reach
+function lightLamps(): void {
+    const px = player.x + HALF;
+    const py = player.y + 10;
     for (const lamp of lamps) {
-        if (lamp.lit) continue;
+        if (lamp.lit || litCount === lamps.length) continue;
         const lx = lamp.cx * TILE + HALF;
         const ly = lamp.cy * TILE + HALF;
         if (math.dist(px, py, lx, ly) > LAMP_REACH) continue;
+        // One that the queen put out smokes for a while
+        if (lamp.glow < 0) continue;
         if (oil <= OIL_LAMP_COST) {
             showHint('Not enough oil to share');
             continue;
         }
-        lamp.lit = true;
         oil -= OIL_LAMP_COST;
-        litCount++;
-        map.set(lamp.cx, lamp.cy, S_LAMP_FOOT_LIT + 1, L_THINGS);
-        map.set(lamp.cx, lamp.cy - 1, S_LAMP_TOP_LIT + 1, L_ABOVE);
-        if (litCount === lamps.length) {
-            openDoor();
+        setLamp(lamp, true);
+        burst(lx, ly - TILE, 8, 40, [COL_ORANGE, COL_YELLOW]);
+        if (!queen && litCount === lamps.length) {
+            setDoor(S_DOOR_OPEN);
             sfx.play('door');
-            showHint('The door is open!');
+            showHint('The gate is open!');
         } else {
             sfx.play('lamp');
         }
     }
+}
 
-    // The open door
-    if (
-        litCount === lamps.length &&
-        math.dist(px, py, doorCx * TILE + HALF, doorCy * TILE + HALF) < 20
-    ) {
-        win();
+function setLamp(lamp: Lamp, lit: boolean): void {
+    lamp.lit = lit;
+    lamp.glow = 0;
+    litCount += lit ? 1 : -1;
+    map.set(lamp.cx, lamp.cy, (lit ? S_LAMP_FOOT_LIT : S_LAMP_FOOT) + 1, L_THINGS);
+}
+
+function doorOpen(): boolean {
+    return queen ? queen.state === 'gone' : litCount === lamps.length;
+}
+
+function doorX(): number {
+    return doorCx * TILE + HALF;
+}
+
+function doorY(): number {
+    return doorCy * TILE + HALF;
+}
+
+// The gate is three cells wide and two high, and `doorCx`, `doorCy` the middle of its foot
+function setDoor(sprite: number): void {
+    for (let y = 0; y < 2; y++) {
+        for (let x = 0; x < 3; x++) {
+            const tile = sprite + y * SHEET_COLS + x + 1;
+            map.set(doorCx - 1 + x, doorCy - 1 + y, tile, L_THINGS);
+        }
     }
 }
 
-// The door is three cells wide and two high, and `doorCx`, `doorCy` the middle of its foot
-function openDoor(): void {
-    for (let y = 0; y < 2; y++) {
-        for (let x = 0; x < 3; x++) {
-            const tile = S_DOOR_OPEN + y * SHEET_COLS + x + 1;
-            map.set(doorCx - 1 + x, doorCy - 1 + y, tile, L_THINGS);
+/** Go through the gate: on to the next cavern, or out. */
+function leave(): void {
+    if (stage === STAGES.length - 1) {
+        win();
+        return;
+    }
+    sfx.play('step');
+    enterStage(stage + 1);
+}
+
+// =====================================================================
+// The queen
+// =====================================================================
+
+const queenEvents: QueenEvents = {
+    wakes() {
+        sfx.play('roar');
+        mus.play('queen');
+        shake = 0.8;
+        showHint('She dives at your light. Lead her into a lit lamp!', 6);
+    },
+    dives() {
+        sfx.play('dive');
+    },
+    bites() {
+        if (!queen) return;
+        oil -= QUEEN_BITE;
+        shake = 0.3;
+        sfx.play('hurt');
+        throwBack(queen.x, queen.y, 210);
+        burst(player.x + HALF, player.y, 14, 80, [COL_ORANGE, COL_YELLOW]);
+    },
+    burns(index) {
+        const lamp = lamps[index];
+        const x = lamp.cx * TILE + HALF;
+        const y = lamp.cy * TILE;
+        setLamp(lamp, false);
+        lamp.glow = -1;
+        shake = 0.5;
+        sfx.play('burn');
+        burst(x, y - 8, 46, 150, [COL_ORANGE, COL_YELLOW, COL_FLAME]);
+        // The oil she drank falls out of her
+        jars.push({
+            x: math.clamp(x + (x < SCREEN_W / 2 ? 34 : -34), 60, 420),
+            y: y + 24,
+            fall: 60,
+        });
+        if (queen && queen.life === 0) {
+            mus.stop();
+            hintTime = 0;
+            for (const moth of moths) burst(moth.x, moth.y, 8, 50, [COL_DUST, COL_GREY]);
+            moths = [];
         }
+    },
+    blows() {
+        sfx.play('gust');
+        shake = 0.3;
+        if (queen && math.dist(queen.x, queen.y, player.x + HALF, player.y + HALF) < 170) {
+            throwBack(queen.x, queen.y, 150);
+        }
+    },
+    snuffs(index) {
+        const lamp = lamps[index];
+        setLamp(lamp, false);
+        lamp.glow = -1.2;
+        sfx.play('snuff');
+        burst(lamp.cx * TILE + HALF, lamp.cy * TILE - 6, 10, 40, [COL_GREY, COL_DUST]);
+    },
+    calls() {
+        if (moths.length >= 3) return;
+        for (const x of [40, SCREEN_W - 56]) addMoth(x, 120);
+    },
+    dies() {
+        if (!queen) return;
+        burst(queen.x, queen.y - 10, 90, 170, [COL_ORANGE, COL_YELLOW, COL_FLAME, COL_DUST]);
+        shake = 0.8;
+        sfx.play('win');
+        for (const lamp of lamps) if (!lamp.lit) setLamp(lamp, true);
+        setDoor(S_DOOR_OPEN);
+        showHint('The way out is open!', 5);
+    },
+};
+
+function updateLair(dt: number): void {
+    if (!queen) return;
+    const flames: QueenLamp[] = lamps.map((l) => ({
+        x: l.cx * TILE + HALF,
+        y: l.cy * TILE + 2,
+        lit: l.lit,
+    }));
+    updateQueen(queen, dt, player.x + HALF, player.y + HALF, flames, queenEvents);
+    if (queen.state === 'burnt' || queen.state === 'dying') {
+        const x = queen.x + math.rndRange(-40, 40);
+        const y = queen.y - queen.height + math.rndRange(-20, 20);
+        burst(x, y, 1, 30, [COL_ORANGE, COL_YELLOW]);
+    }
+    // Never leave him without any oil to reach
+    if (oil < 30 && jars.length === 0 && queen.state === 'circling') {
+        jars.push({ x: math.rndRange(100, 380), y: math.rndRange(110, 210), fall: 90 });
+    }
+}
+
+// =====================================================================
+// Specks
+// =====================================================================
+
+function burst(x: number, y: number, count: number, speed: number, cols: number[]): void {
+    for (let i = 0; i < count && specks.length < 200; i++) {
+        const angle = math.rnd(math.TAU);
+        const v = math.rndRange(0.2, 1) * speed;
+        specks.push({
+            x,
+            y,
+            vx: Math.cos(angle) * v,
+            vy: Math.sin(angle) * v - speed * 0.3,
+            left: math.rndRange(0.3, 0.9),
+            col: cols[math.rndInt(cols.length)],
+        });
+    }
+}
+
+function updateSpecks(dt: number): void {
+    specks = specks.filter((p) => {
+        p.left -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 1 - dt * 2;
+        p.vy += 60 * dt;
+        return p.left > 0;
+    });
+}
+
+function drawSpecks(): void {
+    setLevel(0);
+    for (const p of specks) {
+        const size = p.left > 0.35 ? 1 : 0;
+        gfx.rectfill(p.x, p.y, p.x + size, p.y + size, p.col);
     }
 }
 
@@ -467,10 +812,10 @@ function win(): void {
     setMode('won');
 }
 
-function showHint(text: string): void {
+function showHint(text: string, seconds = 2): void {
     if (hint === text && hintTime > 0) return;
     hint = text;
-    hintTime = 2;
+    hintTime = seconds;
 }
 
 function burnOil(dt: number): void {
@@ -481,7 +826,8 @@ function burnOil(dt: number): void {
         (l) =>
             l.lit && math.dist(px, py, l.cx * TILE + HALF, l.cy * TILE + HALF) < LAMP_LIGHT * 0.6,
     );
-    if (!warm) oil -= OIL_BURN * dt;
+    const beaten = queen !== null && queen.life === 0;
+    if (!warm && !beaten) oil -= OIL_BURN * dt;
 
     if (oil < LOW_OIL) {
         lowOilTimer -= dt;
@@ -582,12 +928,17 @@ export function _draw(): void {
         return;
     }
 
+    if (mode === 'card') {
+        drawCard();
+        return;
+    }
+
     drawWorld();
     if (paused) dimCavern();
     drawHud();
     drawStick(stick, SCREEN_W, SCREEN_H, COL_IRON, COL_GREY);
     if (paused) drawPaused();
-    if (mode === 'won') drawEnd('The cavern is lit', COL_YELLOW);
+    if (mode === 'won') drawEnd('Out into the day', COL_YELLOW);
     if (mode === 'lost') drawEnd('Your lantern went out', COL_GREY);
 }
 
@@ -616,10 +967,18 @@ function drawWorld(): void {
     }
 
     setGlitter(math.flr(runTime * 3));
-    drawLit(lights, ox, oy, SCREEN_W, SCREEN_H, drawMapRows);
-    drawLampFlames(lights);
+    const view: View = { x: ox, y: oy, w: SCREEN_W, h: SCREEN_H };
+    drawLit(lights, view, view, drawMapRows);
+    for (const jar of jars) drawJar(jar, lights);
+    if (queen) drawQueenShadow(queen);
+    // From the back to the front: he passes behind a lamp or before it
+    const feet = player.y + TILE;
+    drawLamps(lights, (foot) => foot <= feet);
     drawPlayer();
+    drawLamps(lights, (foot) => foot > feet);
     drawMoths(lights);
+    if (queen) drawQueen(queen, lights, view);
+    drawSpecks();
 
     setLevel(0);
     gfx.camera(0, 0);
@@ -629,19 +988,46 @@ function drawWorld(): void {
 function drawMapRows(y: number, h: number): void {
     const row = math.flr(y / TILE);
     const rows = math.flr((y + h - 1) / TILE) - row + 1;
-    for (let layer = 0; layer < TILE_LAYERS; layer++) {
+    for (let layer = 0; layer < DRAWN_LAYERS; layer++) {
         map.draw(0, row, 0, row * TILE, mapW, rows, layer);
     }
 }
 
-// The flames of the lamps that are lit
-function drawLampFlames(lights: Light[]): void {
+/** Draw the lamps whose foot is at a height that `which` says. */
+function drawLamps(lights: Light[], which: (foot: number) => boolean): void {
     for (const lamp of lamps) {
+        if (!which((lamp.cy + 1) * TILE)) continue;
         const x = lamp.cx * TILE;
         const y = lamp.cy * TILE;
-        if (!lamp.lit) continue;
+        const frame = lamp.lit ? 1 + (math.flr(runTime * 9 + lamp.cx) % 3) : 0;
         setLevel(levelAt(lights, x + HALF, y));
-        gfx.spr(S_LAMP_TOP_LIT + (math.flr(runTime * 9 + lamp.cx) % 3), x, y - TILE);
+        gfx.spr(S_LAMP_TOP + frame, x, y - TILE, 1, 2);
+    }
+}
+
+// A jar floats a little and has a bright rim that comes and goes, as nothing else on the floor
+// does: that says it can be taken. In the dark only a glint of it shows, now and then
+function drawJar(jar: Jar, lights: Light[]): void {
+    const time = runTime + jar.x * 0.37;
+    const x = math.flr(jar.x) - HALF;
+    const y = math.flr(jar.y - TILE - jar.fall - 2 + Math.sin(time * 4) * 1.5);
+    const level = levelAt(lights, jar.x, jar.y - HALF);
+    const glint = time % 2.4;
+    if (level < LEVEL_DARK) {
+        setLevel(0);
+        gfx.fillp(0);
+        gfx.rectfill(x + 5, jar.y - 3, x + 10, jar.y - 1, COL_FLOOR_SHADE);
+        gfx.rectfill(x + 4, jar.y - 2, x + 11, jar.y - 2, COL_FLOOR_SHADE);
+        setLevel(level);
+        gfx.spr(S_JAR, x, y);
+        if (Math.sin(time * 6) > 0) gfx.pal(COL_YELLOW, COL_FLAME);
+        gfx.spr(S_JAR_RIM, x, y);
+    }
+    if (glint < 0.3) {
+        setLevel(0);
+        const size = glint < 0.1 || glint > 0.2 ? 1 : 2;
+        gfx.line(x + 10 - size, y + 5, x + 10 + size, y + 5, COL_FLAME);
+        gfx.line(x + 10, y + 5 - size, x + 10, y + 5 + size, COL_FLAME);
     }
 }
 
@@ -687,9 +1073,12 @@ function drawHud(): void {
         gfx.line(23 + fill, 7, 23 + fill, 11, COL_FLAME);
     }
 
-    // A lantern for each lamp
+    // A lantern for each lamp, or an eye for each burn the queen can still take
     const left = SCREEN_W / 2 - lamps.length * 6;
-    for (let i = 0; i < lamps.length; i++) {
+    for (let i = 0; queen && i < QUEEN_LIFE; i++) {
+        gfx.spr(i < queen.life ? S_EYE : S_EYE_SHUT, SCREEN_W / 2 - QUEEN_LIFE * 7 + i * 14, 5);
+    }
+    for (let i = 0; !queen && i < lamps.length; i++) {
         gfx.spr(i < litCount ? S_LAMP_ICON_LIT : S_LAMP_ICON, left + i * 12, 4);
     }
 
@@ -707,6 +1096,19 @@ function drawHud(): void {
         const w = gfx.textWidth(hint);
         gfx.rectfill(SCREEN_W / 2 - w / 2 - 6, 26, SCREEN_W / 2 + w / 2 + 5, 41, COL_INK);
         gfx.print(hint, SCREEN_W / 2 - w / 2, 30, COL_WHITE);
+    }
+}
+
+// Between the caverns: which one comes, and how many there are
+function drawCard(): void {
+    const { name } = STAGES[stage];
+    const top = SCREEN_H / 2 - 22;
+    printCentred(`${stage + 1} of ${STAGES.length}`, top, COL_GREY, 1);
+    gfx.font('xl');
+    printCentred(name, top + 14, stage === STAGES.length - 1 ? COL_ORANGE : COL_YELLOW, 1);
+    gfx.font('sm');
+    for (let i = 0; i < STAGES.length; i++) {
+        gfx.spr(i <= stage ? S_LAMP_ICON_LIT : S_LAMP_ICON, SCREEN_W / 2 - 30 + i * 12, top + 44);
     }
 }
 
@@ -754,9 +1156,12 @@ function drawEnd(title: string, colour: number): void {
             1,
         );
     } else {
-        printCentred(`${litCount} of ${lamps.length} lamps lit`, top + 29, COL_WHITE, 1);
+        const lit = `${litCount} of ${lamps.length} lamps lit`;
+        const text = queen ? 'The queen drank the last of your oil' : lit;
+        printCentred(text, top + 29, COL_WHITE, 1);
     }
-    const prompt = touchInput ? 'Tap to continue' : 'Press Z to continue';
+    const again = mode === 'lost' ? 'try again' : 'continue';
+    const prompt = `${touchInput ? 'Tap' : 'Press Z'} to ${again}`;
     if (modeTime > 1) printCentred(prompt, top + 60, COL_GREY, 1);
 }
 
@@ -784,16 +1189,16 @@ function drawTitle(): void {
             y: math.flr(my + Math.sin(t * 1.7) * 7),
         };
     });
-    const [sx, sy, w, h] = RUN;
-    const run: Piece = [sx + (step % 2) * w, sy + math.flr(step / 2) * h, w, h];
-    drawLit([light], 0, 0, SCREEN_W, SCREEN_H, (top, rows) => {
+    const run = RUN[step];
+    const view: View = { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H };
+    drawLit([light], view, view, (top, rows) => {
         const inRows = (from: number, high: number): boolean =>
             from < top + rows && from + high > top;
         for (const f of fliers) {
             if (inRows(f.y, f.piece[3])) drawFrame(f.piece, f.frame, f.x, f.y, false);
         }
         if (inRows(y - 6 + bob, POLE_H)) drawPole(x + 90, y - 6 + bob);
-        if (inRows(y, h)) drawPiece(run, x, y);
+        if (inRows(y, run[3])) drawPiece(run, x, y);
     });
     setLevel(0);
     drawPiece(LANTERN, x + 123 + sway, y + 1 + bob);

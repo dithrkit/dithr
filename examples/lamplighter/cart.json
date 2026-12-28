@@ -2,7 +2,7 @@
   "title": "Lamplighter",
   "author": "dithr",
   "version": "1.0.0",
-  "description": "Light every lamp in the cavern before your oil runs out. Moths are drawn to your light.",
+  "description": "Light every lamp before your oil runs out, through caverns that are new each time, down to the lair of the Moth Queen.",
   "label": "cover.png",
   "display": {
     "palette": "palette.hex",

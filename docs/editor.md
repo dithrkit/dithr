@@ -322,7 +322,7 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
   first is the last when the animation goes round, and the second when it goes
   back and forth.
 
-![The tiled view: a wall tile among copies of itself](editor/sprites-tiled.png)
+![The tiled view: a water tile among copies of itself](editor/sprites-tiled.png)
 
 ![Onion skin: the pole and the coat of the frame before show round the sprite](editor/sprites-onion.png)
 
@@ -376,7 +376,7 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
 
 ![The flags of the tiles shown on the map, with the list of them open](editor/map-flags.png)
 
-![An object with three properties, and the names other moths have](editor/map-object.png)
+![An object with three properties, and the names the other object has](editor/map-object.png)
 
 ## Sound effects
 

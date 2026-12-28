@@ -27,7 +27,12 @@ open one. Update everyone who works on the project with
   shows less of the cavern at a time. A lamp's light now falls off in clear steps, each in colors of
   its own, and lights the rock, the water and whoever stands in it. The cavern, the lamplighter, the moths
   and the cartridge's cover are new, and on the title screen he runs through the dark with moths behind
-  him. The cavern is laid out as it was; only the gate moved, into the rock.
+  him.
+- **Lamplighter has five stages, and a boss.** Four caverns, each larger than the last and with a color
+  of its own, are dug anew for every game, by `src/cavern.ts`. Below them waits the Moth Queen, who dives
+  at your light: she burns when a lit lamp is in her way. The old cavern is gone, and best times start
+  anew. Oil jars have a bright outline and glint in the dark, the lamplighter goes behind a lamp or before
+  it instead of over it, and he slips round the corners of the rock.
 - **Lamplighter's new art and map have a license of their own,** CC BY-NC 4.0, which does not allow
   commercial use. `examples/LICENSE.md` lists the files. Its older art, up to 0.17.0, stays MIT, as do
   its code and sound.
