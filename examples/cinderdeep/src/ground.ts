@@ -6,6 +6,7 @@
 // Only what the player has seen counts: a wall next to the unknown looks like solid rock, and
 // gives nothing away.
 
+import { BASALT, FORTRESS, SLATE_HALLS } from './colours';
 import { game } from './game';
 import {
     Floor,
@@ -23,6 +24,7 @@ import {
     T_DOOR,
     T_DOWN,
     T_EXIT,
+    T_FLOOR,
     T_GRASS,
     T_GRASS2,
     T_HEARTH,
@@ -72,9 +74,41 @@ const HEARTH = 472;
 const PILLAR = 473;
 const CRACKED_COLD = 560; // 16 places
 
+// The fortress, the second look of the three, has the floors, the faces and what is above them at the numbers
+// up there. The other two have the same 128 sprites in a row: 64, 32 and 32
+const LOOK_SPRITES = { [SLATE_HALLS]: 1760, [BASALT]: 1888 } as Record<number, number>;
+const LOOK_FACE = 64;
+const LOOK_ABOVE = 96;
+
+// What hangs on a wall takes two cells: its upper half has the number, its lower half the next.
+// How many in a hundred of the walls have one, and which, by depth
+const HANGING: { share: number; sprites: number[] }[] = [
+    { share: 44, sprites: [2016, 2018, 2020] }, // Moss
+    { share: 36, sprites: [2016, 2018, 2020] },
+    { share: 28, sprites: [2016, 2018, 2020] },
+    { share: 20, sprites: [2022, 2024, 2022, 2024, 2030] }, // Claw marks, a banner
+    { share: 30, sprites: [2026, 2028, 2026, 2028, 2030, 2022] }, // Roots, and the same
+    { share: 4, sprites: [2032, 2034, 2036] }, // Cracks that glow
+    { share: 14, sprites: [2032, 2034, 2036] },
+    { share: 20, sprites: [2032, 2034, 2036] },
+];
+// And what lies on a floor here and there: pale mushrooms, a fallen stone, slag
+const LYING = { [SLATE_HALLS]: 2038, [FORTRESS]: 2039, [BASALT]: 2040 } as Record<number, number>;
+const LYING_SHARE = 2;
+
+// On the lowest floors but the last, heat splits the ground in patches this many cells wide.
+// The larger the number for a depth, the larger the patches
+const PATCH = 5;
+const PATCHES: Record<number, number> = { 6: 0.24, 7: 0.36 };
+
 // How far from the hearth its heat has split the floor, in cells: with a glow, then without
 const CRACKS_HOT = 4.5;
 const CRACKS = 8;
+
+/** Which of the looks a depth has. */
+export function lookOf(depth: number): number {
+    return depth < 4 ? SLATE_HALLS : depth < 6 ? FORTRESS : BASALT;
+}
 
 /** Give the map its layers. Call it once, when the map is made. */
 export function initGround(): void {
@@ -145,7 +179,7 @@ function groundOf(f: Floor, x: number, y: number): [number, number] {
     switch (t) {
         case 0:
         case T_WALL:
-            return [wallOf(f, x, y) + 1, 0];
+            return [wallOf(f, x, y) + 1, hangingOf(f, x, y)];
         case T_SHALLOW:
         case T_DEEP:
             return [waterOf(f, x, y, t) + 1, 0];
@@ -190,20 +224,55 @@ function thingOf(f: Floor, x: number, y: number, t: number, n: number): number {
             const open = x === game.x && y === game.y ? 1 : 0;
             return (facesUs(f, x, y) ? DOOR : SIDE_DOOR) + open + 1;
         }
+        case T_FLOOR:
+            // Not where a wall's shadow falls
+            if (built(f, x, y - 1) || built(f, x - 1, y) || splitBy(f, x, y) !== null) return 0;
+            return hashCell(x, y, 40 + f.depth) % 100 < LYING_SHARE
+                ? LYING[lookOf(f.depth)] + 1
+                : 0;
         default:
             return 0;
     }
+}
+
+/** What hangs on a wall, if this cell is a part of its face: a number plus one, or 0. */
+function hangingOf(f: Floor, x: number, y: number): number {
+    const face = !built(f, x, y + 1);
+    const foot = face ? y : y + 1;
+    if (!face && !faceBelow(f, x, y)) return 0;
+    // The wall is as tall as this only where there is rock behind it
+    const behind = seenTile(f, x, foot - 1);
+    if (behind !== 0 && behind !== T_WALL) return 0;
+    const { share, sprites } = HANGING[f.depth - 1];
+    const n = hashCell(x, foot, 60 + f.depth);
+    if (n % 100 >= share) return 0;
+    return sprites[(n >> 8) % sprites.length] + (face ? 1 : 0) + 1;
+}
+
+/** The sprites of the floor that heat has split at a cell, or null where it is whole. */
+function splitBy(f: Floor, x: number, y: number): number | null {
+    if (f.depth === FLOORS && f.hearth !== undefined) {
+        const d = math.dist(x, y, f.hearth.x, f.hearth.y);
+        return d >= CRACKS ? null : d < CRACKS_HOT ? CRACKED : CRACKED_COLD;
+    }
+    const share = PATCHES[f.depth];
+    if (share === undefined) return null;
+    // A patch is round a point in some of the squares the floor is divided into
+    const sx = math.flr(x / PATCH);
+    const sy = math.flr(y / PATCH);
+    if ((hashCell(sx, sy, 80 + f.depth) % 100) / 100 >= share) return null;
+    const d = math.dist(x % PATCH, y % PATCH, (PATCH - 1) / 2, (PATCH - 1) / 2);
+    if (d > PATCH / 2) return null;
+    return d < 1.8 && f.depth === FLOORS - 1 ? CRACKED : CRACKED_COLD;
 }
 
 function floorOf(f: Floor, x: number, y: number): number {
     const place = (y & 3) * 4 + (x & 3);
     const above = built(f, x, y - 1) && seenTile(f, x, y - 1) !== 0;
     const left = built(f, x - 1, y) && seenTile(f, x - 1, y) !== 0;
-    if (f.depth === FLOORS && f.hearth !== undefined && !above && !left) {
-        const d = math.dist(x, y, f.hearth.x, f.hearth.y);
-        if (d < CRACKS) return (d < CRACKS_HOT ? CRACKED : CRACKED_COLD) + place;
-    }
-    return FLOOR + (+above + +left * 2) * 16 + place;
+    const split = above || left ? null : splitBy(f, x, y);
+    if (split !== null) return split + place;
+    return (LOOK_SPRITES[lookOf(f.depth)] ?? FLOOR) + (+above + +left * 2) * 16 + place;
 }
 
 function vaultOf(f: Floor, x: number, y: number): number {
@@ -215,11 +284,13 @@ function wallOf(f: Floor, x: number, y: number): number {
     const right = !built(f, x + 1, y);
     const up = !built(f, x, y - 1);
     const sides = (x & 3) + (+left + +right * 2) * 4;
+    const look = LOOK_SPRITES[lookOf(f.depth)];
     if (!built(f, x, y + 1)) {
         if (left && right && up) return PILLAR;
-        return FACE + sides + (up ? 16 : 0);
+        return (look === undefined ? FACE : look + LOOK_FACE) + sides + (up ? 16 : 0);
     }
-    if (faceBelow(f, x, y)) return ABOVE + sides + (up ? 16 : 0);
+    if (faceBelow(f, x, y))
+        return (look === undefined ? ABOVE : look + LOOK_ABOVE) + sides + (up ? 16 : 0);
     return TOP + sides + (up ? 16 : 0);
 }
 

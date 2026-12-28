@@ -51,7 +51,8 @@ import {
     throwPotion,
     zap,
 } from './items';
-import { initGround } from './ground';
+import { initGround, lookOf } from './ground';
+import { largeHeading } from './letters';
 import { aName, foe, Monster } from './monsters';
 import { initSound, musicIsOn, setScene, toggleMusic, Tune } from './sound';
 import { drawPack, openPack, Pack, PackAction, updatePack } from './pack';
@@ -200,14 +201,25 @@ function startRun(): void {
 // Update
 // =====================================================================
 
-// How far the palette has warmed, for the Ember
+// How far the palette is to be warmed, for the Ember
 let warmth = 0;
+// The look and the warmth it has now
+let paletteLook = C.FORTRESS;
+let paletteWarmth = 0;
 
 function updateWarmth(dt: number): void {
     const target = mode !== 'title' && game !== undefined && hasEmber() ? 1 : 0;
-    if (warmth === target) return;
-    warmth = target > warmth ? Math.min(target, warmth + dt / 2) : Math.max(target, warmth - dt);
-    C.warmPalette(warmth);
+    if (target > warmth) warmth = Math.min(target, warmth + dt / 2);
+    else warmth = Math.max(target, warmth - dt);
+}
+
+/** Set the palette for what is about to be drawn, if it is not the one there is. */
+function wearPalette(): void {
+    const look = mode === 'title' ? C.FORTRESS : lookOf(game.depth);
+    if (look === paletteLook && warmth === paletteWarmth) return;
+    paletteLook = look;
+    paletteWarmth = warmth;
+    C.setPalette(look, warmth);
 }
 
 /** The music for where the game is: none once a run is over. */
@@ -799,6 +811,7 @@ function playerPx(): Point {
 // =====================================================================
 
 export function _draw(): void {
+    wearPalette();
     gfx.cls(C.BLACK);
     if (mode === 'title') {
         drawTitle();
@@ -857,11 +870,9 @@ function drawWin(): void {
     gfx.rect(x, y, x + w - 1, y + h - 1, C.YELLOW);
     gfx.spr(59, x + 8, y + 6);
     gfx.spr(59, x + w - 24, y + 6);
-    gfx.font('lg', 'mavee', 'bold');
-    centre('You escaped!', y + 8, C.YELLOW);
-    gfx.font('xs');
-    centre(text, y + 32, C.PALE);
-    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 44, C.STONE);
+    largeHeading('You escaped!', screenW / 2, y + 2, C.YELLOW);
+    centre(text, y + 34, C.PALE);
+    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 45, C.STONE);
     centre(wins === 1 ? 'Your first escape' : `Escapes so far: ${wins}`, y + 56, C.ORANGE);
     if (deathTime > 1)
         centre(touching ? 'Tap to go on' : 'Press Enter to go on', y + 74, C.LIGHT_STONE);
@@ -880,11 +891,9 @@ function drawDeath(): void {
     const y = math.flr((screenH - h) / 2);
     gfx.rectfill(x, y, x + w - 1, y + h - 1, C.NIGHT);
     gfx.rect(x, y, x + w - 1, y + h - 1, C.RED);
-    gfx.font('lg', 'mavee', 'bold');
-    centre('You died', y + 8, C.RED);
-    gfx.font('xs');
-    centre(text, y + 32, C.PALE);
-    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 44, C.STONE);
+    largeHeading('You died', screenW / 2, y + 2, C.RED);
+    centre(text, y + 34, C.PALE);
+    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 45, C.STONE);
     centre(
         deepestEver > game.deepest ? `Deepest ever: depth ${deepestEver}` : 'Your deepest yet',
         y + 56,

@@ -66,7 +66,8 @@ import {
     turn,
 } from './figures';
 import { drawFx, embers, shakeOffset } from './fx';
-import { L_KNOWN, L_SEEN, spritesAt, updateGround } from './ground';
+import { L_KNOWN, L_SEEN, lookOf, spritesAt, updateGround } from './ground';
+import { heading, headingWidth } from './letters';
 import { BRIGHT, DARK, drawLit, Light, lightAt, MIDDLE } from './light';
 import { aName, doused, Monster, monsterAt, seenAs } from './monsters';
 import { hashCell } from './rng';
@@ -666,45 +667,44 @@ function capital(text: string): string {
     return text[0].toUpperCase() + text.slice(1);
 }
 
+// What the journal and the walls make of each look
+const PLACES = ['The dripping halls', 'The old fortress', 'The ember deeps'];
+
+/** A line across the sidebar, with a stud in its middle. */
+function rule(x: number, y: number, w: number): void {
+    const mid = x + math.flr(w / 2);
+    gfx.line(x, y, x + w - 1, y, C.NAVY);
+    gfx.line(mid - 2, y, mid + 2, y, C.SLATE);
+    gfx.line(mid, y - 1, mid, y + 1, C.SLATE);
+}
+
 export function drawSide(lay: Layout, hoverText: string): void {
     const r = lay.side;
     if (r === null) return;
     gfx.rectfill(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, C.NIGHT);
     gfx.line(r.x, r.y, r.x, r.y + r.h - 1, C.DARK_SLATE);
-    const x = r.x + 5;
-    const w = r.w - 10;
-    let y = r.y + 5;
+    gfx.line(r.x + 1, r.y, r.x + 1, r.y + r.h - 1, C.BLACK);
+    const x = r.x + 6;
+    const w = r.w - 11;
+    let y = r.y + 3;
 
-    gfx.print('CINDERDEEP', x, y, C.ORANGE);
-    y += 10;
+    heading('Cinderdeep', x, y, C.ORANGE);
+    if (hasEmber()) gfx.spr(S_EMBER, x + w - 15, y - 1);
+    y += 15;
     gfx.print(`Depth ${game.depth} of 8`, x, y, C.PALE);
-    y += 9;
-    if (hasEmber()) {
-        gfx.spr(S_EMBER, x - 3, y - 4);
-        gfx.print('The Ember', x + 14, y, C.YELLOW);
-        y += 10;
-        const news = wardenNews();
-        if (news !== '') {
-            gfx.print(news, x, y, news.endsWith('!') ? C.ORANGE_RED : C.ORANGE);
-            y += 9;
-        }
-    }
-
-    // Health
-    gfx.print('Health', x, y, C.LIGHT_STONE);
-    const hp = `${game.hp}/${game.maxHp}`;
-    gfx.print(hp, x + w - gfx.textWidth(hp), y, C.PALE);
-    y += 7;
-    gfx.rectfill(x, y, x + w - 1, y + 2, C.DARK_RED);
-    gfx.rectfill(x, y, x + math.flr(((w - 1) * game.hp) / game.maxHp), y + 2, C.RED);
     y += 8;
-
-    // What the player fights with, and what is on them
+    gfx.print(PLACES[lookOf(game.depth)], x, y, C.STONE);
+    y += 9;
+    const news = hasEmber() ? wardenNews() : '';
+    if (news !== '') {
+        gfx.print(news, x, y, news.endsWith('!') ? C.ORANGE_RED : C.ORANGE);
+        y += 9;
+    }
+    healthBar(x, y + 1, w);
+    y += 17;
     y = drawGear(x, y, w);
-    gfx.print(`Turn ${game.turn}`, x, y, C.STONE);
-    y += 7;
-    gfx.print(`Seed ${game.seed}`, x, y, C.STONE);
-    y += 12;
+    rule(x, y + 2, w);
+    y += 8;
 
     // The monsters in view, with their health, as in Brogue
     for (const m of monstersInView().slice(0, 6)) {
@@ -715,7 +715,7 @@ export function drawSide(lay: Layout, hoverText: string): void {
         const hunting = !m.ally && (m.state === 'hunt' || m.state === 'flee');
         gfx.print(name, x + 16, y + 3, m.ally ? C.LIGHT_GREEN : hunting ? C.ORANGE : C.PALE);
         const barY = y + 13;
-        gfx.rectfill(x, barY, x + w - 1, barY + 1, C.DARK_SLATE);
+        gfx.rectfill(x, barY, x + w - 1, barY + 2, C.BLACK);
         gfx.rectfill(x, barY, x + math.flr(((w - 1) * m.hp) / m.maxHp), barY + 1, C.ORANGE_RED);
         // Its state, where there is room; the name's colour says it anyway
         const tag = m.ally
@@ -734,7 +734,7 @@ export function drawSide(lay: Layout, hoverText: string): void {
         if (16 + gfx.textWidth(name) + 6 + gfx.textWidth(tag) <= w) {
             gfx.print(tag, x + w - gfx.textWidth(tag), y + 3, C.STONE);
         }
-        y += 18;
+        y += 19;
     }
 
     // What is in view
@@ -757,7 +757,12 @@ export function drawSide(lay: Layout, hoverText: string): void {
         y += 4;
     }
 
-    // What the mouse points at, then the keys, if there is room
+    // At the foot the run's numbers, and over them the keys while the player is on the first
+    // floor for the first time, if there is room. What the mouse points at comes above
+    const foot = r.y + r.h - 9;
+    const seed = `Seed ${game.seed}`;
+    gfx.print(`Turn ${game.turn}`, x, foot, C.SLATE);
+    gfx.print(seed, x + w - gfx.textWidth(seed), foot, C.SLATE);
     const keys = [
         'Arrows: move',
         'QEZC: diagonal',
@@ -768,18 +773,18 @@ export function drawSide(lay: Layout, hoverText: string): void {
         'Click: travel',
         'V: floor map',
     ];
-    const keysH = keys.length * LINE + 4;
-    const bottom = r.y + r.h - 4;
+    const keysH = game.deepest > 1 ? 0 : keys.length * LINE + 4;
+    const bottom = foot - 4;
     if (hoverText !== '') {
         const textH = gfx.textWrapHeight(hoverText, w);
         const ty = Math.max(y, bottom - keysH - textH - 6);
         gfx.printWrapped(hoverText, x, ty, w, C.PALE_YELLOW);
         y = ty + textH + 6;
     }
-    if (bottom - keysH >= y) {
+    if (keysH > 0 && bottom - keysH >= y) {
         let ky = bottom - keysH + 4;
         for (const k of keys) {
-            gfx.print(k, x, ky, C.SLATE);
+            gfx.print(k, x, ky, C.STONE);
             ky += LINE;
         }
     }
@@ -798,15 +803,18 @@ function drawGear(x: number, y: number, w: number): number {
     const wpn = game.weapon;
     const [lo, hi] = wpn !== null && !wpn.known ? wpn.kind.dmg : weaponDamage(wpn);
     const unsure = (it: Item | null): string => (it !== null && !it.known ? '?' : '');
-    gfx.print(wpn !== null ? capital(wpn.kind.name) : 'Fists', x, y, C.LIGHT_STONE);
-    const dmg = `${lo}-${hi}${unsure(wpn)}`;
-    gfx.print(dmg, x + w - gfx.textWidth(dmg), y, C.PALE);
-    y += 7;
-    gfx.print('Armour', x, y, C.LIGHT_STONE);
     const worn = game.armour;
-    const arm = `${worn !== null && !worn.known ? worn.kind.armour : playerArmour()}${unsure(worn)}`;
-    gfx.print(arm, x + w - gfx.textWidth(arm), y, C.PALE);
-    y += 9;
+    const stops = worn !== null && !worn.known ? worn.kind.armour : playerArmour();
+    drawSlot(x, y, wpn, wpn !== null ? capital(wpn.kind.name) : 'Fists');
+    const hits = `${lo}-${hi}${unsure(wpn)}`;
+    gfx.print('Damage', x + 23, y + 10, C.STONE);
+    gfx.print(hits, x + w - gfx.textWidth(hits), y + 10, C.PALE);
+    y += 21;
+    drawSlot(x, y, worn, worn !== null ? capital(worn.kind.name) : 'No armour');
+    const arm = `${stops}${unsure(worn)}`;
+    gfx.print('Armour', x + 23, y + 10, C.STONE);
+    gfx.print(arm, x + w - gfx.textWidth(arm), y + 10, C.PALE);
+    y += 22;
     if (game.burning > 0) {
         gfx.print('Burning', x, y, C.ORANGE_RED);
         y += 7;
@@ -828,39 +836,56 @@ function drawGear(x: number, y: number, w: number): number {
     return y;
 }
 
+/** A frame with an item in it, or an empty one, and its name beside it. */
+function drawSlot(x: number, y: number, it: Item | null, name: string): void {
+    gfx.rectfill(x, y, x + 18, y + 18, C.BLACK);
+    gfx.rect(x, y, x + 18, y + 18, C.DARK_SLATE);
+    gfx.line(x + 1, y, x + 17, y, C.SLATE);
+    if (it !== null) drawItemSprite(it, x + 1, y + 1);
+    gfx.print(name, x + 23, y + 2, C.LIGHT_STONE);
+}
+
 /** The depth and health, in a strip across the top or at the top of the right column. */
 export function drawStatus(lay: Layout): void {
     const r = lay.status;
     if (r === null) return;
     gfx.rectfill(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, C.NIGHT);
-    const hp = `${game.hp}/${game.maxHp}`;
     if (lay.kind === 'tall') {
         gfx.line(r.x, r.y + r.h - 1, r.x + r.w - 1, r.y + r.h - 1, C.DARK_SLATE);
-        const y = r.y + 6;
-        gfx.print('CINDERDEEP', r.x + 5, y, C.ORANGE);
-        if (hasEmber()) gfx.spr(S_EMBER, r.x + 8 + gfx.textWidth('CINDERDEEP'), y - 5);
+        heading('Cinderdeep', r.x + 5, r.y + 2, C.ORANGE);
+        if (hasEmber()) gfx.spr(S_EMBER, r.x + 6 + headingWidth('Cinderdeep'), r.y);
         const depth = `Depth ${game.depth}/8`;
-        const right = r.x + r.w - 5;
-        const hpX = right - gfx.textWidth(hp);
-        const barW = Math.max(16, Math.min(50, math.flr(r.w / 6)));
-        const barX = hpX - 4 - barW;
-        gfx.print(depth, barX - 8 - gfx.textWidth(depth), y, C.PALE);
-        healthBar(barX, y + 1, barW);
-        gfx.print(hp, hpX, y, C.PALE);
+        const barW = math.clamp(math.flr(r.w / 4), 40, 90);
+        const barX = r.x + r.w - 5 - barW;
+        gfx.print(depth, barX - 7 - gfx.textWidth(depth), r.y + 6, C.PALE);
+        healthBar(barX, r.y + 3, barW);
         return;
     }
     const x = r.x + 5;
     const w = r.w - 10;
-    gfx.print('CINDERDEEP', x, r.y + 6, C.ORANGE);
-    if (hasEmber()) gfx.spr(S_EMBER, x + w - 14, r.y + 1);
-    gfx.print(`Depth ${game.depth} of 8`, x, r.y + 17, C.PALE);
-    gfx.print(hp, x + w - gfx.textWidth(hp), r.y + 28, C.PALE);
-    healthBar(x, r.y + 29, w - gfx.textWidth(hp) - 4);
+    heading('Cinderdeep', x, r.y + 3, C.ORANGE);
+    if (hasEmber()) gfx.spr(S_EMBER, x + w - 13, r.y + 16);
+    gfx.print(`Depth ${game.depth} of 8`, x, r.y + 19, C.PALE);
+    healthBar(x, r.y + 30, w);
 }
 
+/** The player's health as a bar in a frame, 11 pixels high, with the numbers in it. */
 function healthBar(x: number, y: number, w: number): void {
-    gfx.rectfill(x, y, x + w - 1, y + 2, C.DARK_RED);
-    gfx.rectfill(x, y, x + math.flr(((w - 1) * game.hp) / game.maxHp), y + 2, C.RED);
+    const x1 = x + w - 1;
+    const full = math.flr(((w - 4) * game.hp) / game.maxHp);
+    gfx.rectfill(x, y, x1, y + 10, C.BLACK);
+    gfx.rect(x, y, x1, y + 10, C.SLATE);
+    // The frame's corners are cut
+    for (const cx of [x, x1]) for (const cy of [y, y + 10]) gfx.pset(cx, cy, C.NIGHT);
+    gfx.rectfill(x + 2, y + 2, x1 - 2, y + 8, C.DARK_RED);
+    if (full > 0) {
+        gfx.rectfill(x + 2, y + 2, x + 1 + full, y + 8, C.RED);
+        gfx.line(x + 2, y + 2, x + 1 + full, y + 2, C.ORANGE_RED);
+    }
+    const hp = `${game.hp}/${game.maxHp}`;
+    const tx = x + math.flr((w - gfx.textWidth(hp)) / 2);
+    gfx.print(hp, tx, y + 4, C.BLACK);
+    gfx.print(hp, tx, y + 3, C.WHITE);
 }
 
 // ---------------------------------------------------------------------
@@ -1000,7 +1025,7 @@ export function drawOverview(sw: number, sh: number, touching: boolean): void {
         gfx.rectfill(px, py, px + s - 1, py + s - 1, C.WHITE);
     }
     const title = `Depth ${game.depth}: the map`;
-    gfx.print(title, o.x, o.y - 12, C.ORANGE);
+    heading(title, o.x, o.y - 15, C.ORANGE);
     const hint = touching ? 'Tap to go back' : 'V, Esc or a click: back';
     gfx.print(hint, o.x + W * s - gfx.textWidth(hint), o.y - 12, C.SLATE);
 }

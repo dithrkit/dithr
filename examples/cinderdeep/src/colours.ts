@@ -73,6 +73,26 @@ const BASE_RGB = [
     0x372a32, 0x574341, 0x80604e,
 ];
 
+/**
+ * The looks a floor can have. Each gives the ground its own colours: shadow, five of the floor,
+ * four of the rock's top, then three of a wall's face. The title is drawn in the fortress's,
+ * which are those in palette.hex.
+ */
+export const SLATE_HALLS = 0;
+export const FORTRESS = 1;
+export const BASALT = 2;
+const LOOKS: (number[] | null)[] = [
+    [
+        0x0f1418, 0x1b2227, 0x2b3437, 0x363f42, 0x444e50, 0x5a6666, 0x090b0e, 0x0f1316, 0x1e2729,
+        0x44534f, 0x2a3337, 0x465154, 0x6c7876,
+    ],
+    null,
+    [
+        0x120d15, 0x1d1720, 0x312a35, 0x3e3542, 0x4e4251, 0x65566a, 0x0b080d, 0x130e16, 0x251d29,
+        0x553f4c, 0x2c2431, 0x483b4a, 0x6d5768,
+    ],
+];
+
 /** The palette is four banks of 64: close to a light, further off, at its edge, and in the dark. */
 const BANK = 64;
 export const LEVELS = 4;
@@ -80,8 +100,15 @@ export const LEVELS = 4;
 export const FIGURE_COLOURS = BANK;
 
 /** What a colour of the first bank is, as red, green and blue, at a level of light. */
-export function litColour(index: number, level: number, warmth = 0): [number, number, number] {
-    const c = BASE_RGB[index];
+export function litColour(
+    index: number,
+    level: number,
+    warmth = 0,
+    look = FORTRESS,
+): [number, number, number] {
+    // The ground's own: 32 to 41, then 61 to 63
+    const own = index >= 61 ? index - 51 : index >= SHADOW && index < 42 ? index - SHADOW : -1;
+    const c = LOOKS[look]?.[own] ?? BASE_RGB[index];
     let r = (c >> 16) & 255;
     let g = (c >> 8) & 255;
     let b = c & 255;
@@ -117,11 +144,14 @@ export function litColour(index: number, level: number, warmth = 0): [number, nu
     ];
 }
 
-/** Set the palette a part of the way, `t` from 0 to 1, to a warmer one: the Ember's glow. */
-export function warmPalette(t: number): void {
+/**
+ * Set the palette for a look, and a part of the way, `t` from 0 to 1, to a warmer one: the
+ * Ember's glow.
+ */
+export function setPalette(look: number, t: number): void {
     for (let level = 0; level < LEVELS; level++) {
         for (let i = 1; i < BANK; i++) {
-            const [r, g, b] = litColour(i, level, t);
+            const [r, g, b] = litColour(i, level, t, look);
             gfx.palSet(level * BANK + i, (r << 16) | (g << 8) | b);
         }
     }
