@@ -2,7 +2,9 @@
 
 import { CLUBS, DIAMONDS, HEARTS, SPADES, suitOf } from './cards';
 import { FLOOR_COUNT, type Descent } from './descent';
+import { printAt, printBold, printWrapped, useNote } from './fonts';
 import { game } from './game';
+import { text } from './lang';
 import { isIn, layout } from './layout';
 import { healthMost, SHARP, type Relic, type State } from './rules';
 import {
@@ -19,15 +21,12 @@ import {
     HAND_W,
     HEART,
     panel,
-    printAt,
-    printBold,
     printGold,
     RAMP,
     slab,
     STRIP_W,
     TEXT,
 } from './sheet';
-import { DANGER_TEXTS, RELIC_TEXTS, text } from './text';
 
 /** How wide the bar of the health is. */
 const BAR_W = 122;
@@ -111,8 +110,8 @@ export function drawDescent(run: Descent): void {
     printBold(floor, x, y, TEXT);
     const [danger] = shown.law.dangers;
     if (danger) {
-        const [name, , , line] = DANGER_TEXTS[danger];
-        const long = layout.upright ? line : `${name}: ${line.toLowerCase()}`;
+        const [name, , , line] = text.dangers[danger];
+        const long = layout.upright ? line : text.danger(name, line);
         printAt(long, x + (layout.upright ? 48 : 84), y, DIM);
     }
     printGold(shown.gold, x + w, y);
@@ -134,7 +133,7 @@ export function drawDescent(run: Descent): void {
 export function drawRelicTip(): void {
     const i = layout.relics.findIndex((place) => isIn(mouse.x(), mouse.y(), place));
     if (i < 0 || i >= shown.law.relics.length) return;
-    const [name, ...lines] = RELIC_TEXTS[shown.law.relics[i]];
+    const [name, ...lines] = text.relics[shown.law.relics[i]];
     const w = lines.reduce((most, line) => math.max(most, gfx.textWidth(line)), 60) + 14;
     const h = 20 + lines.length * 11;
     const place = layout.relics[i];
@@ -161,7 +160,7 @@ function drawHealth(ahead: number, line: string): void {
     const low = health <= 5;
     const end = x + 32 + gfx.textWidth(`${health}`);
     gfx.print(`${health}`, x + 32, y + 2, low ? RAMP.blood[3] : TEXT);
-    gfx.font('sm');
+    useNote();
     printAt(text.ofHealth(most), end + 6, y + 10, DIM);
     // One piece for each point: what is there, what goes and what comes
     const step = math.flr(BAR_W / most);
@@ -173,7 +172,7 @@ function drawHealth(ahead: number, line: string): void {
         if (stays) gfx.rectfill(left + 1, y + 29, left + step - 3, y + 29, RAMP.blood[3]);
     }
     const colour = ahead <= 0 ? RAMP.blood[3] : ahead === health ? DIM : GOLD;
-    gfx.printWrapped(line, x, y + 44, layout.upright ? 240 : BAR_W + 16, colour);
+    printWrapped(line, x, y + 44, layout.upright ? 240 : BAR_W + 16, colour);
 }
 
 function drawWeapon(): void {

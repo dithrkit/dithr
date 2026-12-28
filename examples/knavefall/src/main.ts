@@ -15,13 +15,17 @@
 //   panel.ts   the health, the weapon and the deck around it
 //   motion.ts  cards on their way
 //   menus.ts   the rules, the settings, the pause, the end and so on, made of the SDK's uikit
+//   lang.ts    the language of the texts, which are in text/, a file for each
+//   fonts.ts   the letters, and how a line is printed
 //   layout.ts  where all of it is, on a wide screen and on one held upright
 //
 // This file has the screens, and what leads from one to the next.
 
 import * as uikit from '@dithrkit/sdk/uikit';
 
+import { useNote } from './fonts';
 import { game, giveUp, goOn, isOver, openDaily, startDungeon, undoDeal } from './game';
+import { startLang, text } from './lang';
 import { layout, updateLayout } from './layout';
 import {
     drawCredits,
@@ -38,7 +42,6 @@ import { drawMarket, isChoosing, openMarket, updateMarket } from './market';
 import { readAll, readOpen, record, type Mode } from './save';
 import { play, setQuiet, setTune, setVolumes, updateSound } from './sound';
 import { avoidRoom, canDo, drawTable, isEnded, openTable, takeBack, updateTable } from './table';
-import { text } from './text';
 import { drawTitle, updateTitle } from './title';
 
 let screen: 'title' | 'table' | 'market' = 'title';
@@ -51,6 +54,7 @@ export function _init(): void {
     math.seed(Date.now() % 0x7fffffff);
     updateLayout();
     readAll();
+    startLang();
     initMenus();
     setVolumes();
     setTune('title');
@@ -98,7 +102,7 @@ export function _update(dt: number): void {
 }
 
 export function _draw(): void {
-    gfx.font('sm');
+    useNote();
     if (screen === 'title') {
         uikit.begin({ nav: true });
         drawTitleScreen();

@@ -20,7 +20,8 @@ are dithr's own with accents added. [Ritekeeper](../examples/ritekeeper) does it
 far more text, on cards and buttons of a fixed size. [Gravebell](../examples/gravebell) does it with signs,
 notes and villagers on its maps. [Cinderdeep](../examples/cinderdeep) does it with sentences made as it is played,
 such as "The goblin misses your ogre." Each is a function that is told which creature or thing it is
-about, and each language adds its own articles, genders and cases.
+about, and each language adds its own articles, genders and cases. [Knavefall](../examples/knavefall) is the
+shortest of them to read: a card game with all its texts in one file for each language.
 
 The small game here has four files. The first has every text of the game in English. A text with a
 number in it is a function, so that each language can put its words in its own order

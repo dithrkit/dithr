@@ -1,8 +1,9 @@
 // What moves on the table: cards on their way, numbers that rise, and the shake after a wound. The rules
 // are done at once, and this only shows how they came there, so any press may end it early.
 
+import { headWidth, printHead } from './fonts';
 import { settings } from './save';
-import { drawTurning, printAt, RAMP } from './sheet';
+import { drawTurning, RAMP } from './sheet';
 
 /** A card on its way from one place to another. The places are its middle. */
 export interface Flight {
@@ -133,8 +134,10 @@ export function drawMotion(): void {
         }
     }
     particles.draw();
-    gfx.font('lg', 'mavee', 'bold');
-    for (const { text, x, y, colour, age } of rising) {
+    for (const { text, x: middle, y, colour, age } of rising) {
+        // Whole on the screen, also when it rises near a side
+        const half = headWidth(text) / 2 + 2;
+        const x = math.clamp(middle, half, sys.width() - half);
         const top = math.flr(y - tween.ease(age / RISE_SECONDS, 'easeOutCubic') * 18);
         for (const [i, j] of [
             [-1, 0],
@@ -142,9 +145,8 @@ export function drawMotion(): void {
             [0, -1],
             [0, 1],
         ]) {
-            printAt(text, x + i, top + j, RAMP.ink[0], 0.5);
+            printHead(text, x + i, top + j, RAMP.ink[0], 0.5);
         }
-        printAt(text, x, top, colour, 0.5);
+        printHead(text, x, top, colour, 0.5);
     }
-    gfx.font('sm');
 }

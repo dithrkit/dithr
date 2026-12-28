@@ -1,7 +1,9 @@
 // The table: the room, what the player points at, and what each way through a card would cost.
 
 import { ACE, isPotion, isWeapon, JACK, KING, QUEEN, valueOf } from './cards';
+import { printAt, printBold } from './fonts';
 import { act, canUndo, game, undo } from './game';
+import { text } from './lang';
 import { isIn, layout, updateLayout, type Rect } from './layout';
 import {
     after,
@@ -52,14 +54,11 @@ import {
     GOLD,
     HAND_W,
     INK,
-    printAt,
-    printBold,
     RAMP,
     slab,
     TEXT,
 } from './sheet';
 import { play, type Sound } from './sound';
-import { nameOf, text } from './text';
 
 /** How far the card that is pointed at rises. */
 const RISE = 7;
@@ -104,7 +103,7 @@ function waysFor(state: State, place: number): Way[] {
     const fight = (armed: boolean): Way => {
         const wound = woundOf(state, place, armed);
         const effect = wound >= state.health ? text.deadly : wound ? `-${wound}` : '0';
-        const label = armed ? nameOf(state.weaponCard) : text.bare;
+        const label = armed ? text.weapon(valueOf(state.weaponCard)) : text.bare;
         const colour = wound ? RAMP.blood[armed ? 3 : 2] : RAMP.moss[2];
         return { armed, label, effect, colour, open: true };
     };
@@ -137,7 +136,7 @@ export function outlook(): { health: number; line: string } {
     const card = state.room[place];
     if (!card) return { health: state.health, line: roomLine(state) };
     if (isWeapon(card)) {
-        const line = state.weapon ? text.swap(nameOf(state.weaponCard)) : text.first;
+        const line = state.weapon ? text.swap(valueOf(state.weaponCard)) : text.first;
         return { health: state.health, line };
     }
     if (isPotion(card)) {

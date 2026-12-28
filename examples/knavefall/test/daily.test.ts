@@ -3,8 +3,8 @@ import { test } from 'node:test';
 
 import { dayOf, daySeed, deckOf, marksOf, minutesLeft, type Mark } from '../src/daily';
 import { letterOf } from '../src/letters';
+import { resultToCopy } from '../src/result';
 import { openDungeon, play } from '../src/rules';
-import { resultToCopy } from '../src/text';
 import { solveDeck } from './solver';
 
 test('a day begins at midnight where the player is', () => {
@@ -77,7 +77,7 @@ test('the last mark of a dungeon that was lost is the end, and an open room has 
 test('the result to copy has ten rooms in a line and names no card', () => {
     const marks: Mark[] = ['avoided', ...Array<Mark>(9).fill('unhurt'), 'hurt', 'badly', 'died'];
     assert.equal(
-        resultToCopy(12, 'The ogre got me, 9 cards to go', marks),
+        resultToCopy('Knavefall, day 12', 'The ogre got me, 9 cards to go', marks),
         'Knavefall, day 12\nThe ogre got me, 9 cards to go\n⬛🟩🟩🟩🟩🟩🟩🟩🟩🟩\n🟨🟥💀',
     );
 });

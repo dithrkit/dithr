@@ -2,6 +2,7 @@
 
 import { CLUBS, DIAMONDS, HEARTS, isMonster, isPotion, SPADES, suitOf, valueOf } from './cards';
 import { RELICS } from './descent';
+import { boldWidth, printBold, useNote } from './fonts';
 import type { Danger, Relic } from './rules';
 
 /** The colours, as numbers of the palette. */
@@ -119,11 +120,8 @@ export function printGold(
     y: number,
     colour: number = GOLD,
 ): void {
-    gfx.font('sm', 'mavee', 'bold');
-    const w = gfx.textWidth(`${gold}`);
-    gfx.font('sm');
     printBold(`${gold}`, x, y, colour, 1);
-    drawIcon(COIN, x - w - 7, y + 4);
+    drawIcon(COIN, x - boldWidth(`${gold}`) - 7, y + 4);
 }
 
 export function drawName(midX: number, y: number): void {
@@ -141,7 +139,7 @@ function drawCorner(card: number, label: number, x: number, y: number, small: bo
     const red = suit === HEARTS || suit === DIAMONDS;
     gfx.print(`${label}`, x + (small ? 4 : 5), y + (small ? 3 : 2), red ? suitColour(suit) : INK);
     drawPip(suit, x + (small ? 5 : 6), y + (small ? 18 : 23));
-    gfx.font('sm');
+    useNote();
 }
 
 /** The dark that a card throws on the floor. */
@@ -244,7 +242,7 @@ export function drawStrip(card: number, x: number, y: number): void {
     gfx.font('md', 'mavee', 'bold');
     const red = suit === HEARTS || suit === DIAMONDS;
     gfx.print(`${valueOf(card)}`, x + 3, y + 1, red ? suitColour(suit) : INK);
-    gfx.font('sm');
+    useNote();
     drawPip(suit, x + STRIP_W - 9, y + 5);
 }
 
@@ -263,15 +261,4 @@ export function panel(x: number, y: number, w: number, h: number): void {
     slab(x - 1, y - 1, w + 2, h + 2, INK);
     slab(x, y, w, h, RAMP.stone[1]);
     gfx.rectfill(x + 1, y, x + w - 2, y, RAMP.stone[4]);
-}
-
-/** Print with a side of the text at x: 0 its left, 0.5 its middle, 1 its right. */
-export function printAt(text: string, x: number, y: number, colour: number, side = 0): void {
-    gfx.print(text, math.flr(x - gfx.textWidth(text) * side), y, colour);
-}
-
-export function printBold(text: string, x: number, y: number, colour: number, side = 0): void {
-    gfx.font('sm', 'mavee', 'bold');
-    printAt(text, x, y, colour, side);
-    gfx.font('sm');
 }
