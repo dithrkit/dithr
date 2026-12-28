@@ -12,11 +12,13 @@
 //   - queen.ts: the Moth Queen
 //   - darkness.ts, colours.ts: light, and the colours of the ground
 //   - touchstick.ts: dragging anywhere on a touch screen walks
+//   - lang.ts, text/: the texts, in five languages, and which one the game is in
 //
 // What the game shows and plays is in the editor's files beside cart.json:
 //   - sprites.hex, flags.hex: the sprite sheet, and flag 0 marking solid tiles
 //   - map.json: the lair, with where she and the lamplighter begin as objects
 //   - sfx.json, music.json: the sound effects and the tunes
+//   - fonts/: dithr's own letters, with the accents that those languages need
 //
 // The game pauses itself: P or a pad's START (the `pause` action in cart.json),
 // a tap on the pause button at the top right, or the window losing focus. The
@@ -25,6 +27,7 @@
 import { Cavern, Cell, dig, Plan } from './cavern';
 import { Tint, tintGround } from './colours';
 import { drawLit, LEVEL_DARK, levelAt, Light, setGlitter, setLevel, View } from './darkness';
+import { startLang, stepLang, text } from './lang';
 import {
     createQueen,
     drawQueen,
@@ -95,41 +98,35 @@ const FOLLOWERS = [
     { x: 194, y: 200, large: false, phase: 1.2 },
 ];
 
-const TIPS = [
-    'Light every lamp before your oil runs out',
-    'Arrows, WASD or drag to walk, P to pause',
-    'Moths follow the brightest light',
-];
-
 // The caverns, one after the other. The last is the queen's lair, which is not dug but drawn, in
 // map.json
 interface Stage {
-    name: string;
+    name: keyof typeof text.stages;
     tint: Tint;
     plan: Plan | null;
 }
 const STAGES: readonly Stage[] = [
     {
-        name: 'The Old Workings',
+        name: 'workings',
         tint: [1, 1, 1],
         plan: { w: 40, h: 24, lamps: 4, jars: 3, moths: 2, pools: 1, growth: 1 },
     },
     {
-        name: 'The Moss Halls',
+        name: 'moss',
         tint: [0.7, 0.92, 0.76],
         plan: { w: 48, h: 28, lamps: 5, jars: 4, moths: 3, pools: 2, growth: 2.4 },
     },
     {
-        name: 'The Drowned Rooms',
+        name: 'drowned',
         tint: [0.66, 0.9, 1.2],
         plan: { w: 56, h: 32, lamps: 6, jars: 5, moths: 4, pools: 9, growth: 1.2 },
     },
     {
-        name: 'The Ember Galleries',
+        name: 'ember',
         tint: [1.04, 0.72, 0.72],
         plan: { w: 64, h: 36, lamps: 8, jars: 7, moths: 7, pools: 0, growth: 0.2 },
     },
-    { name: 'The Lair of the Moth Queen', tint: [0.86, 0.76, 1.22], plan: null },
+    { name: 'lair', tint: [0.86, 0.76, 1.22], plan: null },
 ];
 const LAIR = 'lair';
 const DUG = 'cavern';
@@ -192,6 +189,14 @@ const BEST_KEY = 'best run';
 const PAUSE_BUTTON_X = 414;
 const PAUSE_TAP_LEFT = SCREEN_W - 96;
 const PAUSE_TAP_BOTTOM = 36;
+// The language on the title screen, at the bottom right. A finger's place is larger there too
+const LANG_X = 430; // the middle of its name
+const LANG_Y = 255;
+const LANG_ARROW = 38; // how far the arrows' tips are from there
+const LANG_TAP_LEFT = SCREEN_W - 120;
+const LANG_TAP_TOP = SCREEN_H - 42;
+// The fonts have this many rows over a plain capital's, for its accent
+const ACCENT_ROWS = 2;
 
 // =====================================================================
 // State
@@ -293,6 +298,7 @@ export function _init(): void {
     map.create(1, 1, DUG);
     map.addLayer('Things');
 
+    startLang();
     const saved = cart.load(BEST_KEY);
     best = saved ? Number(saved) || 0 : 0;
 
@@ -416,7 +422,9 @@ export function _update(dt: number): void {
 
     switch (mode) {
         case 'title':
-            if (startPressed()) {
+            if (input.btnp('left')) stepLang(-1);
+            else if (input.btnp('right') || pressedIn(inLanguage)) stepLang(1);
+            else if (startPressed()) {
                 runTime = 0;
                 newBest = false;
                 sfx.play('start');
@@ -436,7 +444,7 @@ export function _update(dt: number): void {
                 if (input.btnp('pause') || anyTouchPressed() || mouse.btnp(0)) {
                     paused = false;
                 }
-            } else if (input.btnp('pause') || pauseButtonPressed()) {
+            } else if (input.btnp('pause') || pressedIn(inPauseButton)) {
                 pause();
             } else {
                 updatePlay(dt);
@@ -471,16 +479,20 @@ function anyTouchPressed(): boolean {
     return false;
 }
 
-/** Whether a finger or a click went down on the pause button this frame. */
-function pauseButtonPressed(): boolean {
+/** Whether a finger or a click went down in a place this frame. */
+function pressedIn(inPlace: (x: number, y: number) => boolean): boolean {
     for (let i = 0; i < touch.MAX_FINGERS; i++) {
-        if (touch.pressed(i) && inPauseButton(touch.x(i), touch.y(i))) return true;
+        if (touch.pressed(i) && inPlace(touch.x(i), touch.y(i))) return true;
     }
-    return touchInput && mouse.btnp(0) && inPauseButton(mouse.x(), mouse.y());
+    return mouse.btnp(0) && inPlace(mouse.x(), mouse.y());
 }
 
 function inPauseButton(x: number, y: number): boolean {
     return touchInput && x >= PAUSE_TAP_LEFT && y < PAUSE_TAP_BOTTOM;
+}
+
+function inLanguage(x: number, y: number): boolean {
+    return x >= LANG_TAP_LEFT && y >= LANG_TAP_TOP;
 }
 
 function updatePlay(dt: number): void {
@@ -616,7 +628,7 @@ function lightLamps(): void {
         // One that the queen put out smokes for a while
         if (lamp.glow < 0) continue;
         if (oil <= OIL_LAMP_COST) {
-            showHint('Not enough oil to share');
+            showHint(text.noOilToShare);
             continue;
         }
         oil -= OIL_LAMP_COST;
@@ -625,7 +637,7 @@ function lightLamps(): void {
         if (!queen && litCount === lamps.length) {
             setDoor(S_DOOR_OPEN);
             sfx.play('door');
-            showHint('The gate is open!');
+            showHint(text.gateOpen);
         } else {
             sfx.play('lamp');
         }
@@ -680,7 +692,7 @@ const queenEvents: QueenEvents = {
         sfx.play('roar');
         mus.play('queen');
         shake = 0.8;
-        showHint('She dives at your light. Lead her into a lit lamp!', 6);
+        showHint(text.queenDives, 6);
     },
     dives() {
         sfx.play('dive');
@@ -740,7 +752,7 @@ const queenEvents: QueenEvents = {
         sfx.play('win');
         for (const lamp of lamps) if (!lamp.lit) setLamp(lamp, true);
         setDoor(S_DOOR_OPEN);
-        showHint('The way out is open!', 5);
+        showHint(text.wayOpen, 5);
     },
 };
 
@@ -922,7 +934,7 @@ function centreCamera(snap: boolean): void {
 
 export function _draw(): void {
     gfx.cls(COL_DARK);
-    gfx.font('sm');
+    gfx.font('lamp');
     if (mode === 'title') {
         drawTitle();
         return;
@@ -938,8 +950,8 @@ export function _draw(): void {
     drawHud();
     drawStick(stick, SCREEN_W, SCREEN_H, COL_IRON, COL_GREY);
     if (paused) drawPaused();
-    if (mode === 'won') drawEnd('Out into the day', COL_YELLOW);
-    if (mode === 'lost') drawEnd('Your lantern went out', COL_GREY);
+    if (mode === 'won') drawEnd(text.won, COL_YELLOW);
+    if (mode === 'lost') drawEnd(text.lost, COL_GREY);
 }
 
 function drawWorld(): void {
@@ -1084,7 +1096,7 @@ function drawHud(): void {
 
     // Time
     const time = formatTime(runTime);
-    gfx.print(time, SCREEN_W - 8 - gfx.textWidth(time), 5, COL_GREY);
+    print(time, SCREEN_W - 8 - gfx.textWidth(time), 5, COL_GREY);
 
     // The pause button: two bars, for a touch screen, where there is no P key
     if (touchInput && mode === 'play' && !paused) {
@@ -1095,7 +1107,7 @@ function drawHud(): void {
     if (hintTime > 0 && hint !== '') {
         const w = gfx.textWidth(hint);
         gfx.rectfill(SCREEN_W / 2 - w / 2 - 6, 26, SCREEN_W / 2 + w / 2 + 5, 41, COL_INK);
-        gfx.print(hint, SCREEN_W / 2 - w / 2, 30, COL_WHITE);
+        print(hint, SCREEN_W / 2 - w / 2, 30, COL_WHITE);
     }
 }
 
@@ -1103,10 +1115,11 @@ function drawHud(): void {
 function drawCard(): void {
     const { name } = STAGES[stage];
     const top = SCREEN_H / 2 - 22;
-    printCentred(`${stage + 1} of ${STAGES.length}`, top, COL_GREY, 1);
-    gfx.font('xl');
-    printCentred(name, top + 14, stage === STAGES.length - 1 ? COL_ORANGE : COL_YELLOW, 1);
-    gfx.font('sm');
+    printCentred(text.stageOf(stage + 1, STAGES.length), top, COL_GREY);
+    gfx.font('lamp large');
+    const colour = stage === STAGES.length - 1 ? COL_ORANGE : COL_YELLOW;
+    printCentred(text.stages[name], top + 14, colour);
+    gfx.font('lamp');
     for (let i = 0; i < STAGES.length; i++) {
         gfx.spr(i <= stage ? S_LAMP_ICON_LIT : S_LAMP_ICON, SCREEN_W / 2 - 30 + i * 12, top + 44);
     }
@@ -1122,13 +1135,20 @@ function dimCavern(): void {
 // The box that says how to go on
 function drawPaused(): void {
     const top = 112;
-    drawBox(top, 180, 46);
-    printCentred('PAUSED', top + 11, COL_YELLOW, 1);
-    printCentred(touchInput ? 'Tap to go on' : 'Press P to go on', top + 27, COL_GREY, 1);
+    const goOn = prompt(text.goOn);
+    drawBox(top, 180, 46, [goOn]);
+    printCentred(text.paused, top + 11, COL_YELLOW);
+    printCentred(goOn, top + 27, COL_GREY);
 }
 
-// A box in the middle of the screen, with an edge of brass
-function drawBox(top: number, w: number, h: number): void {
+function prompt(words: { key: string; touch: string }): string {
+    return touchInput ? words.touch : words.key;
+}
+
+// A box in the middle of the screen, with an edge of brass. It is wider where a line needs it
+function drawBox(top: number, least: number, h: number, lines: string[]): void {
+    const widest = Math.max(...lines.map((line) => gfx.textWidth(line)));
+    const w = Math.max(least, widest + 24);
     const left = (SCREEN_W - w) / 2;
     gfx.rectfill(left - 1, top - 1, left + w, top + h, COL_INK);
     gfx.rect(left, top, left + w - 1, top + h - 1, COL_BRASS_DARK);
@@ -1145,24 +1165,20 @@ function drawBox(top: number, w: number, h: number): void {
 
 function drawEnd(title: string, colour: number): void {
     const top = 96;
-    drawBox(top, 260, 78);
-    printCentred(title, top + 11, colour, 1);
+    const again = prompt(mode === 'lost' ? text.again : text.next);
+    const lines: string[] = [];
     if (mode === 'won') {
-        printCentred(`Time ${formatTime(runTime)}`, top + 29, COL_WHITE, 1);
-        printCentred(
-            newBest ? 'A new best time!' : `Best ${formatTime(best)}`,
-            top + 42,
-            COL_GREY,
-            1,
-        );
+        lines.push(text.time(formatTime(runTime)));
+        lines.push(newBest ? text.newBest : text.best(formatTime(best)));
     } else {
-        const lit = `${litCount} of ${lamps.length} lamps lit`;
-        const text = queen ? 'The queen drank the last of your oil' : lit;
-        printCentred(text, top + 29, COL_WHITE, 1);
+        lines.push(queen ? text.queenDrank : text.lampsLit(litCount, lamps.length));
     }
-    const again = mode === 'lost' ? 'try again' : 'continue';
-    const prompt = `${touchInput ? 'Tap' : 'Press Z'} to ${again}`;
-    if (modeTime > 1) printCentred(prompt, top + 60, COL_GREY, 1);
+
+    drawBox(top, 260, 78, [title, ...lines, again]);
+    printCentred(title, top + 11, colour);
+    printCentred(lines[0], top + 29, COL_WHITE);
+    if (lines.length > 1) printCentred(lines[1], top + 42, COL_GREY);
+    if (modeTime > 1) printCentred(again, top + 60, COL_GREY);
 }
 
 // The title is made of large pieces of the sheet, and lit like the cavern: the lamplighter runs,
@@ -1247,20 +1263,33 @@ function drawFrame(piece: Piece, frame: number, x: number, y: number, flip: bool
 }
 
 function drawTitleWords(): void {
-    if (best > 0) printCentred(`Best ${formatTime(best)}`, 50, COL_ORANGE, 1);
+    if (best > 0) printCentred(text.best(formatTime(best)), 50, COL_ORANGE);
 
     // One thing to know at a time. A phone's first tap starts the game, so both ways to play
     // are among them
-    printCentred(TIPS[math.flr(modeTime / 4) % TIPS.length], 242, COL_GOLD, 1);
-    if (math.flr(modeTime * 2) % 2 === 0) {
-        printCentred('Press Z or tap to start', 255, COL_WHITE, 1);
+    const tips = [text.tips.oil, text.tips.keys, text.tips.moths];
+    printCentred(tips[math.flr(modeTime / 4) % tips.length], 242, COL_GOLD);
+    if (math.flr(modeTime * 2) % 2 === 0) printCentred(text.start, 255, COL_WHITE);
+
+    const name = text.language;
+    print(name, LANG_X - math.flr(gfx.textWidth(name) / 2), LANG_Y, COL_GREY);
+    // An arrow on each side, from its tip inwards
+    for (let i = 0; i < 4; i++) {
+        for (const x of [LANG_X - LANG_ARROW + i, LANG_X + LANG_ARROW - i]) {
+            gfx.line(x, LANG_Y + 4 - i, x, LANG_Y + 4 + i, COL_BRASS);
+        }
     }
 }
 
-function printCentred(text: string, y: number, colour: number, scale: number): void {
-    const x = math.flr(SCREEN_W / 2 - (gfx.textWidth(text) * scale) / 2);
-    gfx.print(text, x + 1, y + 1, COL_INK, scale);
-    gfx.print(text, x, y, colour, scale);
+function printCentred(line: string, y: number, colour: number): void {
+    const x = math.flr(SCREEN_W / 2 - gfx.textWidth(line) / 2);
+    print(line, x + 1, y + 1, COL_INK);
+    print(line, x, y, colour);
+}
+
+/** Print with the top of a plain capital where dithr's own fonts have it. */
+function print(line: string, x: number, y: number, colour: number): void {
+    gfx.print(line, x, y - ACCENT_ROWS, colour);
 }
 
 function formatTime(seconds: number): string {

@@ -6,6 +6,7 @@ has a small game that does it, to copy, and what to know about letters and room.
 
 - [A game in English and French](#a-game-in-english-and-french)
 - [The player's languages](#the-players-languages)
+- [The names of keys](#the-names-of-keys)
 - [Letters](#letters)
 - [Room for longer text](#room-for-longer-text)
 - [Try another language](#try-another-language)
@@ -13,7 +14,11 @@ has a small game that does it, to copy, and what to know about letters and room.
 
 ## A game in English and French
 
-It has four files. The first has every text of the game in English. A text with a
+For a whole game that does it, see [Lamplighter](../examples/lamplighter), which is in
+English, French, German, Spanish and Portuguese: its texts are in `src/text`, and its fonts
+are dithr's own with accents added.
+
+The small game here has four files. The first has every text of the game in English. A text with a
 number in it is a function, so that each language can put its words in its own order
 and has its own plural:
 
@@ -21,7 +26,7 @@ and has its own plural:
 // src/text/en.ts
 export const en = {
     title: "The Lost Bell",
-    play: "Press Z to play",
+    play: "Press Space to play",
     language: "L: English",
     coins: (n: number) => (n === 1 ? "1 coin" : `${n} coins`),
 };
@@ -36,7 +41,7 @@ import { en } from "./en";
 
 export const fr: typeof en = {
     title: "La cloche perdue",
-    play: "Z pour commencer à jouer",
+    play: "Espace pour commencer à jouer",
     language: "L : français",
     coins: (n: number) => (n < 2 ? `${n} pièce` : `${n} pièces`),
 };
@@ -92,7 +97,7 @@ export function _init(): void {
 
 export function _update(): void {
     if (key.btnp(key.L)) nextLang();
-    if (key.btnp(key.Z)) coins += 1;
+    if (key.btnp(key.SPACE)) coins += 1;
 }
 
 export function _draw(): void {
@@ -130,6 +135,13 @@ one first, as in `["fr-CA", "en-US"]`.
   only if the game has two versions of one language, such as `pt-BR` and `pt-PT`.
 - **The list can be empty**, so have a language to fall back on.
 - **Call it when the game starts**, not in every frame: it asks the system each time.
+
+## The names of keys
+
+**A key is a place on the keyboard, not the letter on it.** `key.Z` is the key at the left of
+the bottom row, which has a W on a French keyboard and a Y on a German one. "Press Z" is
+wrong there. Name a key that every keyboard has, such as Space, Enter or an arrow, and give
+the action that key too. WASD is ZQSD on a French keyboard.
 
 ## Letters
 

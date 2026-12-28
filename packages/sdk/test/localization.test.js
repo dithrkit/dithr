@@ -17,6 +17,7 @@ const { scaffoldProject } = require("../lib/scaffold.js");
 
 const SDK = path.resolve(__dirname, "..");
 const GUIDE = path.join(SDK, "..", "..", "docs", "localization.md");
+const EXAMPLES = path.join(SDK, "..", "..", "examples");
 
 /** The files of the guide's game: each begins with a comment that names it. */
 function guideFiles() {
@@ -60,7 +61,7 @@ function start(bundle, locales, saved = new Map()) {
     const world = vm.createContext({
         cart: { load: (name) => saved.get(name), save: (name, value) => saved.set(name, value) },
         gfx: { cls: () => {}, textWidth: () => 10, print: (line) => printed.push(line) },
-        key: { L: "L", Z: "Z", btnp: (code) => pressed.has(code) },
+        key: { L: "L", SPACE: "Space", btnp: (code) => pressed.has(code) },
         math: { flr: Math.floor },
         sys: { locales: () => locales, width: () => 320 },
     });
@@ -115,9 +116,30 @@ test("the guide's game speaks the player's language, and keeps the one chosen", 
 
     const saved = new Map();
     const play = start(bundle, ["en-US"], saved);
-    assert.equal(play("Z")[2], "1 coin");
+    assert.equal(play("Space")[2], "1 coin");
     assert.equal(saved.size, 0);
     assert.equal(play("L")[2], "1 pièce");
     assert.equal(start(bundle, ["en-US"], saved)()[0], "La cloche perdue");
     assert.equal(play("L")[0], "The Lost Bell");
+});
+
+test("the fonts of the examples have every letter of their texts", () => {
+    const games = fs
+        .readdirSync(EXAMPLES)
+        .filter((name) => fs.existsSync(path.join(EXAMPLES, name, "src", "text")));
+    assert.ok(games.includes("lamplighter"));
+    for (const game of games) {
+        const dir = path.join(EXAMPLES, game);
+        const { fonts } = JSON.parse(fs.readFileSync(path.join(dir, "cart.json"), "utf8"));
+        assert.ok(fonts.length > 0, `${game} has a font of its own`);
+        for (const file of fs.readdirSync(path.join(dir, "src", "text"))) {
+            const code = fs.readFileSync(path.join(dir, "src", "text", file), "utf8");
+            const used = new Set(code.replace(/^\s*\/\/.*$/gm, "").match(/[^\x00-\x7f]/gu));
+            for (const font of fonts) {
+                const { letters } = JSON.parse(fs.readFileSync(path.join(dir, font), "utf8"));
+                const missing = [...used].filter((letter) => !Object.hasOwn(letters, letter));
+                assert.deepEqual(missing, [], `${game}: ${font} for ${file}`);
+            }
+        }
+    }
 });
