@@ -6,7 +6,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
 project(dithr
     VERSION 0.5.6
-    DESCRIPTION "Fantasy console engine for building retro games"
+    DESCRIPTION "Pixel-art game engine for TypeScript"
     LANGUAGES C
 )
 

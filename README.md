@@ -5,10 +5,11 @@
     </picture>
 </h1>
 
-**A fantasy console for 2D pixel-art games that are written in TypeScript.** dithr is in
-the spirit of Pico-8, without its limits. One package holds everything a game needs: editors
-for code, sprites, maps, fonts, sound effects and music, with the game playing in the
-same window. A finished game exports to one cart file, the web, Windows, Linux and macOS.
+**A pixel-art game engine for TypeScript, with the all-in-one feel of a fantasy console.**
+dithr is in the spirit of Pico-8, without its limits. One package holds everything a game
+needs: editors for code, sprites, maps, fonts, sound effects and music, with the game
+playing in the same window. A finished game exports to one cart file, the web, Windows,
+Linux and macOS.
 
 **[dithrkit.com](https://dithrkit.com/)** ·
 [Play the examples in your browser](https://dithrkit.com/arcade/) ·

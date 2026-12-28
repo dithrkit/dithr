@@ -233,7 +233,7 @@ if (require.main === module) {
             title: "dithr — Example carts",
             heading: "Example carts",
             description:
-                "Games and demos made with dithr, a fantasy console, to play in the browser.",
+                "Games and demos made with dithr, a pixel-art game engine, to play in the browser.",
             siteUrl,
         });
         console.log(`Generated the list and a page each for ${count} carts`);
