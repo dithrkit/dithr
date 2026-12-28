@@ -918,6 +918,7 @@ static void test_console_runs_editor_on_project(void)
     con = dtr_console_create_ex("test_console_editor/project/cart.json", &options);
     DTR_ASSERT_NOT_NULL(con);
     DTR_ASSERT(con->is_editor);
+    DTR_ASSERT(con->graphics->stand_in);
     // The editor's code, screen and timing: its screen may be larger than a game's
     DTR_ASSERT_EQ_INT(prv_con_eval_i32(con, "globalThis.__who"), 1);
     DTR_ASSERT_EQ_INT(con->fb_width, 960);

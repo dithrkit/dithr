@@ -16,6 +16,9 @@ open one. Update everyone who works on the project with
   these letters, but does not show them yet. `sys.limit("maxFontLetters")` gives the most there can be.
 - **`sys.locales()`** gives the languages the player's system or browser is set to, the preferred one
   first, as in `["fr-CA", "en-US"]`.
+- **The editor shows letters past ASCII.** Most accented letters, Greek and Cyrillic are readable in the
+  code, in every field and in names, where they were a `?` or a box. A character that takes more room
+  than one place in the code, such as `か`, is still a `?` there. In a game a letter still needs a font that has it.
 - **A guide to [games in more than one language](docs/localization.md)**, with a small game to copy.
 
 ### Changed

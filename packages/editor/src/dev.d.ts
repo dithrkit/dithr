@@ -162,6 +162,13 @@ declare const dev: {
      */
     builtInFont(size: DithrFontSize, family: DithrFontFamily): object | null;
     /**
+     * The shape that the editor's text shows for a character past ASCII, where dithr's own fonts
+     * have a box: its rows, with the leftmost pixel in bit 31. null for one that has none.
+     */
+    standIn(char: string): { width: number; rows: number[] } | null;
+    /** Whether text shows those shapes, as it does until false is given, or the box as in a game. */
+    standIns(on: boolean): void;
+    /**
      * Replace the map in a slot (the first) with the project file at path, in
      * the editor's map.json format. The cart gets the slots up to it that it
      * does not have, with no map in them. false, keeping the map, if a cart

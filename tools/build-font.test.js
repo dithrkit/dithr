@@ -7,8 +7,10 @@ const test = require("node:test");
 const {
     CARTRIDGE,
     HEADER,
+    STAND_IN,
     buildCartridgeFont,
     buildHeader,
+    buildStandIn,
     checkBold,
     checkFixed,
     checkGlyphs,
@@ -40,6 +42,17 @@ function glyph(code, bbx, rows, advance = 5) {
 test("src/font.h is what the BDF files give", () => {
     const header = fs.readFileSync(HEADER, "utf8").replace(/\r\n/g, "\n");
     assert.ok(header === buildHeader(), "run node tools/build-font.js");
+});
+
+test("src/font_stand_in.h is what the BDF files give, with its characters in order", () => {
+    const header = fs.readFileSync(STAND_IN, "utf8").replace(/\r\n/g, "\n");
+    assert.ok(header === buildStandIn(), "run node tools/build-font.js");
+
+    const [, table] = /CODES\[\w+\] = \{([^}]+)\}/.exec(header);
+    const codes = table.match(/0x\w+/g).map(Number);
+    assert.ok(codes.length > 1000);
+    assert.equal(codes[0], 0xa0);
+    assert.ok(codes.every((code, i) => i === 0 || code > codes[i - 1]));
 });
 
 test("the SDK's cartridge fonts are what the BDF files give", () => {

@@ -217,6 +217,11 @@ opens a second field for the new text, and the list shows what each line
 becomes before you change anything. A replacement is an edit like any other:
 undo takes it back, and SAVE ALL writes it.
 
+Most accented letters, Greek and Cyrillic show as they are, in the code and in the names
+you type, though dithr's own fonts do not have them: in a game they need
+[a font with those letters](localization.md#letters). A character that the editor
+has no shape for, such as `漢`, is a gray `?` in the code, and is saved as it is.
+
 Ctrl+G goes to a line, Ctrl+Home and Ctrl+End go to the start of the file and
 its end, and Ctrl+B hides the column at the left.
 
