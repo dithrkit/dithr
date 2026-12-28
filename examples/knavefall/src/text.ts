@@ -90,7 +90,6 @@ export function resultToCopy(day: number, end: string, marks: readonly Mark[]): 
 }
 
 export const text = {
-    title: 'Knavefall',
     go: 'NEW DUNGEON',
     classic: 'CLASSIC',
     daily: 'DAILY',

@@ -41,6 +41,8 @@ const FLOOR: Picture = [0, 168, 512, 288];
 /** The middle of the light on the floor. */
 const LIGHT_X = 256;
 const LIGHT_Y = 118;
+/** The name in letters of its own, with room for its last letters to fall. */
+const NAME: Picture = [620, 458, 260, 60];
 const ICON_X = 672;
 const ICON_Y = 168;
 const ICON = 24;
@@ -122,6 +124,10 @@ export function printGold(
     gfx.font('sm');
     printBold(`${gold}`, x, y, colour, 1);
     drawIcon(COIN, x - w - 7, y + 4);
+}
+
+export function drawName(midX: number, y: number): void {
+    draw(NAME, math.flr(midX - NAME[2] / 2), y);
 }
 
 export function drawFloor(midX: number, midY: number): void {

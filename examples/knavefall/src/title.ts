@@ -7,7 +7,18 @@ import { floorOf } from './letters';
 import { doneToday, standOf, today } from './game';
 import { layout, type Rect } from './layout';
 import { readOpen, record, type Mode } from './save';
-import { CARD_H, CARD_W, DIM, drawCard, drawFloor, drawShadow, GOLD, printAt, RAMP } from './sheet';
+import {
+    CARD_H,
+    CARD_W,
+    DIM,
+    drawCard,
+    drawFloor,
+    drawName,
+    drawShadow,
+    GOLD,
+    printAt,
+    RAMP,
+} from './sheet';
 import { text } from './text';
 
 export type Choice = Mode | 'rules' | 'stats' | 'settings' | 'credits';
@@ -18,7 +29,6 @@ const COURT = [
     cardOf(CLUBS, KING),
     cardOf(SPADES, ACE),
 ];
-const NAME_SCALE = 3;
 const GAP = 6;
 
 let time = 0;
@@ -27,16 +37,6 @@ let daily = { of: '', line: '', fresh: false };
 
 export function updateTitle(dt: number): void {
     time += dt;
-}
-
-function drawName(middle: number, y: number): void {
-    gfx.font('lg', 'mavee', 'bold');
-    const x = math.flr(middle - (gfx.textWidth(text.title) * NAME_SCALE) / 2);
-    const print = (by: number, colour: number): void =>
-        gfx.print(text.title, x, y + by, colour, NAME_SCALE);
-    for (let i = 5; i > 0; i--) print(i, i > 4 ? RAMP.ink[0] : RAMP.blood[1]);
-    print(0, RAMP.paper[4]);
-    gfx.font('sm');
 }
 
 function classicLine(): string {
