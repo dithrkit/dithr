@@ -981,6 +981,10 @@ static const char *const EXAMPLE_FILES[] = {
     "sfx.json",
     "music.json",
 };
+static const char *const EXAMPLE_FONTS[] = {
+    "fonts/lamp.json",
+    "fonts/lamp-large.json",
+};
 
 static bool prv_same_file(const char *path_a, const char *path_b)
 {
@@ -1014,9 +1018,15 @@ static dtr_console_t *prv_open_lamplighter(void)
         SDL_CopyFile(EDITOR_UI_EXAMPLE_DIR "/src/main.ts", EDITOR_UI_CART_DIR "/src/main.ts"));
     DTR_ASSERT(SDL_CopyFile(EDITOR_UI_EXAMPLE_DIR "/src/darkness.ts",
                             EDITOR_UI_CART_DIR "/src/darkness.ts"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/fonts"));
     for (idx = 0; idx < sizeof(EXAMPLE_FILES) / sizeof(EXAMPLE_FILES[0]); ++idx) {
         snprintf(from, sizeof(from), "%s/%s", EDITOR_UI_EXAMPLE_DIR, EXAMPLE_FILES[idx]);
         snprintf(to, sizeof(to), "%s/%s", EDITOR_UI_CART_DIR, EXAMPLE_FILES[idx]);
+        DTR_ASSERT(SDL_CopyFile(from, to));
+    }
+    for (idx = 0; idx < sizeof(EXAMPLE_FONTS) / sizeof(EXAMPLE_FONTS[0]); ++idx) {
+        snprintf(from, sizeof(from), "%s/%s", EDITOR_UI_EXAMPLE_DIR, EXAMPLE_FONTS[idx]);
+        snprintf(to, sizeof(to), "%s/%s", EDITOR_UI_CART_DIR, EXAMPLE_FONTS[idx]);
         DTR_ASSERT(SDL_CopyFile(from, to));
     }
     con = dtr_console_create_ex(EDITOR_UI_CART_DIR "/cart.json", &options);
@@ -1028,8 +1038,8 @@ static dtr_console_t *prv_open_lamplighter(void)
 }
 
 /*
- * Open examples/lamplighter in the editor: its sheet, flags, map, sound and
- * music load, every tab draws, and saving writes the same files back.
+ * Open examples/lamplighter in the editor: its sheet, flags, map, sound,
+ * music and fonts load, every tab draws, and saving writes the same files back.
  */
 static void test_opens_the_flagship_example(void)
 {
@@ -1078,6 +1088,21 @@ static void test_opens_the_flagship_example(void)
         if (!prv_same_file(from, to)) {
             fprintf(stderr, "  saved differently: %s\n", EXAMPLE_FILES[idx]);
         }
+        DTR_ASSERT(prv_same_file(from, to));
+    }
+
+    // Of the fonts it saves the one shown, so each in its turn
+    for (idx = 0; idx < sizeof(EXAMPLE_FONTS) / sizeof(EXAMPLE_FONTS[0]); ++idx) {
+        char code[128];
+
+        snprintf(from, sizeof(from), "%s/%s", EDITOR_UI_EXAMPLE_DIR, EXAMPLE_FONTS[idx]);
+        snprintf(to, sizeof(to), "%s/%s", EDITOR_UI_CART_DIR, EXAMPLE_FONTS[idx]);
+        (void)SDL_RemovePath(to);
+        snprintf(code,
+                 sizeof(code),
+                 "fontData.chooseFont('%s') && fontData.saveFontToDisk()",
+                 EXAMPLE_FONTS[idx]);
+        DTR_ASSERT_EQ_STR(prv_js(con, code), "true");
         DTR_ASSERT(prv_same_file(from, to));
     }
 

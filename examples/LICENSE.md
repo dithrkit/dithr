@@ -23,8 +23,8 @@ this table. Those are under the
 | Lamplighter | `sprites.hex`, `palette.hex`, `flags.hex`, `map.json`, `cover.png`, `icon.png`                                                                                                          | 0.18.0            |
 | Cinderdeep  | `sprites.hex`, `palette.hex`, `cover.png`, `icon.png`, `fonts/`                                                                                                                         | 0.18.0            |
 
-The `sfx.json` and `music.json` of Gravebell, Lamplighter and Cinderdeep are not in the table: they are
-under the MIT License.
+The `sfx.json` and `music.json` of Gravebell, Lamplighter and Cinderdeep, and Lamplighter's `fonts/`,
+are not in the table: they are under the MIT License.
 
 The pictures that this repository shows of the art in the table, those in `docs/ritekeeper/`,
 `docs/gravebell/art/`, `docs/keybreaker/`, `docs/lamplighter/`, `docs/cinderdeep/redraw/` and

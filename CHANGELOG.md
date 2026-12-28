@@ -25,6 +25,9 @@ open one. Update everyone who works on the project with
   code, in every field and in names, where they were a `?` or a box. A character that takes more room
   than one place in the code, such as `か`, is still a `?` there. In a game a letter still needs a font that has it.
 - **A guide to [games in more than one language](docs/localization.md)**, with a small game to copy.
+- **Lamplighter speaks five languages**: English, French, German, Spanish and Brazilian Portuguese. It
+  starts in the player's own, and Left and Right or a tap at the bottom right of the title screen change
+  it. It has two fonts, dithr's own letters with accents, which are MIT and may be copied into another game.
 
 ### Changed
 
