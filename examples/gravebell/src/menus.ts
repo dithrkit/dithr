@@ -7,6 +7,8 @@
 
 import * as uikit from '@dithrkit/sdk/uikit';
 import { onTouch } from './controls';
+import type { Grave } from './guide';
+import { GOODS, wrap } from './hud';
 import { player } from './player';
 import { hasSave } from './save';
 import {
@@ -44,6 +46,14 @@ const LABEL_W = 50;
 const KEYS_X = 86;
 const PAD_X = 162;
 
+/** The page of the ledger: its width, and how far in what each took and how its grave is stand. */
+const LEDGER_W = 300;
+const TOOK_X = 18;
+const GRAVE_X = 196;
+/** From one line of its last entry to the next, and from one of the three to the next. */
+const ENTRY_LINE = 12;
+const RISEN_LINE = 15;
+
 /** What was chosen on the title. */
 export type TitleChoice = 'continue' | 'new';
 /** What was chosen in the pause box. */
@@ -66,13 +76,29 @@ const TOUCH = [
     ['Pause', 'The bars at the top'],
 ];
 
+/** The three that rose, as the ledger has them, and what it says of each grave. */
+const RISEN = [
+    'The Werewolf, in the Barrow',
+    'Lord Mourne, in his manor',
+    'The Banshee, in the tower',
+];
+const GRAVES: Record<Grave, string> = {
+    open: 'still abroad',
+    held: 'ready to bury',
+    filled: 'at rest',
+};
+
 /** Whether the controls are tall, for a finger. */
 let tall = false;
 /** Whether OPTIONS is open on the title. */
 let options = false;
-/** Whether the pause box shows the controls, and whether it asks before it quits. */
+/** Whether the pause box shows the controls or the ledger, and whether it asks before it quits. */
 let showsKeys = false;
+let showsLedger = false;
 let quitting = false;
+/** What the ledger says: how each grave is, and what is to be done next. */
+let graves: Grave[] = [];
+let nextLines: string[] = [];
 
 /** Give the controls the game's colours, and its keys to walk with. */
 export function initMenus(): void {
@@ -93,9 +119,12 @@ export function initMenus(): void {
     uikit.navInput({ up: 'up', down: 'down', left: 'left', right: 'right' });
 }
 
-/** Open the pause box at its first page. */
-export function openPause(): void {
+/** Open the pause box at its first page, with what the ledger is to say. */
+export function openPause(gravesAre: Grave[], next: string): void {
+    graves = gravesAre;
+    nextLines = wrap(next, LEDGER_W - 24);
     showsKeys = false;
+    showsLedger = false;
     quitting = false;
 }
 
@@ -143,17 +172,22 @@ export function drawPauseMenu(): PauseChoice | null {
     if (showsKeys) {
         const { closed } = uikit.popup('keys', 'CONTROLS', 210, 116, drawKeys, { shade });
         if (closed) closeKeys();
+    } else if (showsLedger) {
+        const high = ledgerH();
+        const title = "THE KEEPER'S LEDGER";
+        if (uikit.popup('book', title, LEDGER_W, high, drawLedger, { shade }).closed) closeLedger();
     } else {
         const draw = (body: DithrRect): void => {
             const row = rows(body);
             if (uikit.button('resume', row(), 'RESUME').pressed) choice = 'resume';
+            if (uikit.button('ledger', row(), 'LEDGER').pressed) showsLedger = true;
             settings(row);
             if (uikit.button('controls', row(), 'CONTROLS').pressed) showsKeys = true;
             if (uikit.button('quit', row(), 'QUIT TO TITLE').pressed) quitting = true;
             if (tall) return;
             uikit.label(row(), 'Z choose   X back', { kind: 'dim', align: 'center' });
         };
-        const high = boxH(tall ? 5 : 6);
+        const high = boxH(tall ? 6 : 7);
         if (uikit.popup('pause', 'PAUSED', BOX_W, high, draw, { shade }).closed) choice = 'resume';
     }
     if (quitting) {
@@ -235,4 +269,38 @@ function drawKeys(body: DithrRect): void {
 function closeKeys(): void {
     showsKeys = false;
     uikit.setFocus('controls');
+}
+
+/** How tall the ledger is: its last entry may take a line or five. */
+function ledgerH(): number {
+    const { ctrl, inner } = uikit.size;
+    const lines = RISEN.length * RISEN_LINE + 8 + nextLines.length * ENTRY_LINE;
+    return uikit.titleH() + 5 + lines + 6 + ctrl + inner;
+}
+
+/** The keeper's ledger: the three that rose and how their graves are, and what is to be done next. */
+function drawLedger(body: DithrRect): void {
+    RISEN.forEach((risen, i) => {
+        const y = body.y + 4 + i * RISEN_LINE;
+        const rests = graves[i] === 'filled';
+        gfx.spr(GOODS[i], body.x, y - 3);
+        uikit.print(risen, body.x + TOOK_X, y, rests ? COL_GREY_BLUE : COL_PALE);
+        const colour = graves[i] === 'held' ? COL_AMBER : COL_GREY_BLUE;
+        uikit.print(GRAVES[graves[i]], body.x + GRAVE_X, y, colour);
+    });
+    const rule = body.y + 4 + RISEN.length * RISEN_LINE;
+    gfx.line(body.x, rule, body.x + body.w - 1, rule, COL_SLATE);
+    nextLines.forEach((line, i) => {
+        uikit.print(line, body.x, rule + 8 + i * ENTRY_LINE, COL_PALE);
+    });
+    const foot = body.y + body.h - uikit.size.ctrl;
+    if (uikit.button('back', { ...body, y: foot, h: uikit.size.ctrl }, 'BACK').pressed) {
+        closeLedger();
+    }
+}
+
+/** Go back from the ledger to the pause box, to the button that opened it. */
+function closeLedger(): void {
+    showsLedger = false;
+    uikit.setFocus('ledger');
 }
