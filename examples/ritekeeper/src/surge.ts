@@ -6,6 +6,7 @@ import { putOutBombs } from './bombs';
 import { forRing, shove } from './crowd';
 import { outlined, rise } from './effects';
 import { drawKeeperOver, keeper } from './keeper';
+import { text } from './lang';
 import { largeLetters, plainLetters } from './letters';
 import { run } from './run';
 import {
@@ -31,10 +32,10 @@ const PUSH_FAR = 220;
 
 /** The force, from where the keeper stood. `clock` is below 0 while there is none. */
 const surge = { x: 0, y: 0, clock: -1, why: 'level' as keyof typeof LOOKS };
-/** What it says, and its colours: the darkest, the middle one and the brightest. */
+/** Its colours: the darkest, the middle one and the brightest. */
 const LOOKS = {
-    level: { text: 'Level up', cols: [COL_TEAL, COL_CYAN, COL_RUNE_LIT] },
-    chest: { text: 'Treasure', cols: [COL_ORANGE, COL_FLAME, COL_CREAM] },
+    level: { cols: [COL_TEAL, COL_CYAN, COL_RUNE_LIT] },
+    chest: { cols: [COL_ORANGE, COL_FLAME, COL_CREAM] },
 };
 
 /** Whether there is an upgrade to choose. */
@@ -151,10 +152,10 @@ export function drawSurgeText(): void {
     const { clock } = surge;
     if (clock < 0 || clock >= LASTS) return;
 
-    const { text } = LOOKS[surge.why];
+    const word = surge.why === 'level' ? text.levelUp : text.treasure;
     largeLetters();
-    const left = math.flr(keeper.x - gfx.textWidth(text) / 2);
+    const left = math.flr(keeper.x - gfx.textWidth(word) / 2);
     const up = 8 * math.min(1, clock / 0.15);
-    outlined(text, left, math.flr(keeper.y - 50 - up), COL_CREAM);
+    outlined(word, left, math.flr(keeper.y - 50 - up), COL_CREAM);
     plainLetters();
 }

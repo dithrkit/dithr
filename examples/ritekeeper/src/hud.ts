@@ -2,7 +2,8 @@
 
 import { view } from './arena';
 import { outlined } from './effects';
-import { largeLetters, plainLetters, riteLetters } from './letters';
+import { text } from './lang';
+import { boldNumbers, largeLetters, noteLetters, plainLetters, riteLetters } from './letters';
 import { drawScroll, SCROLL_H, SCROLL_W, write } from './parchment';
 import { clockText, run } from './run';
 import type { Result } from './save';
@@ -25,7 +26,7 @@ import {
     PIECES,
     RUNES,
 } from './sheet';
-import { isGolden, levelOf, owned, SLOTS, UPGRADES, type UpgradeId } from './upgrades';
+import { isGolden, levelOf, mostOf, owned, SLOTS, UPGRADES, type UpgradeId } from './upgrades';
 
 export function drawHud(): void {
     const right = view.w - 1;
@@ -37,7 +38,7 @@ export function drawHud(): void {
         gfx.rectfill(1, 1, full, 2, COL_CYAN);
         gfx.rectfill(full, 1, full, 5, COL_RUNE_LIT);
     }
-    const level = `LV ${run.level}`;
+    const level = `${text.lv} ${run.level}`;
     outlined(level, view.w - 4 - gfx.textWidth(level), 10, COL_RUNE_LIT);
     centred(clockText(run.time), 11, COL_CREAM, 2);
     drawSlots(5, 11, true);
@@ -69,12 +70,12 @@ export function drawBossBar(health: number): void {
 /** Say who comes, while it does. */
 export function drawBossName(): void {
     largeLetters();
-    const name = 'The Stag Wakes';
+    const name = text.stagWakes;
     // Below the slots in a window where it would run into them
     const y = (view.w - gfx.textWidth(name)) / 2 > SLOTS_END.x ? 40 : SLOTS_END.y;
     centred(name, y, COL_CREAM);
     riteLetters();
-    centred('It holds the seal open', y + 25, COL_VIOLET);
+    centred(text.holdsOpen, y + 25, COL_VIOLET);
     plainLetters();
 }
 
@@ -109,7 +110,7 @@ function drawSlots(left: number, top: number, room: boolean): void {
             gfx.line(x + 1, y + 1, x + SLOT_W - 2, y + 1, COL_STONE_DARK);
             gfx.spr(UPGRADES[id].icon, x + 1, y + 1);
             if (isGolden(id)) gfx.rect(x, y, x + SLOT_W - 1, y + SLOT_W - 1, COL_FLAME);
-            drawPips(x + 2, y + SLOT_W, levelOf(id), UPGRADES[id].gives.length);
+            drawPips(x + 2, y + SLOT_W, levelOf(id), mostOf(id));
         }
     }
 }
@@ -178,29 +179,29 @@ export function drawEnd(
     const mid = math.flr(paper.x + paper.w / 2);
     largeLetters();
     const col = won ? COL_MOSS : COL_EMBER;
-    write(won ? 'The Seal Is Shut' : 'The Light Is Out', mid, paper.y + 4, col);
+    write(won ? text.won : text.lost, mid, paper.y + 4, col);
     drawRuneRow(mid, paper.y + 30, lit, col);
 
     const facts = [
-        ['Time', clockText(run.time)],
-        ['Level', String(run.level)],
-        ['Banished', String(run.kills)],
-        [isNew ? 'New best' : 'Best', best ? clockText(best.time) : '-'],
+        [text.time, clockText(run.time)],
+        [text.level, String(run.level)],
+        [text.banished, String(run.kills)],
+        [isNew ? text.newBest : text.best, best ? clockText(best.time) : '-'],
     ];
     facts.forEach(([name, value], i) => {
         const at = mid + (i - 1.5) * 56;
-        gfx.font('sm', 'mavee');
+        noteLetters();
         const isBest = i === facts.length - 1;
         write(name, at, paper.y + 40, isBest && isNew ? COL_SHADE : COL_INK);
-        gfx.font('md', 'mavee', 'bold');
+        boldNumbers();
         write(value, at, paper.y + 49, isBest && best?.won ? COL_SHADE : COL_INK);
     });
-    gfx.font();
+    plainLetters();
     const most = math.max(mine(true).length, mine(false).length);
     drawSlots(mid - math.flr((most * SLOT_STEP - 2) / 2), paper.y + 69, false);
     return again ? { x: mid - 92, y: paper.y + 122, w: 184, h: 16 } : undefined;
 }
 
-export function centred(text: string, y: number, col: number, scale = 1): void {
-    outlined(text, math.flr((view.w - gfx.textWidth(text) * scale) / 2), y, col, scale);
+export function centred(line: string, y: number, col: number, scale = 1): void {
+    outlined(line, math.flr((view.w - gfx.textWidth(line) * scale) / 2), y, col, scale);
 }

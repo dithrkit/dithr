@@ -1,8 +1,10 @@
 // The upgrades: what each level of them gives, which the keeper has, and which are offered.
 //
-// The weapons read their own level here, and all of them what the charms add.
+// The weapons read their own level here, and all of them what the charms add. What the cards say is in
+// src/text.
 
 import { heal } from './keeper';
+import { text } from './lang';
 import {
     ICON_BELL,
     ICON_BOOTS,
@@ -34,15 +36,14 @@ export type UpgradeId =
     | 'lodestone';
 
 interface Upgrade {
-    name: string;
     icon: number;
     /** A weapon, or else a charm. */
     weapon: boolean;
-    /** What each level gives, as its card says it. */
-    gives: string[];
-    /** What a weapon does when it is golden, which is one level more. */
-    golden?: string;
 }
+
+/** How many levels a weapon has, without the golden one, and how many a charm. */
+const WEAPON_LEVELS = 5;
+const CHARM_LEVELS = 3;
 
 /** What each level of a charm adds: a share, but for the heartwood, which adds health. */
 const FLINT = 0.15;
@@ -56,120 +57,18 @@ const BLESSING = 0.1;
 const BLESSING_HEALS = 40;
 
 export const UPGRADES: Record<UpgradeId, Upgrade> = {
-    lantern: {
-        name: 'Lantern',
-        icon: ICON_LANTERN,
-        weapon: true,
-        gives: [
-            'Swings to the front and back',
-            'Swings a fifth wider',
-            'Hits much harder',
-            'Swings as wide behind you as in front',
-            'Swings faster and hits harder',
-        ],
-        golden: 'Swings all round you, wider and harder',
-    },
-    embers: {
-        name: 'Embers',
-        icon: ICON_EMBERS,
-        weapon: true,
-        gives: [
-            'A spark flies at the nearest monster',
-            'One more spark',
-            'Sparks hit harder',
-            'Sparks fly through a monster and hit the next',
-            'Two more sparks',
-        ],
-        golden: 'Eight sparks, each through three monsters',
-    },
-    wisps: {
-        name: 'Wisps',
-        icon: ICON_WISPS,
-        weapon: true,
-        gives: [
-            'Two lights circle you and burn what they touch',
-            'One more wisp',
-            'Wisps burn harder',
-            'Wisps circle wider and faster',
-            'Two more wisps',
-        ],
-        golden: 'Nine wisps that burn twice as hard',
-    },
-    thorns: {
-        name: 'Thorns',
-        icon: ICON_THORNS,
-        weapon: true,
-        gives: [
-            'Spikes break out of the ground at the nearest monster',
-            'The line of spikes is longer',
-            'Spikes hit much harder',
-            'One more line, the other way',
-            'Three lines fan out at the monster',
-        ],
-        golden: 'Spikes break out all round you',
-    },
-    bell: {
-        name: 'Bell',
-        icon: ICON_BELL,
-        weapon: true,
-        gives: [
-            'A ring of sound pushes monsters back',
-            'The ring spreads further',
-            'The ring hits twice as hard',
-            'The bell rings more often',
-            'It rings twice in a row',
-        ],
-        golden: 'Rings three times, much further and harder',
-    },
-    oil: {
-        name: 'Oil',
-        icon: ICON_OIL,
-        weapon: true,
-        gives: [
-            'A thrown flask leaves a burning pool',
-            'The pools are larger',
-            'The pools burn hotter',
-            'One more flask',
-            'The pools burn much longer',
-        ],
-        golden: 'Three flasks, and pools of a great fire',
-    },
-    flint: {
-        name: 'Flint',
-        icon: ICON_FLINT,
-        weapon: false,
-        gives: Array<string>(3).fill('All weapons do 15% more damage'),
-    },
-    wick: {
-        name: 'Wick',
-        icon: ICON_WICK,
-        weapon: false,
-        gives: Array<string>(3).fill('All weapons strike 10% more often'),
-    },
-    lens: {
-        name: 'Lens',
-        icon: ICON_LENS,
-        weapon: false,
-        gives: Array<string>(3).fill('All weapons reach 15% further'),
-    },
-    boots: {
-        name: 'Boots',
-        icon: ICON_BOOTS,
-        weapon: false,
-        gives: Array<string>(3).fill('You walk 8% faster'),
-    },
-    heartwood: {
-        name: 'Heartwood',
-        icon: ICON_HEARTWOOD,
-        weapon: false,
-        gives: Array<string>(3).fill('20 more health, and heals 20'),
-    },
-    lodestone: {
-        name: 'Lodestone',
-        icon: ICON_LODESTONE,
-        weapon: false,
-        gives: Array<string>(3).fill('Orbs fly to you from 40% further'),
-    },
+    lantern: { icon: ICON_LANTERN, weapon: true },
+    embers: { icon: ICON_EMBERS, weapon: true },
+    wisps: { icon: ICON_WISPS, weapon: true },
+    thorns: { icon: ICON_THORNS, weapon: true },
+    bell: { icon: ICON_BELL, weapon: true },
+    oil: { icon: ICON_OIL, weapon: true },
+    flint: { icon: ICON_FLINT, weapon: false },
+    wick: { icon: ICON_WICK, weapon: false },
+    lens: { icon: ICON_LENS, weapon: false },
+    boots: { icon: ICON_BOOTS, weapon: false },
+    heartwood: { icon: ICON_HEARTWOOD, weapon: false },
+    lodestone: { icon: ICON_LODESTONE, weapon: false },
 };
 const ALL = Object.keys(UPGRADES) as UpgradeId[];
 
@@ -198,9 +97,14 @@ export function levelOf(id: UpgradeId): number {
     return levels[id] ?? 0;
 }
 
+/** The most levels of an upgrade. A golden weapon has one more. */
+export function mostOf(id: UpgradeId): number {
+    return UPGRADES[id].weapon ? WEAPON_LEVELS : CHARM_LEVELS;
+}
+
 /** Whether a weapon is golden. */
 export function isGolden(id: UpgradeId): boolean {
-    return levelOf(id) > UPGRADES[id].gives.length;
+    return levelOf(id) > mostOf(id);
 }
 
 /**
@@ -255,8 +159,8 @@ function drawGolden(): Offer[] {
 }
 
 function canTake(id: UpgradeId): boolean {
-    const { weapon, gives } = UPGRADES[id];
-    if (levelOf(id) > 0) return levelOf(id) < gives.length;
+    const { weapon } = UPGRADES[id];
+    if (levelOf(id) > 0) return levelOf(id) < mostOf(id);
     return owned.filter((mine) => UPGRADES[mine].weapon === weapon).length < SLOTS;
 }
 
@@ -266,21 +170,24 @@ export function describe(offer: Offer): {
     icon: number;
     level: number;
     most: number;
-    text: string;
+    gives: string;
     golden: boolean;
 } {
     const none = { icon: ICON_HEAL, level: 0, most: 0 };
     if (offer === 'heal') {
-        return { ...none, name: 'Rest', text: `Heals ${HEALS} health`, golden: false };
+        return { ...none, name: text.rest, gives: text.heals(HEALS), golden: false };
     }
     if (offer === 'blessing') {
-        const text = `All weapons do 10% more damage, and heals ${BLESSING_HEALS}`;
-        return { ...none, name: 'Blessing', text, golden: true };
+        const gives = text.blesses(BLESSING_HEALS);
+        return { ...none, name: text.blessing, gives, golden: true };
     }
-    const { name, icon, gives, golden } = UPGRADES[offer];
+    const card = text.cards[offer];
     const level = levelOf(offer) + 1;
-    const most = gives.length;
-    return { name, icon, level, most, text: gives[level - 1] ?? golden, golden: level > most };
+    const most = mostOf(offer);
+    const golden = level > most;
+    // A charm gives the same at each level
+    const gives = 'golden' in card ? (golden ? card.golden : card.gives[level - 1]) : card.gives;
+    return { name: card.name, icon: UPGRADES[offer].icon, level, most, gives, golden };
 }
 
 /** How much more often weapons strike, and how much further they reach. */

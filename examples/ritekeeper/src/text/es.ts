@@ -1,0 +1,141 @@
+import { en } from './en';
+
+export const es: typeof en = {
+    language: 'Español',
+
+    // The title, the pause and the settings
+    play: 'Jugar',
+    settings: 'Ajustes',
+    quit: 'Salir',
+    paused: 'En pausa',
+    resume: 'Continuar',
+    menu: 'Menú',
+    sounds: 'Sonido',
+    music: 'Música',
+    shaking: 'Temblor',
+    numbers: 'Daño',
+    fullScreen: 'Pantalla completa',
+    keys: 'Teclas',
+    back: 'Atrás',
+    ways: {
+        up: 'Arriba',
+        left: 'Izq.',
+        down: 'Abajo',
+        right: 'Der.',
+    },
+    askKey: 'Pulsa una tecla, o Esc para dejar la que hay.',
+    keyTaken: 'Esa tecla ya tiene otro uso. Pulsa otra, o Esc.',
+    alwaysWork: 'Las flechas y el mando siempre funcionan.',
+    leaveTitle: '¿Dejar el rito?',
+    leaveSays: 'Un rito no se guarda. Si te vas ahora, este se acaba.',
+    stay: 'Seguir',
+    leave: 'Dejarlo',
+
+    // The fight
+    walkKeys: 'Flechas, WASD o stick para caminar.',
+    walkTouch: 'Arrastra un dedo para caminar.',
+    byItself: 'El farol se balancea solo.',
+    lv: 'NV',
+    levelUp: 'Subes de nivel',
+    treasure: 'Tesoro',
+    stagWakes: 'El Ciervo despierta',
+    holdsOpen: 'Mantiene abierto el sello',
+
+    // The end of a run
+    won: 'El sello se cerró',
+    lost: 'La luz se apagó',
+    againWon: 'Otra vez',
+    againLost: 'Reintentar',
+    time: 'Tiempo',
+    level: 'Nivel',
+    banished: 'Vencidos',
+    best: 'Récord',
+    newBest: '¡Récord!',
+
+    // The cards. What a level gives has three short lines on them
+    chooseOne: 'Elige una mejora',
+    levelIs: (level) => `Nivel ${level}`,
+    isNew: 'Nuevo',
+    isGolden: 'De oro',
+    rest: 'Descanso',
+    heals: (health) => `Cura ${health} de salud`,
+    blessing: 'Bendición',
+    blesses: (health) => `Todas las armas: 10\u00a0% más de daño. Cura ${health}`,
+    cards: {
+        lantern: {
+            name: 'Farol',
+            gives: [
+                'Golpea delante y detrás de ti',
+                'Su arco es un quinto más ancho',
+                'Golpea mucho más fuerte',
+                'Golpea tan ancho detrás como delante',
+                'Más rápido y más fuerte',
+            ],
+            golden: 'Golpea todo a tu alrededor, más lejos y más fuerte',
+        },
+        embers: {
+            name: 'Ascuas',
+            gives: [
+                'Una chispa vuela al monstruo más cercano',
+                'Una chispa más',
+                'Las chispas golpean más fuerte',
+                'Atraviesan un monstruo y dan al siguiente',
+                'Dos chispas más',
+            ],
+            golden: 'Ocho chispas que atraviesan tres monstruos',
+        },
+        wisps: {
+            name: 'Fuegos fatuos',
+            gives: [
+                'Dos luces te rodean y queman lo que tocan',
+                'Un fuego más',
+                'Los fuegos queman más',
+                'Giran más lejos y más rápido',
+                'Dos fuegos más',
+            ],
+            golden: 'Nueve fuegos que queman el doble',
+        },
+        thorns: {
+            name: 'Espinas',
+            gives: [
+                'Brotan púas hacia el monstruo más cercano',
+                'La línea de púas es más larga',
+                'Las púas golpean mucho más fuerte',
+                'Una línea más, hacia el otro lado',
+                'Tres líneas en abanico hacia el monstruo',
+            ],
+            golden: 'Brotan púas a todo tu alrededor',
+        },
+        bell: {
+            name: 'Campana',
+            gives: [
+                'Una onda de sonido empuja a los monstruos',
+                'La onda llega más lejos',
+                'La onda golpea el doble de fuerte',
+                'La campana suena más a menudo',
+                'Suena dos veces seguidas',
+            ],
+            golden: 'Suena tres veces, mucho más lejos y más fuerte',
+        },
+        oil: {
+            name: 'Aceite',
+            gives: [
+                'Un frasco lanzado deja un charco de fuego',
+                'Los charcos son más grandes',
+                'Los charcos queman más',
+                'Un frasco más',
+                'Los charcos arden mucho más tiempo',
+            ],
+            golden: 'Tres frascos, y grandes charcos de fuego',
+        },
+        flint: { name: 'Pedernal', gives: 'Todas las armas hacen un 15\u00a0% más de daño' },
+        wick: { name: 'Mecha', gives: 'Todas las armas golpean un 10\u00a0% más a menudo' },
+        lens: { name: 'Lente', gives: 'Todas las armas llegan un 15\u00a0% más lejos' },
+        boots: { name: 'Botas', gives: 'Caminas un 8\u00a0% más rápido' },
+        heartwood: { name: 'Duramen', gives: '20 más de salud, y cura 20' },
+        lodestone: {
+            name: 'Piedra imán',
+            gives: 'Los orbes vuelan a ti desde un 40\u00a0% más lejos',
+        },
+    },
+};
