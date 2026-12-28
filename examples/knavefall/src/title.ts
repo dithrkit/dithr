@@ -3,6 +3,7 @@
 import * as uikit from '@dithrkit/sdk/uikit';
 
 import { ACE, cardOf, CLUBS, JACK, KING, QUEEN, SPADES } from './cards';
+import { floorOf } from './letters';
 import { doneToday, standOf, today } from './game';
 import { layout, type Rect } from './layout';
 import { readOpen, record, type Mode } from './save';
@@ -44,6 +45,13 @@ function classicLine(): string {
     return played ? text.wonOf(won, played) : text.classicNew;
 }
 
+function descentLine(): string {
+    const { played, won } = record.descent;
+    const open = readOpen('descent');
+    if (open) return text.descentOpen(floorOf(open.done));
+    return played ? text.wonOf(won, played) : text.descentNew;
+}
+
 function updateDaily(): void {
     const day = today();
     const done = doneToday();
@@ -65,7 +73,7 @@ function updateDaily(): void {
 export function drawTitle(): Choice | undefined {
     const middle = math.flr(layout.w / 2);
     const { upright } = layout;
-    const top = math.flr((layout.h - (upright ? 360 : 270)) / 2);
+    const top = math.flr((layout.h - (upright ? 390 : 270)) / 2);
     gfx.cls(RAMP.stone[0]);
     drawFloor(middle, top + 90);
     const step = upright ? 50 : 64;
@@ -87,13 +95,15 @@ export function drawTitle(): Choice | undefined {
     const ways: [Mode, string, string][] = [
         ['classic', text.classic, classicLine()],
         ['daily', text.daily, daily.line],
+        ['descent', text.descent, descentLine()],
     ];
-    const wayW = 150;
-    const wayTop = top + (upright ? 192 : 172);
+    const wayW = upright ? 150 : 108;
+    const wayTop = top + (upright ? 186 : 172);
+    const waysLeft = middle - (ways.length * (wayW + GAP) - GAP) / 2;
     ways.forEach(([id, label, line], i) => {
-        const x = upright ? middle - wayW / 2 : middle - wayW - GAP / 2 + i * (wayW + GAP);
-        const y = wayTop + (upright ? i * 44 : 0);
-        press(id, { x, y, w: wayW, h: 22 }, label, id === 'classic' || daily.fresh);
+        const x = upright ? middle - wayW / 2 : waysLeft + i * (wayW + GAP);
+        const y = wayTop + (upright ? i * 42 : 0);
+        press(id, { x, y, w: wayW, h: 22 }, label, id !== 'daily' || daily.fresh);
         printAt(line, x + wayW / 2, y + 26, id === 'daily' && daily.fresh ? GOLD : DIM, 0.5);
     });
 
@@ -108,7 +118,7 @@ export function drawTitle(): Choice | undefined {
     const left = middle - (across * (w + GAP) - GAP) / 2;
     others.forEach(([id, label], i) => {
         const x = left + (i % across) * (w + GAP);
-        const y = wayTop + (upright ? 98 : 54) + math.flr(i / across) * 26;
+        const y = wayTop + (upright ? 134 : 54) + math.flr(i / across) * 26;
         press(id, { x, y, w, h: 20 }, label);
     });
     return chosen;

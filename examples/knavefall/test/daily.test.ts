@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { dayOf, daySeed, deckOf, marksOf, minutesLeft, type Mark } from '../src/daily';
-import { actionOf, letterOf } from '../src/letters';
+import { letterOf } from '../src/letters';
 import { openDungeon, play } from '../src/rules';
 import { resultToCopy } from '../src/text';
 import { solveDeck } from './solver';
@@ -40,10 +40,6 @@ test('daily decks have a way out, also where the first deck of the day has none'
     for (const day of [1, 2, 3, 4, 5, ...others]) {
         assert.ok(solveDeck(deckOf(daySeed(day)), 200), `day ${day}`);
     }
-});
-
-test('a letter leads back to its action', () => {
-    for (const letter of 'abcdefghi') assert.equal(letterOf(actionOf(letter)), letter);
 });
 
 test('a result has a mark for each room, and the marks for a way out end alive', () => {

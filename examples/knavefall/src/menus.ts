@@ -4,9 +4,10 @@
 import * as uikit from '@dithrkit/sdk/uikit';
 
 import { marksOf, minutesLeft, type Mark } from './daily';
+import { BOUNTIES, FLOOR_COUNT, type Descent } from './descent';
 import { game, today } from './game';
 import { layout } from './layout';
-import { dailyStreak, record, settings, keepSettings, VOLUME_MOST } from './save';
+import { dailyStreak, record, settings, keepSettings, VOLUME_MOST, type Tally } from './save';
 import { DIM, GOLD, INK, printAt, printBold, RAMP, slab, TEXT } from './sheet';
 import { play, setVolumes } from './sound';
 import { monsterOf, nameOf, resultToCopy, text } from './text';
@@ -136,20 +137,33 @@ function copyResult(): void {
     play('take');
 }
 
-/** The end of a dungeon. Gives back where to go from there. */
-export function drawEnd(): 'again' | 'title' | undefined {
+/** The end of a dungeon, or of a floor. Gives back where to go from there. */
+export function drawEnd(): 'again' | 'title' | 'market' | undefined {
+    if (game.inMarket && game.run) return drawFloorDone(game.run);
     let chosen: 'again' | 'title' | undefined;
-    const won = game.state.over === 'won';
-    const daily = game.mode === 'daily';
+    const { mode, run, score, state } = game;
+    const won = state.over === 'won';
+    const daily = mode === 'daily';
     const box = uikit.popup('end', won ? text.won : text.died, 226, daily ? 160 : 132, (body) => {
         const middle = body.x + body.w / 2;
-        const line = won ? text.wonLine : text.diedLine(nameOf(game.lastCard));
-        printAt(line, middle, body.y + 2, DIM, 0.5);
-        gfx.font('xl', 'mavee', 'bold');
-        printAt(`${game.score}`, middle, body.y + 18, won ? GOLD : RAMP.blood[3], 0.5);
-        gfx.font('sm');
+        const out = run ? text.descentWon : text.wonLine;
+        printAt(won ? out : text.diedLine(nameOf(game.lastCard)), middle, body.y + 2, DIM, 0.5);
+        if (run && !won) {
+            // How deep it went says more than a number
+            const line = text.diedOn(run.floor + 1, FLOOR_COUNT);
+            gfx.font('lg', 'mavee', 'bold');
+            printAt(line, middle, body.y + 22, RAMP.blood[3], 0.5);
+            gfx.font('sm');
+        } else {
+            gfx.font('xl', 'mavee', 'bold');
+            printAt(`${score}`, middle, body.y + 18, won ? GOLD : RAMP.blood[3], 0.5);
+            gfx.font('sm');
+        }
         const [below, colour] = belowScore(won);
         printAt(below, middle, body.y + 46, colour, 0.5);
+        if (run && won) {
+            printAt(text.descentScore(run.health, run.gold), middle, body.y + 60, DIM, 0.5);
+        }
         if (daily) {
             drawMarks(marksOf(game.seed, game.done), middle, body.y + 64);
             const left = minutesLeft(new Date());
@@ -171,6 +185,21 @@ export function drawEnd(): 'again' | 'title' | undefined {
     return box.closed ? 'title' : chosen;
 }
 
+/** Between the last card of a floor and the market below it. */
+function drawFloorDone(run: Descent): 'market' | undefined {
+    let on = false;
+    const box = uikit.popup('floor', text.floorDone(run.floor), 226, 104, (body) => {
+        const middle = body.x + body.w / 2;
+        printAt(text.floorLine(run.health), middle, body.y + 6, TEXT, 0.5);
+        printAt(text.goldLine(run.gold), middle, body.y + 20, GOLD, 0.5);
+        const paid = game.state.law.dangers.reduce((sum, danger) => sum + BOUNTIES[danger], 0);
+        if (paid) printAt(text.doorPaid(paid), middle, body.y + 34, DIM, 0.5);
+        const row = { ...body, y: body.y + body.h - 24, h: 22 };
+        if (uikit.button('to-market', row, text.toMarket, { kind: 'accent' }).pressed) on = true;
+    });
+    return on || box.closed ? 'market' : undefined;
+}
+
 /** The line below the score, with its colour. */
 function belowScore(won: boolean): [string, number] {
     const tally = record[game.mode];
@@ -178,6 +207,7 @@ function belowScore(won: boolean): [string, number] {
     const row = won && streak > 1 ? `    ${text.streak(streak)}` : '';
     // A first dungeon that is lost is the best one too, but nothing to cheer about
     if (tally.played === 1 && !won) return ['', DIM];
+    if (game.mode === 'descent' && tally.best === undefined) return ['', DIM];
     if (game.isBest) return [text.newBest + row, GOLD];
     return [`${text.best}: ${tally.best ?? 0}${row}`, DIM];
 }
@@ -187,25 +217,23 @@ const STAT_H = 14;
 /** What all dungeons so far came to. Gives back whether the player is done with it. */
 export function drawStats(): boolean {
     let done = false;
-    const box = uikit.popup('stats', text.stats, 240, 178, (body) => {
-        const { classic, daily, slain, fellTo } = record;
-        const [first, second] = [body.x + 164, body.x + body.w - 8];
-        printAt(text.classic, first, body.y + 2, DIM, 1);
-        printAt(text.daily, second, body.y + 2, DIM, 1);
-        const rows: [string, number | undefined, number | undefined][] = [
-            [text.played, classic.played, daily.played],
-            [text.wonCount, classic.won, daily.won],
-            [text.streakNow, classic.streak, dailyStreak(today())],
-            [text.longest, classic.longest, daily.longest],
-            [text.bestScore, classic.best, daily.best],
+    const box = uikit.popup('stats', text.stats, 254, 178, (body) => {
+        const { classic, daily, descent, slain, fellTo } = record;
+        const columns: [string, Tally, number][] = [
+            [text.classic, classic, classic.streak],
+            [text.daily, daily, dailyStreak(today())],
+            [text.descent, descent, descent.streak],
         ];
-        rows.forEach(([label, one, other], i) => {
-            const y = body.y + 18 + i * STAT_H;
-            printAt(label, body.x + 2, y, TEXT);
-            printBold(`${one ?? '-'}`, first, y, GOLD, 1);
-            printBold(`${other ?? '-'}`, second, y, GOLD, 1);
+        const labels = [text.played, text.wonCount, text.streakNow, text.longest, text.bestScore];
+        const top = body.y + 18;
+        labels.forEach((label, i) => printAt(label, body.x + 2, top + i * STAT_H, TEXT));
+        columns.forEach(([name, tally, streak], i) => {
+            const x = body.x + body.w - 4 - (columns.length - 1 - i) * 52;
+            printAt(name, x, body.y + 2, DIM, 1);
+            const numbers = [tally.played, tally.won, streak, tally.longest, tally.best ?? '-'];
+            numbers.forEach((n, row) => printBold(`${n}`, x, top + row * STAT_H, GOLD, 1));
         });
-        const y = body.y + 24 + rows.length * STAT_H;
+        const y = body.y + 24 + labels.length * STAT_H;
         printAt(text.slain(slain), body.x + 2, y, DIM);
         const most = fellTo.reduce((a, b) => math.max(a, b), 0);
         if (most) {
@@ -218,8 +246,11 @@ export function drawStats(): boolean {
     return done || box.closed;
 }
 
-/** A page to read, a paragraph for each line. Gives back whether the player is done with it. */
-function drawPage(id: string, title: string, lines: string[], button: string): boolean {
+/** What the player did with a page: went on by its button, or closed it. */
+type Read = 'on' | 'closed' | undefined;
+
+/** A page to read, a paragraph for each line. */
+function drawPage(id: string, title: string, lines: string[], button: string): Read {
     let done = false;
     const w = math.min(layout.w - 16, 424);
     const inside = w - 24;
@@ -234,11 +265,14 @@ function drawPage(id: string, title: string, lines: string[], button: string): b
         const row = { x: body.x + body.w / 2 - 50, y: body.y + body.h - 22, w: 100, h: 22 };
         if (uikit.button(`${id}-done`, row, button, { kind: 'accent' }).pressed) done = true;
     });
-    return done || box.closed;
+    return done ? 'on' : box.closed ? 'closed' : undefined;
 }
 
-export const drawRules = (button: string): boolean =>
+export const drawRules = (button: string): Read =>
     drawPage('rules', text.howTo, text.rules, button);
 
-export const drawCredits = (): boolean =>
+export const drawDescentRules = (button: string): Read =>
+    drawPage('descent-rules', text.howDescent, text.descentRules, button);
+
+export const drawCredits = (): Read =>
     drawPage('credits-page', text.credits, text.creditLines, text.back);

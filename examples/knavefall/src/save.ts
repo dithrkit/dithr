@@ -9,7 +9,7 @@ const MOST = 1e6;
 export const settings = { sound: VOLUME_MOST, music: 4, shake: true };
 
 /** The kinds of dungeons. Each has a record and an open dungeon of its own. */
-export type Mode = 'classic' | 'daily';
+export type Mode = 'classic' | 'daily' | 'descent';
 
 export interface Tally {
     played: number;
@@ -35,6 +35,7 @@ const newTally = (): Tally => ({
 export const record = {
     classic: newTally(),
     daily: newTally(),
+    descent: newTally(),
     /** How many monsters fell, and how often each value of them was the end, from 2 on. */
     slain: 0,
     fellTo: Array<number>(VALUES).fill(0),
@@ -60,6 +61,7 @@ export function readAll(): void {
     const kept = readObject('record');
     record.classic = tallyFrom(kept.classic);
     record.daily = tallyFrom(kept.daily);
+    record.descent = tallyFrom(kept.descent);
     record.slain = whole(kept.slain, 0, MOST, 0);
     const fellTo = Array.isArray(kept.fellTo) ? (kept.fellTo as unknown[]) : [];
     record.fellTo = record.fellTo.map((_, i) => whole(fellTo[i], 0, MOST, 0));
@@ -85,7 +87,7 @@ export function keepSettings(): void {
 /** How a dungeon ended. */
 export interface End {
     won: boolean;
-    /** There is none for a dungeon that was given up. */
+    /** There is none for a dungeon that was given up, or a descent that was lost. */
     score?: number;
     slain: number;
     /** The value of the monster that was too much. */
@@ -120,7 +122,7 @@ export const dailyStreak = (today: number): number =>
     record.daily.day >= today - 1 ? record.daily.streak : 0;
 
 /** The open dungeon is kept as its number, a seed or a day, and its letters (see letters.ts). */
-const SLOTS = { classic: 'open', daily: 'day' };
+const SLOTS = { classic: 'open', daily: 'day', descent: 'descent' };
 
 export function keepOpen(mode: Mode, number: number, done: string): void {
     cart.save(SLOTS[mode], `${number} ${done}`);

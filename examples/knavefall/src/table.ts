@@ -1,6 +1,6 @@
 // The table: the room, what the player points at, and what each way through a card would cost.
 
-import { isPotion, isWeapon } from './cards';
+import { ACE, isPotion, isWeapon, JACK, KING, QUEEN, valueOf } from './cards';
 import { act, canUndo, game, undo } from './game';
 import { isIn, layout, updateLayout, type Rect } from './layout';
 import {
@@ -17,9 +17,13 @@ import {
     updateMotion,
 } from './motion';
 import {
+    drawDescent,
     drawPanel,
+    drawRelicTip,
     drawSides,
+    goldPlace,
     heartPlace,
+    relicPlace,
     risePlace,
     showState,
     stripPlace,
@@ -28,6 +32,7 @@ import {
 import {
     canAvoid,
     canStrike,
+    hasTrait,
     healthMost,
     strength,
     woundOf,
@@ -53,7 +58,7 @@ import {
     slab,
     TEXT,
 } from './sheet';
-import { play } from './sound';
+import { play, type Sound } from './sound';
 import { nameOf, text } from './text';
 
 /** How far the card that is pointed at rises. */
@@ -94,6 +99,8 @@ function waysFor(state: State, place: number): Way[] {
         const colour = by ? RAMP.blood[3] : DIM;
         return [{ armed: false, label, effect: `+${by}`, colour, open: true }];
     }
+    const stays = costOfLeaving(state, card);
+    const more = stays ? [stays] : [];
     const fight = (armed: boolean): Way => {
         const wound = woundOf(state, place, armed);
         const effect = wound >= state.health ? text.deadly : wound ? `-${wound}` : '0';
@@ -101,10 +108,23 @@ function waysFor(state: State, place: number): Way[] {
         const colour = wound ? RAMP.blood[armed ? 3 : 2] : RAMP.moss[2];
         return { armed, label, effect, colour, open: true };
     };
-    if (!state.weapon) return [fight(false)];
-    if (canStrike(state, place)) return [fight(true), fight(false)];
+    if (!state.weapon) return [fight(false), ...more];
+    if (canStrike(state, place)) return [fight(true), fight(false), ...more];
     const label = text.dull;
-    return [fight(false), { armed: true, label, effect: '', colour: DIM, open: false }];
+    return [fight(false), { armed: true, label, effect: '', colour: DIM, open: false }, ...more];
+}
+
+/** What the court of a descent does when a card is the one that is left for the next room. */
+function costOfLeaving(state: State, card: number): Way | undefined {
+    if (!hasTrait(state, card, valueOf(card))) return undefined;
+    const effects: Record<number, string> = {
+        [JACK]: text.steals,
+        [QUEEN]: text.grows,
+        [KING]: text.bars,
+        [ACE]: text.reaps,
+    };
+    const effect = effects[valueOf(card)];
+    return { armed: false, label: text.ifLeft, effect, colour: GOLD, open: false };
 }
 
 const healOf = (state: State, place: number): number =>
@@ -132,7 +152,9 @@ function roomLine(state: State): string {
     if (state.over) return '';
     if (state.touched) return text.face(state.left);
     if (!state.deck.length) return text.faceLast;
-    return canAvoid(state) ? text.faceNew : text.faceBarred;
+    if (canAvoid(state)) return text.faceNew;
+    if (state.barred) return text.faceKing;
+    return state.avoided ? text.faceBarred : text.faceSealed;
 }
 
 export function openTable(): void {
@@ -182,13 +204,51 @@ function show(before: State, happened: Happening[]): void {
         else if (one.type === 'spilled') at = showWaste(before, one.place);
         else if (one.type === 'avoided') at = showAvoid(before);
         else if (one.type === 'dealt') at = dealTo(one.places, at);
+        else if (one.type === 'corked') at = showCork(before, one.place);
         else if (one.type === 'won' || one.type === 'died') {
             const sound = one.type;
             after(at + 0.25, () => play(sound));
             after(at + 0.8, () => (ended = true));
-        }
+        } else at = showMore(one, at);
         if (one.type !== 'dealt') after(at, () => showState(state));
     }
+}
+
+/** What only a descent has. Gives back when to go on. */
+function showMore(one: Happening, at: number): number {
+    const tell = (words: string, place: [number, number], colour: number, sound?: Sound): void => {
+        after(at, () => {
+            rise(words, ...place, colour);
+            if (sound) play(sound);
+        });
+    };
+    const over = middleOfRoom();
+    if (one.type === 'paid') tell(`+${one.gold}`, goldPlace(), GOLD, 'coin');
+    if (one.type === 'uncorked') tell(`+${one.by}`, risePlace(), RAMP.gold[3], 'drink');
+    if (one.type === 'saved') tell(text.saved, over, GOLD, 'take');
+    if (one.type === 'hungered') tell(`-${one.wound}`, risePlace(), RAMP.blood[3], 'hurt');
+    if (one.type === 'robbed') tell(`-${one.gold}`, goldPlace(), RAMP.blood[3], 'waste');
+    if (one.type === 'grew') tell(text.grows, middle(one.place), RAMP.dusk[2], 'waste');
+    if (one.type === 'barred') tell(text.barred, over, GOLD, 'waste');
+    if (one.type === 'reaped') tell(`-${one.wound}`, risePlace(), RAMP.blood[3], 'hurt');
+    // The court takes its due before the next cards come
+    const waits = ['robbed', 'grew', 'barred', 'reaped'].includes(one.type);
+    return waits ? at + 0.3 : at;
+}
+
+function middleOfRoom(): [number, number] {
+    const [first, , , last] = layout.cards;
+    return [(first.x + last.x + CARD_W) / 2, (first.y + last.y + CARD_H) / 2];
+}
+
+/** A second potion goes where the cork is, for the next room. */
+function showCork(before: State, place: number): number {
+    const time = 0.26;
+    const to = relicPlace('cork');
+    fly({ card: before.room[place], wait: 0, time, from: middle(place), to, size: [1, 0.15] });
+    after(time, () => rise(text.corked, to[0], to[1] - 12, RAMP.gold[3]));
+    play('drink');
+    return time;
 }
 
 function showFight(before: State, place: number, armed: boolean, wound: number): number {
@@ -318,7 +378,8 @@ function boxOf(place: number): Rect {
     // On a wide screen the first one stays clear of the avoided cards. Held upright, the box begins
     // on its own card, to end before the one below.
     const x = card.x + (layout.upright || place ? (CARD_W - BOX_W) / 2 : 0);
-    return { x, y: card.y + CARD_H - RISE + (layout.upright ? -4 : 6), w: BOX_W, h };
+    const more = math.max(0, h - 2 * ROW - 6);
+    return { x, y: card.y + CARD_H - RISE + (layout.upright ? -4 - more : 6), w: BOX_W, h };
 }
 
 export function updateTable(dt: number, open: boolean): void {
@@ -410,7 +471,9 @@ export function drawTable(): void {
     });
     const ahead = outlook();
     drawPanel(ahead.health, ahead.line, isMoving());
+    if (game.run) drawDescent(game.run);
     if (pick.place >= 0 && state.room[pick.place] && arrives[pick.place] <= 0) drawBox();
+    if (game.run) drawRelicTip();
     drawMotion();
     endShake();
 }
@@ -423,7 +486,8 @@ function drawBox(): void {
     const ways = waysFor(game.state, pick.place);
     ways.forEach((way, i) => {
         const top = y + 4 + i * ROW;
-        const on = way.open && (ways.length === 1 || way.armed === pick.armed);
+        const alone = ways.filter(({ open }) => open).length === 1;
+        const on = way.open && (alone || way.armed === pick.armed);
         if (on) slab(x + 3, top - 1, w - 6, ROW - 1, RAMP.stone[3]);
         const print = on ? printBold : printAt;
         print(way.label, x + 7, top + 1, on ? TEXT : DIM);

@@ -3,7 +3,17 @@
 // makes no call to the engine. Everything random comes from the seed, each part from numbers of its
 // own, so that what the player buys doesn't change the cards below.
 
-import { ACE, dungeonCards, JACK, KING, numbersFrom, QUEEN, shuffled, valueOf } from './cards';
+import {
+    ACE,
+    dungeonCards,
+    isMonster,
+    JACK,
+    KING,
+    numbersFrom,
+    QUEEN,
+    shuffled,
+    valueOf,
+} from './cards';
 import {
     HEALTH_MOST,
     healthMost,
@@ -22,6 +32,7 @@ const OFFERS = 3;
 const DOORS = 2;
 const REST_PRICE = 1;
 
+/** In the order of their pictures. */
 export const RELIC_PRICES: Record<Relic, number> = {
     grip: 8,
     salt: 18,
@@ -45,7 +56,7 @@ export const BOUNTIES: Record<Danger, number> = {
     hunger: 5,
 };
 
-const RELICS = Object.keys(RELIC_PRICES) as Relic[];
+export const RELICS = Object.keys(RELIC_PRICES) as Relic[];
 const DANGERS = Object.keys(BOUNTIES) as Danger[];
 
 export interface Descent {
@@ -95,6 +106,9 @@ const lawOf = (run: Descent, ...more: Relic[]): Law => ({
     court: COURT,
 });
 
+/** The most health that the player can have on the next floor. */
+export const healthMostOf = (run: Descent): number => healthMost(lawOf(run));
+
 /** Take a relic, as the gift at the start. */
 export const withRelic = (run: Descent, relic: Relic): Descent => ({
     ...run,
@@ -141,5 +155,34 @@ export function leaveFloor(run: Descent, state: State): Descent {
         boughtOut: false,
     };
 }
+
+/** What the player does between two floors. */
+export type Deal =
+    /** Take the gift at the start, or buy a relic. */
+    | { type: 'relic'; relic: Relic }
+    | { type: 'rest'; most: number }
+    | { type: 'buyOut'; card: number }
+    | { type: 'enter'; door: number };
+
+/** Do one thing in the market. What the rules don't allow changes nothing. */
+export function deal(run: Descent, what: Deal): Descent {
+    if (what.type === 'rest') return rest(run, what.most);
+    if (what.type === 'buyOut') return buyOut(run, what.card);
+    if (what.type === 'enter' || !offers(run).includes(what.relic)) return run;
+    if (run.floor > 0) return buyRelic(run, what.relic);
+    return run.relics.length ? run : withRelic(run, what.relic);
+}
+
+/** The danger behind a door, by its number. The first floor has a door without one. */
+export const dangerOf = (run: Descent, door: number): Danger | undefined => doors(run)[door];
+
+/** The monsters that can come on the next floor, by value, for who wants to buy one out. */
+export const monstersBelow = (run: Descent): number[] =>
+    dungeonCards(FLOORS[run.floor])
+        .filter((card) => isMonster(card) && !run.gone.includes(card))
+        .sort((a, b) => valueOf(a) - valueOf(b) || a - b);
+
+/** What the health and the gold at the end come to. */
+export const descentScore = (run: Descent): number => run.health + run.gold;
 
 export const isThrough = (run: Descent): boolean => run.floor >= FLOOR_COUNT;

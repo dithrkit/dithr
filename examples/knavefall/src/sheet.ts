@@ -1,6 +1,8 @@
 // Where each picture is in sprites.hex, and the ramps of palette.hex, each from dark to light.
 
 import { CLUBS, DIAMONDS, HEARTS, isMonster, isPotion, SPADES, suitOf, valueOf } from './cards';
+import { RELICS } from './descent';
+import type { Danger, Relic } from './rules';
 
 /** The colours, as numbers of the palette. */
 export const RAMP = {
@@ -87,6 +89,40 @@ export function drawIcon(n: number, x: number, y: number): void {
 }
 export const HEART = 0;
 export const COIN = 1;
+const RELICS_FROM = 2;
+
+const SLOT = 24;
+
+/** The picture of a relic in its frame, which is gold for one that the player has. */
+export function drawSlot(relic: Relic, x: number, y: number, lit = false): void {
+    slab(x - 1, y - 1, SLOT + 2, SLOT + 2, lit ? GOLD : INK);
+    slab(x, y, SLOT, SLOT, RAMP.stone[2]);
+    drawIcon(RELICS_FROM + RELICS.indexOf(relic), x + SLOT / 2, y + SLOT / 2);
+}
+
+export const DOOR_W = 102;
+export const DOOR_H = 126;
+const DOOR_Y = 457;
+/** The doors in the sheet. The first floor has the one without a danger. */
+const DOORS: (Danger | undefined)[] = [undefined, 'crypt', 'sealed', 'rust', 'bitter', 'hunger'];
+
+export function drawDoor(danger: Danger | undefined, x: number, y: number): void {
+    draw([DOORS.indexOf(danger) * DOOR_W, DOOR_Y, DOOR_W, DOOR_H], x, y);
+}
+
+/** A coin with a number before it, whose right side is at x. */
+export function printGold(
+    gold: number | string,
+    x: number,
+    y: number,
+    colour: number = GOLD,
+): void {
+    gfx.font('sm', 'mavee', 'bold');
+    const w = gfx.textWidth(`${gold}`);
+    gfx.font('sm');
+    printBold(`${gold}`, x, y, colour, 1);
+    drawIcon(COIN, x - w - 7, y + 4);
+}
 
 export function drawFloor(midX: number, midY: number): void {
     draw(FLOOR, math.flr(midX) - LIGHT_X, math.flr(midY) - LIGHT_Y);

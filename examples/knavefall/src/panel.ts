@@ -1,9 +1,10 @@
 // What lies around the room: the deck, what is still in it, and the panel with the health and the weapon.
 
 import { CLUBS, DIAMONDS, HEARTS, SPADES, suitOf } from './cards';
+import { FLOOR_COUNT, type Descent } from './descent';
 import { game } from './game';
-import { layout } from './layout';
-import { healthMost, SHARP, type State } from './rules';
+import { isIn, layout } from './layout';
+import { healthMost, SHARP, type Relic, type State } from './rules';
 import {
     DECK_W,
     DIM,
@@ -11,6 +12,7 @@ import {
     drawHandCard,
     drawIcon,
     drawPip,
+    drawSlot,
     drawStrip,
     GOLD,
     HAND_H,
@@ -19,16 +21,18 @@ import {
     panel,
     printAt,
     printBold,
+    printGold,
     RAMP,
     slab,
     STRIP_W,
     TEXT,
 } from './sheet';
-import { text } from './text';
+import { DANGER_TEXTS, RELIC_TEXTS, text } from './text';
 
 /** How wide the bar of the health is. */
 const BAR_W = 122;
 const STRIPS_MOST = 3;
+const LANTERN = 2;
 
 /** What the panel shows. It is behind the rules by as long as a card takes to get there. */
 let shown: State = game.state;
@@ -52,6 +56,12 @@ export function drawSides(state: State): void {
     drawDeck(state.deck.length, deck.x, deck.y);
     const count = state.deck.length ? text.cards(state.deck.length) : text.noCards;
     printAt(count, deck.x + DECK_W / 2 + 1, deck.y + 72, RAMP.paper[3], 0.5);
+    // The lantern shines through the backs of the next two
+    if (state.law.relics.includes('lantern')) {
+        state.deck.slice(0, LANTERN).forEach((card, i) => {
+            drawStrip(card, deck.x + (DECK_W - STRIP_W) / 2, deck.y + 12 + i * 21);
+        });
+    }
 
     // The avoided rooms are the last cards of the deck, and the player has seen them
     const known = state.deck.slice(state.deck.length - state.seen);
@@ -76,10 +86,62 @@ export function drawSides(state: State): void {
     if (!layout.upright) printAt(text.toCome, middle, toCome.y + 4, DIM, 0.5);
     [SPADES, CLUBS, DIAMONDS, HEARTS].forEach((suit, i) => {
         const y = toCome.y + (layout.upright ? 8 : 22) + i * (layout.upright ? 21 : 17);
-        drawPip(suit, toCome.x + 7, y + 3, 1);
+        drawPip(suit, toCome.x + 7, y, 1);
         const left = state.deck.filter((card) => suitOf(card) === suit).length;
         printBold(`${left}`, toCome.x + toCome.w - 7, y, left ? TEXT : DIM, 1);
     });
+}
+
+/** Where gold comes from and goes to. */
+export const goldPlace = (): [number, number] => [
+    layout.bar.x + layout.bar.w - 10,
+    layout.bar.y + 16,
+];
+export const relicPlace = (relic: Relic): [number, number] => {
+    const { x, y } = layout.relics[math.max(0, shown.law.relics.indexOf(relic))];
+    return [x + 12, y + 12];
+};
+
+/** What a descent has more: the floor with its danger, the gold and the relics. */
+export function drawDescent(run: Descent): void {
+    const { x, y, w } = layout.bar;
+    // Once a floor is done the descent is at the next one already
+    const n = game.state.over === 'won' ? run.floor : run.floor + 1;
+    const floor = layout.upright ? text.floorShort(n) : text.floor(n, FLOOR_COUNT);
+    printBold(floor, x, y, TEXT);
+    const [danger] = shown.law.dangers;
+    if (danger) {
+        const [name, , , line] = DANGER_TEXTS[danger];
+        const long = layout.upright ? line : `${name}: ${line.toLowerCase()}`;
+        printAt(long, x + (layout.upright ? 48 : 84), y, DIM);
+    }
+    printGold(shown.gold, x + w, y);
+    shown.law.relics.forEach((relic, i) => {
+        const place = layout.relics[i];
+        drawSlot(relic, place.x, place.y);
+        if (relic === 'candle' && shown.candleUsed) {
+            gfx.fillp(0x5a5a);
+            gfx.rectfill(place.x, place.y, place.x + 23, place.y + 23, RAMP.stone[1]);
+            gfx.fillp();
+        }
+        if (relic === 'cork' && shown.corked) {
+            printBold(`${shown.corked}`, place.x + 23, place.y + 13, RAMP.blood[3], 1);
+        }
+    });
+}
+
+/** What the relic does that the pointer is on. */
+export function drawRelicTip(): void {
+    const i = layout.relics.findIndex((place) => isIn(mouse.x(), mouse.y(), place));
+    if (i < 0 || i >= shown.law.relics.length) return;
+    const [name, ...lines] = RELIC_TEXTS[shown.law.relics[i]];
+    const w = lines.reduce((most, line) => math.max(most, gfx.textWidth(line)), 60) + 14;
+    const h = 20 + lines.length * 11;
+    const place = layout.relics[i];
+    const x = math.min(place.x + 24, layout.w - 4) - w;
+    panel(x, place.y - h - 4, w, h);
+    printBold(name, x + 7, place.y - h, TEXT);
+    lines.forEach((line, k) => printAt(line, x + 7, place.y - h + 12 + k * 11, DIM));
 }
 
 /** `ahead` is the health after what the player points at, and `line` says what that does. */
@@ -128,7 +190,11 @@ function drawWeapon(): void {
     slain.slice(-STRIPS_MOST).forEach((card, i) => {
         drawStrip(card, left + i * (STRIP_W + 3), y + 4);
     });
-    if (slain.length) printAt(text.kills(slain.length), left, y + 48, DIM);
+    if (slain.length) {
+        const pay = slain.length * (shown.law.relics.includes('purse') ? 2 : 1);
+        const line = game.run ? text.pays(pay) : text.kills(slain.length);
+        printAt(line, left, y + 48, DIM);
+    }
     const most = edge - 1;
     const hits = edge === SHARP ? text.sharp : most < 2 ? text.dull : text.hits(most);
     printBold(hits, left, y + 32, TEXT);

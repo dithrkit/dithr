@@ -10,6 +10,7 @@
 //   daily.ts   the dungeon of the day, the same for everyone
 //   letters.ts what was done in a dungeon, for the save
 //   game.ts    the dungeon that is open, with undo and the save
+//   market.ts  what lies between two floors of a descent
 //   table.ts   the room on the screen, and what the player points at
 //   panel.ts   the health, the weapon and the deck around it
 //   motion.ts  cards on their way
@@ -20,10 +21,11 @@
 
 import * as uikit from '@dithrkit/sdk/uikit';
 
-import { game, giveUp, goOn, openDaily, startDungeon } from './game';
+import { game, giveUp, goOn, isOver, openDaily, startDungeon, undoDeal } from './game';
 import { layout, updateLayout } from './layout';
 import {
     drawCredits,
+    drawDescentRules,
     drawEnd,
     drawPause,
     drawRules,
@@ -32,14 +34,15 @@ import {
     initMenus,
     updateMenus,
 } from './menus';
+import { drawMarket, isChoosing, openMarket, updateMarket } from './market';
 import { readAll, readOpen, record, type Mode } from './save';
 import { play, setQuiet, setTune, setVolumes, updateSound } from './sound';
 import { avoidRoom, canDo, drawTable, isEnded, openTable, takeBack, updateTable } from './table';
 import { text } from './text';
 import { drawTitle, updateTitle } from './title';
 
-let screen: 'title' | 'table' = 'title';
-type Menu = 'rules' | 'first' | 'stats' | 'settings' | 'credits' | 'pause';
+let screen: 'title' | 'table' | 'market' = 'title';
+type Menu = 'rules' | 'more' | 'first' | 'firstDown' | 'stats' | 'settings' | 'credits' | 'pause';
 let menu: Menu | undefined;
 /** What to play once the rules are read. */
 let wanted: Mode = 'classic';
@@ -59,6 +62,13 @@ function toTitle(): void {
     setTune('title');
 }
 
+function toMarket(): void {
+    screen = 'market';
+    menu = undefined;
+    openMarket();
+    setTune('title');
+}
+
 function toTable(): void {
     screen = 'table';
     menu = undefined;
@@ -70,12 +80,19 @@ export function _update(dt: number): void {
     updateLayout();
     updateSound(dt);
     updateMenus(dt);
-    setQuiet(screen === 'table' && menu !== undefined);
+    setQuiet(screen !== 'title' && menu !== undefined);
     if (screen === 'title') {
         updateTitle(dt);
         return;
     }
     const playing = menu === undefined;
+    if (screen === 'market') {
+        const free = playing && !isChoosing();
+        if (free && input.btnp('menu')) menu = 'pause';
+        if (free && input.btnp('undo') && undoDeal()) play('undo');
+        if (updateMarket(dt)) toTable();
+        return;
+    }
     if (playing && !game.state.over && input.btnp('menu')) menu = 'pause';
     updateTable(playing ? dt : 0, playing && menu === undefined);
 }
@@ -85,6 +102,10 @@ export function _draw(): void {
     if (screen === 'title') {
         uikit.begin({ nav: true });
         drawTitleScreen();
+    } else if (screen === 'market') {
+        uikit.begin({ nav: true });
+        if (drawMarket() && !menu) menu = 'pause';
+        drawTableMenus();
     } else {
         drawTable();
         const over = isEnded();
@@ -93,53 +114,82 @@ export function _draw(): void {
         drawTableButtons();
         if (over) {
             const next = drawEnd();
-            if (next === 'again') enter('classic');
+            if (next === 'again') enter(game.mode);
             if (next === 'title') toTitle();
-        } else if (menu === 'pause') {
-            const chosen = drawPause();
-            if (chosen) menu = chosen === 'rules' ? 'rules' : undefined;
-            if (chosen === 'up') giveUp();
-            // The dungeon that is left stays open, and the title leads back to it
-            if (chosen === 'up' || chosen === 'title') toTitle();
-        } else if (menu === 'rules' && drawRules(text.back)) {
-            menu = 'pause';
+            if (next === 'market') toMarket();
+        } else {
+            drawTableMenus();
         }
     }
     uikit.end();
     if (uikit.focusMoved()) play('move');
 }
 
+/** The pause and the rules, over the table or the market. */
+function drawTableMenus(): void {
+    if (menu === 'pause') {
+        const chosen = drawPause();
+        if (chosen) menu = chosen === 'rules' ? 'rules' : undefined;
+        if (chosen === 'up') giveUp();
+        // The dungeon that is left stays open, and the title leads back to it
+        if (chosen === 'up' || chosen === 'title') toTitle();
+    } else if (menu === 'rules' || menu === 'more') {
+        drawBothRules('pause');
+    }
+}
+
+/** The rules, and then those of a descent. `then` is what is open after them. */
+function drawBothRules(then: Menu | undefined): void {
+    const isFirst = menu === 'rules';
+    const read = isFirst ? drawRules(text.next) : drawDescentRules(text.back);
+    if (read) menu = isFirst && read === 'on' ? 'more' : then;
+}
+
 function drawTitleScreen(): void {
     const chosen = drawTitle();
-    if (chosen === 'classic' || chosen === 'daily') {
+    if (chosen === 'classic' || chosen === 'daily' || chosen === 'descent') {
         // Whoever never played gets the rules first
         wanted = chosen;
-        const begun = readOpen('classic') ?? readOpen('daily');
-        if (begun || record.classic.played || record.daily.played) enter(chosen);
+        const modes: Mode[] = ['classic', 'daily', 'descent'];
+        const known = modes.some((mode) => record[mode].played || readOpen(mode));
+        if (known) enterOrTell(chosen);
         else menu = 'first';
     } else if (chosen) {
         menu = chosen;
     }
     if (menu === 'settings' && !drawSettings()) menu = undefined;
     if (menu === 'stats' && drawStats()) menu = undefined;
-    if (menu === 'rules' && drawRules(text.back)) menu = undefined;
+    if (menu === 'rules' || menu === 'more') drawBothRules(undefined);
     if (menu === 'credits' && drawCredits()) menu = undefined;
-    if (menu === 'first' && drawRules(text.go)) enter(wanted);
+    if (menu === 'first') {
+        const read = drawRules(wanted === 'descent' ? text.next : text.go);
+        if (read === 'on') enterOrTell(wanted);
+        else if (read) menu = undefined;
+    } else if (menu === 'firstDown') {
+        const read = drawDescentRules(text.go);
+        if (read === 'on') enter('descent');
+        else if (read) menu = undefined;
+    }
+}
+
+/** Go to a dungeon, but tell of a descent before the first one. */
+function enterOrTell(mode: Mode): void {
+    if (mode === 'descent' && !record.descent.played && !readOpen('descent')) menu = 'firstDown';
+    else enter(mode);
 }
 
 /** Go to a dungeon: the one that is open, or a new one. */
 function enter(mode: Mode): void {
-    const open = readOpen('classic');
     if (mode === 'daily') {
         openDaily();
-    } else if (open) {
-        goOn('classic', open.number, open.done);
-        // Only a save from other rules ends here
-        if (game.state.over) startDungeon();
     } else {
-        startDungeon();
+        const open = readOpen(mode);
+        if (open) goOn(mode, open.number, open.done);
+        // Only a save from other rules ends here
+        if (!open || isOver()) startDungeon(mode);
     }
-    toTable();
+    if (game.inMarket) toMarket();
+    else toTable();
 }
 
 function drawTableButtons(): void {

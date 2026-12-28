@@ -14,6 +14,7 @@ export type Sound =
     | 'waste'
     | 'avoid'
     | 'undo'
+    | 'coin'
     | 'won'
     | 'died';
 
@@ -70,6 +71,7 @@ export function play(sound: Sound): void {
     if (sound === 'waste') chime(0.09, 41, 37);
     if (sound === 'avoid') synth.playNote(50, NOISE, 4, DROP, 24, MATTER);
     if (sound === 'undo') chime(0.05, 53, 46);
+    if (sound === 'coin') chime(0.05, 65, 70);
     if (sound === 'won') chime(0.13, 46, 50, 53, 58, 62, 65);
     if (sound === 'died') chime(0.24, 46, 45, 41, 34);
 }
