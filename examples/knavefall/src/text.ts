@@ -160,7 +160,7 @@ export const text = {
     yours: 'Yours',
     giveBack: 'Give back',
     putBack: 'put back',
-    goDown: 'Go down',
+    enter: 'Enter',
     rest: 'Rest',
     restLine: (health: number, most: number) => `${health} of ${most}. 1 gold each`,
     buyOut: 'Buy a monster out',

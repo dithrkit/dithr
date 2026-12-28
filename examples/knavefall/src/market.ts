@@ -269,7 +269,7 @@ function drawWay(
     printAt(other, middle, boxTop + 29, RAMP.paper[2], 0.5);
     if (chosen === door) {
         slab(x + 6, boxTop + 41, DOOR_PANEL_W - 12, 17, GOLD);
-        printBold(text.goDown, middle, boxTop + 45, RAMP.stone[0], 0.5);
+        printBold(text.enter, middle, boxTop + 45, RAMP.stone[0], 0.5);
     } else if (danger) printGold(text.doorPays(BOUNTIES[danger]), middle + 28, boxTop + 45);
     else printBold(text.floor(1, FLOOR_COUNT), middle, boxTop + 45, GOLD, 0.5);
     if (!res.pressed || leaving.door >= 0) return;
