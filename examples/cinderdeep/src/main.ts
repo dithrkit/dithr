@@ -837,11 +837,18 @@ export function _draw(): void {
     if (mode === 'won') drawWin();
 }
 
+/** How wide the box at the end of a run is: as wide as its longest line needs. */
+function messageWidth(text: string): number {
+    gfx.font('xs');
+    return Math.min(Math.max(220, gfx.textWidth(text) + 24), screenW - 8);
+}
+
 function drawWin(): void {
     gfx.fillp(0x5a5a);
     gfx.rectfill(0, 0, screenW - 1, screenH - 1, C.BLACK);
     gfx.fillp(0);
-    const w = Math.min(240, screenW - 16);
+    const text = 'You came out of Cinderdeep with the Eternal Ember.';
+    const w = messageWidth(text);
     const h = 92;
     const x = math.flr((screenW - w) / 2);
     const y = math.flr((screenH - h) / 2);
@@ -852,7 +859,7 @@ function drawWin(): void {
     gfx.font('lg', 'mavee', 'bold');
     centre('You escaped!', y + 8, C.YELLOW);
     gfx.font('xs');
-    centre('You came out of Cinderdeep with the Eternal Ember.', y + 32, C.PALE);
+    centre(text, y + 32, C.PALE);
     centre(`${game.turn} turns  -  seed ${game.seed}`, y + 44, C.STONE);
     centre(wins === 1 ? 'Your first escape' : `Escapes so far: ${wins}`, y + 56, C.ORANGE);
     if (deathTime > 1)
@@ -864,7 +871,9 @@ function drawDeath(): void {
     gfx.fillp(0x5a5a);
     gfx.rectfill(0, 0, screenW - 1, screenH - 1, C.BLACK);
     gfx.fillp(0);
-    const w = Math.min(220, screenW - 16);
+    const ember = hasEmber() ? ', with the Ember' : '';
+    const text = `Killed by ${game.killedBy} on depth ${game.depth}${ember}`;
+    const w = messageWidth(text);
     const h = 92;
     const x = math.flr((screenW - w) / 2);
     const y = math.flr((screenH - h) / 2);
@@ -873,8 +882,7 @@ function drawDeath(): void {
     gfx.font('lg', 'mavee', 'bold');
     centre('You died', y + 8, C.RED);
     gfx.font('xs');
-    const ember = hasEmber() ? ', with the Ember' : '';
-    centre(`Killed by ${game.killedBy} on depth ${game.depth}${ember}`, y + 32, C.PALE);
+    centre(text, y + 32, C.PALE);
     centre(`${game.turn} turns  -  seed ${game.seed}`, y + 44, C.STONE);
     centre(
         deepestEver > game.deepest ? `Deepest ever: depth ${deepestEver}` : 'Your deepest yet',
