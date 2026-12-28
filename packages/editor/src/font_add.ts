@@ -1,11 +1,13 @@
 // ─── More letters for a font ─────────────────────────────────────────────────
 //
-// The pop-up that adds letters past ASCII to a font: typed or pasted, or those
-// of an alphabet. They are in LETTERS then, in gray until they are drawn.
+// The pop-up that adds letters past ASCII to a font: typed or pasted, those of
+// an alphabet, or those in the game's code. They are in LETTERS then, in gray
+// until they are drawn.
 
 import { chosenFont, editFont } from './font_data.js';
 import { drawStandIn } from './font_panes.js';
-import { lettersIn, pastAscii, withMore } from './fonts.js';
+import { missingLetters } from './font_used.js';
+import { lettersIn, pastAscii, textOf, withMore } from './fonts.js';
 import { st } from './state.js';
 import { askWith } from './tab_ask.js';
 import * as kit from '../../sdk/uikit/index.js';
@@ -134,7 +136,7 @@ function drawAdding(): boolean {
         kit.setFocus(FIELD_ID, true);
     }
     const shownH = ROWS * CELL_H + 4;
-    const inside = 2 + 2 * rowH + shownH + kit.size.line + kit.size.group + high;
+    const inside = 2 + 3 * rowH + shownH + kit.size.line + kit.size.group + high;
     const res = kit.popup(
         'fontAdd',
         `ADD LETTERS TO ${font.name}`,
@@ -150,10 +152,13 @@ function drawAdding(): boolean {
             const field = kit.textField(FIELD_ID, row('Letters'), ask.text, {
                 max: TEXT_MAX,
                 hint: 'type them, or paste any text that has them',
-                paste: (all) => lettersIn(all).join(''),
+                paste: (all) => textOf(lettersIn(all)),
                 keepKeys: true,
             });
             let { text } = field;
+            const add = (chars: readonly string[]): void => {
+                text += textOf(chars.filter((char) => !text.includes(char)));
+            };
             if (field.cancelled) quit = true;
             const line = row('Alphabet');
             let { x } = line;
@@ -161,10 +166,19 @@ function drawAdding(): boolean {
                 const w = kit.buttonW(name);
                 const opts = { name: `Add ${name}`, tip };
                 if (kit.button(`fontAdd:${name}`, { ...line, x, w }, name, opts).pressed) {
-                    text += [...chars].filter((char) => !text.includes(char)).join('');
+                    add([...chars]);
                 }
                 x += w + 3;
             }
+            const missing = missingLetters(font);
+            const label = missing.length > 0 ? `THE ${missing.length} IT USES` : 'NONE MISSING';
+            const game = { ...row('Your game'), w: kit.buttonW(label) };
+            const uses = kit.button('fontAdd:game', game, label, {
+                name: 'Add what your game uses',
+                tip: 'The letters in the texts of your code that the font lacks',
+                disabled: missing.length === 0,
+            });
+            if (uses.pressed) add(missing);
             if (text !== ask.text) {
                 ask.text = text;
                 ask.letters = lettersIn(text);

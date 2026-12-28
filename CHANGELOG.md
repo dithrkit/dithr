@@ -17,6 +17,8 @@ open one. Update everyone who works on the project with
   does not have, or those of an alphabet: Western or Eastern Europe, Greek, Cyrillic or kana. They are gray
   until they are drawn. `é` can start from the font's own `e`, which shows faintly under it. Letters still to
   draw are in the font's file as `"more": "âçî"`, which the engine ignores.
+- **The FONT tab says which letters the game needs.** It reads the texts in the game's code, but not its
+  comments, counts the letters past ASCII that a font does not have, and lists them for you to add.
 - **`sys.locales()`** gives the languages the player's system or browser is set to, the preferred one
   first, as in `["fr-CA", "en-US"]`.
 - **The editor shows letters past ASCII.** Most accented letters, Greek and Cyrillic are readable in the

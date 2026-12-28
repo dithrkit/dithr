@@ -137,8 +137,9 @@ one first, as in `["fr-CA", "en-US"]`.
 with an X in it. Print other letters with a font of the cart's own:
 
 1. In the editor's FONT tab, make a font. It can start as a copy of one of dithr's own.
-2. Press `+ ADD…` in LETTERS, and paste a text of the game in the new language. Its letters
-   are in gray then, for you to [draw](editor.md#fonts).
+2. Press `+ ADD…` in LETTERS. The button beside Your game lists the letters in your code's
+   texts that the font does not have, and ADD puts them in the font. They are in gray then,
+   for you to [draw](editor.md#fonts).
 3. Use the font in the game with `gfx.font("talk")`, by the `name` that FONT shows.
 
 A script can write letters too. In the font's file each is one line: the key is the letter,

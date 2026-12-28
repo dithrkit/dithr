@@ -8,6 +8,7 @@ import { TAB_FONT, UI_FONT } from './config.js';
 import { chosenEntry, chosenFont, fontList, fontsMax, nameWrong } from './font_data.js';
 import type { FontEntry } from './font_data.js';
 import { GRID_COLS, GRID_ROWS, hasFoot, letterGrid } from './font_layout.js';
+import { missingLetters } from './font_used.js';
 import { drawLetter } from './font_view.js';
 import {
     BOLD,
@@ -18,11 +19,11 @@ import {
     REGULAR,
     SIZE_MAX,
     STYLES,
-    capitalOf,
     isWide,
     lettersOf,
     pastAscii,
     plainOf,
+    showsCapital,
 } from './fonts.js';
 import type { Font, Style } from './fonts.js';
 import { MOD_NAME } from './helpers.js';
@@ -322,6 +323,13 @@ export function drawLettersPane(
             disabled,
         });
         if (add.pressed) ask.picked = 'add';
+        const missing = missingLetters(font).length;
+        if (missing > 0) {
+            const x = foot.x + addW + kit.size.group;
+            kit.label({ ...foot, x, w: foot.x + foot.w - x }, `Your game uses ${missing} more`, {
+                col: kit.theme.warning,
+            });
+        }
     }
 
     // The letter chosen is brought into view when it is another
@@ -397,7 +405,7 @@ function shownNote(font: Font, style: Style, char: string): string {
     if (style === ITALIC) return 'Italic is the regular letters, leaning';
     if (isDrawn(char)) return font.mono > 0 ? 'The width is that of every letter' : '';
     if (char === ' ') return 'Empty, a third as wide as it is high';
-    if (isDrawn(capitalOf(char))) {
+    if (showsCapital(letters, char, [...font.letters.keys()].some(isWide))) {
         return 'Not drawn: a game shows its capital';
     }
     return 'Not drawn: a game shows a box with an X';
