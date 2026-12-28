@@ -25,6 +25,9 @@
 //   sound.ts   the sounds and the music, from sfx.json and music.json
 //   view.ts    the layout, and drawing the floor, the sidebar and the log
 //   touch.ts   the d-pad and buttons of a touch screen
+//   letters.ts the fonts, and breaking a text into lines
+//   lang.ts    the language in use. The texts of each are in text/, where facts.ts is what a
+//              text is told of the creature or the thing it is about
 //
 // On a touch screen a tap on a cell travels there. Holding a finger on the floor shows
 // what is under it, larger, above the finger, with the route; lifting it travels there,
@@ -45,15 +48,16 @@ import {
     equip,
     identify,
     Item,
-    itemName,
     read,
+    thingOf,
     throwPath,
     throwPotion,
     zap,
 } from './items';
 import { initGround, lookOf } from './ground';
-import { largeHeading } from './letters';
-import { aName, foe, Monster } from './monsters';
+import { nextLang, startLang, text } from './lang';
+import { initLetters, largeHeading, largeHeadingWidth, LINE, print, wrap } from './letters';
+import { foe, Monster } from './monsters';
 import { initSound, musicIsOn, setScene, toggleMusic, Tune } from './sound';
 import { drawPack, openPack, Pack, PackAction, updatePack } from './pack';
 import { F_SOLID, F_STAIRS, idx, inside, Point, readTileFlags, TILE } from './level';
@@ -61,7 +65,7 @@ import { distanceMap, downhill, frontier, route, UNREACHED } from './path';
 import { drawTitlePicture, titleHeight } from './title';
 import {
     AIM_BUTTONS,
-    ButtonSpec,
+    ButtonId,
     buttonRects,
     drawButtons,
     drawPad,
@@ -131,7 +135,7 @@ type Finger =
     | { kind: 'pad'; cell: PadCell; held: number }
     | { kind: 'map'; cell: Point | null; x: number; y: number }
     | { kind: 'log'; moved: number }
-    | { kind: 'button'; id: string }
+    | { kind: 'button'; id: ButtonId }
     | { kind: 'none' };
 const fingers: (Finger | undefined)[] = [];
 // The journal, open over the floor
@@ -164,6 +168,8 @@ let deepestEver = 0;
 let wins = 0;
 
 export function _init(): void {
+    startLang();
+    initLetters();
     readTileFlags();
     initFx();
     initFigures();
@@ -454,11 +460,10 @@ function fingerDown(x: number, y: number): Finger {
     if (lay.buttons !== null) {
         const b = buttonRects(lay.buttons, PLAY_BUTTONS).find((c) => hit(c.rect, x, y));
         if (b !== undefined) {
-            if (b.enabled && b.id === 'explore') startExplore();
-            if (b.enabled && b.id === 'stairs') goToStairs();
-            if (b.enabled && b.id === 'items') pack = openPack({ kind: 'browse' });
-            if (b.enabled && b.id === 'map') overview = true;
-            if (!b.enabled) say('That comes in a later version.', C.STONE);
+            if (b.id === 'explore') startExplore();
+            if (b.id === 'stairs') goToStairs();
+            if (b.id === 'items') pack = openPack({ kind: 'browse' });
+            if (b.id === 'map') overview = true;
             return { kind: 'button', id: b.id };
         }
     }
@@ -484,8 +489,8 @@ function packRect(): DithrRect {
  * Fingers while the pack is open or a staff aimed: the touch buttons, and the cell of the
  * floor a finger went down on. The pack's own list takes its fingers itself.
  */
-function modalFingers(specs: ButtonSpec[]): { button: string; cell: Point | null } {
-    let button = '';
+function modalFingers(ids: ButtonId[]): { button: ButtonId | ''; cell: Point | null } {
+    let button: ButtonId | '' = '';
     let cell: Point | null = null;
     for (let i = 0; i < touch.MAX_FINGERS; i++) {
         if (touch.released(i)) fingers[i] = undefined;
@@ -494,7 +499,7 @@ function modalFingers(specs: ButtonSpec[]): { button: string; cell: Point | null
         const y = touch.y(i);
         const b =
             lay.buttons !== null
-                ? buttonRects(lay.buttons, specs).find((c) => c.enabled && hit(c.rect, x, y))
+                ? buttonRects(lay.buttons, ids).find((c) => hit(c.rect, x, y))
                 : undefined;
         if (b !== undefined) {
             button = b.id;
@@ -513,7 +518,7 @@ function updatePackMode(): void {
     if (button === 'items') a = { kind: 'close' };
     if (a.kind === 'none') return;
     if (a.kind === 'close') {
-        if (pack.purpose.kind !== 'browse') say('You roll the scroll up again.', C.STONE);
+        if (pack.purpose.kind !== 'browse') say(text.rollUp, C.STONE);
         pack = null;
         return;
     }
@@ -550,7 +555,7 @@ function updatePackMode(): void {
         }
         case 'staff':
             if (item.charges <= 0) {
-                say(`Your ${itemName(item, false)} has no charges left.`, C.STONE);
+                say(text.noCharges(thingOf(item)), C.STONE);
                 break;
             }
             startAim(item, 'zap');
@@ -623,13 +628,13 @@ function updateAim(): void {
 
 function fire(): void {
     if (aim.target.x === game.x && aim.target.y === game.y) {
-        say('Choose where to aim first.', C.STONE);
+        say(text.chooseAim, C.STONE);
         return;
     }
     const { item, how, target } = aim;
     const path = how === 'zap' ? boltReach(floor(), item, target) : throwPath(floor(), target);
     if (path.length === 0) {
-        say('A wall is in the way.', C.STONE);
+        say(text.wallInWay, C.STONE);
         return;
     }
     aim = null;
@@ -666,7 +671,7 @@ function travelTo(cell: Point): void {
     const f = floor();
     const i = idx(cell.x, cell.y);
     if (f.seen[i] === 0) {
-        say('You have not been there.', C.STONE);
+        say(text.notBeenThere, C.STONE);
         return;
     }
     if (cell.x === game.x && cell.y === game.y) return;
@@ -677,7 +682,7 @@ function travelTo(cell: Point): void {
 function startExplore(): void {
     const m = threat();
     if (m !== undefined) {
-        say(`Not with ${aName(m.kind)} in view.`, C.STONE);
+        say(text.notInView(m.kind.id), C.STONE);
         return;
     }
     travel = { kind: 'explore' };
@@ -689,7 +694,7 @@ function goToStairs(): void {
     // With the Ember, the way is up
     if (hasEmber()) {
         if (f.seen[idx(f.up.x, f.up.y)] === 0) {
-            say('You have not found the stairs up yet. Press X to explore.', C.STONE);
+            say(text.noStairsUpYet, C.STONE);
             return;
         }
         travel = { kind: 'cell', to: f.up };
@@ -697,11 +702,11 @@ function goToStairs(): void {
         return;
     }
     if (f.down === null) {
-        say('There are no stairs down from here.', C.STONE);
+        say(text.noStairsDown, C.STONE);
         return;
     }
     if (f.seen[idx(f.down.x, f.down.y)] === 0) {
-        say('You have not found the stairs down yet. Press X to explore.', C.STONE);
+        say(text.noStairsDownYet, C.STONE);
         return;
     }
     travel = { kind: 'cell', to: f.down };
@@ -726,12 +731,7 @@ function travelOnce(): void {
         }
         dist = distanceMap(f, goals);
         if (goals.length === 0 || dist[idx(game.x, game.y)] === UNREACHED) {
-            say(
-                f.down
-                    ? 'You have explored this floor. Press . to go to the stairs.'
-                    : 'You have explored this floor.',
-                C.LIGHT_STONE,
-            );
+            say(f.down ? text.exploredStairs : text.explored, C.LIGHT_STONE);
             travel = null;
             return;
         }
@@ -741,7 +741,7 @@ function travelOnce(): void {
     const s = downhill(f, dist, game.x, game.y);
     if (s === null) {
         if (travel.kind === 'cell' && !(game.x === travel.to.x && game.y === travel.to.y)) {
-            say('You see no way there.', C.STONE);
+            say(text.noWay, C.STONE);
         }
         travel = null;
         return;
@@ -851,56 +851,47 @@ export function _draw(): void {
     if (mode === 'won') drawWin();
 }
 
-/** How wide the box at the end of a run is: as wide as its longest line needs. */
-function messageWidth(text: string): number {
-    gfx.font('xs');
-    return Math.min(Math.max(220, gfx.textWidth(text) + 24), screenW - 8);
+/**
+ * The box at the end of a run over the darkened floor: a heading, how the run ended, its numbers
+ * and a last line. It is as wide as the longest of them needs, or as the screen allows.
+ */
+function drawEnd(title: string, how: string, last: string, col: number): void {
+    gfx.fillp(0x5a5a);
+    gfx.rectfill(0, 0, screenW - 1, screenH - 1, C.BLACK);
+    gfx.fillp(0);
+    // The title has a flame on either side of it
+    const flames = 2 * (8 + 16 + 6);
+    const widest = Math.max(220, gfx.textWidth(how) + 24, largeHeadingWidth(title) + flames);
+    const w = Math.min(widest, screenW - 8);
+    const lines = wrap(how, w - 12);
+    const more = (lines.length - 1) * LINE;
+    const h = 92 + more;
+    const x = math.flr((screenW - w) / 2);
+    const y = math.flr((screenH - h) / 2);
+    gfx.rectfill(x, y, x + w - 1, y + h - 1, C.NIGHT);
+    gfx.rect(x, y, x + w - 1, y + h - 1, col);
+    if (game.won) {
+        gfx.spr(59, x + 8, y + 6);
+        gfx.spr(59, x + w - 24, y + 6);
+    }
+    largeHeading(title, screenW / 2, y + 2, col);
+    lines.forEach((line, n) => centre(line, y + 34 + n * LINE, C.PALE));
+    centre(text.turnsAndSeed(game.turn, game.seed), y + more + 45, C.STONE);
+    centre(last, y + more + 56, C.ORANGE);
+    if (deathTime > 1) centre(touching ? text.tapOn : text.pressOn, y + more + 74, C.LIGHT_STONE);
 }
 
 function drawWin(): void {
-    gfx.fillp(0x5a5a);
-    gfx.rectfill(0, 0, screenW - 1, screenH - 1, C.BLACK);
-    gfx.fillp(0);
-    const text = 'You came out of Cinderdeep with the Eternal Ember.';
-    const w = messageWidth(text);
-    const h = 92;
-    const x = math.flr((screenW - w) / 2);
-    const y = math.flr((screenH - h) / 2);
-    gfx.rectfill(x, y, x + w - 1, y + h - 1, C.NIGHT);
-    gfx.rect(x, y, x + w - 1, y + h - 1, C.YELLOW);
-    gfx.spr(59, x + 8, y + 6);
-    gfx.spr(59, x + w - 24, y + 6);
-    largeHeading('You escaped!', screenW / 2, y + 2, C.YELLOW);
-    centre(text, y + 34, C.PALE);
-    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 45, C.STONE);
-    centre(wins === 1 ? 'Your first escape' : `Escapes so far: ${wins}`, y + 56, C.ORANGE);
-    if (deathTime > 1)
-        centre(touching ? 'Tap to go on' : 'Press Enter to go on', y + 74, C.LIGHT_STONE);
+    drawEnd(text.escaped, text.cameOut, text.escapes(wins), C.YELLOW);
 }
 
 function drawDeath(): void {
-    // The floor darkens behind the stone
-    gfx.fillp(0x5a5a);
-    gfx.rectfill(0, 0, screenW - 1, screenH - 1, C.BLACK);
-    gfx.fillp(0);
-    const ember = hasEmber() ? ', with the Ember' : '';
-    const text = `Killed by ${game.killedBy} on depth ${game.depth}${ember}`;
-    const w = messageWidth(text);
-    const h = 92;
-    const x = math.flr((screenW - w) / 2);
-    const y = math.flr((screenH - h) / 2);
-    gfx.rectfill(x, y, x + w - 1, y + h - 1, C.NIGHT);
-    gfx.rect(x, y, x + w - 1, y + h - 1, C.RED);
-    largeHeading('You died', screenW / 2, y + 2, C.RED);
-    centre(text, y + 34, C.PALE);
-    centre(`${game.turn} turns  -  seed ${game.seed}`, y + 45, C.STONE);
-    centre(
-        deepestEver > game.deepest ? `Deepest ever: depth ${deepestEver}` : 'Your deepest yet',
-        y + 56,
-        C.ORANGE,
+    drawEnd(
+        text.died,
+        text.killedOn(game.killedBy, game.depth, hasEmber()),
+        deepestEver > game.deepest ? text.deepestEver(deepestEver) : text.deepestYet,
+        C.RED,
     );
-    if (deathTime > 1)
-        centre(touching ? 'Tap to go on' : 'Press Enter to go on', y + 74, C.LIGHT_STONE);
 }
 
 // =====================================================================
@@ -952,13 +943,21 @@ function drawTitleMenu(y: number): number {
     const row = (at: number): DithrRect => ({ x, y: y + at * (h + MENU_GAP), w, h });
 
     uikit.begin({ nav: true });
-    if (uikit.button('begin', row(0), 'BEGIN', { kind: 'accent' }).pressed) begins = true;
-    const box = uikit.formRow(row(1), 'SEED', 50);
-    const seed = uikit.textField('seed', box, seedText, { hint: 'random', max: 9, numeric: true });
+    if (uikit.button('begin', row(0), text.begin, { kind: 'accent' }).pressed) begins = true;
+    const box = uikit.formRow(row(1), text.seed, 50);
+    const seed = uikit.textField('seed', box, seedText, {
+        hint: text.randomSeed,
+        max: 9,
+        numeric: true,
+    });
     seedText = seed.text;
     if (seed.entered) begins = true;
-    const music = uikit.formRow(row(2), 'MUSIC', 50);
-    if (uikit.choice('music', music, ['ON', 'OFF'], musicIsOn() ? 0 : 1).changed) toggleMusic();
+    // The music and the language share a row, as there is no room for another under the picture
+    const half = { ...row(2), w: math.flr((w - 4) / 2) };
+    const isOn = `${text.music}${text.colon} ${musicIsOn() ? text.on : text.off}`;
+    if (uikit.button('music', half, isOn).pressed) toggleMusic();
+    const other = { ...half, x: x + w - half.w };
+    if (uikit.button('language', other, text.language).pressed) nextLang();
     uikit.end();
     typeSeed(uikit.typing());
     return row(3).y;
@@ -975,19 +974,14 @@ function drawTitle(): void {
     const top = Math.max(4, math.flr(free / 2));
     drawTitlePicture(screenW, top, titleTime);
 
-    gfx.font('xs');
     const y = Math.min(top + art + TITLE_GAP, screenH - foot - 12 - menu);
     const below = drawTitleMenu(y) + 2;
-    if (deepestEver > 0) centre(`Deepest so far: depth ${deepestEver}`, below, C.ORANGE);
-    else centre('Bring the Eternal Ember up from the eighth floor.', below, C.PALE);
+    if (deepestEver > 0) centre(text.deepestSoFar(deepestEver), below, C.ORANGE);
+    else centre(text.quest, below, C.PALE);
     if (touching) return;
-    centre(
-        'Arrows or WASD move, QEZC diagonals, X explores, I opens your pack.',
-        screenH - 12,
-        C.SLATE,
-    );
+    centre(text.titleKeys, screenH - 12, C.SLATE);
 }
 
-function centre(text: string, y: number, col: number): void {
-    gfx.print(text, math.flr(screenW / 2 - gfx.textWidth(text) / 2), y, col);
+function centre(line: string, y: number, col: number): void {
+    print(line, math.flr(screenW / 2 - gfx.textWidth(line) / 2), y, col);
 }

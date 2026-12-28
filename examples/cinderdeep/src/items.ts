@@ -7,7 +7,7 @@
 // each makes one item a step better, so where they go is the choice that matters.
 
 import * as C from './colours';
-import { article, enterFloor, floor, game, say, sees, updateSight } from './game';
+import { enterFloor, floor, game, say, sees, updateSight } from './game';
 import {
     DIRS8,
     F_SOLID,
@@ -24,21 +24,32 @@ import {
     tileHas,
     W,
 } from './level';
+import { text } from './lang';
 import {
+    beingOf,
     damageMonster,
     emberTaken,
     makeMonster,
     Monster,
     monsterAt,
     pickSpecies,
-    the,
-    The,
     wake,
 } from './monsters';
 import { floorDistanceMap, lineCells, UNREACHED } from './path';
 import { burst, gasCloud, ignite, setAlight } from './terrain';
 import { hashText, Rng } from './rng';
 import { play, Sound } from './sound';
+import {
+    ArmourId,
+    ColourId,
+    GearId,
+    ItemId,
+    PotionId,
+    ScrollId,
+    StaffId,
+    Thing,
+    WeaponId,
+} from './text/facts';
 
 export type Category = 'potion' | 'scroll' | 'weapon' | 'armour' | 'staff' | 'key' | 'relic';
 
@@ -46,13 +57,12 @@ export type Category = 'potion' | 'scroll' | 'weapon' | 'armour' | 'staff' | 'ke
 export type Shape = 'sneak' | 'plain' | 'line' | 'sweep';
 
 export interface ItemKind {
-    id: string;
+    /** What it is in the texts, which have its name and what it does. */
+    id: ItemId;
     category: Category;
-    name: string;
     sprite: number;
     /** How often it is found, against others of its category. */
     weight: number;
-    about: string;
     /** For a potion or scroll: whether it helps. */
     good?: boolean;
     dmg?: [number, number];
@@ -98,272 +108,216 @@ export interface FloorItem {
 
 const K = (k: ItemKind): ItemKind => k;
 
-export const KINDS: Record<string, ItemKind> = {
+export const KINDS: Record<ItemId, ItemKind> = {
     // Potions
     healing: K({
         id: 'healing',
         category: 'potion',
-        name: 'healing',
         sprite: 48,
         weight: 30,
         good: true,
-        about: 'Heals every wound, and clears the mind.',
     }),
     life: K({
         id: 'life',
         category: 'potion',
-        name: 'life',
         sprite: 48,
         weight: 3,
         good: true,
-        about: 'Heals every wound, and adds 10 to your health for good.',
     }),
     telepathy: K({
         id: 'telepathy',
         category: 'potion',
-        name: 'telepathy',
         sprite: 48,
         weight: 20,
         good: true,
-        about: 'For a while you sense every creature on the floor, through walls.',
     }),
     haste: K({
         id: 'haste',
         category: 'potion',
-        name: 'haste',
         sprite: 48,
         weight: 10,
         good: true,
-        about: 'For a while you move and strike twice as fast.',
     }),
     descent: K({
         id: 'descent',
         category: 'potion',
-        name: 'descent',
         sprite: 48,
         weight: 15,
         good: true,
-        about: 'You sink through the floor to the one below.',
     }),
     darkness: K({
         id: 'darkness',
         category: 'potion',
-        name: 'darkness',
         sprite: 48,
         weight: 7,
         good: false,
-        about: 'Your lantern dims: you see less, but are harder to notice.',
     }),
     hallucination: K({
         id: 'hallucination',
         category: 'potion',
-        name: 'hallucination',
         sprite: 48,
         weight: 10,
         good: false,
-        about: 'For a while you cannot tell one creature from another.',
     }),
     incineration: K({
         id: 'incineration',
         category: 'potion',
-        name: 'incineration',
         sprite: 48,
         weight: 15,
         good: false,
-        about: 'Bursts into flame when the flask is opened. Better thrown than drunk.',
     }),
     caustic: K({
         id: 'caustic',
         category: 'potion',
-        name: 'caustic gas',
         sprite: 48,
         weight: 15,
         good: false,
-        about: 'A cloud of poison pours out when the flask breaks. Better thrown than drunk.',
     }),
 
     // Scrolls
     enchanting: K({
         id: 'enchanting',
         category: 'scroll',
-        name: 'enchanting',
         sprite: 49,
         weight: 30,
         good: true,
-        about: 'Makes a weapon, armour or staff a step better, for good.',
     }),
     identify: K({
         id: 'identify',
         category: 'scroll',
-        name: 'identify',
         sprite: 49,
         weight: 25,
         good: true,
-        about: 'Tells you all about one item.',
     }),
     teleportation: K({
         id: 'teleportation',
         category: 'scroll',
-        name: 'teleportation',
         sprite: 49,
         weight: 10,
         good: true,
-        about: 'Takes you to a far part of the floor, out of sight.',
     }),
     mapping: K({
         id: 'mapping',
         category: 'scroll',
-        name: 'magic mapping',
         sprite: 49,
         weight: 12,
         good: true,
-        about: 'Shows you the shape of the whole floor.',
     }),
     recharging: K({
         id: 'recharging',
         category: 'scroll',
-        name: 'recharging',
         sprite: 49,
         weight: 8,
         good: true,
-        about: 'Fills every staff you carry with its charges.',
     }),
     aggravate: K({
         id: 'aggravate',
         category: 'scroll',
-        name: 'aggravate monsters',
         sprite: 49,
         weight: 8,
         good: false,
-        about: 'A piercing shriek: every creature on the floor comes for you.',
     }),
     summoning: K({
         id: 'summoning',
         category: 'scroll',
-        name: 'summon monsters',
         sprite: 49,
         weight: 8,
         good: false,
-        about: 'Calls up creatures around you.',
     }),
 
     // Weapons
     dagger: K({
         id: 'dagger',
         category: 'weapon',
-        name: 'dagger',
         sprite: 50,
         weight: 0,
         dmg: [3, 4],
         shape: 'sneak',
-        about: 'A blow on a creature that has not noticed you does five times the harm, not three.',
     }),
     sword: K({
         id: 'sword',
         category: 'weapon',
-        name: 'sword',
         sprite: 51,
         weight: 10,
         dmg: [6, 10],
         shape: 'plain',
-        about: 'A good blade, and nothing more.',
     }),
     spear: K({
         id: 'spear',
         category: 'weapon',
-        name: 'spear',
         sprite: 52,
         weight: 10,
         dmg: [4, 7],
         shape: 'line',
-        about: 'Strikes the creature in front of you and the one behind it.',
     }),
     axe: K({
         id: 'axe',
         category: 'weapon',
-        name: 'axe',
         sprite: 53,
         weight: 10,
         dmg: [4, 7],
         shape: 'sweep',
-        about: 'Strikes every creature next to you at once.',
     }),
 
     // Armour
     leather: K({
         id: 'leather',
         category: 'armour',
-        name: 'leather armour',
         sprite: 54,
         weight: 0,
         armour: 3,
-        about: 'Light and quiet.',
     }),
     scale: K({
         id: 'scale',
         category: 'armour',
-        name: 'scale mail',
         sprite: 55,
         weight: 10,
         armour: 5,
-        about: 'Overlapping scales of iron.',
     }),
     banded: K({
         id: 'banded',
         category: 'armour',
-        name: 'banded mail',
         sprite: 56,
         weight: 7,
         armour: 7,
         noisy: true,
-        about: 'Heavy bands of steel. It clanks: creatures notice you from further off.',
     }),
 
     // Staffs
     firebolt: K({
         id: 'firebolt',
         category: 'staff',
-        name: 'firebolt',
         sprite: 57,
         weight: 10,
         colour: C.ORANGE,
-        about: 'Shoots a bolt of fire at the first creature in its path, and lights what it passes.',
     }),
     lightning: K({
         id: 'lightning',
         category: 'staff',
-        name: 'lightning',
         sprite: 57,
         weight: 10,
         colour: C.LIGHT_WATER,
-        about: 'Lightning passes through every creature in its path.',
     }),
     slowness: K({
         id: 'slowness',
         category: 'staff',
-        name: 'slowness',
         sprite: 57,
         weight: 8,
         colour: C.PURPLE,
-        about: 'The first creature in its path moves at half speed for a while.',
     }),
 
     // Found, not made
     key: K({
         id: 'key',
         category: 'key',
-        name: 'vault key',
         sprite: 58,
         weight: 0,
-        about: 'A brass key. It opens the vault on its floor.',
     }),
     ember: K({
         id: 'ember',
         category: 'relic',
-        name: 'Eternal Ember',
         sprite: 59,
         weight: 0,
-        about: 'It burns, but not your hand. Carry it up and out of Cinderdeep.',
     }),
 };
 
@@ -374,7 +328,7 @@ const BOLT_RANGE = 10;
 // What unknown potions and scrolls look like in this run
 // ---------------------------------------------------------------------
 
-const COLOURS: [string, number][] = [
+const COLOURS: [ColourId, number][] = [
     ['pink', 30],
     ['crimson', C.RED],
     ['turquoise', 20],
@@ -408,6 +362,7 @@ const SYLLABLES = [
     'xi',
 ];
 
+/** How a potion or a scroll looks: a potion's colour by name, and a scroll's title. */
 export interface Look {
     name: string;
     colour: number;
@@ -478,63 +433,59 @@ export function kindKnown(kind: ItemKind): boolean {
     return (kind.category !== 'potion' && kind.category !== 'scroll') || game.known.has(kind.id);
 }
 
-/** An item's name: "a pink potion", "3 potions of healing", "a +1 sword". */
-export function itemName(item: Item, withArticle = true): string {
+/** An item for a text about it: what the player knows of it. */
+export function thingOf(item: Item, count = item.count): Thing {
     const k = item.kind;
-    const many = item.count > 1;
-    const lead = (word: string): string =>
-        many ? `${item.count} ` : withArticle ? `${article(word)} ` : '';
-    if (k.category === 'potion') {
-        const noun = many ? 'potions' : 'potion';
-        if (kindKnown(k)) return `${lead('potion')}${noun} of ${k.name}`;
-        const look = game.looks[k.id].name;
-        return `${lead(look)}${look} ${noun}`;
+    const look = kindKnown(k) ? null : game.looks[k.id].name;
+    switch (k.category) {
+        case 'potion':
+            return { sort: 'potion', id: k.id as PotionId, count, colour: look as ColourId | null };
+        case 'scroll':
+            return { sort: 'scroll', id: k.id as ScrollId, count, title: look };
+        case 'staff':
+            return {
+                sort: 'staff',
+                id: k.id as StaffId,
+                charges: `${item.charges}/${item.ench}`,
+            };
+        case 'relic':
+            return { sort: 'ember' };
+        case 'key':
+            return { sort: 'key', floor: item.opens };
+        default:
+            return gearOf(item);
     }
-    if (k.category === 'scroll') {
-        const noun = many ? 'scrolls' : 'scroll';
-        if (kindKnown(k)) return `${lead('scroll')}${noun} of ${k.name}`;
-        return `${lead('scroll')}${noun} titled "${game.looks[k.id].name}"`;
-    }
-    if (k.category === 'staff') {
-        return `${withArticle ? 'a ' : ''}staff of ${k.name} [${item.charges}/${item.ench}]`;
-    }
-    if (k.category === 'relic') return withArticle ? `the ${k.name}` : k.name;
-    if (k.category === 'key') {
-        const where = `(depth ${item.opens})`;
-        return `${withArticle ? 'a ' : ''}${k.name} ${where}`;
-    }
-    const bonus = item.known ? `${item.ench >= 0 ? '+' : ''}${item.ench} ` : '';
-    if (k.category === 'armour') return `${bonus}${k.name}`;
-    // "a +1 sword", "an axe"
-    const a = bonus !== '' ? 'a' : article(k.name);
-    return `${withArticle ? `${a} ` : ''}${bonus}${k.name}`;
+}
+
+function gearOf(item: Item): Thing & { sort: 'gear' } {
+    const bonus = item.known ? `${item.ench >= 0 ? '+' : ''}${item.ench}` : '';
+    return { sort: 'gear', id: item.kind.id as GearId, bonus };
+}
+
+/** An item's name: "a pink potion", "3 potions of healing", "a +1 sword". */
+export function itemName(item: Item): string {
+    return text.thing(thingOf(item));
 }
 
 /** What the player knows of an item, to read before using it. */
 export function itemAbout(item: Item): string {
     const k = item.kind;
-    if (!kindKnown(k)) {
-        return k.category === 'potion'
-            ? 'A potion you have not tried. Drinking it is the only way to find out what it does.'
-            : 'A scroll you have not read. Reading it is the only way to find out what it says.';
-    }
+    if (!kindKnown(k)) return k.category === 'potion' ? text.untriedPotion : text.unreadScroll;
+    const about = text.about[k.id];
     if (k.category === 'weapon') {
         const [lo, hi] = weaponDamage(item);
-        const known = item.known
-            ? `It hits for ${lo}-${hi}.`
-            : `It hits for about ${k.dmg[0]}-${k.dmg[1]}, but may be better or worse than it looks.`;
-        return `${k.about} ${known}`;
+        return `${about} ${item.known ? text.hitsFor(lo, hi) : text.hitsForAbout(...k.dmg)}`;
     }
     if (k.category === 'armour') {
-        const known = item.known
-            ? `It gives ${armourOf(item)} armour.`
-            : `It gives about ${k.armour} armour, but may be better or worse than it looks.`;
-        return `${k.about} ${known}`;
+        const gives = item.known
+            ? text.givesArmour(armourOf(item))
+            : text.givesArmourAbout(k.armour);
+        return `${about} ${gives}`;
     }
     if (k.category === 'staff') {
-        return `${k.about} ${staffPower(item)} It holds ${item.ench} charges, and one comes back every ${rechargeTurns(item)} turns.`;
+        return `${about} ${staffPower(item)} ${text.holdsCharges(item.ench, rechargeTurns(item))}`;
     }
-    return k.about;
+    return about;
 }
 
 // ---------------------------------------------------------------------
@@ -581,7 +532,7 @@ export function learnGear(): void {
         it.used++;
         if (it.used >= 100) {
             it.known = true;
-            say(`You know your ${it.kind.name} well now: it is ${itemName(it, false)}.`, C.PALE);
+            say(text.knowWell(gearOf(it)), C.PALE);
         }
     }
 }
@@ -732,21 +683,18 @@ export function pickUp(f: Floor): void {
     const fi = itemAt(f, game.x, game.y);
     if (fi === undefined) return;
     if (!canCarry(fi.item)) {
-        say(`Your pack is too full to pick up ${itemName(fi.item)}.`, C.STONE);
+        say(text.packFull(thingOf(fi.item)), C.STONE);
         return;
     }
     f.items = f.items.filter((o) => o !== fi);
     const kept = addToPack(fi.item);
     if (kept.kind.category === 'relic') {
         play('ember');
-        say(
-            'You lift the Eternal Ember from the hearth. It is warm, but it does not burn.',
-            C.YELLOW,
-        );
+        say(text.liftEmber, C.YELLOW);
         emberTaken(f);
         return;
     }
-    say(`You now have ${itemName(kept)} (${letterOf(kept)}).`, C.PALE);
+    say(text.youHave(thingOf(kept), letterOf(kept)), C.PALE);
     play('pickup');
     if (fi.altar) takeFromAltar(f, kept);
 }
@@ -758,9 +706,9 @@ function takeFromAltar(f: Floor, item: Item): void {
     if (v === null || v.caged) return;
     v.caged = true;
     for (const a of v.altars) if (itemAt(f, a.x, a.y) !== undefined) setTile(f, a, T_CAGE);
-    say('The cages come down over the other altars.', C.LIGHT_STONE, true);
+    say(text.cagesDown, C.LIGHT_STONE, true);
     play('cage');
-    say('Put it back on its altar to lift them again.', C.STONE);
+    say(text.cagesHow, C.STONE);
 }
 
 /** An item from a vault, put back on one of its altars, lifts the cages. */
@@ -771,7 +719,7 @@ function backOnAltar(f: Floor, item: Item): boolean {
     for (const a of v.altars) if (f.tiles[idx(a.x, a.y)] === T_CAGE) setTile(f, a, T_ALTAR);
     v.caged = false;
     item.vault = undefined;
-    say('You put it back on the altar, and the cages lift.', C.LIGHT_STONE);
+    say(text.cagesLift, C.LIGHT_STONE);
     play('cage');
     return true;
 }
@@ -838,50 +786,45 @@ export function equip(item: Item): void {
         game[slot] = null;
         say(
             slot === 'weapon'
-                ? `You put away your ${item.kind.name}.`
-                : `You take off your ${item.kind.name}.`,
+                ? text.putAway(item.kind.id as WeaponId)
+                : text.takeOff(item.kind.id as ArmourId),
             C.PALE,
         );
         return;
     }
     game[slot] = item;
-    say(
-        slot === 'weapon'
-            ? `You are now wielding ${itemName(item)}.`
-            : `You are now wearing ${itemName(item)}.`,
-        C.PALE,
-    );
-    if (!item.known && item.ench < 0) say('You feel a malevolent aura.', C.PURPLE);
+    say(slot === 'weapon' ? text.wielding(thingOf(item)) : text.wearing(thingOf(item)), C.PALE);
+    if (!item.known && item.ench < 0) say(text.malevolent, C.PURPLE);
 }
 
 export function drop(item: Item): boolean {
     const f = floor();
     if (item.kind.category === 'relic') {
-        say('You will not let go of the Ember.', C.ORANGE);
+        say(text.keepEmber, C.ORANGE);
         return false;
     }
     if (itemAt(f, game.x, game.y) !== undefined) {
-        say('There is already something there.', C.STONE);
+        say(text.somethingThere, C.STONE);
         return false;
     }
     const onAltar = f.tiles[idx(game.x, game.y)] === T_ALTAR;
     if (onAltar && item.vault !== f.depth) {
-        say('Only what came from this vault goes on its altars.', C.STONE);
+        say(text.notForAltar, C.STONE);
         return false;
     }
     // A stack is dropped whole
     removeFromPack(item);
     const back = backOnAltar(f, item);
     f.items.push({ item, x: game.x, y: game.y, spotted: true, dropped: !back, altar: onAltar });
-    if (!back) say(`You drop ${itemName(item)}.`, C.PALE);
+    if (!back) say(text.youDrop(thingOf(item)), C.PALE);
     return true;
 }
 
 function learn(item: Item): void {
     if (!game.known.has(item.kind.id)) {
         game.known.add(item.kind.id);
-        const how = item.kind.category === 'potion' ? 'It was' : 'It is';
-        say(`${how} ${itemName({ ...item, count: 1 })}.`, item.kind.good ? C.PALE : C.PURPLE);
+        const says = item.kind.category === 'potion' ? text.itWas : text.itIs;
+        say(says(thingOf(item, 1)), item.kind.good ? C.PALE : C.PURPLE);
     }
 }
 
@@ -894,49 +837,44 @@ export function drink(item: Item): void {
             game.hp = game.maxHp;
             e.darkness = 0;
             e.hallucination = 0;
-            say('You feel much better.', C.LIGHT_GREEN);
+            say(text.muchBetter, C.LIGHT_GREEN);
             break;
         case 'life':
             game.maxHp += 10;
             game.hp = game.maxHp;
-            say('New life floods through you.', C.LIGHT_GREEN);
+            say(text.newLife, C.LIGHT_GREEN);
             break;
         case 'telepathy':
             e.telepathy = 300;
-            say(
-                floor().monsters.length > 0
-                    ? 'You sense the minds of the creatures around you.'
-                    : 'You sense no minds on this floor.',
-                C.PURPLE,
-            );
+            say(floor().monsters.length > 0 ? text.senseMinds : text.senseNone, C.PURPLE);
             break;
         case 'haste':
             e.haste = 25;
-            say('You feel yourself speed up.', C.YELLOW);
+            say(text.speedUp, C.YELLOW);
             break;
         case 'darkness':
             e.darkness = 200;
-            say('Your lantern gutters, and darkness closes in.', C.PURPLE);
+            say(text.darknessCloses, C.PURPLE);
             break;
         case 'hallucination':
             e.hallucination = 300;
-            say('Oh wow, everything looks so cosmic!', C.PURPLE);
+            say(text.cosmic, C.PURPLE);
             break;
         case 'incineration':
-            say('As you uncork the flask, it bursts into flame!', C.ORANGE_RED, true);
+            say(text.flaskFlame, C.ORANGE_RED, true);
             burst(floor(), game.x, game.y);
             break;
         case 'caustic':
-            say('Caustic gas billows out of the open flask!', C.LIGHT_GREEN, true);
+            say(text.flaskGas, C.LIGHT_GREEN, true);
             gasCloud(floor(), game.x, game.y);
             break;
         case 'descent':
             learn(item);
             if (game.depth >= 8) {
-                say('You sink a little, but the floor here is too hard.', C.STONE);
+                say(text.sinkLittle, C.STONE);
                 return;
             }
-            say('You sink through the floor!', C.LIGHT_WATER);
+            say(text.sinkThrough, C.LIGHT_WATER);
             enterFloor(game.depth + 1, 'fall');
             return;
     }
@@ -954,7 +892,7 @@ export function read(item: Item): ReadResult {
         learn(item);
         if (id === 'identify' && !game.pack.some((p) => p !== item && unknown(p))) {
             takeOne(item);
-            say('Everything you carry is already known.', C.STONE);
+            say(text.allKnown, C.STONE);
             return 'done';
         }
         return id === 'enchanting' ? 'enchant' : 'identify';
@@ -967,17 +905,12 @@ export function read(item: Item): ReadResult {
             break;
         case 'mapping':
             mapFloor(f);
-            say('An image of the floor forms in your mind.', C.LIGHT_WATER);
+            say(text.mapForms, C.LIGHT_WATER);
             break;
         case 'recharging': {
             const staffs = game.pack.filter((p) => p.kind.category === 'staff');
             for (const s of staffs) s.charges = s.ench;
-            say(
-                staffs.length > 0
-                    ? 'Your staffs glow with power.'
-                    : 'You feel a surge of power, but have no staff.',
-                C.LIGHT_WATER,
-            );
+            say(staffs.length > 0 ? text.staffsGlow : text.noStaff, C.LIGHT_WATER);
             break;
         }
         case 'aggravate':
@@ -985,10 +918,7 @@ export function read(item: Item): ReadResult {
             for (const m of f.monsters) {
                 if (m.state !== 'flee' && !m.kind.guards) wake(m);
             }
-            say(
-                'The scroll lets out a piercing shriek that echoes through the floor!',
-                C.ORANGE_RED,
-            );
+            say(text.shriek, C.ORANGE_RED);
             break;
         case 'summoning':
             summonAround(f);
@@ -1015,9 +945,9 @@ export function enchant(scroll: Item, item: Item): void {
     item.ench++;
     if (item.kind.category === 'staff') {
         item.charges++;
-        say(`Your staff of ${item.kind.name} glows, and is stronger.`, C.YELLOW);
+        say(text.staffGlows(item.kind.id as StaffId), C.YELLOW);
     } else {
-        say(`Your ${item.kind.name} gleams in the dark.`, C.YELLOW);
+        say(text.gearGleams(item.kind.id as GearId), C.YELLOW);
     }
 }
 
@@ -1025,7 +955,7 @@ export function identify(scroll: Item, item: Item): void {
     takeOne(scroll);
     if (!kindKnown(item.kind)) game.known.add(item.kind.id);
     item.known = true;
-    say(`It is ${itemName(item)}.`, C.PALE);
+    say(text.itIs(thingOf(item)), C.PALE);
 }
 
 function teleport(f: Floor): void {
@@ -1039,10 +969,10 @@ function teleport(f: Floor): void {
         game.x = x;
         game.y = y;
         updateSight();
-        say('You blink, and are somewhere else.', C.LIGHT_WATER);
+        say(text.blink, C.LIGHT_WATER);
         return;
     }
-    say('You feel a tug, but nothing happens.', C.STONE);
+    say(text.tug, C.STONE);
 }
 
 function mapFloor(f: Floor): void {
@@ -1091,17 +1021,7 @@ function summonAround(f: Floor): void {
         f.monsters.push(m);
         made++;
     }
-    say(
-        made > 0
-            ? `The scroll calls up ${made === 1 ? `${article(kind.name)} ${kind.name}` : `${made} ${plural(kind.name)}`}!`
-            : 'The scroll crackles, but nothing comes.',
-        C.ORANGE_RED,
-        true,
-    );
-}
-
-function plural(name: string): string {
-    return name.endsWith('s') ? name : `${name}s`;
+    say(made > 0 ? text.callsUp(kind.id, made) : text.callsNothing, C.ORANGE_RED, true);
 }
 
 // ---------------------------------------------------------------------
@@ -1122,9 +1042,9 @@ function slowTurns(staff: Item): number {
 }
 
 function staffPower(staff: Item): string {
-    if (staff.kind.id === 'slowness') return `It slows for ${slowTurns(staff)} turns.`;
+    if (staff.kind.id === 'slowness') return text.slowsFor(slowTurns(staff));
     const [lo, hi] = staffDamage(staff);
-    return `It hits for ${lo}-${hi}.`;
+    return text.hitsFor(lo, hi);
 }
 
 /** Staffs get their charges back, one at a time. */
@@ -1181,18 +1101,18 @@ export function throwPotion(item: Item, to: Point): void {
     play('throw');
     switch (item.kind.id) {
         case 'incineration':
-            say('The flask shatters and bursts into flame!', C.ORANGE_RED);
+            say(text.shattersFlame, C.ORANGE_RED);
             burst(f, land.x, land.y);
             learn(item);
             return;
         case 'caustic':
-            say('The flask shatters and caustic gas billows out!', C.LIGHT_GREEN);
+            say(text.shattersGas, C.LIGHT_GREEN);
             gasCloud(f, land.x, land.y);
             learn(item);
             return;
     }
-    const colour = kindKnown(item.kind) ? '' : `${game.looks[item.kind.id].name} `;
-    say(`The flask shatters and ${colour}liquid splashes harmlessly.`, C.STONE);
+    const colour = kindKnown(item.kind) ? null : (game.looks[item.kind.id].name as ColourId);
+    say(text.shatters(colour), C.STONE);
     play('shatter');
 }
 
@@ -1213,7 +1133,7 @@ const ZAPS: Record<string, Sound> = {
 export function zap(staff: Item, to: Point): void {
     const f = floor();
     if (staff.charges <= 0) {
-        say('Your staff fizzles: it has no charges left.', C.STONE);
+        say(text.fizzles, C.STONE);
         play('bump');
         return;
     }
@@ -1226,17 +1146,17 @@ export function zap(staff: Item, to: Point): void {
         const m = monsterAt(f, c.x, c.y);
         if (m !== undefined) hit.push(m);
     }
-    if (hit.length === 0) say('The bolt hits nothing.', C.STONE);
+    if (hit.length === 0) say(text.boltNothing, C.STONE);
     for (const m of hit) {
         if (staff.kind.id === 'slowness') {
             m.slowUntil = game.turn + slowTurns(staff);
             wake(m);
-            say(`${The(m)} slows down.`, C.PURPLE);
+            say(text.slowsDown(beingOf(m)), C.PURPLE);
             continue;
         }
         const [lo, hi] = staffDamage(staff);
-        const what = staff.kind.id === 'firebolt' ? 'The bolt of fire' : 'The lightning';
-        say(`${what} hits ${the(m)}.`, C.PALE);
+        const hits = staff.kind.id === 'firebolt' ? text.fireHits : text.lightningHits;
+        say(hits(beingOf(m)), C.PALE);
         damageMonster(
             f,
             m,

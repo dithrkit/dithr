@@ -40,6 +40,9 @@ open one. Update everyone who works on the project with
 - **Gravebell speaks them too**, with every sign, letter and villager. It starts in the player's own language,
   and a button in the title's OPTIONS changes it. Its text has new letters, larger and easier to read, in
   English as well. They are dithr's own with accents, and MIT.
+- **Cinderdeep speaks them as well**, in its journal, its pack and all it says of a creature or a thing. It
+  starts in the player's own language, and a button beside MUSIC on the title changes it. Its small text has
+  new letters, larger and easier to read, in English as well: dithr's own with accents, and MIT.
 
 ### Changed
 

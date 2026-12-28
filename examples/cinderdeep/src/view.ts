@@ -16,6 +16,7 @@ import {
     itemAt,
     itemName,
     playerArmour,
+    thingOf,
     weaponDamage,
 } from './items';
 import { drawItemSprite, withItemColours } from './pack';
@@ -40,7 +41,6 @@ import {
     T_GRASS,
     T_GRASS2,
     T_HEARTH,
-    T_PEBBLE,
     T_RUBBLE,
     T_SHALLOW,
     T_UP,
@@ -67,14 +67,16 @@ import {
 } from './figures';
 import { drawFx, embers, shakeOffset } from './fx';
 import { L_KNOWN, L_SEEN, lookOf, spritesAt, updateGround } from './ground';
-import { heading, headingWidth } from './letters';
+import { text } from './lang';
+import { heading, headingWidth, LINE, print, printWrapped, wrap, wrapHeight } from './letters';
 import { BRIGHT, DARK, drawLit, Light, lightAt, MIDDLE } from './light';
-import { aName, doused, Monster, monsterAt, seenAs } from './monsters';
+import { beingOf, doused, Monster, monsterAt, seenAs } from './monsters';
 import { hashCell } from './rng';
+import { controlsWidth } from './touch';
+import { capital, Doing, Effect, GearId, Ground } from './text/facts';
 
 export const MAP_W = W * TILE;
 export const MAP_H = H * TILE;
-const LINE = 7;
 // The middle of a cell
 const HALF = TILE / 2;
 const S_EMBER = 59;
@@ -176,7 +178,7 @@ export function layout(sw: number, sh: number, focus: Point, touching: boolean):
         };
     } else if (touching) {
         kind = 'handheld';
-        const sideW = Math.max(90, math.flr((sw - MAP_W) / 2));
+        const sideW = Math.max(90, controlsWidth() + EDGE, math.flr((sw - MAP_W) / 2));
         spec = {
             dir: 'row',
             children: [
@@ -241,13 +243,15 @@ export function layout(sw: number, sh: number, focus: Point, touching: boolean):
     };
 }
 
+/** The margin between a handheld's controls and the screen's edge. */
+const EDGE = 4;
+
 /**
  * The place of a handheld's controls: a margin at the screen's edge and above and below,
  * none beside the floor, so that on a narrow phone the keys are as large as they can be.
  */
 function edgeInset(r: DithrRect, edge: 'left' | 'right'): DithrRect {
-    const outer = 4;
-    return ui.rect(edge === 'left' ? r.x + outer : r.x, r.y + 6, r.w - outer, r.h - 14);
+    return ui.rect(edge === 'left' ? r.x + EDGE : r.x, r.y + 6, r.w - EDGE, r.h - 14);
 }
 
 // ---------------------------------------------------------------------
@@ -512,7 +516,7 @@ function drawMonster(m: Monster, figure: Figure, px: number, py: number, level: 
     if (m.state === 'sleep') {
         // A z that rises and comes again
         const t = (sys.time() * 0.8 + m.id * 0.37) % 1;
-        gfx.print('z', px + 12, top - 1 - math.flr(t * 8), t < 0.8 ? C.LIGHT_STONE : C.STONE);
+        print('z', px + 12, top - 1 - math.flr(t * 8), t < 0.8 ? C.LIGHT_STONE : C.STONE);
     }
 }
 
@@ -595,80 +599,67 @@ export function drawFade(lay: Layout, amount: number): void {
 // The sidebar
 // ---------------------------------------------------------------------
 
-const NAMES: Record<number, string> = {
-    [T_WALL]: 'A wall of rough stone.',
-    [T_DOOR]: 'A wooden door. It opens as you walk into it.',
-    [T_DOWN]: 'Stairs going down, deeper into Cinderdeep.',
-    [T_UP]: 'Stairs going up, the way you came.',
-    [T_EXIT]: 'The way out, to daylight. Only with the Ember.',
-    [T_GRASS]: 'Pale grass, grown without sun.',
-    [T_GRASS2]: 'Pale grass, grown without sun.',
-    [T_RUBBLE]: 'Rubble from the ceiling.',
-    [T_BONES]: 'Old bones. Someone got this far.',
-    [T_PEBBLE]: 'The stone floor.',
-    [T_ASH]: 'Ash, where something burned.',
-    [T_SHALLOW]: 'Shallow water. It puts out fire.',
-    [T_DEEP]: 'Deep water. You can swim it, but things may slip from your pack.',
-    [T_VENT]: 'A vent in the floor. Methane seeps from it.',
-    [T_VAULT_FLOOR]: 'The floor of a vault, laid with care.',
-    [T_VAULT_DOOR]: 'An iron door, locked. Its key lies somewhere on this floor.',
-    [T_ALTAR]: 'An altar. Of the three in a vault, you may take from one.',
-    [T_CAGE]: 'A cage over an altar. Put back what you took to lift it.',
-    [T_HEARTH]: 'The hearth. Its fire has burned since before the first floor was dug.',
+/** What there is to say of each tile. All others are the floor. */
+const GROUNDS: Record<number, Ground> = {
+    [T_WALL]: 'wall',
+    [T_DOOR]: 'door',
+    [T_DOWN]: 'down',
+    [T_UP]: 'up',
+    [T_EXIT]: 'exit',
+    [T_GRASS]: 'grass',
+    [T_GRASS2]: 'grass',
+    [T_RUBBLE]: 'rubble',
+    [T_BONES]: 'bones',
+    [T_ASH]: 'ash',
+    [T_SHALLOW]: 'shallow',
+    [T_DEEP]: 'deep',
+    [T_VENT]: 'vent',
+    [T_VAULT_FLOOR]: 'vaultFloor',
+    [T_VAULT_DOOR]: 'vaultDoor',
+    [T_ALTAR]: 'altar',
+    [T_CAGE]: 'cage',
+    [T_HEARTH]: 'hearth',
 };
+
+/** What a monster is doing, as the player sees it. */
+function doing(m: Monster): Doing {
+    if (m.ally) return 'ally';
+    return m.state === 'hunt' && doused(m) ? 'doused' : m.state;
+}
 
 export function describe(cell: Point): string {
     const f = floor();
     const i = idx(cell.x, cell.y);
-    if (cell.x === game.x && cell.y === game.y) return 'You, with your lantern.';
+    if (cell.x === game.x && cell.y === game.y) return text.you;
     const m = monsterAt(f, cell.x, cell.y);
     if (m !== undefined && sees(m.x, m.y)) {
         const k = seenAs(m);
-        const what = m.ally
-            ? 'your ally'
-            : m.state === 'captive'
-              ? 'in shackles. Walk into it twice to free it, and it will fight for you'
-              : m.state === 'sleep'
-                ? 'asleep'
-                : m.state === 'wander'
-                  ? 'wandering'
-                  : m.state === 'flee'
-                    ? 'running away'
-                    : doused(m)
-                      ? 'doused, and slowed'
-                      : 'hunting you';
-        const name = capital(aName(k));
-        if (game.effects.hallucination > 0) return `${name}, ${what}. Or is it?`;
-        const carrying = m.carried !== null ? ` It has your ${itemName(m.carried, false)}!` : '';
-        return `${name}, ${what}. ${k.about} It hits for ${k.dmg[0]}-${k.dmg[1]}.${carrying}`;
+        const said = [text.being(beingOf(m), doing(m))];
+        if (game.effects.hallucination > 0) return [...said, text.orIsIt].join(' ');
+        if (m.state === 'captive') said.push(text.freeIt);
+        said.push(text.aboutBeing[k.id], text.hitsFor(k.dmg[0], k.dmg[1]));
+        if (m.carried !== null) said.push(text.itHasYour(thingOf(m.carried)));
+        return said.join(' ');
     }
     const t = f.seen[i];
-    if (t === 0) return 'You have not seen what is there.';
+    if (t === 0) return text.unseen;
+    const seen = sees(cell.x, cell.y);
     const fi = itemAt(f, cell.x, cell.y);
     if (fi !== undefined && fi.spotted) {
         const name = `${capital(itemName(fi.item))}.`;
-        return sees(cell.x, cell.y) ? `${name} ${itemAbout(fi.item)}` : `${name} (remembered)`;
+        return `${name} ${seen ? itemAbout(fi.item) : text.remembered}`;
     }
     const e = f.embers;
-    const name =
-        e !== null && e.x === cell.x && e.y === cell.y
-            ? 'A heap of glowing embers. The Warden will rise from them.'
-            : (NAMES[t] ?? 'The stone floor.');
-    if (!sees(cell.x, cell.y)) return `${name} (remembered)`;
+    const isHeap = e !== null && e.x === cell.x && e.y === cell.y;
+    const name = text.ground[isHeap ? 'embers' : (GROUNDS[t] ?? 'floor')];
+    if (!seen) return `${name} ${text.remembered}`;
     // What is in the air, or burning, comes first
     const over: string[] = [];
-    if (f.fire[i] > 0) over.push('Flames!');
-    if (f.caustic[i] >= 0.5) over.push('Caustic gas: it poisons.');
-    if (f.methane[i] >= 0.5) over.push('Methane: it explodes if lit.');
+    if (f.fire[i] > 0) over.push(text.flames);
+    if (f.caustic[i] >= 0.5) over.push(text.causticHere);
+    if (f.methane[i] >= 0.5) over.push(text.methaneHere);
     return [...over, name].join(' ');
 }
-
-function capital(text: string): string {
-    return text[0].toUpperCase() + text.slice(1);
-}
-
-// What the journal and the walls make of each look
-const PLACES = ['The dripping halls', 'The old fortress', 'The ember deeps'];
 
 /** A line across the sidebar, with a stud in its middle. */
 function rule(x: number, y: number, w: number): void {
@@ -691,14 +682,14 @@ export function drawSide(lay: Layout, hoverText: string): void {
     heading('Cinderdeep', x, y, C.ORANGE);
     if (hasEmber()) gfx.spr(S_EMBER, x + w - 15, y - 1);
     y += 15;
-    gfx.print(`Depth ${game.depth} of 8`, x, y, C.PALE);
-    y += 8;
-    gfx.print(PLACES[lookOf(game.depth)], x, y, C.STONE);
-    y += 9;
-    const news = hasEmber() ? wardenNews() : '';
-    if (news !== '') {
-        gfx.print(news, x, y, news.endsWith('!') ? C.ORANGE_RED : C.ORANGE);
-        y += 9;
+    print(text.depthOf(game.depth), x, y, C.PALE);
+    y += LINE;
+    print(text.places[lookOf(game.depth)], x, y, C.STONE);
+    y += LINE;
+    const news = hasEmber() ? wardenNews() : null;
+    if (news !== null && news.line !== '') {
+        print(news.line, x, y, news.seen ? C.ORANGE_RED : C.ORANGE);
+        y += LINE;
     }
     healthBar(x, y + 1, w);
     y += 17;
@@ -711,28 +702,16 @@ export function drawSide(lay: Layout, hoverText: string): void {
         if (y > r.y + r.h - 60) break;
         const k = seenAs(m);
         gfx.spr(portrait(m), x - 2, y - 2);
-        const name = k.name;
+        const name = text.beings[k.id];
         const hunting = !m.ally && (m.state === 'hunt' || m.state === 'flee');
-        gfx.print(name, x + 16, y + 3, m.ally ? C.LIGHT_GREEN : hunting ? C.ORANGE : C.PALE);
+        print(name, x + 16, y + 3, m.ally ? C.LIGHT_GREEN : hunting ? C.ORANGE : C.PALE);
         const barY = y + 13;
         gfx.rectfill(x, barY, x + w - 1, barY + 2, C.BLACK);
         gfx.rectfill(x, barY, x + math.flr(((w - 1) * m.hp) / m.maxHp), barY + 1, C.ORANGE_RED);
         // Its state, where there is room; the name's colour says it anyway
-        const tag = m.ally
-            ? 'ally'
-            : m.state === 'captive'
-              ? 'shackled'
-              : doused(m)
-                ? 'doused'
-                : m.state === 'sleep'
-                  ? 'asleep'
-                  : m.state === 'wander'
-                    ? 'wandering'
-                    : m.state === 'flee'
-                      ? 'fleeing'
-                      : 'hunting';
+        const tag = text.tags[doing(m)];
         if (16 + gfx.textWidth(name) + 6 + gfx.textWidth(tag) <= w) {
-            gfx.print(tag, x + w - gfx.textWidth(tag), y + 3, C.STONE);
+            print(tag, x + w - gfx.textWidth(tag), y + 3, C.STONE);
         }
         y += 19;
     }
@@ -740,61 +719,55 @@ export function drawSide(lay: Layout, hoverText: string): void {
     // What is in view
     const f = floor();
     const inView: string[] = [];
-    if (f.down && sees(f.down.x, f.down.y)) inView.push('Stairs down');
-    if (sees(f.up.x, f.up.y)) inView.push(game.depth === 1 ? 'The way out' : 'Stairs up');
+    if (f.down && sees(f.down.x, f.down.y)) inView.push(text.stairsDown);
+    if (sees(f.up.x, f.up.y)) inView.push(game.depth === 1 ? text.wayOut : text.stairsUp);
     const items: FloorItem[] = f.items.filter((fi) => sees(fi.x, fi.y));
     for (const fi of items.slice(0, 4)) inView.push(capital(itemName(fi.item)));
     if (inView.length > 0) {
-        gfx.print('In view', x, y, C.LIGHT_STONE);
-        y += 8;
+        print(text.inView, x, y, C.LIGHT_STONE);
+        y += LINE + 1;
         for (const name of inView) {
-            // Long names are cut to fit
-            let shown = `- ${name}`;
-            while (gfx.textWidth(shown) > w && shown.length > 4) shown = shown.slice(0, -1);
-            gfx.print(shown, x, y, C.PALE);
-            y += 7;
+            const dash = '- ';
+            const indent = gfx.textWidth(dash);
+            print(dash, x, y, C.PALE);
+            printWrapped(name, x + indent, y, w - indent, C.PALE);
+            y += wrapHeight(name, w - indent);
         }
         y += 4;
     }
 
     // At the foot the run's numbers, and over them the keys while the player is on the first
     // floor for the first time, if there is room. What the mouse points at comes above
-    const foot = r.y + r.h - 9;
-    const seed = `Seed ${game.seed}`;
-    gfx.print(`Turn ${game.turn}`, x, foot, C.SLATE);
-    gfx.print(seed, x + w - gfx.textWidth(seed), foot, C.SLATE);
-    const keys = [
-        'Arrows: move',
-        'QEZC: diagonal',
-        'X: explore',
-        '.: stairs',
-        'Space: rest',
-        'I: pack',
-        'Click: travel',
-        'V: floor map',
-    ];
+    const foot = r.y + r.h - 10;
+    const seed = text.seedIs(game.seed);
+    const turns = text.turn(game.turn);
+    const seedW = gfx.textWidth(seed);
+    const twoLines = gfx.textWidth(turns) + 6 + seedW > w;
+    print(turns, x, twoLines ? foot - LINE : foot, C.SLATE);
+    print(seed, twoLines ? x : x + w - seedW, foot, C.SLATE);
+    const keys = text.keys;
     const keysH = game.deepest > 1 ? 0 : keys.length * LINE + 4;
-    const bottom = foot - 4;
+    const bottom = foot - 4 - (twoLines ? LINE : 0);
     if (hoverText !== '') {
-        const textH = gfx.textWrapHeight(hoverText, w);
+        const textH = wrapHeight(hoverText, w);
         const ty = Math.max(y, bottom - keysH - textH - 6);
-        gfx.printWrapped(hoverText, x, ty, w, C.PALE_YELLOW);
+        printWrapped(hoverText, x, ty, w, C.PALE_YELLOW);
         y = ty + textH + 6;
     }
     if (keysH > 0 && bottom - keysH >= y) {
         let ky = bottom - keysH + 4;
         for (const k of keys) {
-            gfx.print(k, x, ky, C.STONE);
+            print(k, x, ky, C.STONE);
             ky += LINE;
         }
     }
 }
 
-const EFFECT_NAMES: [keyof typeof game.effects, string, number][] = [
-    ['haste', 'Hasted', C.YELLOW],
-    ['telepathy', 'Telepathic', 29],
-    ['darkness', 'Darkened', C.PURPLE],
-    ['hallucination', 'Visions', C.PURPLE],
+const EFFECT_COLOURS: [Effect, number][] = [
+    ['haste', C.YELLOW],
+    ['telepathy', 29],
+    ['darkness', C.PURPLE],
+    ['hallucination', C.PURPLE],
 ];
 
 /** The weapon and armour, then what potions are doing, each with turns left. */
@@ -805,33 +778,33 @@ function drawGear(x: number, y: number, w: number): number {
     const unsure = (it: Item | null): string => (it !== null && !it.known ? '?' : '');
     const worn = game.armour;
     const stops = worn !== null && !worn.known ? worn.kind.armour : playerArmour();
-    drawSlot(x, y, wpn, wpn !== null ? capital(wpn.kind.name) : 'Fists');
+    drawSlot(x, y, wpn, wpn !== null ? text.gear(wpn.kind.id as GearId) : text.fists);
     const hits = `${lo}-${hi}${unsure(wpn)}`;
-    gfx.print('Damage', x + 23, y + 10, C.STONE);
-    gfx.print(hits, x + w - gfx.textWidth(hits), y + 10, C.PALE);
+    print(text.damage, x + 23, y + 11, C.STONE);
+    print(hits, x + w - gfx.textWidth(hits), y + 11, C.PALE);
     y += 21;
-    drawSlot(x, y, worn, worn !== null ? capital(worn.kind.name) : 'No armour');
+    drawSlot(x, y, worn, worn !== null ? text.gear(worn.kind.id as GearId) : text.noArmour);
     const arm = `${stops}${unsure(worn)}`;
-    gfx.print('Armour', x + 23, y + 10, C.STONE);
-    gfx.print(arm, x + w - gfx.textWidth(arm), y + 10, C.PALE);
+    print(text.armour, x + 23, y + 11, C.STONE);
+    print(arm, x + w - gfx.textWidth(arm), y + 11, C.PALE);
     y += 22;
     if (game.burning > 0) {
-        gfx.print('Burning', x, y, C.ORANGE_RED);
-        y += 7;
+        print(text.burning, x, y, C.ORANGE_RED);
+        y += LINE;
     }
     if (game.poison > 0) {
-        gfx.print('Poisoned', x, y, C.LIGHT_GREEN);
+        print(text.poisoned, x, y, C.LIGHT_GREEN);
         const t = String(game.poison);
-        gfx.print(t, x + w - gfx.textWidth(t), y, C.STONE);
-        y += 7;
+        print(t, x + w - gfx.textWidth(t), y, C.STONE);
+        y += LINE;
     }
-    for (const [k, name, col] of EFFECT_NAMES) {
+    for (const [k, col] of EFFECT_COLOURS) {
         const left = game.effects[k];
         if (left <= 0) continue;
-        gfx.print(name, x, y, col);
+        print(text.effects[k], x, y, col);
         const t = String(left);
-        gfx.print(t, x + w - gfx.textWidth(t), y, C.STONE);
-        y += 7;
+        print(t, x + w - gfx.textWidth(t), y, C.STONE);
+        y += LINE;
     }
     return y;
 }
@@ -842,7 +815,7 @@ function drawSlot(x: number, y: number, it: Item | null, name: string): void {
     gfx.rect(x, y, x + 18, y + 18, C.DARK_SLATE);
     gfx.line(x + 1, y, x + 17, y, C.SLATE);
     if (it !== null) drawItemSprite(it, x + 1, y + 1);
-    gfx.print(name, x + 23, y + 2, C.LIGHT_STONE);
+    print(name, x + 23, y + 2, C.LIGHT_STONE);
 }
 
 /** The depth and health, in a strip across the top or at the top of the right column. */
@@ -854,10 +827,10 @@ export function drawStatus(lay: Layout): void {
         gfx.line(r.x, r.y + r.h - 1, r.x + r.w - 1, r.y + r.h - 1, C.DARK_SLATE);
         heading('Cinderdeep', r.x + 5, r.y + 2, C.ORANGE);
         if (hasEmber()) gfx.spr(S_EMBER, r.x + 6 + headingWidth('Cinderdeep'), r.y);
-        const depth = `Depth ${game.depth}/8`;
+        const depth = text.depthShort(game.depth);
         const barW = math.clamp(math.flr(r.w / 4), 40, 90);
         const barX = r.x + r.w - 5 - barW;
-        gfx.print(depth, barX - 7 - gfx.textWidth(depth), r.y + 6, C.PALE);
+        print(depth, barX - 7 - gfx.textWidth(depth), r.y + 6, C.PALE);
         healthBar(barX, r.y + 3, barW);
         return;
     }
@@ -865,7 +838,7 @@ export function drawStatus(lay: Layout): void {
     const w = r.w - 10;
     heading('Cinderdeep', x, r.y + 3, C.ORANGE);
     if (hasEmber()) gfx.spr(S_EMBER, x + w - 13, r.y + 16);
-    gfx.print(`Depth ${game.depth} of 8`, x, r.y + 19, C.PALE);
+    print(text.depthOf(game.depth), x, r.y + 19, C.PALE);
     healthBar(x, r.y + 30, w);
 }
 
@@ -884,8 +857,8 @@ function healthBar(x: number, y: number, w: number): void {
     }
     const hp = `${game.hp}/${game.maxHp}`;
     const tx = x + math.flr((w - gfx.textWidth(hp)) / 2);
-    gfx.print(hp, tx, y + 4, C.BLACK);
-    gfx.print(hp, tx, y + 3, C.WHITE);
+    print(hp, tx, y + 3, C.BLACK);
+    print(hp, tx, y + 2, C.WHITE);
 }
 
 // ---------------------------------------------------------------------
@@ -902,8 +875,8 @@ export function drawLog(r: DithrRect, more: boolean): void {
     const inner = ui.rect(r.x + 4, r.y + 3, r.w - 8, r.h - 5);
     if (inner.h <= 0) return;
 
-    const lines = game.log.map((m) => ({ m, text: text(m) }));
-    const heights = lines.map((l) => gfx.textWrapHeight(l.text, inner.w) + 1);
+    const lines = game.log.map((m) => ({ m, said: said(m) }));
+    const heights = lines.map((l) => wrapHeight(l.said, inner.w));
     const content = heights.reduce((a, b) => a + b, 0);
 
     // The newest at the foot; the wheel looks back
@@ -913,20 +886,24 @@ export function drawLog(r: DithrRect, more: boolean): void {
     logPos = s.pos;
     logPinned = s.pos >= s.max;
 
-    gfx.clip(inner.x, inner.y, inner.w, inner.h);
+    gfx.clip(inner.x, r.y + 1, inner.w, inner.y + inner.h - r.y - 1);
     let y = inner.y - logPos;
     lines.forEach((l, n) => {
         const age = game.turn - l.m.turn;
         const col = age > 12 ? C.SLATE : age > 3 ? C.STONE : l.m.col;
         if (y + heights[n] >= inner.y && y < inner.y + inner.h) {
-            gfx.printWrapped(l.text, inner.x, y, inner.w, col);
+            // A line cut off at the top is left out, so that nothing is over the accents of the first
+            wrap(l.said, inner.w).forEach((line, k) => {
+                const top = y + k * LINE;
+                if (top >= inner.y) print(line, inner.x, top, col);
+            });
         }
         y += heights[n];
     });
     gfx.clip();
     if (!logPinned) {
-        const label = 'more below';
-        gfx.print(label, r.x + r.w - 4 - gfx.textWidth(label), r.y + r.h - 7, C.YELLOW);
+        const label = text.moreBelow;
+        print(label, r.x + r.w - 4 - gfx.textWidth(label), r.y + r.h - 9, C.YELLOW);
     }
     // A tab at the top right says that a tap opens the whole journal
     if (more) {
@@ -1024,10 +1001,10 @@ export function drawOverview(sw: number, sh: number, touching: boolean): void {
         const py = o.y + game.y * s;
         gfx.rectfill(px, py, px + s - 1, py + s - 1, C.WHITE);
     }
-    const title = `Depth ${game.depth}: the map`;
+    const title = text.mapTitle(game.depth);
     heading(title, o.x, o.y - 15, C.ORANGE);
-    const hint = touching ? 'Tap to go back' : 'V, Esc or a click: back';
-    gfx.print(hint, o.x + W * s - gfx.textWidth(hint), o.y - 12, C.SLATE);
+    const hint = touching ? text.mapBackTouch : text.mapBack;
+    print(hint, o.x + W * s - gfx.textWidth(hint), o.y - 12, C.SLATE);
 }
 
 // ---------------------------------------------------------------------
@@ -1042,7 +1019,7 @@ export function drawLoupe(lay: Layout, cell: Point, fx: number, fy: number, sw: 
     const size = LOUPE_CELLS * TILE * LOUPE_SCALE;
     const label = describe(cell);
     const textW = size + 40;
-    const textH = gfx.textWrapHeight(label, textW - 8);
+    const textH = wrapHeight(label, textW - 8);
     const boxH = size + textH + 8;
     const x = math.clamp(math.flr(fx - size / 2), 2, sw - size - 2);
     // Above the finger, or below it at the top of the screen
@@ -1106,7 +1083,7 @@ export function drawLoupe(lay: Layout, cell: Point, fx: number, fy: number, sw: 
     const lx = math.clamp(math.flr(x + size / 2 - textW / 2), 2, sw - textW - 2);
     const ly = y + size + 4;
     gfx.rectfill(lx, ly, lx + textW - 1, ly + textH + 3, C.NIGHT);
-    gfx.printWrapped(label, lx + 4, ly + 2, textW - 8, C.PALE_YELLOW);
+    printWrapped(label, lx + 4, ly + 2, textW - 8, C.PALE_YELLOW);
 }
 
 function drawScaled(sprite: number, x: number, y: number): void {
@@ -1142,17 +1119,14 @@ export function drawAim(
     const blink = math.flr(sys.time() * 4) % 2 === 0;
     gfx.rect(tx - 1, ty - 1, tx + TILE, ty + TILE, blink ? C.YELLOW : C.ORANGE);
     const m = lay.map;
-    const prompt =
-        how === 'zap' ? `Aim ${itemName(item)}` : `Throw ${itemName({ ...item, count: 1 })}`;
-    const hint = touching
-        ? 'Tap a target, then FIRE.'
-        : 'Arrows or mouse aim, Tab: next, Enter: fire, Esc: cancel';
+    const prompt = how === 'zap' ? text.aim(thingOf(item)) : text.throwIt(thingOf(item, 1));
+    const hint = touching ? text.aimTouch : text.aimKeys;
     const twoLines = gfx.textWidth(prompt) + gfx.textWidth(hint) + 16 > m.w;
-    const h = twoLines ? 18 : 11;
+    const h = twoLines ? 21 : 12;
     gfx.rectfill(m.x, m.y, m.x + m.w - 1, m.y + h - 1, C.NIGHT);
-    gfx.print(prompt, m.x + 4, m.y + 3, C.YELLOW);
-    if (twoLines) gfx.print(hint, m.x + 4, m.y + 10, C.STONE);
-    else gfx.print(hint, m.x + m.w - 4 - gfx.textWidth(hint), m.y + 3, C.STONE);
+    print(prompt, m.x + 4, m.y + 3, C.YELLOW);
+    if (twoLines) print(hint, m.x + 4, m.y + 12, C.STONE);
+    else print(hint, m.x + m.w - 4 - gfx.textWidth(hint), m.y + 3, C.STONE);
     gfx.clip();
 }
 
@@ -1162,6 +1136,7 @@ export function dragLog(dy: number): void {
     logPinned = false;
 }
 
-function text(m: Message): string {
+/** A message, and how many times it was said. */
+function said(m: Message): string {
     return m.count > 1 ? `${m.text} (x${m.count})` : m.text;
 }

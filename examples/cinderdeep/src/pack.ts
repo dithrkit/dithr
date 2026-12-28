@@ -15,7 +15,9 @@ import * as uikit from '@dithrkit/sdk/uikit';
 import * as C from './colours';
 import { game } from './game';
 import { canEnchant, Item, itemAbout, itemName, PACK_SIZE, unknown } from './items';
-import { heading, headingWidth } from './letters';
+import { text } from './lang';
+import { heading, headingWidth, print, printWrapped, wrapHeight } from './letters';
+import { capital } from './text/facts';
 import { hit } from './touch';
 
 /** Why the pack is open: to look and use, or to choose an item for a scroll. */
@@ -72,18 +74,18 @@ const canThrow = (it: Item): boolean => it.kind.category === 'potion';
 const canDrop = (it: Item): boolean => it.kind.category !== 'relic';
 
 function useLabel(p: Pack, it: Item): string {
-    if (p.purpose.kind !== 'browse') return p.purpose.kind === 'enchant' ? 'ENCHANT' : 'IDENTIFY';
+    if (p.purpose.kind !== 'browse') return text.uses[p.purpose.kind];
     switch (it.kind.category) {
         case 'potion':
-            return 'DRINK';
+            return text.uses.drink;
         case 'scroll':
-            return 'READ';
+            return text.uses.read;
         case 'staff':
-            return 'ZAP';
+            return text.uses.zap;
         case 'weapon':
-            return game.weapon === it ? 'PUT AWAY' : 'WIELD';
+            return game.weapon === it ? text.uses.putAway : text.uses.wield;
         case 'armour':
-            return game.armour === it ? 'TAKE OFF' : 'WEAR';
+            return game.armour === it ? text.uses.takeOff : text.uses.wear;
     }
 }
 
@@ -101,26 +103,46 @@ function layoutPack(r: DithrRect, p: Pack, touching: boolean): Parts {
         : ui.rect(r.x, r.y + r.h - detailH, r.w, detailH);
     // Buttons along the foot of the detail
     const bh = touching ? 22 : 14;
-    const gap = 4;
     const item = game.pack[p.sel];
     const ids: Parts['buttons'] = [];
     if (item !== undefined && eligible(p, item))
         ids.push({ id: 'use', label: useLabel(p, item), rect: ui.rect(0, 0, 0, 0) });
     if (item !== undefined && p.purpose.kind === 'browse' && canThrow(item))
-        ids.push({ id: 'throw', label: 'THROW', rect: ui.rect(0, 0, 0, 0) });
+        ids.push({ id: 'throw', label: text.uses.throw, rect: ui.rect(0, 0, 0, 0) });
     if (item !== undefined && p.purpose.kind === 'browse' && canDrop(item))
-        ids.push({ id: 'drop', label: 'DROP', rect: ui.rect(0, 0, 0, 0) });
+        ids.push({ id: 'drop', label: text.uses.drop, rect: ui.rect(0, 0, 0, 0) });
     ids.push({
         id: 'close',
-        label: p.purpose.kind === 'browse' ? 'CLOSE' : 'CANCEL',
+        label: p.purpose.kind === 'browse' ? text.uses.close : text.uses.cancel,
         rect: ui.rect(0, 0, 0, 0),
     });
-    const inner = detail.w - 10;
-    const bw = math.flr((inner - gap * (ids.length - 1)) / ids.length);
-    ids.forEach((b, n) => {
-        b.rect = ui.rect(detail.x + 5 + n * (bw + gap), detail.y + detail.h - bh - 5, bw, bh);
-    });
+    placeButtons(ids, ui.rect(detail.x + 5, detail.y + detail.h - bh - 5, detail.w - 10, bh));
     return { header, list, detail, buttons: ids, rowH };
+}
+
+/**
+ * Place the buttons in a row: of one width where their labels allow it, or else each as wide as its
+ * label needs. In a language with longer words, or on a narrow screen, there are two rows.
+ */
+function placeButtons(buttons: Parts['buttons'], row: DithrRect): void {
+    const gap = 4;
+    const count = buttons.length;
+    const room = row.w - gap * (count - 1);
+    const labels = buttons.map((b) => gfx.textWidth(b.label) + 4);
+    const left = room - labels.reduce((a, b) => a + b, 0);
+    if (left < 0 && count > 2) {
+        placeButtons(buttons.slice(0, 2), { ...row, y: row.y - row.h - gap });
+        placeButtons(buttons.slice(2), row);
+        return;
+    }
+    const same = math.flr(room / count);
+    const fits = Math.max(...labels) <= same;
+    let x = row.x;
+    buttons.forEach((b, n) => {
+        const w = fits ? same : labels[n] + math.flr(left / count);
+        b.rect = { x, y: row.y, w, h: row.h };
+        x += w + gap;
+    });
 }
 
 /** Take the pack's input for a frame, and say what the player chose to do. */
@@ -211,15 +233,15 @@ export function drawPack(p: Pack, r: DithrRect, touching: boolean): void {
     gfx.rectfill(h.x, h.y, h.x + h.w - 1, h.y + h.h - 1, C.NIGHT);
     const title =
         p.purpose.kind === 'enchant'
-            ? 'Enchant which item?'
+            ? text.enchantWhich
             : p.purpose.kind === 'identify'
-              ? 'Identify which item?'
-              : `Pack ${game.pack.length}/${PACK_SIZE}`;
+              ? text.identifyWhich
+              : text.pack(game.pack.length, PACK_SIZE);
     heading(title, h.x + 5, h.y, p.purpose.kind === 'browse' ? C.ORANGE : C.YELLOW);
     if (!touching) {
-        const hint = 'Letter: choose  Enter: use  Tab: throw  Esc: close';
+        const hint = text.packKeys;
         if (headingWidth(title) + gfx.textWidth(hint) + 20 < h.w)
-            gfx.print(hint, h.x + h.w - 5 - gfx.textWidth(hint), h.y + 4, C.SLATE);
+            print(hint, h.x + h.w - 5 - gfx.textWidth(hint), h.y + 4, C.SLATE);
     }
 
     // The list
@@ -237,14 +259,13 @@ export function drawPack(p: Pack, r: DithrRect, touching: boolean): void {
         const tx = d.x + 6;
         const tw = d.w - 12;
         let y = d.y + 6;
-        const name = itemName(it);
-        const cap = name[0].toUpperCase() + name.slice(1);
-        gfx.printWrapped(cap, tx, y, tw, C.PALE_YELLOW);
-        y += gfx.textWrapHeight(cap, tw) + 4;
+        const cap = capital(itemName(it));
+        printWrapped(cap, tx, y, tw, C.PALE_YELLOW);
+        y += wrapHeight(cap, tw) + 4;
         const about = itemAbout(it);
         const room = parts.buttons[0].rect.y - y - 4;
-        gfx.clip(tx, y, tw, Math.max(0, room));
-        gfx.printWrapped(about, tx, y, tw, C.PALE);
+        gfx.clip(tx, y - 3, tw, Math.max(0, room + 3));
+        printWrapped(about, tx, y, tw, C.PALE);
         gfx.clip();
     }
     for (const b of parts.buttons) {
@@ -262,10 +283,10 @@ function drawList(p: Pack, box: DithrRect, rowH: number, touching: boolean): voi
         const it = game.pack[n];
         const ok = eligible(p, it);
         const ty = row.y + math.flr((rowH - 6) / 2);
-        gfx.print(`${String.fromCharCode(97 + n)})`, row.x + 3, ty, ok ? C.STONE : C.SLATE);
+        print(`${String.fromCharCode(97 + n)})`, row.x + 3, ty, ok ? C.STONE : C.SLATE);
         drawItemSprite(it, row.x + 15, row.y + math.flr((rowH - 16) / 2));
-        const worn = it === game.weapon ? ' (in hand)' : it === game.armour ? ' (worn)' : '';
-        gfx.print(`${itemName(it)}${worn}`, row.x + 35, ty, ok ? C.PALE : C.SLATE);
+        const worn = it === game.weapon ? text.inHand : it === game.armour ? text.worn : '';
+        print(`${itemName(it)}${worn}`, row.x + 35, ty, ok ? C.PALE : C.SLATE);
     };
     const res = uikit.list(LIST, box, game.pack.length, p.sel, drawRow, { rowH });
 

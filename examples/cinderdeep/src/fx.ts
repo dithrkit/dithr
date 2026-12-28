@@ -3,6 +3,8 @@
 // this draws them, so that the rules never wait on an animation.
 
 import * as C from './colours';
+import { text } from './lang';
+import { print } from './letters';
 import { Point, TILE } from './level';
 
 interface Floater {
@@ -77,7 +79,7 @@ export function initFx(): void {
         if (!e.monster) shake = 0.2;
     });
     evt.on('miss', (e: Point) => {
-        floaters.push({ x: e.x, y: e.y, text: 'miss', col: C.STONE, age: 0 });
+        floaters.push({ x: e.x, y: e.y, text: text.missed, col: C.STONE, age: 0 });
     });
     evt.on('kill', (e: Point) => {
         particles.emit({
@@ -162,7 +164,7 @@ export function initFx(): void {
         });
     });
     evt.on('freed', (e: Point) => {
-        floaters.push({ x: e.x, y: e.y, text: 'free', col: C.LIGHT_GREEN, age: 0 });
+        floaters.push({ x: e.x, y: e.y, text: text.free, col: C.LIGHT_GREEN, age: 0 });
     });
 }
 
@@ -246,7 +248,7 @@ export function drawFx(ox: number, oy: number): void {
         const rise = math.flr(f.age * 14);
         const x = ox + f.x * TILE + HALF - math.flr(gfx.textWidth(f.text) / 2);
         const y = oy + f.y * TILE - 4 - rise;
-        gfx.print(f.text, x + 1, y + 1, C.BLACK);
-        gfx.print(f.text, x, y, f.col);
+        print(f.text, x + 1, y + 1, C.BLACK);
+        print(f.text, x, y, f.col);
     }
 }
