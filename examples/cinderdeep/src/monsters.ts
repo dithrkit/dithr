@@ -743,8 +743,9 @@ export function monstersAct(floor: Floor): void {
         m.fromX = m.x;
         m.fromY = m.y;
     }
-    // The way to the player, for every hunter at once
-    const toPlayer = floorDistanceMap(floor, [idx(game.x, game.y)]);
+    // The way to the player, for every hunter at once, if there is one
+    let way: Uint16Array | null = null;
+    const toPlayer = (): Uint16Array => (way ??= floorDistanceMap(floor, [idx(game.x, game.y)]));
     for (let guard = 0; guard < 16; guard++) {
         let acted = false;
         for (const m of [...floor.monsters]) {
@@ -774,7 +775,7 @@ export function monstersAct(floor: Floor): void {
 }
 
 /** One action of a monster. Returns the ticks it took. */
-function act(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
+function act(floor: Floor, m: Monster, toPlayer: () => Uint16Array): number {
     const k = m.kind;
     const inSight = sees(m.x, m.y);
     const dist = Math.max(Math.abs(m.x - game.x), Math.abs(m.y - game.y));
@@ -813,7 +814,7 @@ function act(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
     if (m.state === 'flee') {
         if (inSight) m.lastSeen = game.turn;
         // Cornered, it fights
-        if (stepAway(floor, m, toPlayer)) return k.move;
+        if (stepAway(floor, m, toPlayer())) return k.move;
         if (dist === 1) {
             monsterAttacks(m);
             return k.attack;
@@ -840,7 +841,7 @@ function act(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
     }
     // Those that fight from afar back away from a player who comes close
     if ((k.range || k.summons) && dist <= 2 && inSight) {
-        if (stepAway(floor, m, toPlayer)) return k.move;
+        if (stepAway(floor, m, toPlayer())) return k.move;
     }
     if (adjacent) {
         monsterAttacks(m);
@@ -854,7 +855,7 @@ function act(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
     }
     const ox = m.x;
     const oy = m.y;
-    if (stepDown(floor, m, toPlayer) && k.fireImmune) {
+    if (stepDown(floor, m, toPlayer()) && k.fireImmune) {
         // The Warden leaves fire behind it, unless water has doused it
         douse(m, floor);
         if (!doused(m)) ignite(floor, ox, oy, 2);
@@ -886,7 +887,7 @@ function allyNext(floor: Floor, m: Monster): Monster | undefined {
 }
 
 /** An ally fights the nearest foe it sees that is awake, and otherwise keeps near the player. */
-function allyAct(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
+function allyAct(floor: Floor, m: Monster, toPlayer: () => Uint16Array): number {
     const k = m.kind;
     let target: Monster | null = null;
     let best = 8;
@@ -908,7 +909,7 @@ function allyAct(floor: Floor, m: Monster, toPlayer: Uint16Array): number {
         if (stepDown(floor, m, floorDistanceMap(floor, [idx(target.x, target.y)]))) return k.move;
     }
     const dist = Math.max(Math.abs(m.x - game.x), Math.abs(m.y - game.y));
-    if (dist > 2) stepDown(floor, m, toPlayer);
+    if (dist > 2) stepDown(floor, m, toPlayer());
     return k.move;
 }
 

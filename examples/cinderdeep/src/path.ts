@@ -2,9 +2,10 @@
 // exploring. A distance map counts steps from its goals over the cells the player
 // knows; the player walks downhill on it, one step a turn.
 
-import { game, sees } from './game';
+import { game } from './game';
 import {
     DIRS8,
+    F_DEEP,
     F_DOOR,
     F_OPAQUE,
     F_SOLID,
@@ -13,11 +14,12 @@ import {
     H,
     idx,
     inside,
-    isDeep,
     Point,
     tileAt,
+    tileFlags,
     tileHas,
     W,
+    ways,
 } from './level';
 
 export const UNREACHED = 30000;
@@ -45,43 +47,92 @@ function canStepKnown(floor: Floor, x: number, y: number, dx: number, dy: number
     return canStep(floor, x, y, dx, dy);
 }
 
-/**
- * Whether travel keeps out of a cell: deep water the player remembers, and fire or gas they
- * see. The cell they stand in is let be, so that they can travel out of it.
- */
-function avoided(floor: Floor, i: number): boolean {
-    if (i === idx(game.x, game.y)) return false;
-    if (isDeep(floor.seen[i])) return true;
-    const x = i % W;
-    const y = Math.floor(i / W);
-    return sees(x, y) && (floor.fire[i] > 0 || floor.caustic[i] >= 1);
+// The ways into each cell of a floor: a bit for each of DIRS8 from which a step into the cell is
+// allowed, all worked out at once. Walking asks after thousands of steps each turn, and QuickJS
+// takes far longer over canStep for each than over a bit. Stairs are never walked back from, as
+// they take the player away; `dry` leaves out deep water as well.
+const into = new Uint8Array(W * H);
+const dry = new Uint8Array(W * H);
+let waysOf: Uint8Array | null = null;
+let waysVersion = -1;
+
+// How far apart in a floor's arrays a cell and each of its neighbours are, by a set of bits
+const NEXT: number[][] = [];
+for (let bits = 0; bits < 256; bits++) {
+    NEXT.push(DIRS8.filter((_, d) => (bits & (1 << d)) !== 0).map(([dx, dy]) => dy * W + dx));
 }
 
-/** Steps to the nearest goal from every known cell; UNREACHED where none can be reached. */
-export function distanceMap(floor: Floor, goals: number[]): Uint16Array {
-    const dist = new Uint16Array(W * H).fill(UNREACHED);
-    const queue: number[] = [];
-    for (const g of goals) {
-        dist[g] = 0;
-        queue.push(g);
+function findWays(floor: Floor): void {
+    if (waysOf === floor.tiles && waysVersion === ways.version) return;
+    waysOf = floor.tiles;
+    waysVersion = ways.version;
+    into.fill(0);
+    dry.fill(0);
+    const solid = 1 << F_SOLID;
+    const door = 1 << F_DOOR;
+    const flags = Uint16Array.from(floor.tiles, (t) => tileFlags[t]);
+    // The same as canStep from each neighbour. The cells along a floor's edge are all rock, so
+    // that an open cell has all eight
+    for (let i = W + 1; i < W * H - W - 1; i++) {
+        const here = flags[i];
+        if ((here & solid) !== 0) continue;
+        for (let d = 0; d < 8; d++) {
+            const [dx, dy] = DIRS8[d];
+            const from = flags[i + dy * W + dx];
+            if ((from & (1 << F_STAIRS)) !== 0) continue;
+            if (dx !== 0 && dy !== 0) {
+                if (((flags[i + dx] | flags[i + dy * W]) & solid) !== 0) continue;
+                if (((from | here) & door) !== 0) continue;
+            }
+            into[i] |= 1 << d;
+            if ((from & (1 << F_DEEP)) === 0) dry[i] |= 1 << d;
+        }
     }
-    for (let head = 0; head < queue.length; head++) {
+}
+
+// The cells a distance map still has to walk back from
+const queue = new Uint16Array(W * H);
+
+/** Put the goals of a distance map in the queue. Returns how many there are. */
+function begin(dist: Uint16Array, goals: number[]): number {
+    let end = 0;
+    for (const g of goals) {
+        if (dist[g] === 0) continue;
+        dist[g] = 0;
+        queue[end++] = g;
+    }
+    return end;
+}
+
+/**
+ * Steps to the nearest goal from the cells the player knows; UNREACHED where none can be
+ * reached. It goes no further from the goals than the player is, which is all that downhill
+ * asks about. Travel keeps out of deep water the player remembers, and of fire and gas they see,
+ * but for the cell they stand in, so that they can travel out of it.
+ */
+export function distanceMap(floor: Floor, goals: number[]): Uint16Array {
+    findWays(floor);
+    const dist = new Uint16Array(W * H).fill(UNREACHED);
+    const { seen, fire, caustic } = floor;
+    const visible = game.visible;
+    const player = idx(game.x, game.y);
+    const deep = 1 << F_DEEP;
+    let end = begin(dist, goals);
+    for (let head = 0; head < end; head++) {
         const c = queue[head];
-        const x = c % W;
-        const y = Math.floor(c / W);
-        for (const [dx, dy] of DIRS8) {
-            // Walking back from a goal: a step from the neighbour into this cell
-            const nx = x + dx;
-            const ny = y + dy;
-            if (!inside(nx, ny)) continue;
-            const n = idx(nx, ny);
-            if (dist[n] <= dist[c] + 1) continue;
-            if (floor.seen[n] === 0 || !canStepKnown(floor, nx, ny, -dx, -dy)) continue;
-            if (avoided(floor, n)) continue;
-            // Stairs take the player away: walk onto them only when they are the goal
-            if (tileHas(floor.tiles[n], F_STAIRS)) continue;
-            dist[n] = dist[c] + 1;
-            queue.push(n);
+        if (c === player) break;
+        if (seen[c] === 0) continue;
+        const next = NEXT[into[c]];
+        const steps = dist[c] + 1;
+        for (let k = 0; k < next.length; k++) {
+            const n = c + next[k];
+            if (dist[n] !== UNREACHED || seen[n] === 0) continue;
+            if (n !== player) {
+                if ((tileFlags[seen[n]] & deep) !== 0) continue;
+                if (visible[n] === 1 && (fire[n] > 0 || caustic[n] >= 1)) continue;
+            }
+            dist[n] = steps;
+            queue[end++] = n;
         }
     }
     return dist;
@@ -129,20 +180,24 @@ export function route(floor: Floor, dist: Uint16Array, x: number, y: number): Po
  */
 export function frontier(floor: Floor): number[] {
     const goals: number[] = [];
-    for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-            const i = idx(x, y);
-            const t = floor.tiles[i];
-            if (floor.seen[i] === 0 || tileHas(t, F_SOLID) || tileHas(t, F_STAIRS)) continue;
-            if (isDeep(t)) continue;
-            for (const [dx, dy] of DIRS8) {
-                const nx = x + dx;
-                const ny = y + dy;
-                if (inside(nx, ny) && floor.seen[idx(nx, ny)] === 0) {
-                    goals.push(i);
-                    break;
-                }
-            }
+    const { seen, tiles } = floor;
+    const shut = (1 << F_SOLID) | (1 << F_STAIRS) | (1 << F_DEEP);
+    // The cells along a floor's edge are all rock
+    for (let y = 1; y < H - 1; y++) {
+        const end = y * W + W - 1;
+        for (let i = y * W + 1; i < end; i++) {
+            if (seen[i] === 0 || (tileFlags[tiles[i]] & shut) !== 0) continue;
+            if (
+                seen[i - 1] === 0 ||
+                seen[i + 1] === 0 ||
+                seen[i - W] === 0 ||
+                seen[i + W] === 0 ||
+                seen[i - W - 1] === 0 ||
+                seen[i - W + 1] === 0 ||
+                seen[i + W - 1] === 0 ||
+                seen[i + W + 1] === 0
+            )
+                goals.push(i);
         }
     }
     return goals;
@@ -153,26 +208,18 @@ export function frontier(floor: Floor): number[] {
  * monsters, who know their home. Stairs are walls to them, and none of them swims.
  */
 export function floorDistanceMap(floor: Floor, goals: number[]): Uint16Array {
+    findWays(floor);
     const dist = new Uint16Array(W * H).fill(UNREACHED);
-    const queue: number[] = [];
-    for (const g of goals) {
-        dist[g] = 0;
-        queue.push(g);
-    }
-    for (let head = 0; head < queue.length; head++) {
+    let end = begin(dist, goals);
+    for (let head = 0; head < end; head++) {
         const c = queue[head];
-        const x = c % W;
-        const y = Math.floor(c / W);
-        for (const [dx, dy] of DIRS8) {
-            const nx = x + dx;
-            const ny = y + dy;
-            if (!inside(nx, ny)) continue;
-            const n = idx(nx, ny);
-            if (dist[n] <= dist[c] + 1) continue;
-            if (tileHas(floor.tiles[n], F_STAIRS) || !canStep(floor, nx, ny, -dx, -dy)) continue;
-            if (isDeep(floor.tiles[n])) continue;
-            dist[n] = dist[c] + 1;
-            queue.push(n);
+        const next = NEXT[dry[c]];
+        const steps = dist[c] + 1;
+        for (let k = 0; k < next.length; k++) {
+            const n = c + next[k];
+            if (dist[n] !== UNREACHED) continue;
+            dist[n] = steps;
+            queue[end++] = n;
         }
     }
     return dist;
