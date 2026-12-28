@@ -7,6 +7,7 @@ import {
     beginDescent,
     dangerOf,
     deal,
+    dealsWithout,
     descentScore,
     enterFloor,
     isThrough,
@@ -14,6 +15,7 @@ import {
     offers,
     type Deal,
     type Descent,
+    type Purchase,
 } from './descent';
 import { actionOf, dealOf, letterOf, letterOfDeal } from './letters';
 import {
@@ -203,9 +205,27 @@ export function undoDeal(): boolean {
     return true;
 }
 
+/** Give one kind of purchase back, and keep what else was done in this market. */
+export function giveBack(kind: Purchase): boolean {
+    const { run, dealt } = game;
+    if (!run || !dealt.length) return false;
+    const at = game.done.length - dealt.length;
+    const deals = [...game.done.slice(at)].map(dealOf);
+    if (!deals.some((what) => what.type === kind)) return false;
+    game.run = dealt[0];
+    game.done = game.done.slice(0, at);
+    game.dealt = [];
+    for (const what of dealsWithout([...dealt, run], deals, kind)) stepDeal(what);
+    keep();
+    return true;
+}
+
+/** The descent as it was when the player came to this market. */
+export const runBefore = (): Descent | undefined => game.dealt[0] ?? game.run;
+
 /** The relics that this market had when the player came. */
 export function offersHere(): Relic[] {
-    const run = game.dealt[0] ?? game.run;
+    const run = runBefore();
     return run ? offers(run) : [];
 }
 

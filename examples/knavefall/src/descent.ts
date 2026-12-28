@@ -173,6 +173,26 @@ export function deal(run: Descent, what: Deal): Descent {
     return run.relics.length ? run : withRelic(run, what.relic);
 }
 
+/** What can be given back as long as the player is in the market. */
+export type Purchase = 'relic' | 'rest' | 'buyOut';
+
+/**
+ * What was done in a market but for one kind of purchase, to do it again without that. `runs` has the
+ * descent before each deal and the one after the last. A rest is asked for by its size: in full, it
+ * would take the gold that was just given back.
+ */
+export const dealsWithout = (
+    runs: readonly Descent[],
+    deals: readonly Deal[],
+    kind: Purchase,
+): Deal[] =>
+    deals.flatMap((what, i): Deal[] => {
+        if (what.type === kind) return [];
+        if (what.type !== 'rest') return [what];
+        const by = runs[i + 1].health - runs[i].health;
+        return Array.from({ length: by }, () => ({ type: 'rest', most: 1 }));
+    });
+
 /** The danger behind a door, by its number. The first floor has a door without one. */
 export const dangerOf = (run: Descent, door: number): Danger | undefined => doors(run)[door];
 

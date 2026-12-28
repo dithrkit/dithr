@@ -13,8 +13,9 @@ import {
     RELIC_PRICES,
     type Deal,
     type Descent,
+    type Purchase,
 } from './descent';
-import { game, makeDeal, offersHere, undoDeal } from './game';
+import { game, giveBack, makeDeal, offersHere, runBefore, undoDeal } from './game';
 import { layout, type Rect } from './layout';
 import type { Danger, Relic } from './rules';
 import {
@@ -48,12 +49,15 @@ const DOOR_PANEL_H = 64;
 
 /** Whether the list of the monsters is open. */
 let buying = false;
+/** The door that was pressed once. Pressed again, it leads down: there is no way back from there. */
+let chosen = -1;
 /** The door that was gone through, and how far the way down is, from 0 to 1. */
 let leaving = { door: -1, at: 0 };
 const LEAVE_SECONDS = 0.55;
 
 export function openMarket(): void {
     buying = false;
+    chosen = -1;
     leaving = { door: -1, at: 0 };
 }
 
@@ -69,7 +73,13 @@ export function updateMarket(dt: number): boolean {
 }
 
 function trade(deal: Deal, sound: Sound): void {
+    chosen = -1;
     if (makeDeal(deal)) play(sound);
+}
+
+function takeBack(kind: Purchase): void {
+    chosen = -1;
+    if (giveBack(kind)) play('undo');
 }
 
 interface Places {
@@ -156,17 +166,24 @@ function drawOffer(run: Descent, relic: Relic, rect: Rect): void {
     const free = run.floor === 0;
     const price = RELIC_PRICES[relic];
     const mine = run.relics.includes(relic);
-    const open = !mine && (free || (!run.boughtRelic && price <= run.gold));
+    // The one that was bought here goes back for its price, also when another is taken for it
+    const had = runBefore()?.relics ?? [];
+    const bought = run.relics.find((one) => !had.includes(one));
+    const purse = run.gold + (bought ? RELIC_PRICES[bought] : 0);
+    const open = free ? !mine : mine || price <= purse;
     if (pressBox(`relic-${relic}`, rect, name, open)) {
-        // Another gift takes the place of the one that was taken
-        if (free) undoDeal();
-        trade({ type: 'relic', relic }, free ? 'take' : 'coin');
+        if (mine) {
+            takeBack('relic');
+        } else {
+            giveBack('relic');
+            trade({ type: 'relic', relic }, free ? 'take' : 'coin');
+        }
     }
     drawSlot(relic, x + 6, y + 7, mine);
     const bright = open || mine;
     printBold(name, x + 38, y + 3, bright ? TEXT : DIM);
     lines.forEach((line, i) => printAt(line, x + 38, y + 14 + i * 11, DIM));
-    if (mine) printBold(text.yours, x + w - 6, y + 3, RAMP.moss[2], 1);
+    if (mine) printBold(free ? text.yours : text.giveBack, x + w - 6, y + 3, RAMP.moss[2], 1);
     else if (free) printBold(text.free, x + w - 6, y + 3, GOLD, 1);
     else printGold(price, x + w - 6, y + 3, open ? GOLD : DIM);
 }
@@ -180,8 +197,13 @@ function drawRest(run: Descent, rect: Rect): void {
     drawIcon(HEART, x + 18, y + 18);
     printBold(text.rest, x + 38, y + 4, TEXT);
     printAt(text.restLine(run.health, most), x + 38, y + 17, DIM);
-    if (!missing) return;
     const button = { y: y + 2, w: 26, h: 13 };
+    const rested = restedHere(run);
+    if (rested) {
+        const back = { ...button, x: x + w - (missing ? 87 : 29) };
+        if (uikit.button('rest-back', back, `-${rested}`).pressed) takeBack('rest');
+    }
+    if (!missing) return;
     const one = { ...button, x: x + w - 58 };
     const all = { ...button, x: x + w - 29 };
     if (uikit.button('rest-one', one, '+1', { disabled: full < 1 }).pressed) {
@@ -193,11 +215,26 @@ function drawRest(run: Descent, rect: Rect): void {
     }
 }
 
+/** The health that was bought here: one for each gold that went to nothing else. */
+function restedHere(run: Descent): number {
+    const before = runBefore();
+    if (!before) return 0;
+    let spent = before.gold - run.gold;
+    for (const relic of run.relics)
+        if (!before.relics.includes(relic)) spent -= RELIC_PRICES[relic];
+    for (const card of run.gone) if (!before.gone.includes(card)) spent -= valueOf(card);
+    return spent;
+}
+
 function drawBuyOut(run: Descent, rect: Rect): void {
     const { x, y, w } = rect;
     const least = monstersBelow(run)[0];
-    const open = !run.boughtOut && run.gold >= valueOf(least);
+    const open = run.boughtOut || run.gold >= valueOf(least);
     if (pressBox('buy-out', rect, text.buyOut, open)) {
+        if (run.boughtOut) {
+            takeBack('buyOut');
+            return;
+        }
         buying = true;
         play('move');
     }
@@ -205,7 +242,8 @@ function drawBuyOut(run: Descent, rect: Rect): void {
         ? text.boughtOut(nameOf(run.gone[run.gone.length - 1]))
         : text.buyOut;
     printAt(label, x + 7, y + 5, open ? TEXT : DIM);
-    if (!run.boughtOut) printAt(text.itsValue, x + w - 6, y + 5, open ? GOLD : DIM, 1);
+    if (run.boughtOut) printAt(text.putBack, x + w - 6, y + 5, RAMP.moss[2], 1);
+    else printAt(text.itsValue, x + w - 6, y + 5, open ? GOLD : DIM, 1);
 }
 
 /** One of the doors, with what is behind it. */
@@ -229,9 +267,16 @@ function drawWay(
     printBold(name, middle, boxTop + 5, open ? TEXT : DIM, 0.5);
     printAt(one, middle, boxTop + 18, RAMP.paper[2], 0.5);
     printAt(other, middle, boxTop + 29, RAMP.paper[2], 0.5);
-    if (danger) printGold(text.doorPays(BOUNTIES[danger]), middle + 28, boxTop + 45);
+    if (chosen === door) {
+        slab(x + 6, boxTop + 41, DOOR_PANEL_W - 12, 17, GOLD);
+        printBold(text.goDown, middle, boxTop + 45, RAMP.stone[0], 0.5);
+    } else if (danger) printGold(text.doorPays(BOUNTIES[danger]), middle + 28, boxTop + 45);
     else printBold(text.floor(1, FLOOR_COUNT), middle, boxTop + 45, GOLD, 0.5);
-    if (res.pressed && leaving.door < 0) {
+    if (!res.pressed || leaving.door >= 0) return;
+    if (chosen !== door) {
+        chosen = door;
+        play('move');
+    } else {
         leaving = { door, at: 0 };
         play('avoid');
     }

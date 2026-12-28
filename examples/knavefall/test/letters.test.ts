@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { isMonster } from '../src/cards';
+import { isMonster, valueOf } from '../src/cards';
 import {
     beginDescent,
     dangerOf,
     deal,
+    dealsWithout,
     descentScore,
     enterFloor,
     isThrough,
     leaveFloor,
     monstersBelow,
     offers,
+    RELIC_PRICES,
     RELICS,
     type Deal,
     type Descent,
@@ -59,6 +61,38 @@ test('only monsters of the next floor are for sale, and not those that are gone'
     assert.equal(cards.length, 24);
     const after = deal(run, { type: 'buyOut', card: cards[5] });
     assert.ok(!monstersBelow(after).includes(cards[5]));
+});
+
+test('what was bought goes back, and the rest of the market stays as it was', () => {
+    const start = { ...beginDescent(3), floor: 1, gold: 30, health: 2 };
+    const relic = offers(start).filter((one) => one !== 'hearth')[0];
+    const card = monstersBelow(start)[0];
+    const deals: Deal[] = [
+        { type: 'relic', relic },
+        { type: 'buyOut', card },
+        { type: 'rest', most: Infinity },
+    ];
+    const runs = [start];
+    for (const what of deals) runs.push(deal(runs[runs.length - 1], what));
+    const [, , before, last] = runs;
+    const again = (kind: 'relic' | 'rest' | 'buyOut'): Descent =>
+        dealsWithout(runs, deals, kind).reduce(deal, start);
+
+    const noRelic = again('relic');
+    assert.deepEqual(noRelic.relics, []);
+    assert.deepEqual(noRelic.gone, [card]);
+    // The gold that comes back is there to spend, and not rested away
+    assert.equal(noRelic.health, last.health);
+    assert.equal(noRelic.gold, last.gold + RELIC_PRICES[relic]);
+
+    assert.deepEqual(again('rest'), before);
+    const noMonster = again('buyOut');
+    assert.deepEqual(noMonster, {
+        ...last,
+        gone: [],
+        boughtOut: false,
+        gold: last.gold + valueOf(card),
+    });
 });
 
 /** Play a descent with simple choices, and write down its letters. */
