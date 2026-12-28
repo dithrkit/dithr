@@ -18,69 +18,117 @@
 // a tap on the pause button at the top right, or the window losing focus. The
 // engine has no pause of its own, so this is all there is to it.
 
-import { drawDarkness, Light } from './darkness';
+import { drawLit, levelAt, Light, setGlitter, setLevel } from './darkness';
 import { createStick, drawStick, releaseStick, stickHeld, updateStick } from './touchstick';
 
 // =====================================================================
 // Constants
 // =====================================================================
 
-const TILE = 8;
+const TILE = 16;
+const HALF = TILE / 2;
 // The screen's size, as in cart.json
-const SCREEN_W = 320;
-const SCREEN_H = 180;
-const HUD_H = 11;
+const SCREEN_W = 480;
+const SCREEN_H = 270;
+const HUD_H = 20;
 
 // Sprites on the sheet
-const S_LAMP_LIT = 7;
-const S_PLAYER_DOWN = 16;
-const S_PLAYER_UP = 18;
-const S_PLAYER_SIDE = 20;
-const S_MOTH = 24;
-const S_OIL_ICON = 26;
+const S_FLASK = 12;
+const S_LAMP_ICON_LIT = 13;
+const S_LAMP_ICON = 14;
+const S_LAMP_TOP = 16; // the lamp's head, over the cell behind its foot
+const S_LAMP_TOP_LIT = 17; // three frames of its flame
+const S_LAMP_FOOT = 32;
+const S_LAMP_FOOT_LIT = 33;
+const S_DOOR = 22; // three sprites wide and two high, as the open one is
+const S_DOOR_OPEN = 25;
+const S_JAR = 11;
+// The four steps of a walk, each 2 by 2 sprites
+const S_PLAYER_DOWN = 48;
+const S_PLAYER_SIDE = 56;
+const S_PLAYER_UP = 80;
+const SHEET_COLS = 16;
+
+// The title's large pieces: x, y, width and height on the sheet
+type Piece = readonly [number, number, number, number];
+const NAME_LAMP: Piece = [0, 924, 146, 40];
+const NAME_LIGHTER: Piece = [0, 964, 230, 40];
+const LANTERN: Piece = [232, 964, 24, 34];
+// The steps of the lamplighter's run, two to a row, and how far each is above or below the middle
+const RUN: Piece = [0, 416, 128, 148];
+const RUN_BOB = [-1, 2, -1, -1, 2, -1];
+const POLE_H = 112;
+// A moth from the side, large and small: its wings up, level and down
+const FLIER: Piece = [0, 860, 80, 64];
+const SMALL_FLIER: Piece = [128, 80, 40, 32];
+const FLAP = [0, 1, 2, 1];
+// Those that follow him: where, whether large, and when in its flight each begins
+const FOLLOWERS = [
+    { x: 146, y: 68, large: true, phase: 0 },
+    { x: 82, y: 150, large: true, phase: 2.2 },
+    { x: 74, y: 92, large: false, phase: 4.1 },
+    { x: 194, y: 200, large: false, phase: 1.2 },
+];
+
+const TIPS = [
+    'Light every lamp before your oil runs out',
+    'Arrows, WASD or drag to walk, P to pause',
+    'Moths follow the brightest light',
+];
+
+// The map's layers
+const L_GROUND = 0; // the floor, the rock and the water
+const L_THINGS = 1; // lamps, jars, the door and small things on the floor
+const L_ABOVE = 2; // the lamps' heads
+const TILE_LAYERS = 3;
 
 // Map cells hold a sprite's number plus one (0 is an empty cell)
-const T_FLOOR = 3 + 1;
-const T_LAMP = 6 + 1;
-const T_LAMP_LIT = S_LAMP_LIT + 1;
-const T_OIL = 8 + 1;
-const T_DOOR = 9 + 1;
-const T_DOOR_OPEN = 10 + 1;
+const T_LAMP = S_LAMP_FOOT + 1;
+const T_OIL = S_JAR + 1;
+const T_DOOR = S_DOOR + SHEET_COLS + 2; // the middle of its foot
 const FLAG_SOLID = 0;
 
-// Colours (palette indices)
-const COL_BLACK = 0;
-const COL_DARK_BLUE = 1;
-const COL_GREY = 5;
-const COL_LIGHT_GREY = 6;
-const COL_WHITE = 7;
-const COL_ORANGE = 9;
-const COL_YELLOW = 10;
-const COL_LAVENDER = 13;
+// Colours (palette indices, from the bright bank: see darkness.ts)
+const COL_INK = 1;
+const COL_DARK = 193; // the ink of the dark bank, which all but what glows has there
+const COL_FLOOR_SHADE = 2;
+const COL_BRASS_DARK = 28;
+const COL_BRASS = 29;
+const COL_GOLD = 30;
+const COL_IRON = 33;
+const COL_STEEL = 35;
+const COL_ORANGE = 54;
+const COL_YELLOW = 55;
+const COL_FLAME = 56;
+const COL_GREY = 60;
+const COL_WHITE = 61;
+const COL_HALO = [126, 127, 190, 191]; // a glow on black, from faint to warm
+const HALO_R = [84, 58, 38, 22];
 
 // Tuning
-const PLAYER_SPEED = 52; // px per second
+const PLAYER_SPEED = 104; // px per second
 const OIL_MAX = 100;
 const OIL_BURN = 2.0; // per second
 const OIL_JAR = 32;
 const OIL_LAMP_COST = 6;
 const OIL_MOTH_BITE = 12;
 const LOW_OIL = 25;
-const PLAYER_LIGHT_MIN = 18;
-const PLAYER_LIGHT_PER_OIL = 0.42;
-const LAMP_LIGHT = 54;
-const LAMP_REACH = 12; // how close to a lamp's centre lights it
-const MOTH_SPEED = 27;
-const MOTH_FLEE_SPEED = 48;
+const PLAYER_LIGHT_MIN = 36;
+const PLAYER_LIGHT_PER_OIL = 0.84;
+const LAMP_LIGHT = 108;
+const GLOW_TIME = 0.7; // how long a lamp's light takes to spread
+const LAMP_REACH = 24; // how close to a lamp's centre lights it
+const MOTH_SPEED = 54;
+const MOTH_FLEE_SPEED = 96;
 const MOTH_SENSE = 1.9; // senses a light this many radii away
 const MOTH_COOLDOWN = 2.2;
 const BEST_KEY = 'best';
 // The pause button, drawn at the right of the status strip on a touch screen. A
 // finger anywhere in the strip's right part presses it, the bars beside the game
-// included: a strip 11 pixels high is a small mark for a finger
-const PAUSE_BUTTON_X = 276;
-const PAUSE_TAP_LEFT = SCREEN_W - 64;
-const PAUSE_TAP_BOTTOM = 24;
+// included: a strip 20 pixels high is a small mark for a finger
+const PAUSE_BUTTON_X = 414;
+const PAUSE_TAP_LEFT = SCREEN_W - 96;
+const PAUSE_TAP_BOTTOM = 36;
 
 // =====================================================================
 // State
@@ -92,6 +140,7 @@ interface Lamp {
     cx: number;
     cy: number;
     lit: boolean;
+    glow: number; // how far its light has spread, from 0 to 1
 }
 
 interface Moth {
@@ -101,6 +150,7 @@ interface Moth {
     homeY: number;
     angle: number;
     cooldown: number;
+    left: boolean; // which way it flies
 }
 
 interface Player {
@@ -133,7 +183,7 @@ let shake = 0;
 let lowOilTimer = 0;
 let hint = '';
 let hintTime = 0;
-let originalTiles: number[] = [];
+let originalThings: number[] = [];
 // Paused, play stands still: nothing moves, the oil does not burn and the clock stops
 let paused = false;
 
@@ -151,10 +201,10 @@ export function _init(): void {
     mapH = map.height();
 
     // Keep the map as drawn, to put back on every new game
-    originalTiles = [];
+    originalThings = [];
     for (let cy = 0; cy < mapH; cy++) {
         for (let cx = 0; cx < mapW; cx++) {
-            originalTiles.push(map.get(cx, cy));
+            originalThings.push(map.get(cx, cy, L_THINGS) ?? 0);
         }
     }
 
@@ -175,9 +225,12 @@ function newGame(): void {
     lamps = [];
     for (let cy = 0; cy < mapH; cy++) {
         for (let cx = 0; cx < mapW; cx++) {
-            const tile = originalTiles[cy * mapW + cx];
-            map.set(cx, cy, tile);
-            if (tile === T_LAMP) lamps.push({ cx, cy, lit: false });
+            const tile = originalThings[cy * mapW + cx];
+            map.set(cx, cy, tile, L_THINGS);
+            if (tile === T_LAMP) {
+                lamps.push({ cx, cy, lit: false, glow: 0 });
+                map.set(cx, cy - 1, S_LAMP_TOP + 1, L_ABOVE);
+            }
             if (tile === T_DOOR) {
                 doorCx = cx;
                 doorCy = cy;
@@ -192,6 +245,7 @@ function newGame(): void {
         homeY: o.y,
         angle: math.rnd(Math.PI * 2),
         cooldown: 0,
+        left: false,
     }));
 
     player = { x: startX, y: startY, dir: 'down', walk: 0, moving: false };
@@ -289,6 +343,9 @@ function updatePlay(dt: number): void {
     runTime += dt;
     if (shake > 0) shake -= dt;
     if (hintTime > 0) hintTime -= dt;
+    for (const lamp of lamps) {
+        if (lamp.lit) lamp.glow = Math.min(1, lamp.glow + dt / GLOW_TIME);
+    }
 
     updateStick(stick);
     movePlayer(dt);
@@ -335,20 +392,23 @@ function movePlayer(dt: number): void {
     if (!blocked(player.x, player.y + dy * step)) player.y += dy * step;
 }
 
-// The player's feet: a 6x5 box at the bottom of the sprite
+// The player's feet: a 12x10 box at the bottom of the sprite
 function blocked(x: number, y: number): boolean {
-    return map.hits(x + 1, y + 3, 6, 5, FLAG_SOLID);
+    return (
+        map.hits(x + 2, y + 6, 12, 10, FLAG_SOLID, L_GROUND) ||
+        map.hits(x + 2, y + 6, 12, 10, FLAG_SOLID, L_THINGS)
+    );
 }
 
 function touchTiles(): void {
-    const px = player.x + 4;
-    const py = player.y + 5;
+    const px = player.x + HALF;
+    const py = player.y + 10;
 
     // Oil jars
     const cx = math.flr(px / TILE);
     const cy = math.flr(py / TILE);
-    if (map.get(cx, cy) === T_OIL) {
-        map.set(cx, cy, T_FLOOR);
+    if (map.get(cx, cy, L_THINGS) === T_OIL) {
+        map.set(cx, cy, 0, L_THINGS);
         oil = Math.min(OIL_MAX, oil + OIL_JAR);
         sfx.play('oil');
     }
@@ -356,8 +416,8 @@ function touchTiles(): void {
     // Lamps within reach
     for (const lamp of lamps) {
         if (lamp.lit) continue;
-        const lx = lamp.cx * TILE + 4;
-        const ly = lamp.cy * TILE + 4;
+        const lx = lamp.cx * TILE + HALF;
+        const ly = lamp.cy * TILE + HALF;
         if (math.dist(px, py, lx, ly) > LAMP_REACH) continue;
         if (oil <= OIL_LAMP_COST) {
             showHint('Not enough oil to share');
@@ -366,9 +426,10 @@ function touchTiles(): void {
         lamp.lit = true;
         oil -= OIL_LAMP_COST;
         litCount++;
-        map.set(lamp.cx, lamp.cy, T_LAMP_LIT);
+        map.set(lamp.cx, lamp.cy, S_LAMP_FOOT_LIT + 1, L_THINGS);
+        map.set(lamp.cx, lamp.cy - 1, S_LAMP_TOP_LIT + 1, L_ABOVE);
         if (litCount === lamps.length) {
-            map.set(doorCx, doorCy, T_DOOR_OPEN);
+            openDoor();
             sfx.play('door');
             showHint('The door is open!');
         } else {
@@ -377,8 +438,21 @@ function touchTiles(): void {
     }
 
     // The open door
-    if (litCount === lamps.length && math.dist(px, py, doorCx * TILE + 4, doorCy * TILE + 4) < 8) {
+    if (
+        litCount === lamps.length &&
+        math.dist(px, py, doorCx * TILE + HALF, doorCy * TILE + HALF) < 20
+    ) {
         win();
+    }
+}
+
+// The door is three cells wide and two high, and `doorCx`, `doorCy` the middle of its foot
+function openDoor(): void {
+    for (let y = 0; y < 2; y++) {
+        for (let x = 0; x < 3; x++) {
+            const tile = S_DOOR_OPEN + y * SHEET_COLS + x + 1;
+            map.set(doorCx - 1 + x, doorCy - 1 + y, tile, L_THINGS);
+        }
     }
 }
 
@@ -401,10 +475,11 @@ function showHint(text: string): void {
 
 function burnOil(dt: number): void {
     // A lit lamp's glow keeps the lantern from burning
-    const px = player.x + 4;
-    const py = player.y + 4;
+    const px = player.x + HALF;
+    const py = player.y + HALF;
     const warm = lamps.some(
-        (l) => l.lit && math.dist(px, py, l.cx * TILE + 4, l.cy * TILE + 4) < LAMP_LIGHT * 0.6,
+        (l) =>
+            l.lit && math.dist(px, py, l.cx * TILE + HALF, l.cy * TILE + HALF) < LAMP_LIGHT * 0.6,
     );
     if (!warm) oil -= OIL_BURN * dt;
 
@@ -422,14 +497,14 @@ function playerLight(): number {
 }
 
 function updateMoths(dt: number): void {
-    const px = player.x + 4;
-    const py = player.y + 4;
+    const px = player.x + HALF;
+    const py = player.y + HALF;
     const playerR = playerLight();
 
     for (const moth of moths) {
         moth.angle += dt * 3;
-        const wobbleX = Math.cos(moth.angle * 1.7) * 10;
-        const wobbleY = Math.sin(moth.angle * 2.3) * 10;
+        const wobbleX = Math.cos(moth.angle * 1.7) * 20;
+        const wobbleY = Math.sin(moth.angle * 2.3) * 20;
 
         if (moth.cooldown > 0) {
             // Flee from the player for a while after a bite
@@ -449,20 +524,20 @@ function updateMoths(dt: number): void {
         }
         for (const lamp of lamps) {
             if (!lamp.lit) continue;
-            const lx = lamp.cx * TILE + 4;
-            const ly = lamp.cy * TILE + 4;
+            const lx = lamp.cx * TILE + HALF;
+            const ly = lamp.cy * TILE + HALF;
             const d = math.dist(moth.x, moth.y, lx, ly);
             if (d < LAMP_LIGHT * MOTH_SENSE && (!chasing || d < nearest)) {
                 // Circle the lamp
-                tx = lx + Math.cos(moth.angle) * 12;
-                ty = ly + Math.sin(moth.angle) * 9;
+                tx = lx + Math.cos(moth.angle) * 24;
+                ty = ly + Math.sin(moth.angle) * 18;
                 nearest = d;
                 chasing = false;
             }
         }
         moveToward(moth, tx, ty, MOTH_SPEED, dt);
 
-        if (math.dist(moth.x, moth.y, px, py) < 6) {
+        if (math.dist(moth.x, moth.y, px, py) < 12) {
             oil -= OIL_MOTH_BITE;
             moth.cooldown = MOTH_COOLDOWN;
             shake = 0.25;
@@ -473,8 +548,9 @@ function updateMoths(dt: number): void {
 
 function moveToward(moth: Moth, tx: number, ty: number, speed: number, dt: number): void {
     const d = math.dist(moth.x, moth.y, tx, ty);
-    if (d < 0.5) return;
+    if (d < 1) return;
     const step = Math.min(d, speed * dt);
+    if (Math.abs(tx - moth.x) > 3) moth.left = tx < moth.x;
     moth.x += ((tx - moth.x) / d) * step;
     moth.y += ((ty - moth.y) / d) * step;
 }
@@ -483,8 +559,8 @@ function centreCamera(snap: boolean): void {
     // Follow the player, but keep the cavern's edges at the view's
     const worldW = mapW * TILE;
     const worldH = mapH * TILE;
-    const tx = math.clamp(player.x + 4 - SCREEN_W / 2, 0, worldW - SCREEN_W);
-    const ty = math.clamp(player.y + 4 - (SCREEN_H + HUD_H) / 2, -HUD_H, worldH - SCREEN_H);
+    const tx = math.clamp(player.x + HALF - SCREEN_W / 2, 0, worldW - SCREEN_W);
+    const ty = math.clamp(player.y + HALF - (SCREEN_H + HUD_H) / 2, -HUD_H, worldH - SCREEN_H);
     if (snap) {
         camX = tx;
         camY = ty;
@@ -499,7 +575,8 @@ function centreCamera(snap: boolean): void {
 // =====================================================================
 
 export function _draw(): void {
-    gfx.cls(COL_BLACK);
+    gfx.cls(COL_DARK);
+    gfx.font('sm');
     if (mode === 'title') {
         drawTitle();
         return;
@@ -508,150 +585,277 @@ export function _draw(): void {
     drawWorld();
     if (paused) dimCavern();
     drawHud();
-    drawStick(stick, SCREEN_W, SCREEN_H, COL_GREY, COL_LIGHT_GREY);
+    drawStick(stick, SCREEN_W, SCREEN_H, COL_IRON, COL_GREY);
     if (paused) drawPaused();
     if (mode === 'won') drawEnd('The cavern is lit', COL_YELLOW);
-    if (mode === 'lost') drawEnd('Your lantern went out', COL_LIGHT_GREY);
+    if (mode === 'lost') drawEnd('Your lantern went out', COL_GREY);
 }
 
 function drawWorld(): void {
     let ox = math.flr(camX);
     let oy = math.flr(camY);
     if (shake > 0) {
-        ox += math.rndInt(3) - 1;
-        oy += math.rndInt(3) - 1;
+        ox += math.rndInt(5) - 2;
+        oy += math.rndInt(5) - 2;
     }
     gfx.camera(ox, oy);
 
-    map.draw(0, 0, 0, 0);
-
-    for (const moth of moths) {
-        const frame = math.flr(moth.angle * 2) % 2;
-        gfx.spr(S_MOTH + frame, math.flr(moth.x), math.flr(moth.y));
-    }
-    drawPlayer();
-
-    // Darkness, then the moths' eyes, which show in it
-    const lights: Light[] = [];
-    const flicker = Math.sin(runTime * 13) * 0.8 + Math.sin(runTime * 7.3) * 0.6;
-    lights.push({ x: player.x + 4, y: player.y + 4, r: playerLight() + flicker });
+    const flicker = Math.sin(runTime * 13) * 1.6 + Math.sin(runTime * 7.3) * 1.2;
+    const lights: Light[] = [
+        { x: player.x + HALF, y: player.y + HALF, r: playerLight() + flicker },
+    ];
     for (const lamp of lamps) {
-        if (lamp.lit) {
-            lights.push({ x: lamp.cx * TILE + 4, y: lamp.cy * TILE + 3, r: LAMP_LIGHT + flicker });
-        }
+        if (!lamp.lit) continue;
+        // It spreads fast at first
+        const spread = 1 - (1 - lamp.glow) * (1 - lamp.glow);
+        lights.push({
+            x: lamp.cx * TILE + HALF,
+            y: lamp.cy * TILE + 6,
+            r: LAMP_LIGHT * spread + flicker,
+        });
     }
-    drawDarkness(lights, ox, oy, SCREEN_W, SCREEN_H);
 
-    for (const moth of moths) {
-        gfx.pset(math.flr(moth.x) + 3, math.flr(moth.y) + 3, COL_LAVENDER);
-        gfx.pset(math.flr(moth.x) + 4, math.flr(moth.y) + 3, COL_LAVENDER);
-    }
+    setGlitter(math.flr(runTime * 3));
+    drawLit(lights, ox, oy, SCREEN_W, SCREEN_H, drawMapRows);
+    drawLampFlames(lights);
+    drawPlayer();
+    drawMoths(lights);
+
+    setLevel(0);
     gfx.camera(0, 0);
 }
 
+/** Draw the rows of the map that are at least partly between y and y + h. */
+function drawMapRows(y: number, h: number): void {
+    const row = math.flr(y / TILE);
+    const rows = math.flr((y + h - 1) / TILE) - row + 1;
+    for (let layer = 0; layer < TILE_LAYERS; layer++) {
+        map.draw(0, row, 0, row * TILE, mapW, rows, layer);
+    }
+}
+
+// The flames of the lamps that are lit
+function drawLampFlames(lights: Light[]): void {
+    for (const lamp of lamps) {
+        const x = lamp.cx * TILE;
+        const y = lamp.cy * TILE;
+        if (!lamp.lit) continue;
+        setLevel(levelAt(lights, x + HALF, y));
+        gfx.spr(S_LAMP_TOP_LIT + (math.flr(runTime * 9 + lamp.cx) % 3), x, y - TILE);
+    }
+}
+
 function drawPlayer(): void {
-    const frame = player.moving ? math.flr(player.walk * 8) % 2 : 0;
-    const x = math.flr(player.x);
-    const y = math.flr(player.y);
-    if (player.dir === 'up') gfx.spr(S_PLAYER_UP + frame, x, y);
-    else if (player.dir === 'down') gfx.spr(S_PLAYER_DOWN + frame, x, y);
-    else gfx.spr(S_PLAYER_SIDE + frame, x, y, 1, 1, player.dir === 'left');
+    const frame = player.moving ? math.flr(player.walk * 8) % 4 : 0;
+    // The sprite is 32 by 32, its feet at the middle of its foot
+    const x = math.flr(player.x) - 8;
+    const y = math.flr(player.y) - 15;
+    setLevel(0);
+    gfx.fillp(0);
+    gfx.rectfill(x + 10, y + 29, x + 21, y + 31, COL_FLOOR_SHADE);
+    gfx.rectfill(x + 8, y + 30, x + 23, y + 30, COL_FLOOR_SHADE);
+
+    let first = S_PLAYER_SIDE;
+    if (player.dir === 'up') first = S_PLAYER_UP;
+    else if (player.dir === 'down') first = S_PLAYER_DOWN;
+    gfx.spr(first + frame * 2, x, y, 2, 2, player.dir === 'left');
+}
+
+// Moths are as bright as the place they fly in, but for their eyes, which show in the dark
+function drawMoths(lights: Light[]): void {
+    for (const moth of moths) {
+        const bob = math.flr(Math.sin(moth.angle * 4) * 2);
+        setLevel(levelAt(lights, moth.x + HALF, moth.y + HALF));
+        const frame = FLAP[math.flr(moth.angle * 4) % FLAP.length];
+        drawFrame(SMALL_FLIER, frame, math.flr(moth.x) - 11, math.flr(moth.y) - 9 + bob, moth.left);
+    }
 }
 
 function drawHud(): void {
-    gfx.rectfill(0, 0, SCREEN_W - 1, HUD_H - 1, COL_BLACK);
-    gfx.line(0, HUD_H - 1, SCREEN_W - 1, HUD_H - 1, COL_GREY);
+    gfx.rectfill(0, 0, SCREEN_W - 1, HUD_H - 1, COL_INK);
+    gfx.line(0, HUD_H - 1, SCREEN_W - 1, HUD_H - 1, COL_BRASS_DARK);
 
-    // Oil
-    gfx.spr(S_OIL_ICON, 3, 1);
-    gfx.rect(12, 3, 63, 7, COL_GREY);
-    const fill = math.flr((oil / OIL_MAX) * 50);
+    // Oil, in a tube of brass
+    gfx.spr(S_FLASK, 5, 2);
+    gfx.rect(22, 5, 125, 13, COL_BRASS_DARK);
+    gfx.line(22, 5, 125, 5, COL_BRASS);
+    const fill = math.flr((oil / OIL_MAX) * 100);
     const low = oil < LOW_OIL && math.flr(runTime * 4) % 2 === 0;
-    if (fill > 0) gfx.rectfill(13, 4, 12 + fill, 6, low ? COL_WHITE : COL_ORANGE);
+    if (fill > 0) {
+        gfx.rectfill(24, 7, 23 + fill, 11, low ? COL_WHITE : COL_ORANGE);
+        gfx.line(24, 7, 23 + fill, 7, low ? COL_WHITE : COL_YELLOW);
+        gfx.line(23 + fill, 7, 23 + fill, 11, COL_FLAME);
+    }
 
-    // Lamps
-    gfx.spr(S_LAMP_LIT, 76, 1);
-    gfx.print(`${litCount}/${lamps.length}`, 86, 3, COL_YELLOW);
+    // A lantern for each lamp
+    const left = SCREEN_W / 2 - lamps.length * 6;
+    for (let i = 0; i < lamps.length; i++) {
+        gfx.spr(i < litCount ? S_LAMP_ICON_LIT : S_LAMP_ICON, left + i * 12, 4);
+    }
 
     // Time
     const time = formatTime(runTime);
-    gfx.print(time, SCREEN_W - 4 - gfx.textWidth(time), 3, COL_LIGHT_GREY);
+    gfx.print(time, SCREEN_W - 8 - gfx.textWidth(time), 5, COL_GREY);
 
     // The pause button: two bars, for a touch screen, where there is no P key
     if (touchInput && mode === 'play' && !paused) {
-        gfx.rectfill(PAUSE_BUTTON_X, 2, PAUSE_BUTTON_X + 1, 8, COL_LIGHT_GREY);
-        gfx.rectfill(PAUSE_BUTTON_X + 4, 2, PAUSE_BUTTON_X + 5, 8, COL_LIGHT_GREY);
+        gfx.rectfill(PAUSE_BUTTON_X, 5, PAUSE_BUTTON_X + 2, 13, COL_GREY);
+        gfx.rectfill(PAUSE_BUTTON_X + 6, 5, PAUSE_BUTTON_X + 8, 13, COL_GREY);
     }
 
     if (hintTime > 0 && hint !== '') {
         const w = gfx.textWidth(hint);
-        gfx.rectfill(SCREEN_W / 2 - w / 2 - 3, 15, SCREEN_W / 2 + w / 2 + 2, 24, COL_DARK_BLUE);
-        gfx.print(hint, SCREEN_W / 2 - w / 2, 17, COL_WHITE);
+        gfx.rectfill(SCREEN_W / 2 - w / 2 - 6, 26, SCREEN_W / 2 + w / 2 + 5, 41, COL_INK);
+        gfx.print(hint, SCREEN_W / 2 - w / 2, 30, COL_WHITE);
     }
 }
 
 // Paused, the cavern is dimmed under the status strip and the hint, which stay sharp
 function dimCavern(): void {
     gfx.fillp(0x5a5a);
-    gfx.rectfill(0, HUD_H, SCREEN_W - 1, SCREEN_H - 1, COL_BLACK);
+    gfx.rectfill(0, HUD_H, SCREEN_W - 1, SCREEN_H - 1, COL_INK);
     gfx.fillp(0);
 }
 
 // The box that says how to go on
 function drawPaused(): void {
-    const boxW = 140;
-    const left = (SCREEN_W - boxW) / 2;
-    const top = 74;
-    gfx.rectfill(left, top, left + boxW - 1, top + 32, COL_BLACK);
-    gfx.rect(left, top, left + boxW - 1, top + 32, COL_ORANGE);
-    printCentred('PAUSED', top + 8, COL_ORANGE, 1);
-    printCentred(touchInput ? 'Tap to go on' : 'Press P to go on', top + 20, COL_GREY, 1);
+    const top = 112;
+    drawBox(top, 180, 46);
+    printCentred('PAUSED', top + 11, COL_YELLOW, 1);
+    printCentred(touchInput ? 'Tap to go on' : 'Press P to go on', top + 27, COL_GREY, 1);
+}
+
+// A box in the middle of the screen, with an edge of brass
+function drawBox(top: number, w: number, h: number): void {
+    const left = (SCREEN_W - w) / 2;
+    gfx.rectfill(left - 1, top - 1, left + w, top + h, COL_INK);
+    gfx.rect(left, top, left + w - 1, top + h - 1, COL_BRASS_DARK);
+    gfx.rect(left + 2, top + 2, left + w - 3, top + h - 3, COL_BRASS);
+    for (const [x, y] of [
+        [left, top],
+        [left + w - 3, top],
+        [left, top + h - 3],
+        [left + w - 3, top + h - 3],
+    ]) {
+        gfx.rectfill(x, y, x + 2, y + 2, COL_GOLD);
+    }
 }
 
 function drawEnd(title: string, colour: number): void {
-    const boxW = 200;
-    const left = (SCREEN_W - boxW) / 2;
-    const top = 62;
-    gfx.rectfill(left, top, left + boxW - 1, top + 52, COL_BLACK);
-    gfx.rect(left, top, left + boxW - 1, top + 52, colour);
-    printCentred(title, top + 8, colour, 1);
+    const top = 96;
+    drawBox(top, 260, 78);
+    printCentred(title, top + 11, colour, 1);
     if (mode === 'won') {
-        printCentred(`Time ${formatTime(runTime)}`, top + 22, COL_WHITE, 1);
+        printCentred(`Time ${formatTime(runTime)}`, top + 29, COL_WHITE, 1);
         printCentred(
             newBest ? 'A new best time!' : `Best ${formatTime(best)}`,
-            top + 32,
-            COL_LIGHT_GREY,
+            top + 42,
+            COL_GREY,
             1,
         );
     } else {
-        printCentred(`${litCount} of ${lamps.length} lamps lit`, top + 22, COL_WHITE, 1);
+        printCentred(`${litCount} of ${lamps.length} lamps lit`, top + 29, COL_WHITE, 1);
     }
     const prompt = touchInput ? 'Tap to continue' : 'Press Z to continue';
-    if (modeTime > 1) printCentred(prompt, top + 43, COL_GREY, 1);
+    if (modeTime > 1) printCentred(prompt, top + 60, COL_GREY, 1);
 }
 
+// The title is made of large pieces of the sheet, and lit like the cavern: the lamplighter runs,
+// and the moths come after his light
 function drawTitle(): void {
-    // A lantern's glow behind the title
-    const r = 46 + Math.sin(modeTime * 5) * 1.5;
-    gfx.fillp(0x5a5a);
-    gfx.circfill(SCREEN_W / 2, 64, r + 14, COL_DARK_BLUE);
-    gfx.fillp(0);
-    gfx.circfill(SCREEN_W / 2, 64, r, COL_DARK_BLUE);
+    const step = math.flr(modeTime * 10) % RUN_BOB.length;
+    const x = 256;
+    const y = 95;
+    const bob = RUN_BOB[step];
+    const sway = math.flr(Math.sin(modeTime * 10) * 1.5);
+    const flicker = Math.sin(modeTime * 13) * 1.6 + Math.sin(modeTime * 7.3) * 1.2;
+    const light = { x: x + 135, y: y + 25, r: 384 + flicker };
 
-    printCentred('LAMPLIGHTER', 50, COL_YELLOW, 2);
-    printCentred('Light every lamp before your oil runs out', 74, COL_WHITE, 1);
+    drawHalo(light.x, light.y, flicker);
+    drawSparks(light.x - 8, light.y);
 
-    // A phone's first tap starts the game, so the title names both ways to play
-    printCentred('Arrows, WASD or drag to walk, P to pause', 116, COL_LIGHT_GREY, 1);
-    printCentred('Moths follow the brightest light', 126, COL_LIGHT_GREY, 1);
-    if (best > 0) printCentred(`Best ${formatTime(best)}`, 140, COL_ORANGE, 1);
-    if (math.flr(modeTime * 2) % 2 === 0)
-        printCentred('Press Z or tap to start', 158, COL_WHITE, 1);
+    // Where each figure is, once for the frame: they are drawn again for each lit row they are in
+    const fliers = FOLLOWERS.map(({ x: mx, y: my, large, phase }) => {
+        const t = modeTime + phase;
+        return {
+            piece: large ? FLIER : SMALL_FLIER,
+            frame: FLAP[math.flr(t * (large ? 9 : 13)) % FLAP.length],
+            x: math.flr(mx + Math.sin(t * 0.9) * 9),
+            y: math.flr(my + Math.sin(t * 1.7) * 7),
+        };
+    });
+    const [sx, sy, w, h] = RUN;
+    const run: Piece = [sx + (step % 2) * w, sy + math.flr(step / 2) * h, w, h];
+    drawLit([light], 0, 0, SCREEN_W, SCREEN_H, (top, rows) => {
+        const inRows = (from: number, high: number): boolean =>
+            from < top + rows && from + high > top;
+        for (const f of fliers) {
+            if (inRows(f.y, f.piece[3])) drawFrame(f.piece, f.frame, f.x, f.y, false);
+        }
+        if (inRows(y - 6 + bob, POLE_H)) drawPole(x + 90, y - 6 + bob);
+        if (inRows(y, h)) drawPiece(run, x, y);
+    });
+    setLevel(0);
+    drawPiece(LANTERN, x + 123 + sway, y + 1 + bob);
+
+    drawPiece(NAME_LAMP, 55, 6);
+    drawPiece(NAME_LIGHTER, 195, 6);
+    drawTitleWords();
+}
+
+// The lamplighter's pole, with a hook for the lantern
+function drawPole(x: number, y: number): void {
+    const wood = [COL_BRASS_DARK, COL_BRASS, COL_GOLD];
+    for (let i = 0; i < 3; i++) gfx.line(x + 1 + i, y + 109, x + 37 + i, y + 6, wood[i]);
+    gfx.rectfill(x + 36, y + 5, x + 40, y + 7, COL_IRON);
+    gfx.line(x + 38, y + 4, x + 45, y + 2, COL_STEEL);
+    gfx.line(x + 45, y + 2, x + 45, y + 7, COL_STEEL);
+}
+
+// The glow round the lantern, in rings from faint to warm
+function drawHalo(x: number, y: number, flicker: number): void {
+    for (let i = 0; i < COL_HALO.length; i++) {
+        gfx.circfill(x, y, HALO_R[i] + flicker * 0.6, COL_HALO[i]);
+    }
+}
+
+// Sparks from the lantern, left behind as he runs
+function drawSparks(x: number, y: number): void {
+    for (let i = 0; i < 7; i++) {
+        const age = (modeTime * 0.7 + i / 7) % 1;
+        const up = Math.sin(age * 5 + i * 2.4) * 7 - age * 22 + (i % 3) * 7;
+        const size = age < 0.4 ? 1 : 0;
+        const col = age < 0.25 ? COL_FLAME : age < 0.6 ? COL_YELLOW : COL_ORANGE;
+        const left = math.flr(x - age * 110);
+        gfx.rectfill(left, math.flr(y + up), left + size, math.flr(y + up) + size, col);
+    }
+}
+
+function drawPiece(piece: Piece, x: number, y: number): void {
+    drawFrame(piece, 0, x, y, false);
+}
+
+/** Draw one of a row of pieces, side by side on the sheet and of the same size. */
+function drawFrame(piece: Piece, frame: number, x: number, y: number, flip: boolean): void {
+    const [sx, sy, w, h] = piece;
+    gfx.sspr(sx + frame * w, sy, w, h, x, y, w, h, flip);
+}
+
+function drawTitleWords(): void {
+    if (best > 0) printCentred(`Best ${formatTime(best)}`, 50, COL_ORANGE, 1);
+
+    // One thing to know at a time. A phone's first tap starts the game, so both ways to play
+    // are among them
+    printCentred(TIPS[math.flr(modeTime / 4) % TIPS.length], 242, COL_GOLD, 1);
+    if (math.flr(modeTime * 2) % 2 === 0) {
+        printCentred('Press Z or tap to start', 255, COL_WHITE, 1);
+    }
 }
 
 function printCentred(text: string, y: number, colour: number, scale: number): void {
-    const w = gfx.textWidth(text) * scale;
-    gfx.print(text, math.flr(SCREEN_W / 2 - w / 2), y, colour, scale);
+    const x = math.flr(SCREEN_W / 2 - (gfx.textWidth(text) * scale) / 2);
+    gfx.print(text, x + 1, y + 1, COL_INK, scale);
+    gfx.print(text, x, y, colour, scale);
 }
 
 function formatTime(seconds: number): string {

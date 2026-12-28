@@ -1043,12 +1043,14 @@ static void test_opens_the_flagship_example(void)
 
     DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "// Lamplighter");
     DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), map.height()].join()"), "61,34");
-    // The start is on a floor cell: sprite 3, stored as 4
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.get(4, 2)"), "4");
+    // The start is on a floor cell, which is not solid
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.fget(map.get(4, 2) - 1)"), "0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "Ground,Things,Above,Objects");
     DTR_ASSERT_EQ_STR(prv_js(con, "map.objects('moth').length"), "6");
-    // A lamp is solid; a lit lamp's glass is orange
-    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.fget(6)"), "1");
-    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sget(58, 2)"), "9");
+    // A lamp's foot is solid, and stands under its head; a lit lamp's flame is the palest color
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.fget(32)"), "1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.get(5, 4, 1), map.get(5, 3, 2)].join()"), "33,17");
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sget(23, 28)"), "56");
     DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(8).speed"), "16");
     DTR_ASSERT_EQ_STR(prv_js(con, "mus.get(0).sfx.join()"), "8,9,-1,-1");
 
@@ -16042,8 +16044,8 @@ prv_check_view(dtr_console_t *con, const char *name, const char *code, const int
 
 // The map view as it was drawn tile by tile: JavaScript for prv_check_view
 static const char *const MAP_REFERENCE =
-    "(() => { const v = areas.mapView; const ts = 8 * st.mapZoom; "
-    "const cols = Math.floor(gfx.sheetW() / 8); "
+    "(() => { const v = areas.mapView; const T = sys.config('sprites.tileW'); "
+    "const ts = T * st.mapZoom; const cols = Math.floor(gfx.sheetW() / T); "
     "dev.layer('content'); gfx.clip(v.x, v.y, v.w, v.h); "
     "gfx.rectfill(v.x, v.y, v.x + v.w - 1, v.y + v.h - 1, 0); "
     "const drawTiles = (li) => { "
@@ -16053,7 +16055,7 @@ static const char *const MAP_REFERENCE =
     "if (tx >= map.width() || ty >= map.height()) continue; "
     "const tile = map.get(tx, ty, li); "
     "if (tile > 0) { const spr = tile - 1; "
-    "gfx.sspr((spr % cols) * 8, Math.floor(spr / cols) * 8, 8, 8, "
+    "gfx.sspr((spr % cols) * T, Math.floor(spr / cols) * T, T, T, "
     "v.x + c * ts, v.y + r * ts, ts, ts); } } }; "
     "const vis = (li) => li >= st.mapLayerVis.length || st.mapLayerVis[li]; "
     "const tiles = (li) => map.layerType(li) === 'tilelayer'; "
@@ -16064,15 +16066,16 @@ static const char *const MAP_REFERENCE =
 
 // The sprite canvas as it was drawn pixel by pixel: JavaScript for prv_check_view
 static const char *const SPRITE_REFERENCE =
-    "(() => { const cv = areas.sprCanvas; const cw = st.sprSizeW * 8, ch = st.sprSizeH * 8; "
+    "(() => { const cv = areas.sprCanvas; const T = sys.config('sprites.tileW'); "
+    "const cw = st.sprSizeW * T, ch = st.sprSizeH * T; "
     "const zoom = st.sprZoom > 0 ? st.sprZoom : "
     "Math.max(1, Math.floor(Math.min((cv.w - 2) / cw, (cv.h - 2) / ch))); "
     "const ox = cv.x + Math.floor((cv.w - zoom * cw) / 2) + st.sprPanX; "
     "const oy = cv.y + Math.floor((cv.h - zoom * ch) / 2) + st.sprPanY; "
     "const x0 = Math.max(ox, cv.x), y0 = Math.max(oy, cv.y); "
     "const x1 = Math.min(ox + zoom * cw, cv.x + cv.w), y1 = Math.min(oy + zoom * ch, cv.y + cv.h); "
-    "const cols = Math.floor(gfx.sheetW() / 8); "
-    "const bx = (st.sprSel % cols) * 8, by = Math.floor(st.sprSel / cols) * 8; "
+    "const cols = Math.floor(gfx.sheetW() / T); "
+    "const bx = (st.sprSel % cols) * T, by = Math.floor(st.sprSel / cols) * T; "
     "dev.layer('content'); gfx.clip(x0, y0, x1 - x0, y1 - y0); "
     "gfx.rectfill(x0, y0, x1 - 1, y1 - 1, 0); "
     "for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++) "
@@ -16096,9 +16099,9 @@ static void test_map_view_pixels_at_zoom(void)
     (void)prv_js(con,
                  "map.addLayer('top'); map.addLayer('hidden'); "
                  "for (let y = 0; y < 34; y++) for (let x = 0; x < 61; x++) "
-                 "{ if ((x * 3 + y) % 5 === 0) map.set(x, y, 7 + (x % 5), 2); "
-                 "map.set(x, y, 20 + (x + y) % 9, 3); } "
-                 "st.mapLayerVis = [true, true, true, false]; st.mapLayer = 0; "
+                 "{ if ((x * 3 + y) % 5 === 0) map.set(x, y, 7 + (x % 5), 4); "
+                 "map.set(x, y, 20 + (x + y) % 9, 5); } "
+                 "st.mapLayerVis = [true, true, true, true, true, false]; st.mapLayer = 0; "
                  "st.mapCamX = 3; st.mapCamY = 2; st.mapMinimap = false; 0");
     for (int zoom = 2; zoom <= 4; ++zoom) {
         char code[64];
@@ -16115,7 +16118,7 @@ static void test_map_view_pixels_at_zoom(void)
     }
     zoom4_hash = prv_frame_hash(con);
     // The hidden layer shows when it is let show
-    (void)prv_js(con, "st.mapLayerVis[3] = true; 0");
+    (void)prv_js(con, "st.mapLayerVis[5] = true; 0");
     prv_frames(con, 2);
     DTR_ASSERT(prv_frame_hash(con) != zoom4_hash);
 
@@ -16127,14 +16130,14 @@ static void test_map_view_pixels_at_zoom(void)
         snprintf(code, sizeof(code), "st.mapZoom = %d / 8; 0", eighths);
         (void)prv_js(con, code);
         prv_frames(con, 2);
-        DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "mapView.tileSizeW()")), eighths);
+        DTR_ASSERT_EQ_INT(SDL_atoi(prv_js(con, "mapView.tileSizeW()")), 2 * eighths);
         prv_area(con, "mapView", view);
         zoom_h = SDL_atoi(prv_js(con, "uikit.size.ctrl + 8"));
         // The part of the view the map takes, from the cell (3, 2) the view starts at
         shown[0] = view[0];
         shown[1] = view[1] + zoom_h;
-        shown[2] = SDL_min(view[2], (61 - 3) * eighths);
-        shown[3] = SDL_min(view[3], (34 - 2) * eighths) - zoom_h;
+        shown[2] = SDL_min(view[2], (61 - 3) * 2 * eighths);
+        shown[3] = SDL_min(view[3], (34 - 2) * 2 * eighths) - zoom_h;
         DTR_ASSERT(shown[3] > 0);
         prv_check_view(con, code, MAP_REFERENCE, shown);
     }
@@ -16273,7 +16276,7 @@ static void test_perf_report(void)
     prv_map_tab(con);
     (void)prv_js(con,
                  "map.addLayer('top'); for (let y = 0; y < 34; y++) for (let x = 0; x < 61; x++) "
-                 "map.set(x, y, 7 + (x + y) % 5, 2); st.mapCamX = 0; st.mapCamY = 0; 0");
+                 "map.set(x, y, 7 + (x + y) % 5, 4); st.mapCamX = 0; st.mapCamY = 0; 0");
     for (int zoom = 2; zoom <= 4; ++zoom) {
         char code[64];
 

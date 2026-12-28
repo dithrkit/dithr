@@ -1,6 +1,7 @@
-// Darkness: the screen is covered in 4x4 cells, each as dark as its
-// distance from the nearest light, in five steps from clear to black. The
-// steps between are dithered with fill patterns.
+// Light and dark. The palette is four banks of 64 colours: the cavern as it looks close to a
+// light, further away, at the edge of what one can see, and in the dark, where all is black but
+// the few things that glow. To light the cavern, the map is drawn once for each bank, each time
+// only where the light is that strong: a bank's colours are the first bank's with 64 more added.
 
 export interface Light {
     x: number;
@@ -8,31 +9,57 @@ export interface Light {
     r: number;
 }
 
-const CELL = 4;
+export const LEVEL_BRIGHT = 0;
+export const LEVEL_DARK = 3;
 
-// How far out, as a share of a light's radius, each step starts
-const STEPS = [0.55, 0.7, 0.82, 0.93];
+const BANK = 64;
+// How far out, as a share of a light's radius, the bright, the middle and the dim light reach
+const REACH = [0.56, 0.77, 0.95];
+// Three colours of the water take turns to shine
+const COL_GLITTER = 21;
+const COL_WATER_SHINE = 19;
+// The light's edge steps by this many pixels, as large ones look better than a smooth circle
+const STEP = 2;
 
-// Black over 0, 25, 50, 75 and 100 percent of each 4x4 block
-const PATTERNS = [0, 0x0505, 0x5a5a, 0xfafa, 0];
+/** Draw from now on with the colours of a level of light. */
+export function setLevel(level: number): void {
+    const bank = level * BANK;
+    for (let col = 1; col < BANK; col++) gfx.pal(col, col + bank);
+    if (level < LEVEL_DARK) gfx.pal(COL_GLITTER + glitter, COL_WATER_SHINE + bank);
+}
+
+/** Let another third of the glitter on the water shine. */
+export function setGlitter(phase: number): void {
+    glitter = phase % 3;
+}
+
+let glitter = 0;
+
+/** How well lit a place is, from `LEVEL_BRIGHT` to `LEVEL_DARK`. */
+export function levelAt(lights: Light[], x: number, y: number): number {
+    let level = LEVEL_DARK;
+    for (const light of lights) {
+        const d = math.dist(x, y, light.x, light.y);
+        while (level > 0 && d < light.r * REACH[level - 1]) level--;
+    }
+    return level;
+}
 
 /**
- * Draw the darkness over the world, in world coordinates, for the view
- * whose top-left corner is (viewX, viewY).
+ * Draw something in the light and the dark, for the view whose top-left corner is (viewX, viewY).
+ * Call it with the camera there. `draw` draws the rows of the view from `y`, `h` high: it is called
+ * for all of the view in the dark, then for each lit row, and need not draw what is outside. The
+ * colours are left as they were for the last call.
  */
-export function drawDarkness(
+export function drawLit(
     lights: Light[],
     viewX: number,
     viewY: number,
     viewW: number,
     viewH: number,
+    draw: (y: number, h: number) => void,
 ): void {
-    const cols = Math.ceil(viewW / CELL) + 1;
-    const rows = Math.ceil(viewH / CELL) + 1;
-    const x0 = Math.floor(viewX / CELL) * CELL;
-    const y0 = Math.floor(viewY / CELL) * CELL;
-
-    // Only the lights that reach the view, with their squared step radii
+    // Only the lights that reach the view
     const near = lights.filter(
         (l) =>
             l.x + l.r > viewX &&
@@ -40,66 +67,50 @@ export function drawDarkness(
             l.y + l.r > viewY &&
             l.y - l.r < viewY + viewH,
     );
-    const radii = near.map((l) => STEPS.map((s) => s * s * l.r * l.r));
-    const black = STEPS.length;
-    for (let col = 0; col < cols; col++) levels[col] = black;
 
-    for (let row = 0; row < rows; row++) {
-        const y = y0 + row * CELL;
-        const cy = y + CELL / 2;
+    setLevel(LEVEL_DARK);
+    draw(viewY, viewH);
 
-        // Each light is asked only about the cells of this row it reaches: most of the
-        // screen is black, and asking every cell about every light is what the dark costs
-        let first = cols;
-        let last = -1;
-        for (let i = 0; i < near.length; i++) {
-            const r = radii[i];
-            const dy = cy - near[i].y;
-            const across = r[black - 1] - dy * dy;
-            if (across < 0) continue;
-
-            const half = Math.sqrt(across);
-            const lo = Math.max(0, Math.floor((near[i].x - half - x0) / CELL) - 1);
-            const hi = Math.min(cols - 1, Math.floor((near[i].x + half - x0) / CELL) + 1);
-            for (let col = lo; col <= hi; col++) {
-                const dx = x0 + col * CELL + CELL / 2 - near[i].x;
-                const d2 = dx * dx + dy * dy;
-                let step = 0;
-                while (step < black && d2 > r[step]) step++;
-                if (step < levels[col]) levels[col] = step;
+    // From the dimmest to the brightest, each over the one before
+    for (let level = LEVEL_DARK - 1; level >= LEVEL_BRIGHT; level--) {
+        setLevel(level);
+        for (let y = viewY; y < viewY + viewH; y += STEP) {
+            findSpans(near, REACH[level], y + STEP / 2);
+            for (const span of spans) {
+                gfx.clip(span.left - viewX, y - viewY, span.right - span.left, STEP);
+                draw(y, STEP);
             }
-            if (lo < first) first = lo;
-            if (hi > last) last = hi;
         }
-
-        // Cells of the same darkness side by side are filled as one run; the cells no
-        // light reaches, before the first and after the last, are black
-        let runStart = 0;
-        let runLevel = black;
-        for (let col = first; col <= last; col++) {
-            const level = levels[col];
-            levels[col] = black;
-            if (level === runLevel) continue;
-            fillRun(x0, y, runStart, col, runLevel);
-            runStart = col;
-            runLevel = level;
-        }
-        if (runLevel !== black && last + 1 < cols) {
-            fillRun(x0, y, runStart, last + 1, runLevel);
-            runStart = last + 1;
-            runLevel = black;
-        }
-        fillRun(x0, y, runStart, cols, runLevel);
     }
-    gfx.fillp(0);
+    gfx.clip();
 }
 
-/** How dark each cell of the row in hand is, from 0 (clear) to black. */
-const levels: number[] = [];
+interface Span {
+    left: number;
+    right: number;
+}
 
-/** Black out the cells `from` to `to` (not included) of a row, as dark as `level` says. */
-function fillRun(x0: number, y: number, from: number, to: number, level: number): void {
-    if (level === 0 || to <= from) return;
-    gfx.fillp(PATTERNS[level]);
-    gfx.rectfill(x0 + from * CELL, y, x0 + to * CELL - 1, y + CELL - 1, 0);
+/** The parts of the row in hand that are lit, from left to right. */
+let spans: Span[] = [];
+
+/** Find the parts of a row that are within a share of the lights' radius. */
+function findSpans(lights: Light[], reach: number, y: number): void {
+    const found: Span[] = [];
+    for (const light of lights) {
+        const dy = y - light.y;
+        const r = light.r * reach;
+        const across = r * r - dy * dy;
+        if (across <= 0) continue;
+        const half = math.flr(Math.sqrt(across) / STEP) * STEP;
+        found.push({ left: math.flr(light.x) - half, right: math.flr(light.x) + half });
+    }
+    if (found.length > 1) found.sort((a, b) => a.left - b.left);
+
+    // Lights that overlap are drawn as one
+    spans = [];
+    for (const span of found) {
+        const last = spans[spans.length - 1];
+        if (last && span.left <= last.right) last.right = Math.max(last.right, span.right);
+        else spans.push(span);
+    }
 }
