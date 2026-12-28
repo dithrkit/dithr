@@ -41,9 +41,11 @@ import {
     gravesHere,
     printCentred,
     printShadowed,
+    showGraves,
     visitGraveyard,
 } from './backdrop';
 import {
+    bossAt,
     bossFallen,
     bossHealth,
     clearBoss,
@@ -59,6 +61,7 @@ import {
 import {
     burnEnemies,
     clearEnemies,
+    enemiesAbout,
     drawEnemiesInDark,
     drawEnemiesOver,
     enemyFigures,
@@ -75,11 +78,11 @@ import {
     closeSay,
     drawHud,
     formatTime,
-    HUD_H,
     say,
     saying,
     showHint,
     updateHud,
+    wrapCentred,
 } from './hud';
 import {
     burial,
@@ -102,6 +105,7 @@ import {
     drawPauseMenu,
     drawTitleMenu,
     initMenus,
+    menuFoot,
     openPause,
     startChoice,
     type PauseChoice,
@@ -124,8 +128,22 @@ import {
     updatePlayer,
     walkPlayer,
 } from './player';
-import { drawLampLight, type Frame } from './lamps';
-import { drawLayer, leaveRoom, showRoomAt, SLIDE_STEP, sliding, updateView, view } from './room';
+import { drawLampLight, type Frame, playedFrame } from './lamps';
+import {
+    drawLayer,
+    followAcross,
+    leaveRoom,
+    onScreen,
+    refitView,
+    roomRect,
+    showRoomAt,
+    type Sighted,
+    SLIDE_STEP,
+    sliding,
+    updateView,
+    view,
+} from './room';
+import { clipStage, onStage, ROOM_H, roomFoot, stage, updateStage } from './screen';
 import { DEAD_SHADES, LIT_FROM, LIT_TO } from './shades';
 import {
     clearSave,
@@ -139,6 +157,7 @@ import {
 } from './save';
 import { initSound, play, setTune, toggleMusic, Tune } from './sound';
 import {
+    COL_AMBER,
     COL_GREY_BLUE,
     COL_LIGHT_SLATE,
     COL_NAVY,
@@ -146,6 +165,7 @@ import {
     COL_PALE,
     COL_RED,
     COL_SPECTRAL,
+    COL_STONE_DARK,
     COL_WHITE,
     HALF,
     S_BIG_KEY,
@@ -206,9 +226,6 @@ import {
     world,
 } from './world';
 
-const SCREEN_W = 480;
-const SCREEN_H = 270;
-
 /** Seconds the screen stays dark on the far side of a door. */
 const DOOR_DARK = 0.2;
 /** Seconds the screen is pale after the hour bell. */
@@ -264,13 +281,22 @@ const TOLLS_AT = [0.3, 1.5, 2.7];
 /** A mark of a creature's health, and from one to the next, in pixels. */
 const PIP = 6;
 const PIP_STEP = 9;
+/** How far from the edge of the room in view a mark stands for what is past it, and its size. */
+const BEYOND_IN = 3;
+const BEYOND = 6;
 /** Where the graveyard's wall begins on the title and at dawn, under the sky. */
 const HORIZON = 104;
-const TITLE_FRAME: Frame = {
-    x: 0,
-    y: HORIZON,
-    shows: { x: 0, y: HORIZON, w: SCREEN_W, h: SCREEN_H - HORIZON },
-};
+/** Upright it is this part of the way down, and the menu or the box begins under the graves. */
+const HORIZON_UPRIGHT = 0.34;
+const UNDER_GRAVES = 222;
+/** How far down an upright sky the moon is, clear of the game's name. */
+const MOON_DOWN = 0.6;
+/** The room at the foot of an upright title and dawn: for the menu, and for the box. */
+const MENU_H = 112;
+const DAWN_H = 100;
+/** The first button of the title, and the line under the buttons. */
+const TITLE_MENU = 232;
+const TITLE_LINE = 256;
 /** Where the apprentice stands on the title, from the corner of the room. */
 const TITLE_STANDS = { x: 196, y: 92 };
 /** How high the sun is when it is up, in pixels, and how many it climbs in a second. */
@@ -337,6 +363,7 @@ let bits: Bit[] = [];
 // =====================================================================
 
 export function _init(): void {
+    updateStage();
     readMaps();
     countFlags();
     initSound();
@@ -521,6 +548,7 @@ function showHour(): void {
 // =====================================================================
 
 export function _update(dt: number): void {
+    if (updateStage()) refitView();
     if (!paused) modeTime += dt;
     updateControls(dt, mode === 'play' && !paused && !saying() && fallen <= 0, player.hasHammer);
     if (input.btnp('music')) toggleMusic();
@@ -580,6 +608,7 @@ function updateEnd(dt: number): void {
         play('gravebell');
         showHint(text.gravebellTolls, 1.1);
     }
+    if (modeTime >= TOLLING) showGraves();
     if (modeTime > TOLLING + 1.5 && startPressed()) {
         play('next');
         openTitle();
@@ -650,6 +679,7 @@ function updatePlay(dt: number): void {
     updateEnemies(dt);
     updateBoss(dt);
     creatureFell();
+    follow(dt);
     if (player.health <= 0) {
         fallen = FALL_TIME;
         play('fall');
@@ -668,6 +698,12 @@ function updatePlay(dt: number): void {
         clearHint();
         enterRoom(true);
     }
+}
+
+/** Keep the apprentice in view on a screen less wide than the room, and its creature too. */
+function follow(dt: number): void {
+    const boss = bossAt();
+    followAcross(standsAt().x, boss?.leans ? boss.x : null, dt);
 }
 
 /**
@@ -1178,6 +1214,7 @@ function updateBits(dt: number): void {
 
 export function _draw(): void {
     gfx.cls(COL_NIGHT);
+    onStage();
     if (mode === 'title') {
         drawTitle();
         return;
@@ -1192,7 +1229,15 @@ export function _draw(): void {
     }
     if (dark <= 0) drawWorld();
     if (paused) dimRoom();
-    drawHud(runTime, gravesNow(goods), namesFound(), namesToFind(), keysHeld(), holdsBigKey());
+    drawHud(
+        runTime,
+        gravesNow(goods),
+        namesFound(),
+        namesToFind(),
+        keysHeld(),
+        holdsBigKey(),
+        paused,
+    );
     if (paused) pauseChoice = drawPauseMenu();
     drawControls();
 }
@@ -1200,20 +1245,21 @@ export function _draw(): void {
 // Paused, the room is dimmed under the status strip and the line of help, which stay sharp
 function dimRoom(): void {
     gfx.fillp(0x5a5a);
-    gfx.rectfill(0, HUD_H, SCREEN_W - 1, SCREEN_H - 1, COL_NIGHT);
+    gfx.rectfill(0, stage.hud, stage.w - 1, roomFoot() - 1, COL_NIGHT);
     gfx.fillp(0);
 }
 
 function drawWorld(): void {
     // The room is drawn under the status strip
-    gfx.camera(math.flr(view.x), math.flr(view.y) - HUD_H);
+    onStage(math.flr(view.x), math.flr(view.y) - stage.hud);
+    clipStage(0, stage.hud, stage.w, ROOM_H);
 
     drawLayer(world.ground);
     drawLayer(world.props);
     drawLayer(hourLayer());
     const graves = gravesHere();
     if (outdoors()) {
-        drawLampLight(stoneLights(graves, done));
+        drawLampLight(stoneLights(graves, done), playedFrame());
         drawLids(graves.filter((grave) => !done(grave)));
     }
     for (const briar of climbingHere()) {
@@ -1251,20 +1297,58 @@ function drawWorld(): void {
         else drawMark(besideToUse());
     }
 
-    gfx.camera(0, 0);
+    onStage();
+    const foot = roomFoot();
+    if (stage.upright) gfx.line(0, foot, stage.w - 1, foot, COL_STONE_DARK);
+    if (stage.upright && fallen <= 0 && !sliding()) drawBeyond();
 
     // The last flame is out: the dark closes over the room in bars that thicken
     if (fallen > 0) {
         const gap = 1 + math.flr((fallen / FALL_TIME) * 6);
-        for (let y = HUD_H; y < SCREEN_H; y += gap) gfx.line(0, y, SCREEN_W - 1, y, COL_NIGHT);
+        for (let y = stage.hud; y < foot; y += gap) gfx.line(0, y, stage.w - 1, y, COL_NIGHT);
     }
 
     // The bell's toll washes the room pale, in bars that thin out
     if (toll > 0) {
         const gap = 1 + math.flr((1 - toll / TOLL_TIME) * 6);
-        for (let y = HUD_H; y < SCREEN_H; y += gap) gfx.line(0, y, SCREEN_W - 1, y, COL_PALE);
+        for (let y = stage.hud; y < foot; y += gap) gfx.line(0, y, stage.w - 1, y, COL_PALE);
     }
     drawBossHealth();
+}
+
+// Marks at the edges of the view for what of the room is past them: whoever is about in red, and in
+// its creature's den, in amber, what is of use against it
+function drawBeyond(): void {
+    if (bossHealth()) for (const thing of ofUse()) drawPast(thing, COL_AMBER);
+    for (const enemy of enemiesAbout()) drawPast(enemy, COL_RED);
+    const boss = bossAt();
+    if (boss) drawPast(boss, COL_RED);
+}
+
+/** What is of use against the creature here: its bells, and the sconces that are cold. */
+function ofUse(): Sighted[] {
+    return roomThings()
+        .filter((thing) => thing.type === 'bell' || (thing.type === 'sconce' && !isLit(thing)))
+        .map((thing) => ({
+            x: thing.x + thing.w / 2,
+            y: thing.y + thing.h / 2,
+            leans: false,
+            strikes: false,
+        }));
+}
+
+/** An arrow at the edge of the view toward what is past it. It blinks for what strikes. */
+function drawPast(what: Sighted, colour: number): void {
+    const at = onScreen(what.x, what.y);
+    if (at.x >= 0 && at.x < stage.w) return;
+    const left = at.x < 0;
+    const y = math.clamp(at.y, stage.hud + BEYOND + 2, roomFoot() - BEYOND - 3);
+    const lit = what.strikes && math.flr(modeTime * 8) % 2 === 0;
+    for (let i = 0; i <= BEYOND; i++) {
+        const x = left ? BEYOND_IN + i : stage.w - 1 - BEYOND_IN - i;
+        gfx.line(x, y - i - 1, x, y + i + 1, COL_NIGHT);
+        if (i > 0 && i < BEYOND) gfx.line(x, y - i + 1, x, y + i - 1, lit ? COL_WHITE : colour);
+    }
 }
 
 // The blows a creature can still take, as marks at the head of its room
@@ -1272,8 +1356,8 @@ function drawBossHealth(): void {
     const health = bossHealth();
     if (!health || fallen > 0) return;
     const w = health.of * PIP_STEP - 3;
-    const x = math.flr((SCREEN_W - w) / 2);
-    const y = HUD_H + 4;
+    const x = math.flr((stage.w - w) / 2);
+    const y = stage.hud + 4;
     gfx.rectfill(x - 2, y - 2, x + w + 1, y + PIP + 1, COL_NIGHT);
     for (let i = 0; i < health.of; i++) {
         const colour = i < health.left ? COL_RED : COL_NAVY;
@@ -1302,8 +1386,9 @@ function drawMark(thing: DithrMapObject | null): void {
 
 /** The apprentice on the title and at dawn, before the graves. */
 function titleFigures(): Figure[] {
-    const x = view.x + TITLE_STANDS.x;
-    const y = view.y + TITLE_STANDS.y;
+    const room = roomRect();
+    const x = room.x + TITLE_STANDS.x;
+    const y = room.y + TITLE_STANDS.y;
     const draw = (): void => {
         drawArt(S_SHADOW, x + 2, y + TILE + 7, 3, 1);
         drawArt(S_PLAYER_UP[1], x, y, FIGURE, FIGURE);
@@ -1311,30 +1396,61 @@ function titleFigures(): Figure[] {
     return [{ foot: y + 2 * TILE, draw }];
 }
 
+/** Where the graveyard's wall is on the title and at dawn. */
+function horizon(): number {
+    return stage.upright ? math.flr(stage.h * HORIZON_UPRIGHT) : HORIZON;
+}
+
+function titleFrame(): Frame {
+    const y = horizon();
+    return { x: 0, y, shows: { x: 0, y, w: stage.w, h: Math.min(ROOM_H, stage.h - y) } };
+}
+
+/** Upright there is night under the graveyard, over the hills that were drawn behind it. */
+function darkenFoot(): void {
+    if (!stage.upright) return;
+    gfx.rectfill(0, horizon() + ROOM_H, stage.w - 1, stage.h - 1, COL_NIGHT);
+}
+
+/** Where what is under the graves begins upright, for something of a height. */
+function underGraves(h: number): number {
+    return Math.min(horizon() + UNDER_GRAVES, stage.h - h);
+}
+
 function drawTitle(): void {
     gfx.pal();
-    drawNight(0, HORIZON + 2, 402, modeTime);
-    drawGraveyard(TITLE_FRAME, modeTime, { others: titleFigures() });
+    if (stage.upright) drawNight(0, horizon() + 2, stage.w - 40, modeTime, MOON_DOWN);
+    else drawNight(0, HORIZON + 2, 402, modeTime);
+    drawGraveyard(titleFrame(), modeTime, { others: titleFigures() });
+    darkenFoot();
     // The ground under the menu goes dark towards the foot of the screen
+    const menu = stage.upright ? underGraves(MENU_H) : TITLE_MENU;
     gfx.fillp(0xa5a5);
-    gfx.rectfill(0, 224, SCREEN_W - 1, SCREEN_H - 1, COL_NIGHT);
+    gfx.rectfill(0, menu - 8, stage.w - 1, stage.h - 1, COL_NIGHT);
     gfx.fillp(0xf5f5);
-    gfx.rectfill(0, 236, SCREEN_W - 1, SCREEN_H - 1, COL_NIGHT);
+    gfx.rectfill(0, menu + 4, stage.w - 1, stage.h - 1, COL_NIGHT);
     gfx.fillp(0);
 
-    drawLogo(SCREEN_W / 2, 8, modeTime);
-    printShadowed(text.nightWillNotEnd, 47, 1);
+    const top = stage.upright ? math.flr(horizon() / 12) : 8;
+    drawLogo(math.flr(stage.w / 2), top, modeTime);
+    printShadowed(text.nightWillNotEnd, top + 39, 1);
+    drawTitleLine(stage.upright ? menuFoot(menu) + 8 : TITLE_LINE);
+    titleChoice = drawTitleMenu(menu);
+}
+
+/** Under the title's buttons: the best night, or before there is any, how the game is played. */
+function drawTitleLine(y: number): void {
     const best = readBest();
+    let line = '';
     if (best > 0) {
         const time = formatTime(best);
-        const line = readKeeperFound() ? text.bestNightKeeper(time) : text.bestNight(time);
-        printCentred(line, 256, COL_LIGHT_SLATE, 1);
+        line = readKeeperFound() ? text.bestNightKeeper(time) : text.bestNight(time);
+    } else if (!hasSave()) {
+        line = onTouch() ? text.howToTouch : text.howTo;
     }
-    if (!hasSave() && best <= 0) {
-        const how = onTouch() ? text.howToTouch : text.howTo;
-        printCentred(how, 256, COL_LIGHT_SLATE, 1);
-    }
-    titleChoice = drawTitleMenu();
+    wrapCentred(line, stage.w - 24).forEach((part, i) => {
+        printCentred(part, y + i * 12, COL_LIGHT_SLATE, 1);
+    });
 }
 
 function drawEnd(): void {
@@ -1343,20 +1459,38 @@ function drawEnd(): void {
 
     // The sun comes up behind the village, and its light lies on the graveyard
     LIT_FROM.forEach((colour, i) => gfx.pal(colour, LIT_TO[0][i], 1));
-    drawDawn(HORIZON + 2, Math.min(since * SUN_CLIMBS, SUN_UP));
-    drawGraveyard(TITLE_FRAME, modeTime, { lamps: false, others: titleFigures() });
+    drawDawn(horizon() + 2, Math.min(since * SUN_CLIMBS, SUN_UP));
+    drawGraveyard(titleFrame(), modeTime, { lamps: false, others: titleFigures() });
+    darkenFoot();
 
-    printShadowed(text.dawn, 8, 4);
+    printShadowed(text.dawn, stage.upright ? math.flr(horizon() / 12) : 8, 4);
+    const time = text.yourTime(formatTime(runTime));
     const best = bestYet ? text.newBest : text.bestNight(formatTime(readBest()));
+    const names = text.lostNames(namesFound(), namesToFind());
     const keeper = keeperFreed() ? text.keeperHome : text.keeperMissing;
-    gfx.rectfill(90, 222, SCREEN_W - 91, 267, COL_NIGHT);
-    gfx.rect(90, 222, SCREEN_W - 91, 267, COL_SLATE);
-    printCentred(text.nightOver, 226, COL_WHITE, 1);
-    printCentred(text.yourTime(formatTime(runTime)), 238, COL_PALE, 1, 168);
-    printCentred(best, 238, COL_PALE, 1, 312);
-    printCentred(text.lostNames(namesFound(), namesToFind()), 248, COL_PALE, 1, 168);
-    printCentred(keeper, 248, COL_PALE, 1, 312);
-    if (since > 1.5 && math.flr(modeTime * 2) % 2 === 0) {
-        printCentred(onTouch() ? text.tap : text.pressKey, 258, COL_WHITE, 1);
+    const go = onTouch() ? text.tap : text.pressKey;
+    const goes = since > 1.5 && math.flr(modeTime * 2) % 2 === 0;
+    if (stage.upright) {
+        const top = underGraves(DAWN_H);
+        dawnBox(12, top, DAWN_H - 12);
+        printCentred(text.nightOver, top + 6, COL_WHITE, 1);
+        [time, best, names, keeper].forEach((line, i) => {
+            printCentred(line, top + 22 + i * 12, COL_PALE, 1);
+        });
+        if (goes) printCentred(go, top + 74, COL_WHITE, 1);
+        return;
     }
+    dawnBox(90, 222, 46);
+    printCentred(text.nightOver, 226, COL_WHITE, 1);
+    printCentred(time, 238, COL_PALE, 1, 168);
+    printCentred(best, 238, COL_PALE, 1, 312);
+    printCentred(names, 248, COL_PALE, 1, 168);
+    printCentred(keeper, 248, COL_PALE, 1, 312);
+    if (goes) printCentred(go, 258, COL_WHITE, 1);
+}
+
+/** The box of what the night came to, as far from one edge as from the other. */
+function dawnBox(left: number, top: number, h: number): void {
+    gfx.rectfill(left, top, stage.w - 1 - left, top + h - 1, COL_NIGHT);
+    gfx.rect(left, top, stage.w - 1 - left, top + h - 1, COL_SLATE);
 }

@@ -7,6 +7,7 @@
 //   banshee   banshee.ts: the tower's belfry, its two bells and the hour
 
 import {
+    bansheeAt,
     bansheeFallen,
     bansheeFoot,
     bansheeHealth,
@@ -19,10 +20,12 @@ import {
 } from './banshee';
 import { Figure } from './art';
 import { Blow } from './enemies';
+import type { Sighted } from './room';
 import {
     clearVampire,
     drawVampire,
     drawVampireInDark,
+    mourneAt,
     mourneFoot,
     raiseVampire,
     strikeVampire,
@@ -36,6 +39,7 @@ import {
     raiseWolf,
     strikeWolf,
     updateWolf,
+    wolfAt,
     wolfFallen,
     wolfFoot,
     wolfHealth,
@@ -83,6 +87,11 @@ export function strikeBoss(x: number, y: number): Blow {
 /** The bell hammer peals at a pixel of the map, and carries `reach` pixels. */
 export function pealBoss(x: number, y: number, reach: number): void {
     pealBanshee(x, y, reach);
+}
+
+/** Where the creature is for the view, or null. */
+export function bossAt(): Sighted | null {
+    return wolfAt() ?? mourneAt() ?? bansheeAt();
 }
 
 /** The creature as something that stands in the room, or nothing. */

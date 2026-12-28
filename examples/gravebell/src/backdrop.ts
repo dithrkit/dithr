@@ -14,22 +14,23 @@ import {
     COL_RED,
     COL_WHITE,
     S_BAT,
+    TILE,
 } from './sprites';
 import { done } from './things';
 import { enterMap, hourLayer, world } from './world';
 import { print } from './letters';
-
-const SCREEN_W = 480;
+import { clipStage, onStage, stage } from './screen';
 
 /** Which pixels of a band take the colour of the next one, more of them the nearer it is. */
 const DITHER = [0, 0x0401, 0x0505, 0xa5a5, 0xf5f5, 0xf7fd];
 
-/** A sky between two heights of the screen, across all of it: a band for each colour. */
+/** A sky between two heights of the stage, across all of it: a band for each colour. */
 function drawBands(top: number, bottom: number, colours: number[]): void {
     const tall = (bottom - top) / colours.length;
     colours.forEach((colour, i) => {
         const from = Math.round(top + i * tall);
-        gfx.rectfill(0, from, SCREEN_W - 1, Math.round(from + tall), colour);
+        const next = Math.round(top + (i + 1) * tall);
+        gfx.rectfill(0, from, stage.w - 1, Math.round(from + tall), colour);
         if (i === colours.length - 1) return;
         const step = tall / DITHER.length;
         DITHER.forEach((pattern, at) => {
@@ -39,8 +40,8 @@ function drawBands(top: number, bottom: number, colours: number[]): void {
             gfx.rectfill(
                 0,
                 y,
-                SCREEN_W - 1,
-                Math.round(from + (at + 1) * step) - 1,
+                stage.w - 1,
+                at === DITHER.length - 1 ? next - 1 : Math.round(from + (at + 1) * step) - 1,
                 colours[i + 1],
             );
         });
@@ -53,7 +54,7 @@ const STARS = 46;
 
 function drawStars(top: number, bottom: number, now: number): void {
     for (let i = 0; i < STARS; i++) {
-        const x = math.flr(((i * 0.6180339) % 1) * SCREEN_W);
+        const x = math.flr(((i * 0.6180339) % 1) * stage.w);
         const y = top + math.flr(((i * 0.7548776) % 1) * (bottom - top) * 0.6);
         const twinkles = i % 5 === 0 && math.flr(now * 2 + i) % 7 === 0;
         gfx.pset(x, y, twinkles ? COL_WHITE : NIGHT_SHAPES[2]);
@@ -121,6 +122,9 @@ const LIT = [
 ];
 /** The manor on its hill, the chapel's roof and the bell tower: the middle of each. */
 const MANOR_X = 96;
+/** Upright, how far the manor comes in from the side, and what of the skyline is in the middle. */
+const MANOR_IN = 48;
+const SKYLINE_MID = 239;
 const CHAPEL_X = 316;
 const TOWER_X = 352;
 
@@ -134,15 +138,19 @@ function drawRoof(x: number, y: number, w: number, h: number, colour: number, li
 /** The village along the horizon, `ground` its foot. Its windows are lit at night only. */
 function drawSkyline(ground: number, shapes: number[], night: boolean): void {
     const [far, near, edge] = shapes;
-    gfx.circfill(MANOR_X, ground + 88, 112, far);
+    // A stage less wide than the village shows the middle of it
+    const from = stage.upright ? SKYLINE_MID - math.flr(stage.w / 2) : 0;
+    const manor = MANOR_X + (stage.upright ? MANOR_IN : 0);
+    gfx.camera(from - stage.x, -stage.y);
+    gfx.circfill(manor, ground + 88, 112, far);
     gfx.circfill(430, ground + 150, 168, far);
     // The manor: two gables and three chimneys, and one window that is never dark
-    gfx.rectfill(MANOR_X - 27, ground - 42, MANOR_X + 27, ground - 18, far);
-    for (const x of [MANOR_X - 27, MANOR_X + 11]) drawRoof(x, ground - 42, 16, 12, far, -1);
+    gfx.rectfill(manor - 27, ground - 42, manor + 27, ground - 18, far);
+    for (const x of [manor - 27, manor + 11]) drawRoof(x, ground - 42, 16, 12, far, -1);
     for (const x of [-17, 2, 21]) {
-        gfx.rectfill(MANOR_X + x, ground - 52, MANOR_X + x + 2, ground - 40, far);
+        gfx.rectfill(manor + x, ground - 52, manor + x + 2, ground - 40, far);
     }
-    if (night) gfx.rectfill(MANOR_X - 20, ground - 38, MANOR_X - 19, ground - 35, COL_RED);
+    if (night) gfx.rectfill(manor - 20, ground - 38, manor - 19, ground - 35, COL_RED);
 
     for (const [x, w, wall, roof] of HOUSES) {
         gfx.rectfill(x, ground - wall, x + w - 1, ground, near);
@@ -169,11 +177,11 @@ function drawSkyline(ground: number, shapes: number[], night: boolean): void {
     );
     gfx.rectfill(TOWER_X - 2, ground - 46, TOWER_X + 2, ground - 40, near);
     gfx.line(TOWER_X - 4, ground - 39, TOWER_X + 4, ground - 39, near);
-    if (!night) return;
-    for (const [house, along] of LIT) {
+    for (const [house, along] of night ? LIT : []) {
         const [x, , wall] = HOUSES[house];
         gfx.rectfill(x + along, ground - wall + 3, x + along + 1, ground - wall + 5, COL_AMBER);
     }
+    gfx.camera(-stage.x, -stage.y);
 }
 
 /** The bats before the moon: how fast each flies, and how high. */
@@ -186,7 +194,7 @@ const WINGS = [0, 1, 2, 1];
 
 function drawBats(top: number, now: number): void {
     BATS.forEach(([speed, high, from], i) => {
-        const x = ((from + now * speed) % (SCREEN_W + 60)) - 30;
+        const x = ((from + now * speed) % (stage.w + 60)) - 30;
         const y = top + high + Math.sin(now * 1.9 + i * 2) * 5;
         const wing = WINGS[math.flr(now * 9 + i) % WINGS.length];
         drawArt(S_BAT[wing], math.flr(x), math.flr(y), 2, 1);
@@ -199,10 +207,16 @@ export function drawSky(top: number, ground: number, now: number): void {
     drawStars(top, ground, now);
 }
 
-/** The night over the village, from `top` down to `ground`. */
-export function drawNight(top: number, ground: number, moonX: number, now: number): void {
+/** The night over the village, from `top` down to `ground`. The moon is `moonDown` of the way down. */
+export function drawNight(
+    top: number,
+    ground: number,
+    moonX: number,
+    now: number,
+    moonDown = 0.42,
+): void {
     drawSky(top, ground, now);
-    drawMoon(moonX, top + math.flr((ground - top) * 0.42), 24);
+    drawMoon(moonX, top + math.flr((ground - top) * moonDown), 24);
     drawSkyline(ground, NIGHT_SHAPES, true);
     drawBats(top, now);
 }
@@ -210,8 +224,8 @@ export function drawNight(top: number, ground: number, moonX: number, now: numbe
 /** The sky of the dawn, the sun `up` pixels over the horizon. */
 export function drawDawn(ground: number, up: number): void {
     drawBands(0, ground, DAWN_SKY);
-    gfx.circfill(SCREEN_W / 2, ground + 20 - up, 24, COL_PALE_FLAME);
-    gfx.circfill(SCREEN_W / 2, ground + 20 - up, 21, COL_GLOW_WHITE);
+    gfx.circfill(math.flr(stage.w / 2), ground + 20 - up, 24, COL_PALE_FLAME);
+    gfx.circfill(math.flr(stage.w / 2), ground + 20 - up, 21, COL_GLOW_WHITE);
     drawSkyline(ground, DAWN_SHAPES, false);
 }
 
@@ -223,7 +237,12 @@ export function visitGraveyard(): void {
     enterMap('village');
     world.hour = 'waking';
     graves = map.objects().filter((thing) => thing.type === 'grave');
-    if (graves.length > 0) showRoomAt(graves[0].x, graves[0].y);
+    showGraves();
+}
+
+/** Look at the graves, the middle one in the middle where not all of their room shows. */
+export function showGraves(): void {
+    if (graves.length > 1) showRoomAt(graves[1].x + TILE, graves[1].y);
 }
 
 export function gravesHere(): DithrMapObject[] {
@@ -246,7 +265,9 @@ interface Picture {
  */
 export function drawGraveyard(frame: Frame, now: number, picture: Picture = {}): void {
     const { lamps = true, others = [], burials = [] } = picture;
-    gfx.camera(view.x - frame.x, view.y - frame.y);
+    onStage(view.x - frame.x, view.y - frame.y);
+    const { x, y, w, h } = frame.shows;
+    clipStage(x, y, w, h);
     drawLayer(world.ground);
     drawLayer(world.props);
     drawLayer(hourLayer());
@@ -258,12 +279,11 @@ export function drawGraveyard(frame: Frame, now: number, picture: Picture = {}):
         if (stone) figures.push(stone);
     });
     drawStanding(figures);
-    gfx.camera(0, 0);
-    gfx.clip();
+    onStage();
 }
 
 /** White text with a dark edge under it, to be read on a bright sky. */
-export function printShadowed(text: string, y: number, scale: number, mid = SCREEN_W / 2): void {
+export function printShadowed(text: string, y: number, scale: number, mid = stage.w / 2): void {
     printCentred(text, y + scale, COL_NIGHT, scale, mid);
     printCentred(text, y, COL_WHITE, scale, mid);
 }
@@ -274,7 +294,7 @@ export function printCentred(
     y: number,
     colour: number,
     scale: number,
-    mid = SCREEN_W / 2,
+    mid = stage.w / 2,
 ): void {
     const w = gfx.textWidth(text) * scale;
     print(text, math.flr(mid - w / 2), y, colour, scale);
