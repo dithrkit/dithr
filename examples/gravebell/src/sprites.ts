@@ -36,6 +36,8 @@ export const S_GRAVE_FILLED = 323;
 
 /** What is on the wall over the keeper: his head, for he is two tiles tall. */
 export const S_KEEPER_TOP = 845;
+/** A stone of the way over the mere, drowned: it is there in the waking hour. */
+export const S_DROWNED = 325;
 /** The earth beside an open grave, two sprites wide. */
 export const S_HEAP = 694;
 /** The lid of an open grave's coffin, one sprite by two. */

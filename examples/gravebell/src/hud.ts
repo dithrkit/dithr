@@ -1,6 +1,7 @@
 // The status strip along the top of the screen, and at the foot the line of help and
 // the box of what is read or said.
 
+import type { Grave } from './guide';
 import { player } from './player';
 import {
     COL_GLOW,
@@ -31,11 +32,8 @@ import {
     S_SPADE_V,
 } from './sprites';
 
-/** One of the three graves: open, open with its grave good in hand, or filled. */
-export type Grave = 'open' | 'held' | 'filled';
-
 /** What shows on a headstone while its grave good is in hand, in the order of the graves. */
-const GOODS = [S_FANG, S_RING, S_COMB];
+export const GOODS = [S_FANG, S_RING, S_COMB];
 
 /** The strip's height: the room is drawn under it. */
 export const HUD_H = 30;
