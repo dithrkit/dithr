@@ -17,6 +17,7 @@ import {
     idx,
     inside,
     Point,
+    putTile,
     T_ALTAR,
     T_CAGE,
     T_DOWN,
@@ -726,9 +727,8 @@ function backOnAltar(f: Floor, item: Item): boolean {
 
 /** Change a cell's tile, in what the player remembers and in the engine's map too. */
 export function setTile(f: Floor, p: Point, t: number): void {
-    ground.version++;
     const i = idx(p.x, p.y);
-    f.tiles[i] = t;
+    putTile(f, i, t);
     if (f.seen[i] !== 0) f.seen[i] = t;
     if (f === floor()) map.set(p.x, p.y, t);
 }

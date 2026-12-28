@@ -54,7 +54,14 @@ const DIRS4: [number, number][] = [
 const DX4 = [0, 1, 0, -1];
 const DY4 = [-1, 0, 1, 0];
 
-export function makeFloor(depth: number, rng: Rng): Floor {
+// How many rooms are tried between two rests
+const TRIES = 40;
+
+/**
+ * Makes a floor a little at a time: each call of next() does a small part, for one frame. The
+ * work goes on in cells that all floors share, so finish or drop one floor before the next.
+ */
+export function* floorMaker(depth: number, rng: Rng): Generator<void, Floor, void> {
     if (depth === FLOORS) return hearthFloor(rng);
     const tiles = new Uint8Array(W * H).fill(T_WALL);
 
@@ -77,19 +84,25 @@ export function makeFloor(depth: number, rng: Rng): Floor {
     const target = 40 + depth * 2;
     for (let attempt = 0; attempt < 6000 && rooms < target; attempt++) {
         if (attachRoom(tiles, depth, rng)) rooms++;
+        if (attempt % TRIES === TRIES - 1) yield;
     }
 
     addLoops(tiles, rng, 3 + Math.floor(depth / 2));
+    yield;
     decorate(tiles, rng);
-    addLakes(tiles, depth, rng);
+    yield;
+    yield* addLakes(tiles, depth, rng);
+    yield;
     const vents = depth >= 3 && rng.chance(0.6) ? addVent(tiles, rng) : [];
 
     const up = stairsSite(tiles, rng, null);
     tiles[idx(up.x, up.y)] = depth === 1 ? T_EXIT : T_UP;
+    yield;
     let down: Point | null = null;
     if (depth < FLOORS) {
         down = stairsSite(tiles, rng, up);
         tiles[idx(down.x, down.y)] = T_DOWN;
+        yield;
     }
     const vault = depth >= 2 && rng.chance(0.5) ? addVault(tiles, rng) : null;
 
@@ -603,7 +616,7 @@ function lakeable(t: number): boolean {
     );
 }
 
-function addLakes(tiles: Uint8Array, depth: number, rng: Rng): void {
+function* addLakes(tiles: Uint8Array, depth: number, rng: Rng): Generator<void, void, void> {
     if (depth < 2) return;
     const count = rng.range(depth >= 5 ? 1 : 0, 2);
     for (let n = 0; n < count; n++) {
@@ -631,6 +644,7 @@ function addLakes(tiles: Uint8Array, depth: number, rng: Rng): void {
             for (const i of cells) tiles[i] = T_DEEP;
             if (!connected(tiles)) {
                 cells.forEach((i, k) => (tiles[i] = before[k]));
+                yield;
                 continue;
             }
             // Shallows around it
@@ -802,6 +816,9 @@ function stairsSite(tiles: Uint8Array, rng: Rng, other: Point | null): Point {
         }
         return best;
     };
-    const ranked = sites.filter((s) => reach(s) >= 0).sort((a, b) => reach(b) - reach(a));
-    return ranked[rng.int(Math.max(1, Math.floor(ranked.length / 5)))];
+    const ranked = sites
+        .map((site) => ({ site, far: reach(site) }))
+        .filter((s) => s.far >= 0)
+        .sort((a, b) => b.far - a.far);
+    return ranked[rng.int(Math.max(1, Math.floor(ranked.length / 5)))].site;
 }

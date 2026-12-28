@@ -113,6 +113,11 @@ open one. Update everyone who works on the project with
   browser's clipboard.
 - On a web page, `window.__dithrFramebufferWidth` and `window.__dithrFramebufferHeight` follow the screen of a
   game with `scaleMode: "expand"`. They kept the size it had when it started.
+- Cinderdeep needs far less of a slow machine. Each step worked out the ways across the floor many times
+  over, and a new floor was made in a single frame, which could break up the sound. With a browser slowed
+  down four times, the middle frame of a walk takes 8 ms where it took 67 ms, and going to a new floor
+  17 ms where it took 306 ms. A seed still makes the same dungeon.
+- The first game of Cinderdeep after it is loaded is no longer always in the same dungeon.
 
 ## 0.17.0
 

@@ -113,26 +113,87 @@ export function lookOf(depth: number): number {
 /** Give the map its layers. Call it once, when the map is made. */
 export function initGround(): void {
     for (const name of LAYERS) map.addLayer(name);
+    shown = null;
+    drawn = -1;
 }
 
+// What the layers show now: of which floor, what the player knew and saw of it, and from where,
+// and the ground and the thing on it that each cell had
 let drawn = -1;
+let shown: Floor | null = null;
+let shownFrom = -1;
+const shownSeen = new Uint8Array(W * H);
+const shownVisible = new Uint8Array(W * H);
+const looks = [new Uint16Array(W * H), new Uint16Array(W * H)];
+// 1 for a cell to put in the layers again, 2 for one whose look may have changed too
+const stale = new Uint8Array(W * H);
 
-/** Bring the map's layers up to date, if what the player knows has changed. */
+/**
+ * Bring the map's layers up to date, if what the player knows has changed. A step changes few of
+ * the cells, and only those are done again.
+ */
 export function updateGround(f: Floor): void {
     if (drawn === ground.version) return;
     drawn = ground.version;
-    for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-            const known = shows(f, x, y);
+    findStale(f);
+    for (let i = 0; i < W * H; i++) {
+        if (stale[i] === 0) continue;
+        const x = i % W;
+        const y = math.flr(i / W);
+        const known = shows(f, x, y);
+        if (stale[i] === 2) {
             const look = known ? groundOf(f, x, y) : NOTHING;
-            const seen = known && inSight(f, x, y);
-            for (let k = 0; k < 2; k++) {
-                map.set(x, y, seen ? look[k] : 0, L_SEEN + k);
-                map.set(x, y, seen ? 0 : look[k], L_KNOWN + k);
-            }
+            looks[0][i] = look[0];
+            looks[1][i] = look[1];
+        }
+        const seen = known && inSight(f, x, y);
+        for (let k = 0; k < 2; k++) {
+            map.set(x, y, seen ? looks[k][i] : 0, L_SEEN + k);
+            map.set(x, y, seen ? 0 : looks[k][i], L_KNOWN + k);
         }
     }
 }
+
+function findStale(f: Floor): void {
+    const from = idx(game.x, game.y);
+    if (f !== shown) {
+        shown = f;
+        stale.fill(2);
+    } else {
+        stale.fill(0);
+        const { seen } = f;
+        const { visible } = game;
+        for (let i = 0; i < W * H; i++) {
+            if (seen[i] !== shownSeen[i]) spoil(i);
+            else if (visible[i] !== shownVisible[i]) {
+                // The face of a wall reaches up into the cell above
+                if (stale[i] === 0) stale[i] = 1;
+                if (i >= W && stale[i - W] === 0) stale[i - W] = 1;
+            }
+        }
+        // A door stands open while the player is in it
+        if (from !== shownFrom) {
+            stale[from] = 2;
+            stale[shownFrom] = 2;
+        }
+    }
+    shownFrom = from;
+    shownSeen.set(f.seen);
+    shownVisible.set(game.visible);
+}
+
+/** A cell the player knows differently: the looks of the cells around it go by it. */
+function spoil(i: number): void {
+    const x = i % W;
+    const y = math.flr(i / W);
+    for (let ny = Math.max(0, y - LOOKS_FAR); ny <= Math.min(H - 1, y + LOOKS_FAR); ny++) {
+        for (let nx = Math.max(0, x - LOOKS_FAR); nx <= Math.min(W - 1, x + LOOKS_FAR); nx++)
+            stale[ny * W + nx] = 2;
+    }
+}
+
+// How many cells away the farthest is that groundOf asks about
+const LOOKS_FAR = 2;
 
 const NOTHING: [number, number] = [0, 0];
 

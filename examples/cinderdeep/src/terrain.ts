@@ -20,12 +20,12 @@ import {
     F_SOLID,
     F_WATER,
     Floor,
-    ground,
     H,
     idx,
     inside,
     isDeep,
     Point,
+    putTile,
     T_ASH,
     T_DOOR,
     tileHas,
@@ -230,8 +230,7 @@ function fireNear(f: Floor, x: number, y: number): boolean {
 
 /** Change a tile, on the engine's map too while the player is on this floor. */
 function setTile(f: Floor, i: number, t: number): void {
-    ground.version++;
-    f.tiles[i] = t;
+    putTile(f, i, t);
     if (f.seen[i] !== 0 && sees(i % W, Math.floor(i / W))) f.seen[i] = t;
     if (here(f)) map.set(i % W, Math.floor(i / W), t);
 }

@@ -37,7 +37,18 @@ import * as uikit from '@dithrkit/sdk/uikit';
 import * as C from './colours';
 import { clearFigures, initFigures, updateFigures } from './figures';
 import { clearFx, initFx, updateFx } from './fx';
-import { endTurn, floor, game, monstersInView, newGame, rest, say, step } from './game';
+import {
+    endTurn,
+    floor,
+    game,
+    monstersInView,
+    newGame,
+    prepareFloor,
+    prepareNextFloor,
+    rest,
+    say,
+    step,
+} from './game';
 import {
     boltReach,
     canCarry,
@@ -60,7 +71,7 @@ import { initLetters, largeHeading, largeHeadingWidth, LINE, print, wrap } from 
 import { foe, Monster } from './monsters';
 import { initSound, musicIsOn, setScene, toggleMusic, Tune } from './sound';
 import { drawPack, openPack, Pack, PackAction, updatePack } from './pack';
-import { F_SOLID, F_STAIRS, idx, inside, Point, readTileFlags, TILE } from './level';
+import { F_SOLID, F_STAIRS, ground, idx, inside, Point, readTileFlags, TILE } from './level';
 import { distanceMap, downhill, frontier, route, UNREACHED } from './path';
 import { drawTitlePicture, titleHeight } from './title';
 import {
@@ -168,6 +179,8 @@ let deepestEver = 0;
 let wins = 0;
 
 export function _init(): void {
+    // Without this the first run after loading would always be in the same dungeon
+    math.seed(Date.now() % 0x7fffffff);
     startLang();
     initLetters();
     readTileFlags();
@@ -187,8 +200,18 @@ export function _init(): void {
     });
 }
 
+// The seed of the next run, if none is typed
+let drawnSeed = '';
+
+function nextSeed(): string {
+    if (seedText !== '') return seedText;
+    if (drawnSeed === '') drawnSeed = String(100000 + math.rndInt(900000));
+    return drawnSeed;
+}
+
 function startRun(): void {
-    const seed = seedText !== '' ? seedText : String(100000 + math.rndInt(900000));
+    const seed = nextSeed();
+    drawnSeed = '';
     typeSeed(false);
     clearFx();
     clearFigures();
@@ -250,6 +273,7 @@ export function _update(dt: number): void {
         begins = false;
         // A run that starts now is laid out for its first frame, and takes input from the next
         if (playing()) lay = layout(screenW, screenH, playerPx(), touching);
+        else prepareFloor(nextSeed(), 1);
         return;
     }
     lay = layout(screenW, screenH, playerPx(), touching);
@@ -279,6 +303,7 @@ export function _update(dt: number): void {
         return;
     }
     updatePlay(dt);
+    prepareNextFloor();
     if (game.won) {
         travel = null;
         endRun();
@@ -786,9 +811,27 @@ function pointerCell(): Point | null {
     return cellAt(mouse.x(), mouse.y());
 }
 
+// The route worked out last, and what it goes by: it is drawn every frame, and changes only with
+// the cell pointed at or with what the player knows
+let hovered: Point[] = [];
+let hoveredCell = -1;
+let hoveredGround = -1;
+let hoveredTurn = -1;
+
 /** The cells of the route to where the mouse points, while the player is not travelling. */
 function hoverRoute(cell: Point | null): Point[] {
     if (cell === null || travel !== null) return [];
+    const i = idx(cell.x, cell.y);
+    if (i !== hoveredCell || ground.version !== hoveredGround || game.turn !== hoveredTurn) {
+        hoveredCell = i;
+        hoveredGround = ground.version;
+        hoveredTurn = game.turn;
+        hovered = routeTo(cell);
+    }
+    return hovered;
+}
+
+function routeTo(cell: Point): Point[] {
     const f = floor();
     const i = idx(cell.x, cell.y);
     if (f.seen[i] === 0 || map.flag(cell.x, cell.y, F_SOLID)) return [];

@@ -101,7 +101,7 @@ export interface Floor {
 
 // Every tile's flags, read once from the sprite sheet: tiles of floors that are not in
 // the engine's map are asked about too, while one is made.
-const tileFlags = new Uint16Array(256);
+export const tileFlags = new Uint16Array(256);
 
 export function readTileFlags(): void {
     for (let t = 1; t < 256; t++) tileFlags[t] = gfx.fget(t - 1);
@@ -148,6 +148,18 @@ export function frontOf(floor: Floor, stairs: Point): Point {
 
 /** Counts up when what the player sees or remembers changes, for ground.ts to draw it anew. */
 export const ground = { version: 0 };
+
+/** Counts up when a tile changes to one that is walked on differently, for path.ts. */
+export const ways = { version: 0 };
+
+const WALKING = (1 << F_SOLID) | (1 << F_DOOR) | (1 << F_STAIRS) | (1 << F_DEEP);
+
+/** Change the tile of a cell, in the floor only. Every change after a floor is made is here. */
+export function putTile(floor: Floor, i: number, tile: number): void {
+    ground.version++;
+    if (((tileFlags[floor.tiles[i]] ^ tileFlags[tile]) & WALKING) !== 0) ways.version++;
+    floor.tiles[i] = tile;
+}
 
 /** Copy a floor into the engine's map, so that map.draw and map.flag can be used on it. */
 export function loadIntoMap(floor: Floor): void {

@@ -2,7 +2,7 @@
 // Everything here moves in turns. Nothing happens between the player's actions.
 
 import { computeFov } from './fov';
-import { makeFloor } from './gen';
+import { floorMaker } from './gen';
 import {
     F_DOOR,
     F_OPAQUE,
@@ -200,14 +200,51 @@ export function say(line: string, col: number = C.PALE, interrupts = false): voi
     if (game.log.length > 200) game.log.shift();
 }
 
+// A floor made ahead of time. Making one takes many frames' worth of work, which would hold up
+// the picture and the sound, so it is done a little each frame before the player gets there
+interface Ahead {
+    seed: string;
+    depth: number;
+    rng: Rng;
+    maker: Generator<void, Floor, void>;
+    made: Floor | null;
+}
+
+let ahead: Ahead | null = null;
+
+/** Do a little of the work of making a floor of a run, to have it ready when it is entered. */
+export function prepareFloor(seed: string, depth: number): void {
+    if (ahead === null || ahead.seed !== seed || ahead.depth !== depth) {
+        const rng = new Rng(hashText(`${seed}:${depth}`));
+        ahead = { seed, depth, rng, maker: floorMaker(depth, rng), made: null };
+    }
+    if (ahead.made !== null) return;
+    const part = ahead.maker.next();
+    if (part.done === true) ahead.made = part.value;
+}
+
+/** The floor, with what of the work is left done now, and the generator to fill it with. */
+function finishFloor(seed: string, depth: number): { made: Floor; rng: Rng } {
+    do prepareFloor(seed, depth);
+    while (ahead.made === null);
+    const { made, rng } = ahead;
+    ahead = null;
+    return { made, rng };
+}
+
+/** Do a little of the work of making the next floor down, if the player has not been there. */
+export function prepareNextFloor(): void {
+    const next = game.depth + 1;
+    if (next <= FLOORS && game.floors[next] === null) prepareFloor(game.seed, next);
+}
+
 /**
  * Go to a floor, arriving by the stairs that lead back the way the player came, or, falling,
  * anywhere on it.
  */
 export function enterFloor(depth: number, going: 'down' | 'up' | 'fall'): void {
     if (game.floors[depth] === null) {
-        const rng = new Rng(hashText(`${game.seed}:${depth}`));
-        const made = makeFloor(depth, rng);
+        const { made, rng } = finishFloor(game.seed, depth);
         game.floors[depth] = made;
         populate(made, rng);
         placeItems(made, rng);
