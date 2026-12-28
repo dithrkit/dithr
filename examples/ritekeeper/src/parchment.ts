@@ -1,5 +1,6 @@
 // Old paper to write on: the pages of the upgrades, and the scroll at the end of a run.
 
+import { lineHeight, print } from './letters';
 import {
     COL_CREAM,
     COL_EMBER,
@@ -61,7 +62,7 @@ export function drawScroll(x: number, y: number, open: number): DithrRect {
 
 /** Write a line in ink, in the font in use, with its middle at `midX`. */
 export function write(text: string, midX: number, y: number, col = COL_INK): void {
-    gfx.print(text, math.flr(midX - gfx.textWidth(text) / 2), y, col);
+    print(text, math.flr(midX - gfx.textWidth(text) / 2), y, col);
 }
 
 /** Write a text in lines of at most `width` pixels, each with its middle at `midX`. */
@@ -72,7 +73,7 @@ export function writeLines(text: string, midX: number, y: number, width: number)
         const longer = line === '' ? word : `${line} ${word}`;
         if (line !== '' && gfx.textWidth(longer) > width) {
             write(line, midX, top);
-            top += gfx.textHeight(line);
+            top += lineHeight();
             line = word;
         } else {
             line = longer;

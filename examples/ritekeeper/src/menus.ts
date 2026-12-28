@@ -8,7 +8,7 @@ import { anyKey, changeKey, onTouch, ownKeyName, WAYS, type Way } from './contro
 import { outlined } from './effects';
 import { beginKit, followMouse } from './follow';
 import { centred } from './hud';
-import { largeLetters, plainLetters, riteLetters } from './letters';
+import { largeLetters, noteLetters, pageLetters, plainLetters, riteLetters } from './letters';
 import { drawScroll, SCROLL_H, SCROLL_W, write, writeLines } from './parchment';
 import { run } from './run';
 import { keepSettings, readBest, settings, VOLUME_MOST } from './save';
@@ -174,8 +174,10 @@ export function drawHowTo(): void {
     const how = onTouch() ? 'Drag a finger to walk' : 'Arrows, WASD or a stick to walk';
     const lines = [`${how}.`, 'The lantern swings by itself.'];
     const text = lines.join(' ');
+    noteLetters();
     if (gfx.textWidth(text) < view.w - 8) centred(text, view.h - 22, COL_PALE);
     else lines.forEach((line, i) => centred(line, view.h - 34 + i * 12, COL_PALE));
+    plainLetters();
 }
 
 /** Draw the pause. Gives what was chosen, or undefined. */
@@ -232,7 +234,7 @@ function halves({ x, y, w, h }: DithrRect): [DithrRect, DithrRect] {
 
 /** Write a sentence, which is easier to read in dithr's font. */
 function explain(text: string, midX: number, y: number, width: number): void {
-    gfx.font('md', 'mavee');
+    pageLetters();
     writeLines(text, midX, y, width);
     riteLetters();
 }

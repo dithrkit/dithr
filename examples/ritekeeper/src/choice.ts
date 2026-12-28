@@ -5,7 +5,7 @@ import * as uikit from '@dithrkit/sdk/uikit';
 import { view } from './arena';
 import { beginKit, followMouse } from './follow';
 import { centred, drawPips } from './hud';
-import { largeLetters, plainLetters, riteLetters } from './letters';
+import { largeLetters, noteLetters, plainLetters, riteLetters } from './letters';
 import { drawPage, write, writeLines } from './parchment';
 import { run } from './run';
 import {
@@ -130,13 +130,12 @@ function drawCard(offer: Offer, { x, y, w }: DithrRect, lit: boolean): void {
 
     riteLetters();
     write(name, mid, top + 81);
-    plainLetters();
-    gfx.font('sm', 'mavee');
+    noteLetters();
     if (most > 0) {
         write(golden ? 'Golden' : level === 1 ? 'New' : `Level ${level}`, mid, top + 97);
         const pips = most * 3 - 1;
         drawPips(math.flr(mid - pips / 2), top + 108, level, most, ink, COL_PAPER_DARK);
     }
     writeLines(text, mid, top + 113, w - 22);
-    gfx.font();
+    plainLetters();
 }

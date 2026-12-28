@@ -2,7 +2,7 @@
 
 import { view } from './arena';
 import { outlined } from './effects';
-import { largeLetters, plainLetters, riteLetters } from './letters';
+import { boldNumbers, largeLetters, noteLetters, plainLetters, riteLetters } from './letters';
 import { drawScroll, SCROLL_H, SCROLL_W, write } from './parchment';
 import { clockText, run } from './run';
 import type { Result } from './save';
@@ -189,13 +189,13 @@ export function drawEnd(
     ];
     facts.forEach(([name, value], i) => {
         const at = mid + (i - 1.5) * 56;
-        gfx.font('sm', 'mavee');
+        noteLetters();
         const isBest = i === facts.length - 1;
         write(name, at, paper.y + 40, isBest && isNew ? COL_SHADE : COL_INK);
-        gfx.font('md', 'mavee', 'bold');
+        boldNumbers();
         write(value, at, paper.y + 49, isBest && best?.won ? COL_SHADE : COL_INK);
     });
-    gfx.font();
+    plainLetters();
     const most = math.max(mine(true).length, mine(false).length);
     drawSlots(mid - math.flr((most * SLOT_STEP - 2) / 2), paper.y + 69, false);
     return again ? { x: mid - 92, y: paper.y + 122, w: 184, h: 16 } : undefined;
