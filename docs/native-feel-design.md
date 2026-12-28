@@ -1,7 +1,6 @@
 # The editor at home on your system: design and order of work
 
-Status: **agreed** on 2026-12-28. The pointer, the theme and the title
-bar (sections 2 to 4) are built; where the window opens is not.
+Status: **agreed** on 2026-12-28. All four parts are built.
 
 The editor keeps its own pixel look. This makes it match the system in four places where
 people notice: the pointer, the theme, the title bar, and where the window opens.
@@ -18,7 +17,7 @@ use. Exported games don't change.
   system's own setting was not read.
 - **The title bar said `Coin Room - dithr editor`.** It was set once, as the editor opened. It
   didn't follow a new name given on the CART page, or say that code was unsaved.
-- **The editor opens at its default size every time.** Only the game's own window is
+- **The editor opened at its default size every time.** Only the game's own window was
   remembered, in the project's `.dithr/editor.json`.
 
 ## 2. The pointer
@@ -92,6 +91,8 @@ The editor reopens at the size and place it had, and maximized if it was.
 - **The title bar must be within reach.** If the display is gone, or the window would open
   with its title bar off screen, it opens at the default place. A window too large for the
   display is made to fit.
+- **A place out of reach is still kept** until you move the window, so it goes back there
+  once the display does.
 - **Fullscreen is not remembered.** The window's last ordinary size is.
 - **On Wayland only the size comes back,** and whether it was maximized. Wayland doesn't let
   a program place its own window. X11 does.

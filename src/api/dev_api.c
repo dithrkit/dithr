@@ -1962,6 +1962,50 @@ static JSValue js_dev_pop_out(JSContext *ctx, JSValueConst this_val, int argc, J
     return JS_NewBool(ctx, host != NULL && host->pop_out);
 }
 
+/** Read { x, y, w, h } from an object; false with an exception thrown, which names \p call */
+static bool prv_read_rect(JSContext *ctx, JSValueConst obj, const char *call, SDL_Rect *rect)
+{
+    static const char *const keys[4] = {"x", "y", "w", "h"};
+    int32_t                  vals[4];
+
+    if (!JS_IsObject(obj)) {
+        (void)JS_ThrowTypeError(ctx, "%s: expected { x, y, w, h }", call);
+        return false;
+    }
+    for (int32_t idx = 0; idx < 4; ++idx) {
+        JSValue val;
+        double  num;
+        int     failed;
+
+        val    = JS_GetPropertyStr(ctx, obj, keys[idx]);
+        failed = JS_ToFloat64(ctx, &num, val);
+        JS_FreeValue(ctx, val);
+        if (failed != 0) {
+            return false;
+        }
+        // Desktop coordinates: anything else (missing, NaN, infinities) is a mistake
+        if (!(num >= -1.0e6 && num <= 1.0e6)) {
+            (void)JS_ThrowRangeError(ctx, "%s: expected numbers x, y, w and h", call);
+            return false;
+        }
+        vals[idx] = (int32_t)num;
+    }
+    *rect = (SDL_Rect){vals[0], vals[1], vals[2], vals[3]};
+    return true;
+}
+
+/** A rectangle as { x, y, w, h } */
+static JSValue prv_rect_object(JSContext *ctx, const SDL_Rect *rect)
+{
+    JSValue out = JS_NewObject(ctx);
+
+    JS_SetPropertyStr(ctx, out, "x", JS_NewInt32(ctx, rect->x));
+    JS_SetPropertyStr(ctx, out, "y", JS_NewInt32(ctx, rect->y));
+    JS_SetPropertyStr(ctx, out, "w", JS_NewInt32(ctx, rect->w));
+    JS_SetPropertyStr(ctx, out, "h", JS_NewInt32(ctx, rect->h));
+    return out;
+}
+
 /*
  * Where the game's window opens, { x, y, w, h } in desktop coordinates, or
  * null before it has been anywhere. Give one to set it; returns whether it
@@ -1970,47 +2014,56 @@ static JSValue js_dev_pop_out(JSContext *ctx, JSValueConst this_val, int argc, J
 static JSValue
 js_dev_game_window(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    static const char *const keys[4] = {"x", "y", "w", "h"};
-    dtr_host_t              *host    = prv_host(ctx);
-    int32_t                  vals[4];
-    JSValue                  out;
+    dtr_host_t *host = prv_host(ctx);
+    SDL_Rect    rect;
 
     (void)this_val;
     if (argc >= 1 && !JS_IsUndefined(argv[0])) {
-        if (!JS_IsObject(argv[0])) {
-            return JS_ThrowTypeError(ctx, "dev.gameWindow: expected { x, y, w, h }");
+        if (!prv_read_rect(ctx, argv[0], "dev.gameWindow", &rect)) {
+            return JS_EXCEPTION;
         }
-        for (int32_t idx = 0; idx < 4; ++idx) {
-            JSValue val;
-            double  num;
-            int     failed;
-
-            val    = JS_GetPropertyStr(ctx, argv[0], keys[idx]);
-            failed = JS_ToFloat64(ctx, &num, val);
-            JS_FreeValue(ctx, val);
-            if (failed != 0) {
-                return JS_EXCEPTION;
-            }
-            // Desktop coordinates: anything else (missing, NaN, infinities) is a mistake
-            if (!(num >= -1.0e6 && num <= 1.0e6)) {
-                return JS_ThrowRangeError(ctx, "dev.gameWindow: expected numbers x, y, w and h");
-            }
-            vals[idx] = (int32_t)num;
-        }
-        return JS_NewBool(
-            ctx,
-            host != NULL &&
-                dtr_host_set_pop_rect(host, (SDL_Rect){vals[0], vals[1], vals[2], vals[3]}));
+        return JS_NewBool(ctx, host != NULL && dtr_host_set_pop_rect(host, rect));
     }
     if (host == NULL || host->pop_rect.w < 1) {
         return JS_NULL;
     }
-    out = JS_NewObject(ctx);
-    JS_SetPropertyStr(ctx, out, "x", JS_NewInt32(ctx, host->pop_rect.x));
-    JS_SetPropertyStr(ctx, out, "y", JS_NewInt32(ctx, host->pop_rect.y));
-    JS_SetPropertyStr(ctx, out, "w", JS_NewInt32(ctx, host->pop_rect.w));
-    JS_SetPropertyStr(ctx, out, "h", JS_NewInt32(ctx, host->pop_rect.h));
-    return out;
+    return prv_rect_object(ctx, &host->pop_rect);
+}
+
+// ------------------------------------------------------------------
+// dev.editorWindow(place?) — where the editor's own window is
+// ------------------------------------------------------------------
+
+/*
+ * { x, y, w, h, maximized } in desktop coordinates, the place being the one it
+ * has when it is not maximised; null while it is where it opens by default.
+ * Give one as the editor starts, to open there: returns whether it was taken,
+ * which it is not once the window is shown.
+ */
+static JSValue
+js_dev_editor_window(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_host_t *host = prv_host(ctx);
+    SDL_Rect    rect;
+    JSValue     val;
+    bool        maximized;
+
+    (void)this_val;
+    if (argc >= 1 && !JS_IsUndefined(argv[0])) {
+        if (!prv_read_rect(ctx, argv[0], "dev.editorWindow", &rect)) {
+            return JS_EXCEPTION;
+        }
+        val       = JS_GetPropertyStr(ctx, argv[0], "maximized");
+        maximized = JS_IsBool(val) && JS_ToBool(ctx, val) == 1;
+        JS_FreeValue(ctx, val);
+        return JS_NewBool(ctx, dtr_host_set_editor_rect(host, rect, maximized));
+    }
+    if (host == NULL || host->edit_rect.w < 1) {
+        return JS_NULL;
+    }
+    val = prv_rect_object(ctx, &host->edit_rect);
+    JS_SetPropertyStr(ctx, val, "maximized", JS_NewBool(ctx, host->edit_max));
+    return val;
 }
 
 // ------------------------------------------------------------------
@@ -2621,6 +2674,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("gameView", 5, js_dev_game_view),
     JS_CFUNC_DEF("popOut", 1, js_dev_pop_out),
     JS_CFUNC_DEF("gameWindow", 1, js_dev_game_window),
+    JS_CFUNC_DEF("editorWindow", 1, js_dev_editor_window),
     JS_CFUNC_DEF("push", 1, js_dev_push),
     JS_CFUNC_DEF("uiScale", 1, js_dev_ui_scale),
     JS_CFUNC_DEF("cursor", 1, js_dev_cursor),

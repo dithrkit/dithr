@@ -77,6 +77,11 @@ interface DevRect {
     h: number;
 }
 
+/** Where the editor's window is when it is not maximized, and whether it is. */
+interface DevPlace extends DevRect {
+    maximized: boolean;
+}
+
 /** Where a console panel message comes from. */
 type DevSource = 'game' | 'dev' | 'build' | 'types' | 'editor';
 
@@ -382,6 +387,15 @@ declare const dev: {
      */
     gameWindow(): DevRect | null;
     gameWindow(rect: DevRect): boolean;
+    /**
+     * Where the editor's own window is, in desktop coordinates, once it has
+     * rested there for half a second; null while it is where it opens by
+     * default. Give one as the editor starts, to open there: returns whether it
+     * was taken (w and h from 1 to 16384), which it is not once the window is
+     * shown. Out of reach, the window opens in the middle of the main display.
+     */
+    editorWindow(): DevPlace | null;
+    editorWindow(place: DevPlace): boolean;
     /** Copy an edited asset into the game before its next frame. */
     push(kind: DevAsset): void;
     /**

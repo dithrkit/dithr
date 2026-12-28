@@ -451,6 +451,8 @@ function prefsJson(): string {
         // The game's own window: whether it is used, and where it was last
         popOut: dev.popOut(),
         gameWindow: dev.gameWindow(),
+        // The editor's, once it has rested somewhere
+        editorWindow: dev.editorWindow(),
     });
 }
 
@@ -486,12 +488,24 @@ function loadChosen(prefs: Record<string, unknown>): void {
     if (isUpTo(prefs.mapLayer, map.layers().length - 1)) st.mapLayer = prefs.mapLayer;
 }
 
+/** Whether a value in the settings is a window's place. */
+function isPlace(value: any): value is DevPlace {
+    return (
+        typeof value === 'object' &&
+        value !== null &&
+        ['x', 'y', 'w', 'h'].every((k) => Number.isInteger(value[k]) && Math.abs(value[k]) < 1e6)
+    );
+}
+
 /** Read the editor's settings for this project. */
 export function loadPrefs(): void {
     const raw = readText(PREFS_FILE);
     if (!raw) return;
     try {
         const prefs = JSON.parse(raw);
+        // First: whatever else is wrong with the settings, the window opens where it was
+        const place = prefs.editorWindow;
+        if (isPlace(place)) dev.editorWindow({ ...place, maximized: place.maximized === true });
         // Kept as a number before there was a FONT tab
         const tab = TAB_NAMES.indexOf(OLD_TABS[prefs.tab] ?? prefs.tab);
         if (tab >= 0 && tab !== TAB_GAME) {
@@ -564,13 +578,7 @@ export function loadPrefs(): void {
         if (typeof prefs.mapSideShut === 'boolean') st.mapSideShut = prefs.mapSideShut;
         if (typeof prefs.musSongShut === 'boolean') st.musSongShut = prefs.musSongShut;
         // Where the game's window was, before it is opened
-        const win = prefs.gameWindow;
-        if (
-            win &&
-            ['x', 'y', 'w', 'h'].every((k) => Number.isInteger(win[k]) && Math.abs(win[k]) < 1e6)
-        ) {
-            dev.gameWindow(win);
-        }
+        if (isPlace(prefs.gameWindow)) dev.gameWindow(prefs.gameWindow);
         if (prefs.popOut === true) dev.popOut(true);
     } catch {
         // Settings that cannot be read are replaced at the next save

@@ -4643,7 +4643,7 @@ static void test_saving(void)
         "\"animShut\":false,"
         "\"mapSideShut\":false,"
         "\"musSongShut\":false,"
-        "\"popOut\":false,\"gameWindow\":null}");
+        "\"popOut\":false,\"gameWindow\":null,\"editorWindow\":null}");
 
     // A file changed elsewhere with no edits waiting is loaded again, and the
     // game playing gets it
@@ -8555,6 +8555,166 @@ static void test_exceptions_and_questions(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.openFiles.length"), "1");
     prv_close(con);
+    DTR_PASS();
+}
+
+// The editor's window at another place, and the event that says so
+static void prv_place_window(dtr_host_t *host, int pos_x, int pos_y, int width, int height)
+{
+    SDL_Event evt;
+
+    DTR_ASSERT(SDL_SetWindowPosition(host->window, pos_x, pos_y));
+    DTR_ASSERT(SDL_SetWindowSize(host->window, width, height));
+    SDL_zero(evt);
+    evt.type = SDL_EVENT_WINDOW_RESIZED;
+    dtr_host_event(host, &evt);
+    evt.type = SDL_EVENT_WINDOW_MOVED;
+    dtr_host_event(host, &evt);
+}
+
+static void prv_window_is(dtr_host_t *host, int pos_x, int pos_y, int width, int height)
+{
+    int got[4];
+
+    DTR_ASSERT(SDL_GetWindowPosition(host->window, &got[0], &got[1]));
+    DTR_ASSERT(SDL_GetWindowSize(host->window, &got[2], &got[3]));
+    DTR_ASSERT_EQ_INT(got[0], pos_x);
+    DTR_ASSERT_EQ_INT(got[1], pos_y);
+    DTR_ASSERT_EQ_INT(got[2], width);
+    DTR_ASSERT_EQ_INT(got[3], height);
+    DTR_ASSERT((SDL_GetWindowFlags(host->window) & SDL_WINDOW_HIDDEN) == 0);
+}
+
+/*
+ * The editor opens where its window was in this project: at its default the
+ * first time, and in the middle of the main display when its place is out of
+ * reach. Where it is is taken in once it rests there, and as it is closed.
+ */
+static void test_editor_window_place(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    SDL_Rect       usable;
+    int            pos_x;
+    int            pos_y;
+
+    prv_write_project(CART_JSON);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    DTR_ASSERT(SDL_GetWindowPosition(host->window, &pos_x, &pos_y));
+    prv_window_is(host, pos_x, pos_y, 960, 500);
+    // What the system does with it as it opens is not a move
+    prv_place_window(host, pos_x + 9, pos_y + 9, 960, 500);
+    host->edit_due_ns = 1;
+    prv_host_frames(host, 1);
+    DTR_ASSERT(host->edit_settle_ns != 0);
+    prv_place_window(host, pos_x, pos_y, 960, 500);
+    host->edit_settle_ns = 1;
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_INT((int64_t)host->edit_settle_ns, 0);
+    // It has not been moved: nothing is kept
+    prv_place_window(host, pos_x, pos_y, 960, 500);
+    host->edit_due_ns = 1;
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(dev.editorWindow())"), "null");
+    // It is shown: too late to say where it opens
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.editorWindow({ x: 1, y: 2, w: 700, h: 500 })"), "false");
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "[() => dev.editorWindow({ x: 1 }), () => dev.editorWindow(1)]"
+                             ".map((call) => { try { call(); return 'no' } "
+                             "catch (e) { return e.name } }).join()"),
+                      "RangeError,TypeError");
+
+    // While it is dragged nothing is written; once it rests it is
+    prv_place_window(host, 40, 60, 900, 520);
+    host->edit_due_ns = UINT64_MAX;
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(dev.editorWindow())"), "null");
+    host->edit_due_ns = 1;
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_INT((int64_t)host->edit_due_ns, 0);
+    DTR_ASSERT(strstr(prv_json_file(".dithr/editor.json"),
+                      "\"editorWindow\":{\"x\":40,\"y\":60,\"w\":900,\"h\":520,"
+                      "\"maximized\":false}") != NULL);
+    // Fullscreen is not a place
+    DTR_ASSERT(dtr_host_set_fullscreen(host, editor, true));
+    host->edit_due_ns = 1;
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_INT(host->edit_rect.w, 900);
+    DTR_ASSERT(dtr_host_set_fullscreen(host, editor, false));
+    // Moved, and closed at once
+    prv_place_window(host, 50, 70, 800, 500);
+    DTR_ASSERT(host->edit_due_ns > 1);
+    dtr_host_destroy(host);
+
+    // There again, with the editor's screen that size from its first frame
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    prv_window_is(host, 50, 70, 800, 500);
+    DTR_ASSERT_EQ_INT(host->win_width, 800);
+    DTR_ASSERT_EQ_INT(dtr_host_main(host)->fb_width, 800);
+    DTR_ASSERT(SDL_TextInputActive(host->window));
+    dtr_host_destroy(host);
+
+    // Out of reach: the middle of the display, and its place is kept until it is moved
+    prv_save(".dithr/editor.json",
+             "{\"editorWindow\":{\"x\":9000,\"y\":70,\"w\":800,\"h\":500,\"maximized\":true}}");
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    DTR_ASSERT(SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable));
+    prv_window_is(host,
+                  usable.x + (usable.w - 800) / 2,
+                  usable.y + DTR_HOST_LEAST_TITLE + (usable.h - DTR_HOST_LEAST_TITLE - 500) / 2,
+                  800,
+                  500);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "JSON.stringify(dev.editorWindow())"),
+                      "{\"x\":9000,\"y\":70,\"w\":800,\"h\":500,\"maximized\":true}");
+    dtr_host_destroy(host);
+
+    // Nonsense is not a place
+    prv_save(".dithr/editor.json",
+             "{\"editorWindow\":{\"x\":1,\"y\":null,\"w\":0,\"h\":\"5\"},\"gameWindow\":3}");
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    prv_window_is(host, pos_x, pos_y, 960, 500);
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// The editor's window is hidden while its code starts, and shown even if that throws
+static void test_editor_window_shows_after_an_error(void)
+{
+    static const char code[] =
+        "globalThis.took = dev.editorWindow({ x: 30, y: 50, w: 700, h: 490 });"
+        "throw new Error('stop');";
+    const dtr_console_options_t options = {.editor_dir          = EDITOR_UI_CART_DIR "/broken",
+                                           .settings_dir        = EDITOR_UI_SETTINGS_DIR,
+                                           .fullscreen          = true,
+                                           .fullscreen_override = true,
+                                           .mute                = true};
+    dtr_host_t                 *host;
+
+    prv_write_project(CART_JSON);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/broken"));
+    prv_save("broken/cart.json", EDITOR_JSON);
+    prv_save("broken/main.js", code);
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    DTR_ASSERT(dtr_host_main(host)->runtime->error_active);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "took"), "true");
+    DTR_ASSERT((SDL_GetWindowFlags(host->window) & SDL_WINDOW_HIDDEN) == 0);
+    // Fullscreen as the command line asked, and then the size it was given
+    DTR_ASSERT(host->fullscreen);
+    DTR_ASSERT(dtr_host_set_fullscreen(host, dtr_host_main(host), false));
+    prv_window_is(host, 30, 50, 700, 490);
+    dtr_host_destroy(host);
+    (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/broken/main.js");
+    (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/broken/cart.json");
+    (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/broken");
     DTR_PASS();
 }
 
@@ -23768,6 +23928,8 @@ int main(void)
     DTR_RUN_TEST(test_exceptions_and_questions);
     DTR_RUN_TEST(test_conflict_is_not_answered_by_typing);
     DTR_RUN_TEST(test_window_title);
+    DTR_RUN_TEST(test_editor_window_place);
+    DTR_RUN_TEST(test_editor_window_shows_after_an_error);
     DTR_RUN_TEST(test_files_pane);
     DTR_RUN_TEST(test_code_outline);
     DTR_RUN_TEST(test_goto);

@@ -664,8 +664,12 @@ static float prv_editor_display(dtr_host_t *host)
     if (display != 0 && SDL_GetDisplayUsableBounds(display, &usable)) {
         // The title bar only: the other borders are a pixel or two, and on
         // Windows the sizes given count a wide border that is not drawn
-        if (SDL_GetWindowBordersSize(host->window, &top, NULL, NULL, NULL) && top > 0) {
-            usable.h -= top;
+        if (SDL_GetWindowBordersSize(host->window, &top, NULL, NULL, NULL)) {
+            // X11 does not know it until the window is shown
+            if (top <= 0 && (SDL_GetWindowFlags(host->window) & SDL_WINDOW_HIDDEN) != 0) {
+                top = DTR_HOST_TITLE_BAR;
+            }
+            usable.h -= SDL_max(top, 0);
         }
         host->ui_scale_auto =
             dtr_host_auto_ui_scale((float)usable.w * density, (float)usable.h * density);
@@ -677,15 +681,18 @@ static float prv_editor_display(dtr_host_t *host)
 }
 
 /**
- * \brief           Open the editor's window at its default size for the display
+ * \brief           Open the editor's window at its default size, in the middle of the display
  *
  * DTR_HOST_EDITOR_OPEN_W by DTR_HOST_EDITOR_OPEN_H editor pixels at the scale
- * the display gives (dtr_host_auto_ui_scale).
+ * the display gives (dtr_host_auto_ui_scale). It stays as it is if it has that size.
  */
 static void prv_size_editor_window(dtr_host_t *host)
 {
     float density;
     float scale;
+    int   pos;
+    int   win_w;
+    int   win_h;
 
     density            = prv_editor_display(host);
     scale              = host->ui_scale_auto;
@@ -693,9 +700,240 @@ static void prv_size_editor_window(dtr_host_t *host)
     if (!host->fullscreen) {
         host->win_width  = (int32_t)SDL_ceilf((float)DTR_HOST_EDITOR_OPEN_W * scale / density);
         host->win_height = (int32_t)SDL_ceilf((float)DTR_HOST_EDITOR_OPEN_H * scale / density);
+        if (SDL_GetWindowSize(host->window, &win_w, &win_h) && win_w == host->win_width &&
+            win_h == host->win_height) {
+            return;
+        }
+        // It was made in the middle for the size its cart asks for
+        pos = (int)SDL_WINDOWPOS_CENTERED_DISPLAY(SDL_GetDisplayForWindow(host->window));
         (void)SDL_SetWindowSize(host->window, host->win_width, host->win_height);
+        (void)SDL_SetWindowPosition(host->window, pos, pos);
         (void)SDL_SyncWindow(host->window);
     }
+}
+
+/**
+ * \brief           How much of a length lies within another
+ */
+static int prv_overlap(int from, int size, int within, int room)
+{
+    return SDL_min(from + size, within + room) - SDL_max(from, within);
+}
+
+bool dtr_host_place_window(const SDL_Rect *displays, int32_t count, int32_t title, SDL_Rect *rect)
+{
+    const SDL_Rect *display;
+    int             best;
+    int             room_h;
+    int             hold;
+    bool            kept;
+
+    if (count < 1) {
+        return false;
+    }
+    display = &displays[0];
+    best    = 0;
+    // Its foot only: the title bar may be shorter on the display it is on
+    hold = SDL_min(title, DTR_HOST_LEAST_TITLE);
+    for (int32_t idx = 0; idx < count; ++idx) {
+        int wide = prv_overlap(rect->x, rect->w, displays[idx].x, displays[idx].w);
+        int tall = prv_overlap(rect->y - hold, hold, displays[idx].y, displays[idx].h);
+
+        // Half its height, as the height may be a guess
+        if (tall * 2 >= hold && wide > best) {
+            best    = wide;
+            display = &displays[idx];
+        }
+    }
+    kept = best >= SDL_min(DTR_HOST_REACH, rect->w);
+    if (!kept) {
+        display = &displays[0];
+    }
+    room_h = display->h - title;
+    if (rect->w > display->w) {
+        rect->w = display->w;
+        rect->x = display->x;
+    }
+    if (rect->h > room_h) {
+        rect->h = room_h;
+        rect->y = display->y + title;
+    }
+    if (!kept) {
+        rect->x = display->x + (display->w - rect->w) / 2;
+        rect->y = display->y + title + (room_h - rect->h) / 2;
+    }
+    return kept;
+}
+
+bool dtr_host_set_editor_rect(dtr_host_t *host, SDL_Rect rect, bool maximized)
+{
+    if (host == NULL || !host->edit_opening || rect.w < 1 || rect.h < 1 ||
+        rect.w > CONSOLE_MAX_WINDOW_SIZE || rect.h > CONSOLE_MAX_WINDOW_SIZE) {
+        return false;
+    }
+    host->edit_rect = rect;
+    host->edit_max  = maximized;
+    return true;
+}
+
+void dtr_host_editor_at(dtr_host_t *host, SDL_Rect rect, bool maximized, SDL_DisplayID display)
+{
+    SDL_Rect *kept = &host->edit_rect;
+
+    if (!host->edit_moved && maximized == host->edit_was_max &&
+        (maximized ? display == host->edit_on : SDL_RectsEqual(&rect, &host->edit_shown))) {
+        return;
+    }
+    if (!maximized) {
+        *kept = rect;
+    } else {
+        if (!host->edit_moved && !host->edit_was_max) {
+            *kept = host->edit_shown;
+        }
+        if (display != host->edit_on) {
+            kept->w = SDL_min(kept->w, rect.w);
+            kept->h = SDL_min(kept->h, rect.h);
+            kept->x = rect.x + (rect.w - kept->w) / 2;
+            kept->y = rect.y + (rect.h - kept->h) / 2;
+        }
+    }
+    host->edit_moved = true;
+    host->edit_max   = maximized;
+    host->edit_on    = display;
+}
+
+/**
+ * \brief           Where the editor's window is, and whether it is maximised
+ *
+ * \return          false while it is fullscreen, minimised or hidden
+ */
+static bool prv_editor_place(const dtr_host_t *host, SDL_Rect *rect, bool *maximized)
+{
+    SDL_WindowFlags flags = SDL_GetWindowFlags(host->window);
+
+    *maximized = (flags & SDL_WINDOW_MAXIMIZED) != 0;
+    return (flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) == 0 &&
+           SDL_GetWindowPosition(host->window, &rect->x, &rect->y) &&
+           SDL_GetWindowSize(host->window, &rect->w, &rect->h);
+}
+
+/**
+ * \brief           Take in where the system put the editor's window as it opened
+ */
+static void prv_take_editor_shown(dtr_host_t *host)
+{
+    SDL_Rect rect;
+    bool     maximized;
+
+    if (prv_editor_place(host, &rect, &maximized)) {
+        host->edit_shown   = rect;
+        host->edit_was_max = maximized;
+        host->edit_on      = SDL_GetDisplayForWindow(host->window);
+    }
+}
+
+/**
+ * \brief           Take in where the editor's window came to rest
+ *
+ * Not from the events themselves: a window that is maximised hears of its new size before
+ * it hears that it is maximised, on some systems.
+ */
+static void prv_take_editor_place(dtr_host_t *host)
+{
+    SDL_Rect rect;
+    bool     maximized;
+
+    host->edit_due_ns = 0;
+    if (prv_editor_place(host, &rect, &maximized)) {
+        dtr_host_editor_at(host, rect, maximized, SDL_GetDisplayForWindow(host->window));
+    }
+}
+
+/**
+ * \brief           Whether the system keeps where windows are to itself
+ *
+ * Wayland does: SDL gives the corner of the display a window is on for its place.
+ */
+static bool prv_places_unknown(void)
+{
+    const char *driver = SDL_GetCurrentVideoDriver();
+
+    return driver != NULL && SDL_strcmp(driver, "wayland") == 0;
+}
+
+/**
+ * \brief           Where the editor's window opens: where it was last, if that is within reach
+ */
+static SDL_Rect prv_editor_opens_at(const dtr_host_t *host)
+{
+    SDL_DisplayID *displays;
+    SDL_Rect       usable[DTR_HOST_MAX_DISPLAYS];
+    SDL_Rect       rect;
+    int32_t        found;
+    int            count;
+    int            top;
+
+    rect     = host->edit_rect;
+    found    = 0;
+    displays = SDL_GetDisplays(&count);
+    for (int idx = 0; displays != NULL && idx < count && found < DTR_HOST_MAX_DISPLAYS; ++idx) {
+        if (SDL_GetDisplayUsableBounds(displays[idx], &usable[found])) {
+            ++found;
+        }
+    }
+    SDL_free(displays);
+    if (prv_places_unknown()) {
+        top = 0;
+    } else if (!SDL_GetWindowBordersSize(host->window, &top, NULL, NULL, NULL) || top <= 0) {
+        top = DTR_HOST_LEAST_TITLE;
+    }
+    (void)dtr_host_place_window(usable, found, top, &rect);
+    return rect;
+}
+
+/**
+ * \brief           Put the editor's window, still hidden, where it was last
+ *
+ * \return          Its ordinary place
+ */
+static SDL_Rect prv_place_editor_window(dtr_host_t *host)
+{
+    SDL_Rect rect;
+
+    // Twice: on Windows the title bar, which the place is worked out with, has the height it
+    // has on the display the window is on, and that is only the right one after the first
+    for (int pass = 0; pass < 2; ++pass) {
+        rect = prv_editor_opens_at(host);
+        (void)SDL_SetWindowPosition(host->window, rect.x, rect.y);
+        (void)SDL_SyncWindow(host->window);
+    }
+    // On its display by now, whose scale the size is limited by
+    (void)prv_editor_display(host);
+    (void)SDL_SetWindowSize(host->window, rect.w, rect.h);
+    if (host->edit_max) {
+        // Once it is shown, so that this stays the size it goes back to
+        (void)SDL_MaximizeWindow(host->window);
+    }
+    return rect;
+}
+
+/**
+ * \brief           Put the editor's window, now shown, back where it was to open
+ *
+ * Windows may change its place and size for its display's scale as it is shown.
+ */
+static void prv_hold_editor_window(dtr_host_t *host, SDL_Rect want)
+{
+    SDL_Rect rect;
+    bool     maximized;
+
+    if (prv_places_unknown() || !prv_editor_place(host, &rect, &maximized) || maximized ||
+        host->edit_max || SDL_RectsEqual(&rect, &want)) {
+        return;
+    }
+    (void)SDL_SetWindowPosition(host->window, want.x, want.y);
+    (void)SDL_SetWindowSize(host->window, want.w, want.h);
+    (void)SDL_SyncWindow(host->window);
 }
 
 bool dtr_host_valid_ui_scale(float scale)
@@ -1039,6 +1277,12 @@ static void prv_sync_text_input(dtr_host_t *host)
     const dtr_host_program_t *focused = &host->programs[host->focus];
     SDL_Window               *target;
 
+#if DEV_BUILD
+    // Asked for as the editor starts: turned on once its window is shown
+    if (host->edit_opening) {
+        return;
+    }
+#endif
     target = NULL;
     if (focused->con != NULL && focused->wants_text) {
         target = focused->window != NULL ? focused->window : host->window;
@@ -1451,6 +1695,67 @@ static void prv_watch_project(dtr_host_t *host)
 }
 #endif
 
+#ifndef __EMSCRIPTEN__
+/**
+ * \brief           Make the main window fullscreen, as its cart or the command line asks
+ */
+static void prv_enter_fullscreen(dtr_host_t *host)
+{
+    if (SDL_SetWindowFullscreen(host->window, true)) {
+        host->fullscreen = true;
+    } else {
+        SDL_Log("Failed to enter fullscreen: %s", SDL_GetError());
+    }
+}
+#endif
+
+#if DEV_BUILD
+/**
+ * \brief           Show the editor's window, which was hidden while the editor started
+ *
+ * The editor's code reads where it was last (dev.editorWindow), and has it drawn at that
+ * size from its first frame. It is shown whether or not that code failed.
+ */
+static void prv_open_editor_window(dtr_host_t *host)
+{
+#ifndef __EMSCRIPTEN__
+    const dtr_console_t *con = dtr_host_main(host);
+#endif
+    SDL_Rect rect  = {0, 0, 0, 0};
+    bool     saved = host->edit_rect.w > 0;
+    int      win_w;
+    int      win_h;
+
+    host->edit_opening = false;
+    if (saved) {
+        rect = prv_place_editor_window(host);
+    }
+    (void)SDL_ShowWindow(host->window);
+    // Only now does every system know its display's scale and its title bar
+    if (saved) {
+        (void)prv_editor_display(host);
+        (void)SDL_SyncWindow(host->window);
+        prv_hold_editor_window(host, rect);
+    } else {
+        prv_size_editor_window(host);
+    }
+    // Again once it has settled: X11 and Wayland may tell of its place only later
+    prv_take_editor_shown(host);
+    host->edit_settle_ns = SDL_GetTicksNS() + ((uint64_t)DTR_HOST_REST_MS * SDL_NS_PER_MS);
+#ifndef __EMSCRIPTEN__
+    if (con->cart->display.fullscreen) {
+        prv_enter_fullscreen(host);
+    }
+#endif
+    if (SDL_GetWindowSize(host->window, &win_w, &win_h)) {
+        host->win_width  = win_w;
+        host->win_height = win_h;
+    }
+    prv_apply_presentation(host);
+    prv_sync_text_input(host);
+}
+#endif
+
 dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *options)
 {
     dtr_host_t         *host;
@@ -1510,7 +1815,9 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
                        &host->win_width,
                        &host->win_height);
     }
-    (void)SDL_ShowWindow(host->window);
+    if (!con->is_editor) {
+        (void)SDL_ShowWindow(host->window);
+    }
 #endif
 
     host->renderer = SDL_CreateRenderer(host->window, NULL);
@@ -1521,12 +1828,9 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
     }
 
 #ifndef __EMSCRIPTEN__
-    if (con->cart->display.fullscreen) {
-        if (SDL_SetWindowFullscreen(host->window, true)) {
-            host->fullscreen = true;
-        } else {
-            SDL_Log("Failed to enter fullscreen: %s", SDL_GetError());
-        }
+    // The editor's window is not shown yet
+    if (con->cart->display.fullscreen && !con->is_editor) {
+        prv_enter_fullscreen(host);
     }
 #endif
 
@@ -1542,6 +1846,7 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
 
 #if DEV_BUILD
     if (con->is_editor) {
+        host->edit_opening = true;
         prv_size_editor_window(host);
     }
 #endif
@@ -1558,6 +1863,11 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
     prv_watch_project(host);
 #endif
     dtr_console_boot(con);
+#if DEV_BUILD
+    if (con->is_editor) {
+        prv_open_editor_window(host);
+    }
+#endif
     return host;
 }
 
@@ -1566,6 +1876,12 @@ void dtr_host_destroy(dtr_host_t *host)
     if (host == NULL) {
         return;
     }
+#if DEV_BUILD
+    // Moved just before it was closed: the editor saves its settings as it goes
+    if (host->edit_due_ns != 0 && host->edit_settle_ns == 0) {
+        prv_take_editor_place(host);
+    }
+#endif
     for (int32_t idx = DTR_HOST_MAX_PROGRAMS - 1; idx >= 0; --idx) {
         dtr_host_program_t *prog = &host->programs[idx];
 
@@ -2366,6 +2682,13 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
         prv_from_closed_window(event)) {
         return;
     }
+#if DEV_BUILD
+    if (con->is_editor &&
+        (event->type == SDL_EVENT_WINDOW_MOVED || event->type == SDL_EVENT_WINDOW_RESIZED ||
+         event->type == SDL_EVENT_WINDOW_MAXIMIZED || event->type == SDL_EVENT_WINDOW_RESTORED)) {
+        host->edit_due_ns = SDL_GetTicksNS() + ((uint64_t)DTR_HOST_REST_MS * SDL_NS_PER_MS);
+    }
+#endif
 
     switch (event->type) {
         case SDL_EVENT_WINDOW_HIDDEN:
@@ -2785,6 +3108,14 @@ bool dtr_host_iterate(dtr_host_t *host)
     dtr_host_read_channel(host);
     if (host->watching && SDL_GetTicksNS() >= host->watch_due_ns) {
         (void)dtr_host_watch_files(host);
+    }
+    if (host->edit_settle_ns != 0 && SDL_GetTicksNS() >= host->edit_settle_ns) {
+        host->edit_settle_ns = 0;
+        prv_take_editor_shown(host);
+    }
+    if (host->edit_due_ns != 0 && host->edit_settle_ns == 0 &&
+        SDL_GetTicksNS() >= host->edit_due_ns) {
+        prv_take_editor_place(host);
     }
 #endif
 
