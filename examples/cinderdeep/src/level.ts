@@ -11,6 +11,8 @@ import type { Monster } from './monsters';
 export const W = 50;
 export const H = 28;
 export const TILE = 16;
+/** How many cells the sheet is wide. */
+export const SHEET_COLS = 32;
 export const FLOORS = 8;
 
 // Tiles: sprite number + 1
@@ -35,24 +37,11 @@ export const T_ALTAR = 24 + 1;
 export const T_CAGE = 25 + 1;
 export const T_HEARTH = 26 + 1;
 
-// Sprites drawn in place of a tile's own
-export const S_WALL_FACE = 2;
-export const S_WALL_MOSS = 13;
-export const S_ROCK_2 = 68;
-export const S_DOOR_OPEN = 6;
-export const S_PLAYER = 32;
-export const S_DEEP_2 = 18;
-export const S_FIRE = 20;
-export const S_ALTAR = 24;
+// Other sprites. What the ground looks like is in ground.ts
 export const S_CAGE = 25;
-export const S_HEARTH_2 = 27;
-export const S_EMBERS = 28;
 export const S_SHACKLES = 29;
 export const S_ALLY = 30;
 export const S_WARDEN_DOUSED = 45;
-
-/** What a cell of bare floor shows: mostly plain slabs, now and then a worn one. */
-export const FLOOR_SPRITES = [3, 3, 3, 3, 3, 64, 65, 69];
 
 // Sprite flags, as named in cart.json
 export const F_SOLID = 0;
@@ -157,8 +146,12 @@ export function frontOf(floor: Floor, stairs: Point): Point {
     return { x: stairs.x, y: stairs.y };
 }
 
+/** Counts up when what the player sees or remembers changes, for ground.ts to draw it anew. */
+export const ground = { version: 0 };
+
 /** Copy a floor into the engine's map, so that map.draw and map.flag can be used on it. */
 export function loadIntoMap(floor: Floor): void {
+    ground.version++;
     for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) map.set(x, y, floor.tiles[idx(x, y)]);
     }

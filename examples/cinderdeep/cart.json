@@ -22,6 +22,7 @@
     "tileW": 16,
     "tileH": 16
   },
+  "fonts": ["fonts/cinder.json", "fonts/cinder-large.json"],
   "audio": {
     "enabled": true,
     "sfx": "sfx.json",

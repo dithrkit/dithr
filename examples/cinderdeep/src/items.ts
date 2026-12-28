@@ -9,8 +9,10 @@
 import * as C from './colours';
 import { article, enterFloor, floor, game, say, sees, updateSight } from './game';
 import {
+    DIRS8,
     F_SOLID,
     Floor,
+    ground,
     H,
     idx,
     inside,
@@ -658,7 +660,12 @@ function fillVault(f: Floor, rng: Rng, start: Uint16Array): void {
         }
         f.items.push({ item, x: a.x, y: a.y, spotted: false, altar: true });
     });
-    const door = floorDistanceMap(f, [idx(v.door.x, v.door.y)]);
+    // From the cells in front of the door: the door itself is locked, and nothing walks into it
+    const front = DIRS8.map(([dx, dy]) => idx(v.door.x + dx, v.door.y + dy));
+    const door = floorDistanceMap(
+        f,
+        front.filter((i) => start[i] !== UNREACHED),
+    );
     for (let tries = 0; tries < 400; tries++) {
         const x = rng.int(W);
         const y = rng.int(H);
@@ -771,6 +778,7 @@ function backOnAltar(f: Floor, item: Item): boolean {
 
 /** Change a cell's tile, in what the player remembers and in the engine's map too. */
 export function setTile(f: Floor, p: Point, t: number): void {
+    ground.version++;
     const i = idx(p.x, p.y);
     f.tiles[i] = t;
     if (f.seen[i] !== 0) f.seen[i] = t;
@@ -1053,6 +1061,7 @@ function mapFloor(f: Floor): void {
             if (near) f.seen[i] = f.tiles[i];
         }
     }
+    ground.version++;
 }
 
 function summonAround(f: Floor): void {

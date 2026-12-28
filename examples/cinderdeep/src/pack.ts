@@ -15,6 +15,7 @@ import * as uikit from '@dithrkit/sdk/uikit';
 import * as C from './colours';
 import { game } from './game';
 import { canEnchant, Item, itemAbout, itemName, PACK_SIZE, unknown } from './items';
+import { heading, headingWidth } from './letters';
 import { hit } from './touch';
 
 /** Why the pack is open: to look and use, or to choose an item for a scroll. */
@@ -213,11 +214,11 @@ export function drawPack(p: Pack, r: DithrRect, touching: boolean): void {
             ? 'Enchant which item?'
             : p.purpose.kind === 'identify'
               ? 'Identify which item?'
-              : `PACK  ${game.pack.length}/${PACK_SIZE}`;
-    gfx.print(title, h.x + 5, h.y + 4, p.purpose.kind === 'browse' ? C.ORANGE : C.YELLOW);
+              : `Pack ${game.pack.length}/${PACK_SIZE}`;
+    heading(title, h.x + 5, h.y, p.purpose.kind === 'browse' ? C.ORANGE : C.YELLOW);
     if (!touching) {
         const hint = 'Letter: choose  Enter: use  Tab: throw  Esc: close';
-        if (gfx.textWidth(title) + gfx.textWidth(hint) + 20 < h.w)
+        if (headingWidth(title) + gfx.textWidth(hint) + 20 < h.w)
             gfx.print(hint, h.x + h.w - 5 - gfx.textWidth(hint), h.y + 4, C.SLATE);
     }
 

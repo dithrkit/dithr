@@ -167,7 +167,7 @@ export function initFx(): void {
 }
 
 /** Sparks that fly up from fire. */
-function embers(x: number, y: number, count: number): void {
+export function embers(x: number, y: number, count: number): void {
     particles.emit({
         x: originX + x * TILE + HALF,
         y: originY + y * TILE + HALF,

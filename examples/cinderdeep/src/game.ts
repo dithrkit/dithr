@@ -13,6 +13,7 @@ import {
     H,
     idx,
     inside,
+    ground,
     loadIntoMap,
     Point,
     isDeep,
@@ -297,6 +298,7 @@ function blocksSight(x: number, y: number): boolean {
 export function updateSight(): Point[] {
     const f = floor();
     const found: Point[] = [];
+    ground.version++;
     game.visible.fill(0);
     computeFov(game.x, game.y, sightRadius(), blocksSight, (x, y) => {
         if (!inside(x, y)) return;
