@@ -6,6 +6,10 @@
 #include "graphics.h"
 #include "graphics_internal.h"
 
+#if DEV_BUILD
+#include "font_stand_in.h"
+#endif
+
 #include <string.h>
 
 // ------------------------------------------------------------------
@@ -83,6 +87,32 @@ int32_t dtr_gfx_wide_letter(const dtr_wide_letters_t *wide, uint32_t code)
     }
     return -1;
 }
+
+#if DEV_BUILD
+bool dtr_gfx_stand_in(uint32_t code, dtr_stand_in_t *shape)
+{
+    int32_t low  = 0;
+    int32_t high = DTR_STAND_IN_COUNT - 1;
+
+    while (low <= high) {
+        int32_t mid = (low + high) / 2;
+
+        if (DTR_STAND_IN_CODES[mid] == code) {
+            shape->rows   = DTR_STAND_IN_ROWS[mid];
+            shape->width  = DTR_STAND_IN_W;
+            shape->height = DTR_STAND_IN_H;
+            shape->ascent = DTR_STAND_IN_ASCENT;
+            return true;
+        }
+        if (DTR_STAND_IN_CODES[mid] < code) {
+            low = mid + 1;
+        } else {
+            high = mid - 1;
+        }
+    }
+    return false;
+}
+#endif
 
 static bool prv_font_has_style(const dtr_cart_font_t *font, uint8_t style)
 {

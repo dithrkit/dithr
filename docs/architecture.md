@@ -373,6 +373,8 @@ reference.
 | `dev.loadFonts(paths)`                      | Replace the fonts with those in the files; returns the paths of the files that could not be loaded            |
 | `dev.setFont(path, text)`                   | Give the font of one of those files another text, as it is edited; false if it has an error                   |
 | `dev.builtInFont(size, family)`             | One of dithr's own fonts in the form of a font's file, to start a font from; null if there is none            |
+| `dev.standIn(char)`                         | The shape the editor's text shows for a letter past ASCII, as a font has a letter; null without one           |
+| `dev.standIns(on)`                          | Whether text shows those shapes (it does at first), or the box as in a game                                   |
 | `dev.loadMap(path, slot?)`                  | Replace the map in a slot (the first) with a project file in the editor's `map.json` format                   |
 | `dev.saveMap(path, slot?, name?)`           | Write the map in a slot to a file, under its own name or another; the tiles stay out of the JS heap           |
 | `dev.mapName(path)`                         | The name in a map file, without loading the map                                                               |
@@ -1048,7 +1050,9 @@ uikit.end();
   the text being typed and what is chosen in it, the button held for its
   repeat, how long the pointer has rested, how far each scroll area and list
   is scrolled, and which menu a menu button has open.
-- **Text.** The engine's fonts hold ASCII. The kit draws two marks itself,
+- **Text.** The engine's fonts hold ASCII. In the editor, but not in a game, the
+  engine shows most accented Latin letters, Greek and Cyrillic in place of the box
+  (`dtr_gfx_stand_in`), so that a project's texts can be read. The kit draws two marks itself,
   each one character wide: `…` where text was cut and `·` between a name and
   its key.
 
@@ -1227,7 +1231,8 @@ src/
 ├── font_json.c/h       Reading the cart's font files
 ├── json_read.c/h       Shared helpers for reading those JSON files
 ├── font.h              Built-in bitmap font data, written by tools/build-font.js
-├── fonts/              The built-in fonts' source files (BDF)
+├── font_stand_in.h     The letters past ASCII in the editor's text, written by the same script
+├── fonts/              The built-in fonts' source files (BDF), and those of the letters in x11/
 └── api/
     ├── api_common.h    Shared helper macros for API bindings
     ├── api_register.c  Registers all namespaces on the JS global

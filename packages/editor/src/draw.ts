@@ -49,6 +49,23 @@ import { SIDE_SEARCH, drawSideShut } from './side.js';
 import { tourOpen } from './help_tour.js';
 import * as kit from '../../sdk/uikit/index.js';
 
+/** The width of the shape for each character past ASCII that the code had, or 0 without one. */
+const shapeWidths = new Map<string, number>();
+
+/** Whether the code can show a character past ASCII: there is a shape that fits its cell. */
+function isShown(ch: string): boolean {
+    // Half of a character that takes two: the engine cannot tell which one it is of
+    if (ch < '\xa0' || (ch >= '\ud800' && ch <= '\udfff')) return false;
+    let width = shapeWidths.get(ch);
+    if (width === undefined) {
+        const shape = dev.standIn(ch);
+        // One with no pixels, as the no-break space, would look like a space
+        width = shape?.rows.some((row) => row !== 0) ? shape.width : 0;
+        shapeWidths.set(ch, width);
+    }
+    return width > 0 && width <= CODE_CW;
+}
+
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────
 
 /** Between SAVE and the end of the row of open files, and between it and the last tab. */
@@ -316,8 +333,8 @@ export function drawEditor() {
                 if (ch === '\t') {
                     charCol = GUIDECOL;
                     ch = '\x1a';
-                } else if (ch > '~' || ch < ' ') {
-                    // The font draws 32-126 and the cursor counts UTF-16 units: one cell each
+                } else if ((ch > '~' || ch < ' ') && !isShown(ch)) {
+                    // One cell for each UTF-16 unit, as the cursor counts them
                     charCol = GUIDECOL;
                     ch = '?';
                 }

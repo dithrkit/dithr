@@ -15760,6 +15760,32 @@ static void test_non_ascii_text(void)
     (void)prv_js(con, "st.buf[0] = 'a\\uD83D\\uDE00b'; st.cx = 1; 0");
     prv_tap(con, SDL_SCANCODE_DELETE);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "ab");
+
+    // The code shows a letter that the font lacks, on the baseline of its size. One that is too
+    // wide, unknown or blank is a ? in each cell: a kanji, an emoji, which takes two, and a
+    // no-break space
+    (void)prv_js(
+        con,
+        "globalThis.cell = (col, left = 0, top = 0) =>"
+        " Array.from({ length: 9 }, (_, y) => Array.from({ length: 6 }, (_, x) => {"
+        "  const py = areas.codeText.y + config.LINE_H + config.LINE_PAD + top + y;"
+        "  const at = (c) => gfx.pget(areas.codeText.x + c * config.CODE_CW + left + x, py);"
+        "  return at(col) === at(30) ? '.' : '#';"
+        " }).join('')).join('/');"
+        "globalThis.shape = (char) => dev.standIn(char).rows.map((bits) =>"
+        " (bits >>> 26).toString(2).padStart(6, '0').replace(/0/g, '.')"
+        ".replace(/1/g, '#')).join('/');"
+        "st.buf = ['', '//\\u0416\\u00e9?\\u4e00\\ud83d\\ude00\\u00a0']; st.cy = 0; st.cx = 0; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "cell(2) === shape('\\u0416')"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cell(3) === shape('\\u00e9')"), "true");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "cell(4).includes('#') && [5, 6, 7, 8].every((col) => cell(col) === cell(4))"),
+        "true");
+    prv_ctrl(con, SDL_SCANCODE_EQUALS);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "config.CODE_FONT"), "md");
+    DTR_ASSERT_EQ_STR(prv_js(con, "cell(2, 1, 4) === shape('\\u0416')"), "true");
     prv_close(con);
     DTR_PASS();
 }
@@ -22110,6 +22136,23 @@ static void test_font_from_a_copy(void)
     // mavee has no xs: a size that the other has is the smallest there is
     prv_press(con, "fontNew:start:2");
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "talk,md mavee mono,");
+    // The preview has a box for a letter past ASCII, as the font will: not the editor's own shape
+    (void)prv_js(con,
+                 "globalThis.tried = null; globalThis.wasPrint = gfx.print;"
+                 "gfx.print = (text, ...rest) => {"
+                 " const at = wasPrint(text, ...rest);"
+                 " if (text === st.fontTry) {"
+                 "  const row = Array.from({ length: 8 }, (_, x) =>"
+                 "   gfx.pget(rest[0] + x, rest[1] + 5) === rest[2]);"
+                 "  tried = row.join(); }"
+                 " return at; };"
+                 "st.fontTry = '\\u0416'; 0");
+    prv_frames(con, 2);
+    (void)prv_js(con, "globalThis.boxRow = tried; st.fontTry = '\\u4e00'; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "boxRow === tried && tried.includes('true')"), "true");
+    (void)prv_js(con, "gfx.print = wasPrint; 0");
+    DTR_ASSERT(con->graphics->overlay->stand_in);
     prv_press(con, "fontNew:size:0");
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "talk,xs mavee mono,");
     prv_press(con, "fontNew:start:1");

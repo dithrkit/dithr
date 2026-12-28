@@ -69,7 +69,10 @@ function drawShown(rect: DithrRect, from: BuiltIn | null): void {
     gfx.font(from.size, from.family);
     const high = gfx.textHeight('A');
     const top = rect.y + Math.max(3, Math.floor((rect.h - 2 * high) / 2));
+    // As the font will have it: with a box for a letter past ASCII
+    dev.standIns(false);
     gfx.print(st.fontTry, rect.x + 5, top, kit.theme.text);
+    dev.standIns(true);
     gfx.print('ABC abc 0123456789 !?&', rect.x + 5, top + high, kit.theme.text);
     gfx.font(UI_FONT);
     kit.clipPop();

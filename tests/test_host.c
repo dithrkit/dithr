@@ -2085,6 +2085,19 @@ static void test_host_watch_project(void)
                         "[['xs', 'mavee'], ['big', 'mavee'], ['sm', 'talk'], ['sm'], []]"
                         ".every((args) => dev.builtInFont(...args) === null)"));
     DTR_ASSERT(prv_true(main_con, "dev.setFont('talk.json', fontOf('speak', 13))"));
+    // dev.standIn gives the shape that the editor's text shows for a letter past ASCII
+    DTR_ASSERT(prv_true(main_con,
+                        "((shape) => shape.width === 6 && shape.rows.length === 9 && "
+                        "shape.rows.some((row) => row >>> 31 === 1))(dev.standIn('\\u0416'))"));
+    DTR_ASSERT(prv_true(main_con,
+                        "[['A'], ['\\u4e00'], ['\\ud83d\\ude00'], [''], []]"
+                        ".every((args) => dev.standIn(...args) === null)"));
+    // dev.standIns takes them from its text, on both layers, and gives them back
+    (void)dtr_gfx_overlay(main_con->graphics);
+    DTR_ASSERT(prv_true(main_con, "dev.standIns(false) === undefined"));
+    DTR_ASSERT(!main_con->graphics->stand_in && !main_con->graphics->overlay->stand_in);
+    DTR_ASSERT(prv_true(main_con, "dev.standIns(true) === undefined"));
+    DTR_ASSERT(main_con->graphics->stand_in && main_con->graphics->overlay->stand_in);
     // An error in it, the name of another, a file that is not listed: nothing changes
     DTR_ASSERT(prv_true(main_con,
                         "!dev.setFont('talk.json', '{}') && !dev.setFont('talk.json') && "
