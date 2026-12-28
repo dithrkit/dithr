@@ -8,6 +8,7 @@ import { anyKey, changeKey, onTouch, ownKeyName, WAYS, type Way } from './contro
 import { outlined } from './effects';
 import { beginKit, followMouse } from './follow';
 import { centred } from './hud';
+import { stepLang, text } from './lang';
 import { largeLetters, noteLetters, pageLetters, plainLetters, riteLetters } from './letters';
 import { drawScroll, SCROLL_H, SCROLL_W, write, writeLines } from './parchment';
 import { run } from './run';
@@ -32,9 +33,10 @@ const CONTROL_H = 18;
 const TOUCH_H = 20;
 /** Where the first row of a page is, below its name. */
 const ROWS_Y = 28;
-/** How far in from the edges of the paper the rows are, and how wide a name before a control is. */
+/** How far in from the edges of the paper the rows are, and how wide a name before a control is at least. */
 const MARGIN = 30;
 const NAME_W = 58;
+const WAY_W = 45;
 
 /** The page that is open. On the title there can be none. */
 type Page = 'pause' | 'settings' | 'keys' | 'leave';
@@ -112,11 +114,7 @@ export function openTitle(): void {
 }
 
 /** What can be chosen on the title. A web page has nothing to quit to. */
-const CHOICES = [
-    ['play', 'Play'],
-    ['settings', 'Settings'],
-    ['quit', 'Quit'],
-] as const;
+const CHOICES = ['play', 'settings', 'quit'] as const;
 const CHOICE_W = 116;
 /** From one to the next where they are below each other. */
 const CHOICE_H = 26;
@@ -130,14 +128,15 @@ export function drawTitle(clock: number): boolean {
     }
     drawLogo(clock);
 
-    const choices = CHOICES.filter(([id]) => id !== 'quit' || sys.platform() !== 'web');
+    const choices = CHOICES.filter((id) => id !== 'quit' || sys.platform() !== 'web');
     let chosen = '';
     beginControls();
     largeLetters();
     const { ctrl } = uikit.size;
     // Below each other in a window that is too narrow
     const inRow = choices.length * CHOICE_W <= view.w;
-    choices.forEach(([id, name], i) => {
+    choices.forEach((id, i) => {
+        const name = text[id];
         const across = inRow ? (i - (choices.length - 1) / 2) * CHOICE_W : 0;
         const mid = math.flr(view.w / 2 + across);
         const y = choicesY() + (inRow ? 0 : i * CHOICE_H);
@@ -171,11 +170,11 @@ const HOW_TO = 7;
 /** Say how to play at the start of a run, until there was one. */
 export function drawHowTo(): void {
     if (run.time > HOW_TO || readBest()) return;
-    const how = onTouch() ? 'Drag a finger to walk' : 'Arrows, WASD or a stick to walk';
-    const lines = [`${how}.`, 'The lantern swings by itself.'];
-    const text = lines.join(' ');
+    const how = onTouch() ? text.walkTouch : text.walkKeys;
+    const lines = [how, text.byItself];
+    const both = lines.join(' ');
     noteLetters();
-    if (gfx.textWidth(text) < view.w - 8) centred(text, view.h - 22, COL_PALE);
+    if (gfx.textWidth(both) < view.w - 8) centred(both, view.h - 22, COL_PALE);
     else lines.forEach((line, i) => centred(line, view.h - 34 + i * 12, COL_PALE));
     plainLetters();
 }
@@ -199,7 +198,8 @@ function drawPage(): 'resume' | 'leave' | undefined {
     askKey();
     // While a key is asked for, none works the page
     beginControls(!asking);
-    const names = { pause: 'Paused', settings: 'Settings', keys: 'Keys', leave: 'Leave the rite?' };
+    const { paused, settings: set, keys, leaveTitle } = text;
+    const names = { pause: paused, settings: set, keys, leave: leaveTitle };
     largeLetters();
     write(names[page ?? 'pause'], paper.x + paper.w / 2, paper.y + 2);
     riteLetters();
@@ -223,55 +223,55 @@ function rowsOf(paper: DithrRect): () => DithrRect {
     };
 }
 
-/** The two halves of a row. */
-function halves({ x, y, w, h }: DithrRect): [DithrRect, DithrRect] {
-    const half = math.flr((w - 6) / 2);
+/** The two halves of a row, or two parts of it when the left one has another width. */
+function halves({ x, y, w, h }: DithrRect, leftW = math.flr((w - 6) / 2)): [DithrRect, DithrRect] {
     return [
-        { x, y, w: half, h },
-        { x: x + half + 6, y, w: half, h },
+        { x, y, w: leftW, h },
+        { x: x + leftW + 6, y, w: w - leftW - 6, h },
     ];
 }
 
+/** The room for the names before controls: `least`, or more when one of them is longer. */
+function nameRoom(least: number, names: string[]): number {
+    return Math.max(least, ...names.map((name) => uikit.textW(name) + uikit.size.gap));
+}
+
 /** Write a sentence, which is easier to read in dithr's font. */
-function explain(text: string, midX: number, y: number, width: number): void {
+function explain(says: string, midX: number, y: number, width: number): void {
     pageLetters();
-    writeLines(text, midX, y, width);
+    writeLines(says, midX, y, width);
     riteLetters();
 }
 
 function pausePage(paper: DithrRect, isBack: boolean): 'resume' | undefined {
     const row = rowsOf(paper);
     row();
-    const resumes = pressed('resume', row(), 'Continue');
-    if (pressed('settings', row(), 'Settings')) {
+    const resumes = pressed('resume', row(), text.resume);
+    if (pressed('settings', row(), text.settings)) {
         from = 'pause';
         open('settings', 'sound');
     }
-    if (pressed('leave', row(), 'Main Menu')) open('leave', 'stay');
+    if (pressed('leave', row(), text.menu)) open('leave', 'stay');
     return resumes || isBack ? 'resume' : undefined;
 }
 
 function leavePage(paper: DithrRect, isBack: boolean): 'leave' | undefined {
-    explain(
-        'A rite is not kept. If you leave now, this one is over.',
-        paper.x + paper.w / 2,
-        paper.y + ROWS_Y + 8,
-        paper.w - 2 * MARGIN,
-    );
+    explain(text.leaveSays, paper.x + paper.w / 2, paper.y + ROWS_Y + 8, paper.w - 2 * MARGIN);
     const row = rowsOf(paper);
     for (let i = 0; i < 3; i++) row();
     const [stay, leave] = halves(row());
-    if (pressed('stay', stay, 'Stay') || isBack) open('pause', 'leave');
-    return pressed('go', leave, 'Leave') ? 'leave' : undefined;
+    if (pressed('stay', stay, text.stay) || isBack) open('pause', 'leave');
+    return pressed('go', leave, text.leave) ? 'leave' : undefined;
 }
 
 function settingsPage(paper: DithrRect, isBack: boolean): void {
     const row = rowsOf(paper);
+    const nameW = nameRoom(NAME_W, [text.sounds, text.music]);
     for (const [id, name] of [
-        ['sound', 'Sounds'],
-        ['music', 'Music'],
+        ['sound', text.sounds],
+        ['music', text.music],
     ] as const) {
-        const rect = uikit.formRow(row(), name, NAME_W);
+        const rect = uikit.formRow(row(), name, nameW);
         const pips = { min: 0, max: VOLUME_MOST, look: 'pips' as const };
         const volume = uikit.slider(id, rect, settings[id], pips);
         if (!volume.changed) continue;
@@ -281,11 +281,12 @@ function settingsPage(paper: DithrRect, isBack: boolean): void {
         play('move');
     }
 
-    // In the columns of the row below, or the arrows would pass over a control. The name is a bit longer.
-    const [shakes, numbers] = halves(row());
-    const shake = uikit.check('shake', shakes, 'Shaking', settings.shake);
-    const longer = { ...numbers, w: numbers.w + 9 };
-    const number = uikit.check('numbers', longer, 'Hit numbers', settings.numbers);
+    // The names of the checks at the right may go a bit past the rows
+    const wide = { ...row(), w: paper.w - 2 * MARGIN + 9 };
+    const half = math.flr((wide.w - 15) / 2);
+    const [shakes, numbers] = halves(wide, half);
+    const shake = uikit.check('shake', shakes, text.shaking, settings.shake);
+    const number = uikit.check('numbers', numbers, text.numbers, settings.numbers);
     if (shake.changed || number.changed) {
         settings.shake = shake.value;
         settings.numbers = number.value;
@@ -294,20 +295,26 @@ function settingsPage(paper: DithrRect, isBack: boolean): void {
         play('choose');
     }
 
-    const [left, right] = halves(row());
-    // A web page has its own button for it
-    if (sys.platform() !== 'web') {
-        const full = uikit.check('full', left, 'Full screen', sys.fullscreen());
+    // A web page has its own button for the full screen, and a finger needs no keys
+    const isWeb = sys.platform() === 'web';
+    const next = { ...row(), w: wide.w };
+    const keysW = isWeb ? half : math.min(half, wide.w - 6 - uikit.checkW(text.fullScreen));
+    const [left, right] = halves(next, keysW);
+    if (!onTouch() && pressed('keys', left, text.keys)) open('keys', 'up');
+    if (!isWeb) {
+        const at = onTouch() ? next : right;
+        const full = uikit.check('full', at, text.fullScreen, sys.fullscreen());
         if (full.changed) {
             sys.setFullscreen(full.value);
             play('choose');
         }
     }
-    if (!onTouch() && pressed('keys', right, 'Keys')) open('keys', 'up');
-    if (pressed('back', row(), 'Back') || isBack) open(from, 'settings');
-}
 
-const WAY_NAMES: Record<Way, string> = { up: 'Up', left: 'Left', down: 'Down', right: 'Right' };
+    const [lang, back] = halves(row());
+    // Each language says its own name, for whoever can't read the others
+    if (pressed('lang', lang, text.language)) stepLang(1);
+    if (pressed('back', back, text.back) || isBack) open(from, 'settings');
+}
 
 function keysPage(paper: DithrRect, isBack: boolean): void {
     const mid = paper.x + paper.w / 2;
@@ -315,24 +322,21 @@ function keysPage(paper: DithrRect, isBack: boolean): void {
     const [up, down] = halves(row());
     const [left, right] = halves(row());
     const rects = { up, down, left, right };
+    const nameW = nameRoom(WAY_W, Object.values(text.ways));
     WAYS.forEach((way) => {
-        const rect = uikit.formRow(rects[way], WAY_NAMES[way], 45);
+        const rect = uikit.formRow(rects[way], text.ways[way], nameW);
         const label = asking === way ? '...' : ownKeyName(way);
         if (pressed(way, rect, label)) {
             asking = way;
             refused = false;
         }
     });
-    const lines = asking
-        ? refused
-            ? 'That key has another use. Press another one, or Esc.'
-            : 'Press a key, or Esc to keep the one there is.'
-        : 'The arrows and a pad always work too.';
+    const lines = asking ? (refused ? text.keyTaken : text.askKey) : text.alwaysWork;
     explain(lines, mid, paper.y + ROWS_Y + 2 * (uikit.size.ctrl + uikit.size.gap) + 10, 190);
 
     const foot = rowsOf(paper);
     for (let i = 0; i < 4; i++) foot();
-    if (pressed('back', foot(), 'Back') || isBack) open('settings', 'keys');
+    if (pressed('back', foot(), text.back) || isBack) open('settings', 'keys');
 }
 
 /** Take the key that is pressed for the way that waits for one. */

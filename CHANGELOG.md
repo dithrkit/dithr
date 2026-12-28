@@ -28,6 +28,9 @@ open one. Update everyone who works on the project with
 - **Lamplighter speaks five languages**: English, French, German, Spanish and Brazilian Portuguese. It
   starts in the player's own, and Left and Right or a tap at the bottom right of the title screen change
   it. It has two fonts, dithr's own letters with accents, which are MIT and may be copied into another game.
+- **Ritekeeper speaks the same five languages.** It starts in the player's own, and a button in Settings changes
+  it. Its black letter has the accented letters too, and the dot of its small `i` and `j` is straight, so
+  that it does not look like an accent.
 
 ### Changed
 

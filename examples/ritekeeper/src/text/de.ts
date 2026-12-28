@@ -1,0 +1,141 @@
+import { en } from './en';
+
+export const de: typeof en = {
+    language: 'Deutsch',
+
+    // The title, the pause and the settings
+    play: 'Spielen',
+    settings: 'Optionen',
+    quit: 'Beenden',
+    paused: 'Pause',
+    resume: 'Weiter',
+    menu: 'Hauptmenü',
+    sounds: 'Töne',
+    music: 'Musik',
+    shaking: 'Wackeln',
+    numbers: 'Schaden',
+    fullScreen: 'Vollbild',
+    keys: 'Tasten',
+    back: 'Zurück',
+    ways: {
+        up: 'Oben',
+        left: 'Links',
+        down: 'Unten',
+        right: 'Rechts',
+    },
+    askKey: 'Drücke eine Taste, oder Esc, um die alte zu behalten.',
+    keyTaken: 'Diese Taste ist schon belegt. Nimm eine andere, oder Esc.',
+    alwaysWork: 'Pfeiltasten und Gamepad gehen immer auch.',
+    leaveTitle: 'Ritus verlassen?',
+    leaveSays: 'Ein Ritus wird nicht gespeichert. Gehst du jetzt, ist dieser vorbei.',
+    stay: 'Bleiben',
+    leave: 'Verlassen',
+
+    // The fight
+    walkKeys: 'Gehen: Pfeiltasten, WASD oder Stick.',
+    walkTouch: 'Zieh mit dem Finger, um zu gehen.',
+    byItself: 'Die Laterne schwingt von selbst.',
+    lv: 'LV',
+    levelUp: 'Levelaufstieg',
+    treasure: 'Schatz',
+    stagWakes: 'Der Hirsch erwacht',
+    holdsOpen: 'Er hält das Siegel offen',
+
+    // The end of a run
+    won: 'Das Siegel ist zu',
+    lost: 'Das Licht erlischt',
+    againWon: 'Noch mal',
+    againLost: 'Noch mal',
+    time: 'Zeit',
+    level: 'Level',
+    banished: 'Verbannt',
+    best: 'Rekord',
+    newBest: 'Rekord!',
+
+    // The cards. What a level gives has three short lines on them
+    chooseOne: 'Wähle eins',
+    levelIs: (level) => `Level ${level}`,
+    isNew: 'Neu',
+    isGolden: 'Golden',
+    rest: 'Rast',
+    heals: (health) => `Heilt ${health} Leben`,
+    blessing: 'Segen',
+    blesses: (health) => `Waffen: 10\u00a0% mehr Schaden. Heilt ${health} Leben`,
+    cards: {
+        lantern: {
+            name: 'Laterne',
+            gives: [
+                'Schwingt nach vorn und nach hinten',
+                'Schwingt ein Fünftel weiter',
+                'Trifft viel härter',
+                'Schwingt hinten so weit wie vorn',
+                'Schwingt schneller und trifft härter',
+            ],
+            golden: 'Schwingt rundum, weiter und härter',
+        },
+        embers: {
+            name: 'Glut',
+            gives: [
+                'Ein Funke fliegt zum nächsten Monster',
+                'Ein Funke mehr',
+                'Funken treffen härter',
+                'Funken fliegen durch ein Monster ins nächste',
+                'Zwei Funken mehr',
+            ],
+            golden: 'Acht Funken, jeder durch drei Monster',
+        },
+        wisps: {
+            name: 'Irrlichter',
+            gives: [
+                'Zwei Lichter umkreisen dich und verbrennen Monster',
+                'Ein Irrlicht mehr',
+                'Irrlichter brennen heißer',
+                'Irrlichter kreisen weiter und schneller',
+                'Zwei Irrlichter mehr',
+            ],
+            golden: 'Neun Irrlichter, die doppelt so heiß brennen',
+        },
+        thorns: {
+            name: 'Dornen',
+            gives: [
+                'Stacheln brechen beim nächsten Monster hervor',
+                'Die Reihe der Stacheln ist länger',
+                'Stacheln treffen viel härter',
+                'Eine Reihe mehr, in die andere Richtung',
+                'Drei Reihen fächern sich zum Monster auf',
+            ],
+            golden: 'Stacheln brechen rings um dich hervor',
+        },
+        bell: {
+            name: 'Glocke',
+            gives: [
+                'Ein Klangring stößt Monster zurück',
+                'Der Ring reicht weiter',
+                'Der Ring trifft doppelt so hart',
+                'Die Glocke läutet öfter',
+                'Sie läutet zweimal nacheinander',
+            ],
+            golden: 'Läutet dreimal, viel weiter und härter',
+        },
+        oil: {
+            name: 'Öl',
+            gives: [
+                'Eine Flasche hinterlässt eine Lache aus Feuer',
+                'Die Lachen sind größer',
+                'Die Lachen brennen heißer',
+                'Eine Flasche mehr',
+                'Die Lachen brennen viel länger',
+            ],
+            golden: 'Drei Flaschen, und Lachen voller Feuer',
+        },
+        flint: { name: 'Feuerstein', gives: 'Alle Waffen machen 15\u00a0% mehr Schaden' },
+        wick: { name: 'Docht', gives: 'Alle Waffen schlagen 10\u00a0% öfter zu' },
+        lens: { name: 'Linse', gives: 'Alle Waffen reichen 15\u00a0% weiter' },
+        boots: { name: 'Stiefel', gives: 'Du gehst 8\u00a0% schneller' },
+        heartwood: { name: 'Kernholz', gives: '20 mehr Leben, und heilt 20' },
+        lodestone: {
+            name: 'Magnetstein',
+            gives: 'Kugeln fliegen aus 40\u00a0% mehr Entfernung zu dir',
+        },
+    },
+};
