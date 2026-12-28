@@ -88,8 +88,8 @@ const HANGING: { share: number; sprites: number[] }[] = [
     { share: 28, sprites: [2016, 2018, 2020] },
     { share: 20, sprites: [2022, 2024, 2022, 2024, 2030] }, // Claw marks, a banner
     { share: 30, sprites: [2026, 2028, 2026, 2028, 2030, 2022] }, // Roots, and the same
-    { share: 4, sprites: [2032, 2034, 2036] }, // Cracks that glow
-    { share: 14, sprites: [2032, 2034, 2036] },
+    { share: 8, sprites: [2032, 2034, 2036] }, // Cracks that glow
+    { share: 22, sprites: [2032, 2034, 2036] },
     { share: 20, sprites: [2032, 2034, 2036] },
 ];
 // And what lies on a floor here and there: pale mushrooms, a fallen stone, slag
@@ -98,8 +98,8 @@ const LYING_SHARE = 2;
 
 // On the lowest floors but the last, heat splits the ground in patches this many cells wide.
 // The larger the number for a depth, the larger the patches
-const PATCH = 5;
-const PATCHES: Record<number, number> = { 6: 0.24, 7: 0.36 };
+const PATCH = 6;
+const PATCHES: Record<number, number> = { 6: 0.3, 7: 0.55 };
 
 // How far from the hearth its heat has split the floor, in cells: with a glow, then without
 const CRACKS_HOT = 4.5;
@@ -256,7 +256,8 @@ function splitBy(f: Floor, x: number, y: number): number | null {
         return d >= CRACKS ? null : d < CRACKS_HOT ? CRACKED : CRACKED_COLD;
     }
     const share = PATCHES[f.depth];
-    if (share === undefined) return null;
+    const t = seenTile(f, x, y);
+    if (share === undefined || t === T_GRASS || t === T_GRASS2) return null;
     // A patch is round a point in some of the squares the floor is divided into
     const sx = math.flr(x / PATCH);
     const sy = math.flr(y / PATCH);
