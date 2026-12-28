@@ -2223,6 +2223,37 @@ static void prv_draw_glyph_scaled(const dtr_graphics_t *gfx,
     }
 }
 
+#if DEV_BUILD
+/**
+ * \brief           Find the shape the editor draws in place of a font's box, and its place
+ * \param[in]       face: A built-in font. One with an advance for each letter keeps its box
+ * \param[in]       code: The character, which the font does not have
+ * \param[out]      shape: Set when there is one that fits the font's cell
+ * \param[out]      left: Columns of the cell before it, set as shape is
+ * \param[out]      top: Rows of the cell above it, on the font's baseline
+ * \return          `true` when there is one
+ */
+static bool prv_stand_in(const prv_face_t *face,
+                         uint32_t          code,
+                         dtr_stand_in_t   *shape,
+                         int32_t          *left,
+                         int32_t          *top)
+{
+    const uint16_t *flat = &face->rows[(ptrdiff_t)('H' - DTR_FONT_FIRST) * face->h];
+    int32_t         base = face->h;
+
+    if (face->advance != NULL || !dtr_gfx_stand_in(code, shape)) {
+        return false;
+    }
+    while (base > 0 && flat[base - 1] == 0) {
+        --base;
+    }
+    *left = (face->w - shape->width) / 2;
+    *top  = base - shape->ascent;
+    return shape->width <= face->w && *top >= 0 && *top + shape->height <= face->h;
+}
+#endif
+
 int32_t dtr_gfx_print(dtr_graphics_t *gfx, const char *str, int32_t x, int32_t y, uint8_t col)
 {
     return dtr_gfx_print_scaled(gfx, str, x, y, col, 1);
@@ -2288,6 +2319,7 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
         } else {
             int32_t         letter = dtr_gfx_letter(code, DTR_FONT_COUNT);
             int32_t         cell_w = face.w;
+            int32_t         cell_h = face.h;
             const uint16_t *glyph  = &face.rows[(ptrdiff_t)letter * face.h];
             int32_t         scr_x0 = prv_screen_x(gfx, x);
             int32_t         scr_y0 = prv_screen_y(gfx, y);
@@ -2300,6 +2332,22 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
                 continue;
             }
 
+#if DEV_BUILD
+            if (letter == DTR_FONT_COUNT && gfx->stand_in) {
+                dtr_stand_in_t shape;
+                int32_t        left;
+                int32_t        top;
+
+                if (prv_stand_in(&face, code, &shape, &left, &top)) {
+                    glyph  = shape.rows;
+                    cell_w = shape.width;
+                    cell_h = shape.height;
+                    scr_x0 += left * scale;
+                    scr_y0 += top * scale;
+                }
+            }
+#endif
+
             // Not the corgi, nor the box
             if (italic && letter < DTR_FONT_CORGI - DTR_FONT_FIRST) {
                 prv_slant_glyph(&face, glyph, pad, slanted);
@@ -2308,9 +2356,9 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
                 scr_x0 -= pad * scale;
             }
             if (scale == 1) {
-                prv_draw_glyph(gfx, &txt, glyph, scr_x0, scr_y0, cell_w, face.h);
+                prv_draw_glyph(gfx, &txt, glyph, scr_x0, scr_y0, cell_w, cell_h);
             } else {
-                prv_draw_glyph_scaled(gfx, &txt, glyph, scr_x0, scr_y0, cell_w, face.h, scale);
+                prv_draw_glyph_scaled(gfx, &txt, glyph, scr_x0, scr_y0, cell_w, cell_h, scale);
             }
         }
 
@@ -4494,8 +4542,9 @@ dtr_graphics_t *dtr_gfx_overlay(dtr_graphics_t *gfx)
         }
         overlay->palette_count = DTR_OVERLAY_COLOR_COUNT;
         dtr_gfx_reset(overlay);
-        overlay->color = DTR_OVERLAY_WHITE;
-        gfx->overlay   = overlay;
+        overlay->color    = DTR_OVERLAY_WHITE;
+        overlay->stand_in = gfx->stand_in;
+        gfx->overlay      = overlay;
     }
     if (!gfx->overlay_used) {
         memset(overlay->framebuffer, 0, (size_t)overlay->width * (size_t)overlay->height);

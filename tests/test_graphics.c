@@ -1990,6 +1990,93 @@ DTR_GFX_TEST(test_gfx_text_past_ascii, 64, 48)
     DTR_PASS();
 }
 
+#if DEV_BUILD
+/** Whether a screen has just a shape in color 7, with its top left corner at x, y, `scale` large */
+static bool prv_only_shape(const dtr_graphics_t *gfx,
+                           const dtr_stand_in_t *shape,
+                           int32_t               x,
+                           int32_t               y,
+                           int32_t               scale)
+{
+    for (int32_t idx = 0; idx < gfx->width * gfx->height; ++idx) {
+        int32_t col  = (idx % gfx->width) - x;
+        int32_t row  = (idx / gfx->width) - y;
+        bool    want = col >= 0 && col < shape->width * scale && row >= 0 &&
+                       row < shape->height * scale &&
+                       (shape->rows[row / scale] & (1U << (shape->width - 1 - (col / scale)))) != 0;
+
+        if (gfx->framebuffer[idx] != (want ? 7 : 0)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The editor's text shows a letter past ASCII in place of the box, on the font's baseline
+DTR_GFX_TEST(test_gfx_stand_in, 64, 48)
+{
+    static const char ZHE[] = "\xD0\x96";
+    // Where the shape is in the cells of sm, md, lg and xl
+    static const int32_t LEFT[] = {0, 1, 1, 2};
+    static const int32_t TOP[]  = {0, 4, 5, 9};
+    dtr_stand_in_t       zhe;
+    dtr_stand_in_t       box;
+    uint8_t              want[64 * 48];
+
+    // The first and the last of them, and characters with none
+    DTR_ASSERT(dtr_gfx_stand_in(0xA0, &zhe));
+    DTR_ASSERT(dtr_gfx_stand_in(0xFFFD, &zhe));
+    DTR_ASSERT(!dtr_gfx_stand_in('A', &zhe));
+    DTR_ASSERT(!dtr_gfx_stand_in(0x4E00, &zhe));
+    DTR_ASSERT(!dtr_gfx_stand_in(0x1F600, &zhe));
+    DTR_ASSERT(dtr_gfx_stand_in(0x416, &zhe));
+
+    // A game's text has the box
+    box = (dtr_stand_in_t){&DTR_FONT_SM_DATA[DTR_FONT_COUNT][0], DTR_FONT_SM_W, DTR_FONT_SM_H, 7};
+    dtr_gfx_font_size(gfx, DTR_FONT_SIZE_SM);
+    (void)dtr_gfx_print(gfx, ZHE, 5, 4, 7);
+    DTR_ASSERT(prv_only_shape(gfx, &box, 5, 4, 1));
+
+    gfx->stand_in = true;
+    for (int32_t i = 0; i < 4; ++i) {
+        const test_face_t *face = &TEST_FACES[i + 1];
+
+        dtr_gfx_font_size(gfx, face->size);
+        for (int32_t scale = 1; scale <= 2; ++scale) {
+            // The second time in bold and italic, where it is the same
+            dtr_gfx_font_style(gfx, scale == 1 ? 0 : DTR_FONT_STYLE_BOLD | DTR_FONT_STYLE_ITALIC);
+            dtr_gfx_cls(gfx, 0);
+            DTR_ASSERT_EQ_INT(dtr_gfx_print_scaled(gfx, ZHE, 5, 4, 7, scale), face->cell_w * scale);
+            DTR_ASSERT(
+                prv_only_shape(gfx, &zhe, 5 + (LEFT[i] * scale), 4 + (TOP[i] * scale), scale));
+        }
+    }
+
+    // The box where it does not fit, in a font with a width for each letter, and for a character
+    // that has no shape
+    for (int32_t i = 0; i < 3; ++i) {
+        const char *text = i == 2 ? "\xE4\xB8\x80" : ZHE;
+
+        dtr_gfx_font_size(gfx, i == 0 ? DTR_FONT_SIZE_XS : DTR_FONT_SIZE_SM);
+        if (i == 1) {
+            dtr_gfx_font_family(gfx, DTR_FONT_FAMILY_MAVEE);
+        }
+        gfx->stand_in = false;
+        dtr_gfx_cls(gfx, 0);
+        (void)dtr_gfx_print(gfx, text, 5, 4, 7);
+        memcpy(want, gfx->framebuffer, sizeof(want));
+        gfx->stand_in = true;
+        dtr_gfx_cls(gfx, 0);
+        (void)dtr_gfx_print(gfx, text, 5, 4, 7);
+        DTR_ASSERT(memcmp(want, gfx->framebuffer, sizeof(want)) == 0);
+    }
+
+    // The layer over the project's content has them too
+    DTR_ASSERT(dtr_gfx_overlay(gfx)->stand_in);
+    DTR_PASS();
+}
+#endif
+
 // Lines break between characters, never inside one, and not at a no-break space
 DTR_GFX_TEST(test_gfx_wrap_past_ascii, 64, 48)
 {
@@ -5216,6 +5303,9 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_font_sizes);
     DTR_RUN_TEST(test_gfx_font_styles);
     DTR_RUN_TEST(test_gfx_text_past_ascii);
+#if DEV_BUILD
+    DTR_RUN_TEST(test_gfx_stand_in);
+#endif
     DTR_RUN_TEST(test_gfx_wrap_past_ascii);
     DTR_RUN_TEST(test_gfx_custom_font_past_ascii);
     DTR_RUN_TEST(test_gfx_font_variable);

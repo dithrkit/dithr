@@ -768,6 +768,7 @@ dtr_console_t *dtr_console_open(const char *cart_path, const dtr_console_options
         prv_console_cleanup(con);
         return NULL;
     }
+    con->graphics->stand_in = con->is_editor;
 
     // --- Audio subsystem ---
     if (con->cart->audio.enabled) {

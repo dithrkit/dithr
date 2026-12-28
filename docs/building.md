@@ -394,19 +394,19 @@ at runtime.
 
 ### Engine development scripts
 
-| Script                          | Usage                                             | Description                                                                                                           |
-| ------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `npm create @dithrkit`          | `npm create @dithrkit <name>`                     | Scaffold a new TypeScript cart project                                                                                |
-| `tools/serve-wasm.js`           | `node tools/serve-wasm.js [port]`                 | WASM dev server (default port 8080)                                                                                   |
-| `tools/watch-wasm.js`           | `node tools/watch-wasm.js <cart-dir>`             | WASM dev server with file watching and live-reload                                                                    |
-| `tools/stage-wasm-package.js`   | `node tools/stage-wasm-package.js [build-dir]`    | Copy a cart-free WASM build (`-DDTR_WASM_CART_DIR=`) into `packages/wasm/bin` to test `dithrkit export --web` locally |
-| `tools/generate-pages-index.js` | `node tools/generate-pages-index.js <siteDir>`    | Generate the Pages cartridge selector for the player and `carts/*.dithr` in `<siteDir>` (used by CI)                  |
-| `tools/copy-cover.js`           | `node tools/copy-cover.js <cart-dir> <carts-dir>` | Copy a cart's label picture beside its exported cart file, as its cover in the selector (used by CI)                  |
-| `tools/stage-cart.js`           | `node tools/stage-cart.js <cart-dir> <out>`       | Copy only a cart's runtime files into a staging folder (used by the WASM build)                                       |
-| `tools/changelog-notes.js`      | `node tools/changelog-notes.js <tag>`             | Print the `CHANGELOG.md` section of a release tag, for the release notes                                              |
-| `tools/build-font.js`           | `node tools/build-font.js [--check]`              | Write `src/font.h` and the SDK's cartridge fonts from the BDF files in `src/fonts`, or check them                     |
-| `tools/build-logo.js`           | `node tools/build-logo.js`                        | Write the logo's pictures in `docs/` from `packages/sdk/lib/logo.js`                                                  |
-| `tools/embed-page.js`           | (a module)                                        | The `/__embed` preview page the two WASM dev servers share                                                            |
+| Script                          | Usage                                             | Description                                                                                                              |
+| ------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `npm create @dithrkit`          | `npm create @dithrkit <name>`                     | Scaffold a new TypeScript cart project                                                                                   |
+| `tools/serve-wasm.js`           | `node tools/serve-wasm.js [port]`                 | WASM dev server (default port 8080)                                                                                      |
+| `tools/watch-wasm.js`           | `node tools/watch-wasm.js <cart-dir>`             | WASM dev server with file watching and live-reload                                                                       |
+| `tools/stage-wasm-package.js`   | `node tools/stage-wasm-package.js [build-dir]`    | Copy a cart-free WASM build (`-DDTR_WASM_CART_DIR=`) into `packages/wasm/bin` to test `dithrkit export --web` locally    |
+| `tools/generate-pages-index.js` | `node tools/generate-pages-index.js <siteDir>`    | Generate the Pages cartridge selector for the player and `carts/*.dithr` in `<siteDir>` (used by CI)                     |
+| `tools/copy-cover.js`           | `node tools/copy-cover.js <cart-dir> <carts-dir>` | Copy a cart's label picture beside its exported cart file, as its cover in the selector (used by CI)                     |
+| `tools/stage-cart.js`           | `node tools/stage-cart.js <cart-dir> <out>`       | Copy only a cart's runtime files into a staging folder (used by the WASM build)                                          |
+| `tools/changelog-notes.js`      | `node tools/changelog-notes.js <tag>`             | Print the `CHANGELOG.md` section of a release tag, for the release notes                                                 |
+| `tools/build-font.js`           | `node tools/build-font.js [--check]`              | Write `src/font.h`, `src/font_stand_in.h` and the SDK's cartridge fonts from the BDF files in `src/fonts`, or check them |
+| `tools/build-logo.js`           | `node tools/build-logo.js`                        | Write the logo's pictures in `docs/` from `packages/sdk/lib/logo.js`                                                     |
+| `tools/embed-page.js`           | (a module)                                        | The `/__embed` preview page the two WASM dev servers share                                                               |
 
 ### VS Code tasks
 

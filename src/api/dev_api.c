@@ -12,6 +12,7 @@
 #include "../graphics.h"
 #include "../host.h"
 #include "../map_json.h"
+#include "../utf8.h"
 #include "api_common.h"
 
 #if DEV_BUILD
@@ -334,6 +335,55 @@ static JSValue prv_font_letters(JSContext *ctx, const dtr_cart_font_t *font, int
         JS_SetPropertyStr(ctx, letters, chr, letter);
     }
     return letters;
+}
+
+// dev.standIns(on) — whether text shows those shapes, or the box as a game's does
+static JSValue js_dev_stand_ins(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_graphics_t *gfx   = dtr_api_get_console(ctx)->graphics;
+    bool            shown = argc < 1 || JS_ToBool(ctx, argv[0]) > 0;
+
+    (void)this_val;
+    gfx->stand_in = shown;
+    if (gfx->overlay != NULL) {
+        gfx->overlay->stand_in = shown;
+    }
+    return JS_UNDEFINED;
+}
+
+// dev.standIn(char) — the shape shown for a character that a font lacks, as a font has a letter
+static JSValue js_dev_stand_in(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const char    *text;
+    dtr_stand_in_t shape;
+    int32_t        len;
+    bool           found;
+    JSValue        letter;
+    JSValue        list;
+
+    (void)this_val;
+    if (argc < 1) {
+        return JS_NULL;
+    }
+    text = JS_ToCString(ctx, argv[0]);
+    if (text == NULL) {
+        return JS_EXCEPTION;
+    }
+    found = dtr_gfx_stand_in(dtr_utf8_read(text, &len), &shape);
+    JS_FreeCString(ctx, text);
+    if (!found) {
+        return JS_NULL;
+    }
+    letter = JS_NewObject(ctx);
+    list   = JS_NewArray(ctx);
+    for (int32_t row = 0; row < shape.height; ++row) {
+        uint32_t bits = (uint32_t)shape.rows[row] << (32 - shape.width);
+
+        JS_SetPropertyUint32(ctx, list, (uint32_t)row, JS_NewUint32(ctx, bits));
+    }
+    JS_SetPropertyStr(ctx, letter, "width", JS_NewInt32(ctx, shape.width));
+    JS_SetPropertyStr(ctx, letter, "rows", list);
+    return letter;
 }
 
 // dev.builtInFont(size, family) — one of dithr's own fonts, as a font's file has it, with no name
@@ -2449,6 +2499,8 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("loadFonts", 1, js_dev_load_fonts),
     JS_CFUNC_DEF("setFont", 2, js_dev_set_font),
     JS_CFUNC_DEF("builtInFont", 2, js_dev_built_in_font),
+    JS_CFUNC_DEF("standIn", 1, js_dev_stand_in),
+    JS_CFUNC_DEF("standIns", 1, js_dev_stand_ins),
     JS_CFUNC_DEF("loadMap", 1, js_dev_load_map),
     JS_CFUNC_DEF("removeMap", 1, js_dev_remove_map),
     JS_CFUNC_DEF("saveMap", 3, js_dev_save_map),

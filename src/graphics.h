@@ -309,6 +309,7 @@ struct dtr_graphics {
     dtr_font_family_t font_family; /**< Family of the built-in font; it has font_size */
     dtr_font_size_t   font_size;   /**< Size of the built-in font */
     uint8_t           font_style;  /**< DTR_FONT_STYLE_* of the font; 0 is plain */
+    bool              stand_in; /**< The editor's: its text shows letters past ASCII, not the box */
 
     // The cart's fonts (owned). The one that is set is used in place of the
     // built-in font; the overlay's is one of those of the screen it belongs to
@@ -586,6 +587,26 @@ bool dtr_gfx_font_name_taken(const char *name);
  * \return          Its index in \p wide, or -1 without one
  */
 int32_t dtr_gfx_wide_letter(const dtr_wide_letters_t *wide, uint32_t code);
+
+#if DEV_BUILD
+/**
+ * \brief           The shape the editor shows for a character that a font lacks
+ */
+typedef struct {
+    const uint16_t *rows;   /**< Bit (width - 1) is the leftmost pixel */
+    int32_t         width;  /**< In pixels */
+    int32_t         height; /**< In rows */
+    int32_t         ascent; /**< Rows above the baseline */
+} dtr_stand_in_t;
+
+/**
+ * \brief           Find the shape for a character past ASCII
+ * \param[in]       code: A Unicode code point
+ * \param[out]      shape: Set when there is one
+ * \return          `true` when there is one
+ */
+bool dtr_gfx_stand_in(uint32_t code, dtr_stand_in_t *shape);
+#endif
 
 /**
  * \brief           Copy a font, sharing its letters past ASCII

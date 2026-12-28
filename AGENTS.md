@@ -29,8 +29,8 @@ deferred. Read it before planning work.
 ## Where things are
 
 - `src/`: the engine (`dithr_core` + `main.c`); `src/api/*_api.c`: JS bindings;
-  `src/simd.h`: the SIMD layer; `src/font.h` is written by `node tools/build-font.js`
-  from `src/fonts/*.bdf`.
+  `src/simd.h`: the SIMD layer; `src/font.h` and `src/font_stand_in.h` are
+  written by `node tools/build-font.js` from the BDF files in `src/fonts/`.
 - `tests/test_*.c`: C tests (CTest); `tests/js/` and `tests/editor_ui/`: editor tests;
   `tests/fuzz/`, `tests/perf/`, `tests/wasm-browser/`: opt-in suites.
 - `packages/sdk/`: the `dithrkit` CLI, templates, `types/dithr.d.ts` and `uikit/` (the

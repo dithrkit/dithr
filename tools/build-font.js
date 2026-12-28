@@ -3,11 +3,12 @@
 
 // Write src/font.h, the built-in fonts as C tables, from the BDF files in
 // src/fonts, and the few that the SDK draws a cartridge's text with
-// (packages/sdk/lib/cartridge-font.json). Run it after changing one of them.
+// (packages/sdk/lib/cartridge-font.json). src/font_stand_in.h has the letters
+// past ASCII that the editor's text shows. Run it after changing one of them.
 //
 // Usage: node tools/build-font.js [--check]
 //
-// --check writes nothing, and fails when either file is not what the BDF files
+// --check writes nothing, and fails when one of the files is not what the BDF files
 // give.
 
 const fs = require("node:fs");
@@ -16,6 +17,7 @@ const path = require("node:path");
 const ROOT = path.join(__dirname, "..");
 const FONT_DIR = path.join(ROOT, "src", "fonts");
 const HEADER = path.join(ROOT, "src", "font.h");
+const STAND_IN = path.join(ROOT, "src", "font_stand_in.h");
 const CARTRIDGE = path.join(ROOT, "packages", "sdk", "lib", "cartridge-font.json");
 
 const FIRST = 32;
@@ -114,6 +116,15 @@ const CARTRIDGE_FACES = {
     small: "mavee-md.bdf",
 };
 
+/**
+ * The fonts that the editor's text shows letters past ASCII with, since dithr's own
+ * have none. They come from X11, where they are in the public domain.
+ */
+const STAND_IN_FACES = [{ file: "x11/6x9.bdf", macro: "", what: "Latin, Greek, Cyrillic, signs" }];
+
+/** The first character past ASCII that has a shape: the no-break space. */
+const STAND_IN_FIRST = 0xa0;
+
 /** The whole numbers after a BDF keyword: `count` of them, or an error. */
 function numbers(words, count, where) {
     const found = words.slice(1, count + 1).map(Number);
@@ -126,7 +137,8 @@ function numbers(words, count, where) {
 /**
  * Read a BDF font into its cell and its glyphs.
  *
- * The cell is the font's bounding box: `w` by `h` pixels. `glyphs` maps a
+ * The cell is the font's bounding box: `w` by `h` pixels, with `ascent` rows above
+ * the baseline. `glyphs` maps a
  * character code to { advance, rows }, with one number a row of the cell, whose
  * bit (w - 1) is the leftmost pixel. A glyph may have a smaller box than the
  * font's, as font editors write them, and is put where it goes in the cell.
@@ -182,7 +194,7 @@ function parseBdf(text, name) {
     if (!box) {
         throw new Error(`${name}: no FONTBOUNDINGBOX`);
     }
-    return { w: box.w, h: box.h, glyphs };
+    return { w: box.w, h: box.h, ascent: box.h + box.y, glyphs };
 }
 
 /** The rows of the font's cell for a glyph's own box and bitmap. */
@@ -444,6 +456,73 @@ ${FACES.map((face, i) => faceSource(face, fonts[i])).join("")}#ifdef __cplusplus
 `;
 }
 
+/** The tables of one of STAND_IN_FACES: its characters in order, and the rows of each. */
+function standInSource({ file, macro, what }, font) {
+    const name = `DTR_STAND_IN_${macro}`;
+    const codes = [...font.glyphs.keys()]
+        .filter((code) => code >= STAND_IN_FIRST && code <= 0xffff)
+        .sort((a, b) => a - b);
+    const hex = (value, digits) => `0x${value.toString(16).toUpperCase().padStart(digits, "0")}`;
+
+    let out = `// ${what}: ${file}\n`;
+    out += `#define ${name}W      ${font.w}\n`;
+    out += `#define ${name}H      ${font.h}\n`;
+    out += `#define ${name}ASCENT ${font.ascent}\n`;
+    out += `#define ${name}COUNT  ${codes.length}\n`;
+    out += "\n// clang-format off\n";
+    out += `static const uint16_t ${name}CODES[${name}COUNT] = {\n`;
+    for (let i = 0; i < codes.length; i += 12) {
+        const line = codes.slice(i, i + 12).map((code) => hex(code, 4));
+        out += `    ${line.join(",")},\n`;
+    }
+    out += "};\n\n";
+    out += `static const uint16_t ${name}ROWS[${name}COUNT][${name}H] = {\n`;
+    for (const code of codes) {
+        const cells = font.glyphs.get(code).rows.map((row) => hex(row, Math.ceil(font.w / 4)));
+        out += `    {${cells.join(",")}}, // U+${hex(code, 4).slice(2)}\n`;
+    }
+    return `${out}};\n// clang-format on\n\n`;
+}
+
+/** What src/font_stand_in.h is to hold. */
+function buildStandIn(dir = FONT_DIR) {
+    const faces = STAND_IN_FACES.map((face) =>
+        standInSource(
+            face,
+            parseBdf(fs.readFileSync(path.join(dir, face.file), "utf8"), face.file),
+        ),
+    );
+    return `/**
+ * \\file            font_stand_in.h
+ * \\brief           The letters past ASCII that the editor's text shows
+ *
+ * Written by tools/build-font.js from the BDF files in src/fonts/x11: change those,
+ * not this file. They are fonts of X11, in the public domain.
+ *
+ * dithr's own fonts have ASCII only, and a game gets a box for any other letter.
+ * The editor shows these shapes in place of the box. Only builds with DEV_BUILD
+ * have them. CODES has the characters in order, for a binary search, and ROWS one
+ * row of bits per glyph row: bit (W - 1) is the leftmost pixel. ASCENT rows are
+ * above the baseline.
+ */
+
+#ifndef DTR_FONT_STAND_IN_H_INCLUDED
+#define DTR_FONT_STAND_IN_H_INCLUDED
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif // __cplusplus
+
+${faces.join("")}#ifdef __cplusplus
+}
+#endif // __cplusplus
+
+#endif // DTR_FONT_STAND_IN_H_INCLUDED
+`;
+}
+
 /** Read a font of 95 characters, or 96 with the corgi. */
 function readFont(dir, file) {
     const font = parseBdf(fs.readFileSync(path.join(dir, file), "utf8"), file);
@@ -497,8 +576,10 @@ module.exports = {
     CARTRIDGE,
     FACES,
     HEADER,
+    STAND_IN,
     buildCartridgeFont,
     buildHeader,
+    buildStandIn,
     checkBold,
     checkFixed,
     checkGlyphs,
@@ -513,6 +594,7 @@ if (require.main === module) {
         const check = process.argv.includes("--check");
         for (const [file, source] of [
             [HEADER, buildHeader()],
+            [STAND_IN, buildStandIn()],
             [CARTRIDGE, buildCartridgeFont()],
         ]) {
             if (!check) {
