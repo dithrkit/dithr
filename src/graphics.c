@@ -1753,7 +1753,7 @@ void dtr_gfx_polyfill(dtr_graphics_t *gfx, const int32_t *pts, int32_t count, ui
  *                  each font pixel drawn as \p scale by \p scale pixels
  */
 static void prv_print_custom_char(dtr_graphics_t *gfx,
-                                  uint8_t         chr,
+                                  uint32_t        code,
                                   int32_t         x,
                                   int32_t         y,
                                   uint8_t         col,
@@ -1761,7 +1761,7 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
 {
     dtr_custom_font_t  *font;
     dtr_sprite_sheet_t *sht;
-    int32_t             glyph_idx;
+    int64_t             glyph_idx;
     int64_t             gx;
     int64_t             gy;
     int32_t             clip_l;
@@ -1784,14 +1784,15 @@ static void prv_print_custom_char(dtr_graphics_t *gfx,
         return;
     }
 
-    glyph_idx = (int32_t)chr - (int32_t)font->first;
+    // DTR_UTF8_BAD is past the end of every grid
+    glyph_idx = (int64_t)code - font->first;
     if (glyph_idx < 0 || glyph_idx >= font->count) {
         return;
     }
 
     // In 64 bits: a huge cell must not bring a glyph past the sheet back onto it
-    gx = font->sx + (int64_t)(glyph_idx % font->cols) * font->char_w;
-    gy = font->sy + (int64_t)(glyph_idx / font->cols) * font->char_h;
+    gx = font->sx + ((glyph_idx % font->cols) * font->char_w);
+    gy = font->sy + ((glyph_idx / font->cols) * font->char_h);
 
     prv_get_clip_bounds(gfx, &clip_l, &clip_t, &clip_r, &clip_b);
 
@@ -1961,7 +1962,8 @@ prv_slant_glyph(const prv_face_t *face, const uint16_t *glyph, int32_t pad, uint
 
 /** What measuring text needs of the current font */
 typedef struct prv_metrics {
-    const uint8_t *advance; /**< How far each built-in glyph moves the text, or NULL */
+    const uint8_t *advance; /**< How far each letter moves the text, or NULL */
+    int32_t        count;   /**< How many letters it is for; the box is after them */
     int32_t        step;    /**< How far every character does, when advance is NULL */
     int32_t        line_h;  /**< The line height */
     int32_t        gap;     /**< The pixels of a step that come after the character */
@@ -1973,6 +1975,7 @@ static prv_metrics_t prv_font_metrics(const dtr_graphics_t *gfx)
 
     if (gfx->custom_font.active) {
         met.advance = NULL;
+        met.count   = 0;
         met.gap     = 1;
         // A cart sets the cell size, so it may be huge
         met.step   = prv_add_sat(gfx->custom_font.char_w, met.gap);
@@ -1981,6 +1984,7 @@ static prv_metrics_t prv_font_metrics(const dtr_graphics_t *gfx)
         const dtr_cart_font_t *font = gfx->cart_font;
 
         met.advance = font->advance[(gfx->font_style & DTR_FONT_STYLE_BOLD) != 0 ? 1 : 0];
+        met.count   = DTR_CART_FONT_COUNT;
         met.gap     = font->gap;
         met.step    = 0; // Never used: there is an advance
         met.line_h  = font->height;
@@ -1988,6 +1992,7 @@ static prv_metrics_t prv_font_metrics(const dtr_graphics_t *gfx)
         prv_face_t face = prv_builtin_face(gfx);
 
         met.advance = face.advance;
+        met.count   = DTR_FONT_COUNT;
         met.gap     = face.gap;
         met.step    = face.w + face.gap;
         met.line_h  = face.h;
@@ -1995,13 +2000,13 @@ static prv_metrics_t prv_font_metrics(const dtr_graphics_t *gfx)
     return met;
 }
 
-/** How far a character moves the text. One that the font does not have is a space */
-static inline int32_t prv_char_step(const prv_metrics_t *met, uint8_t chr)
+/** How far a character moves the text */
+static inline int32_t prv_char_step(const prv_metrics_t *met, uint32_t code)
 {
     if (met->advance == NULL) {
         return met->step;
     }
-    return met->advance[(chr < DTR_FONT_FIRST || chr > DTR_FONT_LAST) ? 0 : chr - DTR_FONT_FIRST];
+    return met->advance[dtr_gfx_letter(code, met->count)];
 }
 
 /** What drawing one string's glyphs needs: the clip in screen pixels (inclusive) and more */
@@ -2252,31 +2257,25 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
     txt.pat  = gfx->fill_pattern;
     txt.col  = gfx->draw_pal[col];
 
-    for (ptr = str; *ptr != '\0'; ++ptr) {
-        uint8_t chr;
+    ptr = str;
+    while (*ptr != '\0') {
+        uint32_t code = dtr_gfx_next_char(&ptr);
 
-        chr = (uint8_t)*ptr;
-        if (chr == '\n') {
+        if (code == '\n') {
             x = ox;
             y = prv_add_sat(y, ch);
             continue;
         }
         if (met.advance != NULL) {
-            cw = prv_char_step(&met, chr) * scale;
+            cw = prv_char_step(&met, code) * scale;
         }
 
         if (gfx->custom_font.active) {
-            int32_t glyph_idx;
-
-            glyph_idx = (int32_t)chr - (int32_t)gfx->custom_font.first;
-            if (glyph_idx < 0 || glyph_idx >= gfx->custom_font.count) {
-                x = prv_add_sat(x, cw);
-                continue;
-            }
-            prv_print_custom_char(gfx, chr, x, y, col, scale);
-        } else if (chr >= DTR_FONT_FIRST && chr <= DTR_FONT_LAST) {
+            prv_print_custom_char(gfx, code, x, y, col, scale);
+        } else {
+            int32_t         letter = dtr_gfx_letter(code, DTR_FONT_COUNT);
             int32_t         cell_w = face.w;
-            const uint16_t *glyph  = &face.rows[(ptrdiff_t)(chr - DTR_FONT_FIRST) * face.h];
+            const uint16_t *glyph  = &face.rows[(ptrdiff_t)letter * face.h];
             int32_t         scr_x0 = prv_screen_x(gfx, x);
             int32_t         scr_y0 = prv_screen_y(gfx, y);
 
@@ -2288,7 +2287,8 @@ int32_t dtr_gfx_print_scaled(dtr_graphics_t *gfx,
                 continue;
             }
 
-            if (italic && chr != DTR_FONT_CORGI) {
+            // Not the corgi, nor the box
+            if (italic && letter < DTR_FONT_CORGI - DTR_FONT_FIRST) {
                 prv_slant_glyph(&face, glyph, pad, slanted);
                 glyph = slanted;
                 cell_w += 2 * pad;
@@ -2326,8 +2326,11 @@ int32_t dtr_gfx_text_width(dtr_graphics_t *gfx, const char *str)
     line_w = 0;
     max_w  = 0;
 
-    for (ptr = str; *ptr != '\0'; ++ptr) {
-        if ((uint8_t)*ptr == '\n') {
+    ptr = str;
+    while (*ptr != '\0') {
+        uint32_t code = dtr_gfx_next_char(&ptr);
+
+        if (code == '\n') {
             if (line_w > 0) {
                 line_w -= met.gap;
             }
@@ -2337,7 +2340,7 @@ int32_t dtr_gfx_text_width(dtr_graphics_t *gfx, const char *str)
             line_w = 0;
             continue;
         }
-        line_w = prv_add_sat(line_w, prv_char_step(&met, (uint8_t)*ptr));
+        line_w = prv_add_sat(line_w, prv_char_step(&met, code));
     }
     if (line_w > 0) {
         line_w -= met.gap;
@@ -2376,8 +2379,7 @@ static int32_t prv_word_width(const prv_metrics_t *met, const char *src)
     const char *ptr = src;
 
     while (*ptr != '\0' && *ptr != ' ' && *ptr != '\t' && *ptr != '\n') {
-        w = prv_add_sat(w, prv_char_step(met, (uint8_t)*ptr));
-        ++ptr;
+        w = prv_add_sat(w, prv_char_step(met, dtr_gfx_next_char(&ptr)));
     }
     if (w > 0) {
         w -= met->gap; // no trailing inter-char gap
@@ -2401,20 +2403,20 @@ static int32_t prv_print_wrapped_impl(dtr_graphics_t *gfx,
     int32_t       x;
     int32_t       y;
     const char   *ptr;
-    char          glyph_buf[2];
+    char          glyph_buf[DTR_UTF8_MAX_LEN + 1];
 
     if (max_w < 1) {
         max_w = 1;
     }
 
-    met          = prv_font_metrics(gfx);
-    x            = ox;
-    y            = oy;
-    glyph_buf[1] = '\0';
+    met = prv_font_metrics(gfx);
+    x   = ox;
+    y   = oy;
 
     for (ptr = str; *ptr != '\0';) {
-        uint8_t c    = (uint8_t)*ptr;
-        int32_t step = prv_char_step(&met, c);
+        const char *next = ptr;
+        uint32_t    c    = dtr_gfx_next_char(&next);
+        int32_t     step = prv_char_step(&met, c);
 
         // Hard newline
         if (c == '\n') {
@@ -2457,11 +2459,14 @@ static int32_t prv_print_wrapped_impl(dtr_graphics_t *gfx,
         }
 
         if (draw) {
-            glyph_buf[0] = (char)c;
+            size_t len = (size_t)(next - ptr);
+
+            memcpy(glyph_buf, ptr, len);
+            glyph_buf[len] = '\0';
             dtr_gfx_print(gfx, glyph_buf, x, y, col);
         }
-        x = prv_add_sat(x, step);
-        ++ptr;
+        x   = prv_add_sat(x, step);
+        ptr = next;
     }
 
     return (int32_t)prv_clamp64((int64_t)y - oy + met.line_h, INT32_MIN, INT32_MAX);
@@ -2487,7 +2492,7 @@ void dtr_gfx_font(dtr_graphics_t *gfx,
                   int32_t         sy,
                   int32_t         char_w,
                   int32_t         char_h,
-                  char            first,
+                  int32_t         first,
                   int32_t         count)
 {
     dtr_custom_font_t *font;
@@ -2557,15 +2562,17 @@ bool dtr_gfx_font_copy(dtr_font_family_t family, dtr_font_size_t size, dtr_cart_
         const uint16_t *rows    = weight == 0 ? face.rows : face.bold;
         const uint8_t  *advance = weight == 0 ? face.advance : face.bold_advance;
 
-        for (int32_t idx = 0; idx < DTR_CART_FONT_COUNT; ++idx) {
+        for (int32_t idx = 0; idx <= DTR_CART_FONT_COUNT; ++idx) {
+            // The box is after the last letter, and here after the corgi
+            int32_t src = idx < DTR_CART_FONT_COUNT ? idx : DTR_FONT_COUNT;
+
             font->advance[weight][idx] =
-                advance != NULL ? advance[idx] : (uint8_t)(face.w + face.gap);
+                advance != NULL ? advance[src] : (uint8_t)(face.w + face.gap);
             for (int32_t row = 0; row < face.h; ++row) {
-                font->rows[weight][idx][row] = (uint32_t)rows[(idx * face.h) + row]
+                font->rows[weight][idx][row] = (uint32_t)rows[(src * face.h) + row]
                                                << (32 - face.w);
             }
         }
-        font->advance[weight][DTR_CART_FONT_COUNT] = font->advance[weight][0];
     }
     return true;
 }
@@ -2641,9 +2648,9 @@ bool dtr_gfx_font_style_from_name(const char *name, uint8_t *style)
     return false;
 }
 
-// A character that a cart's font does not cover has the advance past the last letter's
+// A cart's font has the characters of the built-in ones, but for the corgi after them
 _Static_assert(DTR_CART_FONT_FIRST == DTR_FONT_FIRST && DTR_CART_FONT_COUNT + 1 == DTR_FONT_COUNT,
-               "prv_char_step reads the advances of both by the same index");
+               "dtr_gfx_letter and dtr_gfx_font_copy find the letters of both by the same index");
 
 // ------------------------------------------------------------------
 // Sprites

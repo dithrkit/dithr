@@ -192,7 +192,7 @@ interface DithrGfx {
      * `scale` is a whole number from 1 to 16, default 1: each font pixel is
      * drawn as `scale` by `scale` pixels, and the letters and lines are
      * spaced that much further apart. Throws a RangeError for any other
-     * scale.
+     * scale. A character that the font does not have is a box with an X in it.
      */
     print(text: string | number, x?: number, y?: number, col?: number, scale?: number): void;
     /** Width of the text in pixels at scale 1 (widest line); times the scale at a scale. */
@@ -224,8 +224,10 @@ interface DithrGfx {
     font(name: string, style?: DithrFontStyle): void;
     /**
      * Use a custom monospaced font drawn on the sprite sheet, in place of the
-     * built-in one until `font(size)` or `font()`. With no arguments, go back
-     * to the built-in font at xs.
+     * built-in one until `font(size)` or `font()`. `first` is the code point of
+     * the first character of the grid, 32 (the space) unless given: 0x410 starts
+     * one of Russian letters. With no arguments, go back to the built-in font
+     * at xs.
      */
     font(
         sx?: number,

@@ -132,6 +132,7 @@ dtr_add_test(test_ui test_ui.c LINK_LIB dithr_core_test)
 dtr_add_test(test_ui_flex test_ui_flex.c LINK_LIB dithr_core_test)
 dtr_add_test(test_ui_pointer test_ui_pointer.c LINK_LIB dithr_core_test)
 dtr_add_test(test_ui_text test_ui_text.c LINK_LIB dithr_core_test)
+dtr_add_test(test_utf8 test_utf8.c LINK_LIB dithr_core_test)
 
 # --- Map tests ---
 dtr_add_test(test_map test_map.c)

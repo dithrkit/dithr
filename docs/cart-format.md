@@ -504,7 +504,8 @@ out for a map with no rooms. A wrong size is ignored with a log message.
 - **A letter** has a `width` from 1 to 32, and `rows`: one hex number for each row,
   from the top, with two digits for every 8 pixels. The first bit is the leftmost
   pixel, so `90` is `#..#`. They are the rows of a BDF file.
-- **The characters** are the 95 printable ASCII ones. Any other is ignored.
+- **The characters** are the 95 printable ASCII ones. A letter for any other is ignored,
+  and text shows the box for it.
 - **A missing letter** shows as a box with an X in it. A small letter uses its
   capital first. A missing space is empty, a third as wide as the font is high.
 - A file that breaks a rule is skipped, with a log message that says which. So is
