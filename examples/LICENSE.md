@@ -28,7 +28,7 @@ The `sfx.json` and `music.json` of Gravebell, Lamplighter and Cinderdeep, Lampli
 Ritekeeper's `fonts/note.json` and `fonts/page.json` are not in the table: they are under the MIT License.
 
 The pictures that this repository shows of the art in the table, those in `docs/ritekeeper/`,
-`docs/gravebell/art/`, `docs/keybreaker/`, `docs/lamplighter/`, `docs/cinderdeep/redraw/` and
+`docs/gravebell/art/`, `docs/keybreaker/`, `docs/knavefall/`, `docs/lamplighter/`, `docs/cinderdeep/redraw/` and
 `docs/web-install/`, those of Lamplighter in `docs/editor/`, and `docs/cartridge-label.png`, are under the same license as the art.
 
 You may share and change the files in the table if you give credit, link to the license and say
