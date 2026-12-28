@@ -491,6 +491,8 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
             result = JS_NewInt32(ctx, CONSOLE_MAX_FONTS);
         } else if (SDL_strcmp(key, "maxFontSize") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_MAX_FONT_SIZE);
+        } else if (SDL_strcmp(key, "maxFontLetters") == 0) { // NOLINT(bugprone-branch-clone)
+            result = JS_NewInt32(ctx, CONSOLE_MAX_FONT_LETTERS);
         } else if (SDL_strcmp(key, "maxChannels") == 0) {
             result = JS_NewInt32(ctx, DTR_SYNTH_CHANNELS);
         } else if (usage >= 0 && usage != DTR_USAGE_HEAP) {

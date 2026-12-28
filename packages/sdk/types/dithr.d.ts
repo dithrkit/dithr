@@ -1424,7 +1424,7 @@ type DithrFontStyle = "regular" | "bold" | "italic" | "bold italic";
 // prettier-ignore
 type DithrLimit =
     | "fbWidth" | "fbHeight" | "paletteSize" | "maxSprites" | "maxMaps" | "maxMapSize"
-    | "maxMapLayers" | "maxMapObjects" | "maxFonts" | "maxFontSize" | "maxChannels"
+    | "maxMapLayers" | "maxMapObjects" | "maxFonts" | "maxFontSize" | "maxFontLetters" | "maxChannels"
     | "maxDrawCmds" | "maxTweens" | "maxParticles" | "maxSaveKeys" | "maxSaveValue"
     | "jsHeapMB" | "jsStackKB";
 

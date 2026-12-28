@@ -333,7 +333,13 @@ static void prv_save_font(const char *path, const char *name, int height, const 
     char json[256];
 
     SDL_snprintf(
-        json, sizeof(json), "{\"name\":\"%s\",\"height\":%d,\"letters\":{}%s}", name, height, more);
+        json,
+        sizeof(json),
+        "{\"name\":\"%s\",\"height\":%d,\"width\":%d,\"letters\":{\"\\u00e9\":{\"rows\":\"\"}}%s}",
+        name,
+        height,
+        height,
+        more);
     DTR_ASSERT(SDL_SaveFile(path, json, SDL_strlen(json)));
 }
 
@@ -2953,14 +2959,14 @@ static void test_console_refuses_cart_files(void)
     tzip_entry_t ents[2];
 
     // A newer format than this player runs
-    DTR_ASSERT_EQ_INT(CONSOLE_CART_FORMAT, 3);
-    ents[0] = tzip_text("cart.json", "{\"cartFormat\":4,\"code\":\"main.js\"}");
+    DTR_ASSERT_EQ_INT(CONSOLE_CART_FORMAT, 4);
+    ents[0] = tzip_text("cart.json", "{\"cartFormat\":5,\"code\":\"main.js\"}");
     ents[1] = tzip_text("main.js", "globalThis.x = 1;");
     DTR_ASSERT(prv_save_cart_file(ents, 2));
     DTR_ASSERT_NULL(dtr_console_create(TEST_CART_FILE));
     // ...while the formats it knows run
     {
-        const char *known[] = {"{\"cartFormat\":3,\"code\":\"main.js\"}",
+        const char *known[] = {"{\"cartFormat\":4,\"code\":\"main.js\"}",
                                "{\"cartFormat\":2,\"code\":\"main.js\"}",
                                "{\"cartFormat\":1,\"code\":\"main.js\"}",
                                "{\"cartFormat\":0,\"code\":\"main.js\"}"};
@@ -3017,14 +3023,14 @@ static void test_console_refuses_cart_files(void)
         dtr_console_destroy(con);
 
         // A project of a newer format plays nowhere and opens in no editor
-        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":4}");
+        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":5}");
         DTR_ASSERT_NULL(dtr_console_open("test_console_folder.json", &options));
         DTR_ASSERT_NULL(dtr_console_create("test_console_folder.json"));
         // ...and one of the current format does both
-        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":3}");
+        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":4}");
         con = dtr_console_open("test_console_folder.json", &options);
         DTR_ASSERT_NOT_NULL(con);
-        DTR_ASSERT_EQ_INT(con->cart->cart_format, 3);
+        DTR_ASSERT_EQ_INT(con->cart->cart_format, 4);
         dtr_console_destroy(con);
 
         // "sealed": false is an open cart

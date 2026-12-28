@@ -36,6 +36,54 @@ const dtr_cart_font_t *dtr_gfx_find_font(const dtr_graphics_t *gfx, const char *
     return name != NULL ? prv_find_font(gfx->fonts, gfx->font_count, name) : NULL;
 }
 
+void dtr_gfx_font_free(dtr_cart_font_t *font)
+{
+    if (font->wide != NULL && --font->wide->refs == 0) {
+        DTR_FREE(font->wide);
+    }
+    font->wide = NULL;
+}
+
+void dtr_gfx_font_share(dtr_cart_font_t *dst, const dtr_cart_font_t *src)
+{
+    // First, in case both have the same letters
+    if (src->wide != NULL) {
+        ++src->wide->refs;
+    }
+    dtr_gfx_font_free(dst);
+    *dst = *src;
+}
+
+void dtr_gfx_free_fonts(dtr_graphics_t *gfx)
+{
+    for (int32_t idx = 0; idx < gfx->font_count; ++idx) {
+        dtr_gfx_font_free(&gfx->fonts[idx]);
+    }
+    DTR_FREE(gfx->fonts);
+    gfx->fonts      = NULL;
+    gfx->font_count = 0;
+}
+
+int32_t dtr_gfx_wide_letter(const dtr_wide_letters_t *wide, uint32_t code)
+{
+    int32_t low  = 0;
+    int32_t high = wide->count - 1;
+
+    while (low <= high) {
+        int32_t mid = (low + high) / 2;
+
+        if (wide->codes[mid] == code) {
+            return mid;
+        }
+        if (wide->codes[mid] < code) {
+            low = mid + 1;
+        } else {
+            high = mid - 1;
+        }
+    }
+    return -1;
+}
+
 static bool prv_font_has_style(const dtr_cart_font_t *font, uint8_t style)
 {
     return ((style & DTR_FONT_STYLE_BOLD) == 0 || font->has_bold) &&
@@ -82,15 +130,17 @@ bool dtr_gfx_set_fonts(dtr_graphics_t *gfx, const dtr_cart_font_t *fonts, int32_
         count = 0;
     }
     if (count > 0) {
-        copy = DTR_MALLOC((size_t)count * sizeof(*copy));
+        copy = DTR_CALLOC((size_t)count, sizeof(*copy));
         if (copy == NULL) {
             return false;
         }
-        memcpy(copy, fonts, (size_t)count * sizeof(*copy));
+        for (int32_t idx = 0; idx < count; ++idx) {
+            dtr_gfx_font_share(&copy[idx], &fonts[idx]);
+        }
     }
     prv_keep_font(gfx, copy, count);
     prv_keep_font(gfx->overlay, copy, count);
-    DTR_FREE(gfx->fonts);
+    dtr_gfx_free_fonts(gfx);
     gfx->fonts      = copy;
     gfx->font_count = count;
     return true;
@@ -207,21 +257,29 @@ int32_t dtr_gfx_print_cart_font(dtr_graphics_t *gfx,
     int64_t                pen_y  = y;
 
     while (*str != '\0') {
-        uint32_t code = dtr_gfx_next_char(&str);
-        int32_t  idx;
-        int32_t  step;
+        uint32_t        code = dtr_gfx_next_char(&str);
+        const uint32_t *glyph;
+        int32_t         idx;
+        int32_t         step;
 
         if (code == '\n') {
             pen_x = x;
             pen_y += (int64_t)font->height * scale;
             continue;
         }
-        idx  = dtr_gfx_letter(code, DTR_CART_FONT_COUNT);
-        step = font->advance[weight][idx] * scale;
+        idx = code >= 0x80 && font->wide != NULL ? dtr_gfx_wide_letter(font->wide, code) : -1;
+        if (idx >= 0) {
+            idx   = (idx * font->wide->weights) + weight;
+            step  = font->wide->advance[idx] * scale;
+            glyph = &font->wide->rows[(ptrdiff_t)idx * font->height];
+        } else {
+            idx   = dtr_gfx_letter(code, DTR_CART_FONT_COUNT);
+            step  = font->advance[weight][idx] * scale;
+            glyph = font->rows[weight][idx];
+        }
         {
-            const uint32_t *glyph = font->rows[weight][idx];
-            int64_t         scr_x = pen_x - gfx->camera_x;
-            int64_t         scr_y = pen_y - gfx->camera_y;
+            int64_t scr_x = pen_x - gfx->camera_x;
+            int64_t scr_y = pen_y - gfx->camera_y;
 
             // Slanted, a letter reaches a pixel past each of its sides
             if (plain && scr_x > gfx->clip_x && scr_x + step < clip_r && scr_y >= gfx->clip_y &&

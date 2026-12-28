@@ -76,6 +76,9 @@ static inline int32_t dtr_gfx_letter(uint32_t code, int32_t count)
     return code <= 0xA0 ? 0 : count;
 }
 
+/** Free the cart's fonts that a screen has: it has none then */
+void dtr_gfx_free_fonts(dtr_graphics_t *gfx);
+
 /** What a text of bytes in hex, two digits each, holds */
 typedef struct dtr_gfx_hex_shape {
     size_t count; /**< Bytes in all */

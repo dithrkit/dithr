@@ -14,6 +14,34 @@
 #define FB_W 320
 #define FB_H 180
 
+/** Give a font Russian letters, U+0410 to U+044F, that look like the ones from '@' on */
+static void prv_wide_letters(dtr_cart_font_t *font)
+{
+    static dtr_wide_letters_t wide;
+    static uint32_t           codes[64];
+    static uint32_t           rows[64 * DTR_FONT_VAR_MD_H];
+    static uint8_t            advance[64];
+
+    // Never freed: this is one more than the fonts that have them
+    wide.refs    = 1;
+    wide.count   = 64;
+    wide.weights = 1;
+    wide.height  = font->height;
+    wide.codes   = codes;
+    wide.rows    = rows;
+    wide.advance = advance;
+    for (int32_t idx = 0; idx < wide.count; ++idx) {
+        int32_t like = '@' - DTR_CART_FONT_FIRST + (idx % 60);
+
+        codes[idx]   = (uint32_t)(0x410 + idx);
+        advance[idx] = font->advance[0][like];
+        for (int32_t row = 0; row < font->height; ++row) {
+            rows[(idx * font->height) + row] = font->rows[0][like][row];
+        }
+    }
+    font->wide = &wide;
+}
+
 /** Give the cart a font with the letters of mavee at md, and set it */
 static void prv_use_cart_font(dtr_graphics_t *gfx)
 {
@@ -32,6 +60,7 @@ static void prv_use_cart_font(dtr_graphics_t *gfx)
                                       << (32 - DTR_FONT_VAR_MD_W);
         }
     }
+    prv_wide_letters(font);
     (void)dtr_gfx_set_fonts(gfx, font, 1);
     (void)dtr_gfx_cart_font(gfx, dtr_gfx_find_font(gfx, "perf"), 0);
     free(font);
@@ -80,6 +109,17 @@ int main(void)
     prv_use_cart_font(gfx);
     DTR_BENCH("print 30 chars md, a cart's font", 20000, 100, {
         dtr_gfx_print(gfx, "The quick brown fox jumps over", 4, 80, 7);
+    });
+    // 30 Russian letters, of two bytes each
+    DTR_BENCH("print 30 chars md, a cart's font, past ASCII", 20000, 100, {
+        dtr_gfx_print(
+            gfx,
+            "\xD0\x90\xD0\x91\xD0\x92\xD0\x93\xD0\x94\xD0\x95\xD0\x96\xD0\x97\xD0\x98\xD0\x99"
+            "\xD0\x9A\xD0\x9B\xD0\x9C\xD0\x9D\xD0\x9E\xD0\x9F\xD0\xA0\xD0\xA1\xD0\xA2\xD0\xA3"
+            "\xD0\xA4\xD0\xA5\xD0\xA6\xD0\xA7\xD0\xA8\xD0\xA9\xD0\xAA\xD0\xAB\xD0\xAC\xD0\xAD",
+            4,
+            80,
+            7);
     });
     dtr_gfx_font_reset(gfx);
 

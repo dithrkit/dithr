@@ -7,8 +7,18 @@
 
 import { fitName } from './fit_name.js';
 
-/** The characters a font has: the printable ones of ASCII, from the space on. */
+/** The characters every font has, and the tab shows: the printable ones of ASCII, from the space on. */
 export const CHARS = Array.from({ length: 95 }, (_, at) => String.fromCharCode(32 + at));
+
+/**
+ * Whether a key of a file's letters is one character past ASCII. The engine draws those too, so
+ * they change with the font, though the tab has no place for them yet.
+ */
+function isWide(char: string): boolean {
+    const code = char.codePointAt(0) ?? 0;
+    // Half of a surrogate pair is no character
+    return [...char].length === 1 && code >= 0xa0 && (code < 0xd800 || code > 0xdfff);
+}
 
 /** The engine's limits: a letter's width and a font's height, and the pixels after a letter. */
 export const SIZE_MAX = 32;
@@ -44,7 +54,7 @@ export interface Font {
     readonly italic: { readonly right: number; readonly left: number } | null;
     readonly letters: Letters;
     readonly bold: Letters | null;
-    /** What else its file has, kept as it is: its other fields, and characters the engine has none of. */
+    /** What else its file has, kept as it is: its other fields, and letters the engine leaves out. */
     readonly rest: {
         readonly fields: Readonly<Record<string, unknown>>;
         readonly letters: readonly (readonly [string, unknown])[];
@@ -175,7 +185,7 @@ function readLetter(value: unknown, height: number, mono: number, what: string):
     return { width, rows };
 }
 
-/** The letters of a file's `letters` or `bold`, and the characters the engine has none of. */
+/** The letters of a file's `letters` or `bold`, and what is there that the engine leaves out. */
 function readLetters(
     value: unknown,
     field: string,
@@ -189,9 +199,27 @@ function readLetters(
     for (const [char, entry] of Object.entries(value)) {
         const what = field === 'bold' ? `The bold ${char}` : `The letter ${char}`;
         if (CHARS.includes(char)) known.set(char, readLetter(entry, height, mono, what));
-        else rest.push([char, entry]);
+        else if (!readWide(known, char, entry, height, mono)) rest.push([char, entry]);
     }
     return { known, rest };
+}
+
+/** Read a letter past ASCII; false for one with a mistake, which doesn't stop the font. */
+function readWide(
+    known: Map<string, Letter>,
+    char: string,
+    entry: unknown,
+    height: number,
+    mono: number,
+): boolean {
+    if (!isWide(char)) return false;
+    try {
+        known.set(char, readLetter(entry, height, mono, `The letter ${char}`));
+        return true;
+    } catch (err) {
+        if (err instanceof Wrong) return false;
+        throw err;
+    }
 }
 
 /** The guides of a file's, or where they start out. The engine has no use for them. */
@@ -291,13 +319,17 @@ function rowsText({ width, rows }: Letter): string {
     return rows.map((row) => row.toString(16).padStart(8, '0').slice(0, digits)).join(' ');
 }
 
-/** The lines of a file for the letters of a weight: one for each, in the order of the characters. */
+/** The lines of a file for the letters of a weight: one for each, in the order of the code points. */
 function lettersText(letters: Letters, rest: Font['rest']['letters']): string {
-    const lines = CHARS.filter((char) => letters.has(char)).map((char) => {
+    const wide = [...letters.keys()].filter(isWide);
+    wide.sort((one, two) => one.codePointAt(0)! - two.codePointAt(0)!);
+    const lines = [...CHARS.filter((char) => letters.has(char)), ...wide].map((char) => {
         const letter = letters.get(char)!;
         return `${JSON.stringify(char)}: { "width": ${letter.width}, "rows": "${rowsText(letter)}" }`;
     });
     for (const [char, entry] of rest) {
+        // One with a mistake, drawn since: of two, the engine would load the last
+        if (letters.has(char)) continue;
         lines.push(`${JSON.stringify(char)}: ${JSON.stringify(entry)}`);
     }
     if (lines.length === 0) return '{}';

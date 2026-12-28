@@ -2307,12 +2307,24 @@ static bool prv_font_name_used(const dtr_cart_font_t *fonts, int32_t count)
     return false;
 }
 
+/** Free a list of fonts, those that were never filled in too */
+static void prv_free_fonts(dtr_cart_font_t *fonts, int32_t count)
+{
+    if (fonts == NULL) {
+        return;
+    }
+    for (int32_t idx = 0; idx < count; ++idx) {
+        dtr_gfx_font_free(&fonts[idx]);
+    }
+    DTR_FREE(fonts);
+}
+
 /** Take over the font that a file gave before, now that it cannot be loaded; false without one */
 static bool prv_keep_old_font(const dtr_graphics_t *gfx, const char *path, dtr_cart_font_t *font)
 {
     for (int32_t idx = 0; idx < gfx->font_count; ++idx) {
         if (SDL_strcmp(gfx->fonts[idx].file, path) == 0) {
-            *font = gfx->fonts[idx];
+            dtr_gfx_font_share(font, &gfx->fonts[idx]);
             return true;
         }
     }
@@ -2367,12 +2379,15 @@ static void prv_load_fonts(dtr_console_t *con, bool *loaded)
         if (valid || (prv_keep_old_font(con->graphics, path, &fonts[count]) &&
                       !prv_font_name_used(fonts, count))) {
             ++count;
+        } else {
+            // The next file is read into the same place
+            dtr_gfx_font_free(&fonts[count]);
         }
     }
     if (!dtr_gfx_set_fonts(con->graphics, fonts, count)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Out of memory loading the fonts");
     }
-    DTR_FREE(fonts);
+    prv_free_fonts(fonts, cart->font_count);
 }
 
 static bool prv_load_cart_assets(dtr_console_t *con)
@@ -2527,7 +2542,7 @@ bool dtr_console_set_font(dtr_console_t *con, const char *path, const char *json
         ++count;
     }
     set = set && !taken && dtr_gfx_set_fonts(con->graphics, fonts, count);
-    DTR_FREE(fonts);
+    prv_free_fonts(fonts, cart->font_count);
     return set;
 }
 

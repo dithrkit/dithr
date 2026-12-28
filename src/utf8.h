@@ -65,6 +65,34 @@ static inline uint32_t dtr_utf8_read(const char *str, int32_t *len)
     return code;
 }
 
+/**
+ * \brief           Write a character
+ * \param[out]      out: Its bytes, with a NUL after them
+ * \param[in]       code: Its code point, up to 0x10FFFF
+ */
+static inline void dtr_utf8_write(char out[DTR_UTF8_MAX_LEN + 1], uint32_t code)
+{
+    int32_t len = 0;
+
+    if (code < 0x80) {
+        out[len++] = (char)code;
+    } else {
+        if (code < 0x800) {
+            out[len++] = (char)(0xC0 | (code >> 6));
+        } else {
+            if (code < 0x10000) {
+                out[len++] = (char)(0xE0 | (code >> 12));
+            } else {
+                out[len++] = (char)(0xF0 | (code >> 18));
+                out[len++] = (char)(0x80 | ((code >> 12) & 0x3F));
+            }
+            out[len++] = (char)(0x80 | ((code >> 6) & 0x3F));
+        }
+        out[len++] = (char)(0x80 | (code & 0x3F));
+    }
+    out[len] = '\0';
+}
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus
