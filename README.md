@@ -264,6 +264,7 @@ The `examples/` directory contains playable demo carts. Each link plays one in y
 | [`gravebell`](https://dithrkit.com/dithr/gravebell/)     | Top-down adventure on a map of rooms, each a screen   |
 | [`ritekeeper`](https://dithrkit.com/dithr/ritekeeper/)   | Survivors-like: hold a seal for ten minutes           |
 | [`keybreaker`](https://dithrkit.com/dithr/keybreaker/)   | Space shooter that teaches touch typing               |
+| [`knavefall`](https://dithrkit.com/dithr/knavefall/)     | Solo card game: a dungeon in a deck of cards          |
 | [`spritemark`](https://dithrkit.com/dithr/spritemark/)   | Bunnymark-style sprite benchmark (SOA data layout)    |
 | [`synth_demo`](https://dithrkit.com/dithr/synth-demo/)   | Procedural sound synthesis with the synth API         |
 | [`touch_demo`](https://dithrkit.com/dithr/touch-demo/)   | Multi-touch input — finger trails and taps            |

@@ -67,7 +67,8 @@ jobs:
                         && npm ci --ignore-scripts \
                         && npm audit --audit-level=high \
                         && npm run lint \
-                        && npm run typecheck) || failed=1
+                        && npm run typecheck \
+                        && npm test --if-present) || failed=1
                       echo "::endgroup::"
                     fi
                   done

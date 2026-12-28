@@ -1,0 +1,44 @@
+{
+  "title": "Knavefall",
+  "author": "dithr",
+  "version": "0.1.0",
+  "description": "A dungeon in a deck of cards. Take three from each room, leave one, and get out alive.",
+  "label": "cover.png",
+  "display": {
+    "palette": "palette.hex",
+    "width": 480,
+    "height": 270,
+    "windowWidth": 960,
+    "windowHeight": 540,
+    "scaleMode": "expand"
+  },
+  "timing": {
+    "fps": 60
+  },
+  "sprites": {
+    "sheet": "sprites.hex",
+    "tileW": 8,
+    "tileH": 8
+  },
+  "web": {
+    "icon": "icon.png"
+  },
+  "input": {
+    "mappings": {
+      "left": ["KEY_LEFT", "PAD_LEFT"],
+      "right": ["KEY_RIGHT", "PAD_RIGHT"],
+      "other": ["KEY_UP", "KEY_DOWN", "PAD_UP", "PAD_DOWN"],
+      "take": ["KEY_Z", "KEY_ENTER", "KEY_SPACE", "PAD_A"],
+      "avoid": ["KEY_A", "PAD_X"],
+      "undo": ["KEY_U", "KEY_BACKSPACE", "PAD_Y"],
+      "menu": ["KEY_ESCAPE", "KEY_P", "PAD_START"]
+    }
+  },
+  "audio": {
+    "enabled": true,
+    "sfx": "sfx.json",
+    "music": "music.json"
+  },
+  "code": "dist/main.js",
+  "cartFormat": 4
+}
