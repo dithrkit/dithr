@@ -12,8 +12,11 @@ open one. Update everyone who works on the project with
 
 - **Letters past ASCII in a cart's fonts**, so a game can print French, Russian or Japanese. Each is
   one more line in the font's file, such as `"é": { "width": 4, "rows": "20 40 00 60 90 f0 80 70 00" }`, up to
-  4096 in a font. A small letter that is missing uses its capital, as in ASCII. The FONT tab keeps
-  these letters, but does not show them yet. `sys.limit("maxFontLetters")` gives the most there can be.
+  4096 in a font. A small letter that is missing uses its capital, as in ASCII. `sys.limit("maxFontLetters")` gives the most there can be.
+- **The FONT tab draws them.** `+ ADD…` in LETTERS takes any text and adds the letters in it that the font
+  does not have, or those of an alphabet: Western or Eastern Europe, Greek, Cyrillic or kana. They are gray
+  until they are drawn. `é` can start from the font's own `e`, which shows faintly under it. Letters still to
+  draw are in the font's file as `"more": "âçî"`, which the engine ignores.
 - **`sys.locales()`** gives the languages the player's system or browser is set to, the preferred one
   first, as in `["fr-CA", "en-US"]`.
 - **The editor shows letters past ASCII.** Most accented letters, Greek and Cyrillic are readable in the

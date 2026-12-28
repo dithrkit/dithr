@@ -36,6 +36,7 @@ import { canFit, clampCam } from './map_view.js';
 import { musNames } from './music_data.js';
 import { sfxNames, sfxNumber } from './sfx_data.js';
 import { showTab } from './shell.js';
+import { charText } from './stand_in.js';
 import { st } from './state.js';
 import * as kit from '../../sdk/uikit/index.js';
 
@@ -347,7 +348,7 @@ function markLine(mark: Mark): { label: string; key: string } {
             const font = fontList().find((entry) => entry.path === mark.path)?.font;
             return {
                 label: tab + (font?.name ?? mark.path),
-                key: mark.path ? `letter ${mark.char}` : '',
+                key: mark.path ? `letter ${charText(mark.char)}` : '',
             };
         }
         case TAB_SPRITES:

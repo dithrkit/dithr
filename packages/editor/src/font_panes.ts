@@ -7,7 +7,7 @@
 import { TAB_FONT, UI_FONT } from './config.js';
 import { chosenEntry, chosenFont, fontList, fontsMax, nameWrong } from './font_data.js';
 import type { FontEntry } from './font_data.js';
-import { GRID_COLS, letterGrid } from './font_layout.js';
+import { GRID_COLS, GRID_ROWS, hasFoot, letterGrid } from './font_layout.js';
 import { drawLetter } from './font_view.js';
 import {
     BOLD,
@@ -18,10 +18,15 @@ import {
     REGULAR,
     SIZE_MAX,
     STYLES,
+    capitalOf,
+    isWide,
     lettersOf,
+    pastAscii,
+    plainOf,
 } from './fonts.js';
 import type { Font, Style } from './fonts.js';
 import { MOD_NAME } from './helpers.js';
+import { charText, codeName, isReadable, standInOf } from './stand_in.js';
 import { columnPane, foldW } from './fold_pane.js';
 import type { Column } from './fold_pane.js';
 import { paneRow, titleRight } from './pane_layout.js';
@@ -225,10 +230,51 @@ export function drawFontPane(rect: DithrRect, font: Font, disabled: boolean): Fo
 /** What a press on LETTERS asks for. */
 export interface LettersAsk {
     choose?: string;
-    picked?: 'go' | 'fit' | 'up' | 'down';
+    picked?: 'go' | 'add' | 'remove' | 'fit' | 'up' | 'down';
 }
 
-/** Draw LETTERS: every character a font has, those that are not drawn in grey. */
+/** What gridChars gave for each font. */
+const gridOf = new WeakMap<Font, readonly (string | undefined)[]>();
+
+/** The characters of LETTERS by their places: those past ASCII begin a row of their own. */
+export function gridChars(font: Font): readonly (string | undefined)[] {
+    let chars = gridOf.get(font);
+    if (!chars) {
+        const left = new Array<undefined>(GRID_COLS * GRID_ROWS - CHARS.length).fill(undefined);
+        chars = [...CHARS, ...left, ...pastAscii(font)];
+        gridOf.set(font, chars);
+    }
+    return chars;
+}
+
+/** The scroll of LETTERS, and the letter that it was last brought to. */
+const GRID_SCROLL = 'fontGrid:scroll';
+let broughtTo = '';
+
+/**
+ * Draw which character a place is for, while its letter is not drawn: the shape that the editor's
+ * text has for it, or its code.
+ */
+export function drawStandIn(cell: DithrRect, char: string, col: number): void {
+    if (!isWide(char)) {
+        kit.label(cell, char === ' ' ? 'sp' : char, { align: 'center', cut: false, col });
+        return;
+    }
+    const shape = standInOf(char);
+    if (shape) {
+        const x = cell.x + ((cell.w - shape.width + 1) >> 1);
+        const y = cell.y + ((cell.h - shape.rows.length) >> 1);
+        drawLetter(shape, shape.width, x, y, 1, col, cell);
+        return;
+    }
+    const code = char.codePointAt(0)!.toString(16).toUpperCase();
+    gfx.font('xs');
+    const x = cell.x + ((cell.w - gfx.textWidth(code)) >> 1);
+    gfx.print(code, x, cell.y + (cell.h >> 1) - 3, col);
+    gfx.font(UI_FONT);
+}
+
+/** Draw LETTERS: every character a font has or is to have, those that are not drawn in grey. */
 export function drawLettersPane(
     rect: DithrRect,
     font: Font,
@@ -238,36 +284,74 @@ export function drawLettersPane(
     const ask: LettersAsk = {};
     const letters = lettersOf(font, style);
     const column: Column = { tab: TAB_FONT, side: 'right' };
+    const chars = gridChars(font);
     const pane = columnPane('fontLetters', rect, 'LETTERS', column, {
         disabled,
         menu: [
             { label: 'Go to a letter…', key: 'N', does: 'Go to a letter' },
+            { label: 'Take the letter out', disabled: !isWide(st.fontChar) },
             'line',
             { label: 'Fit the width of every letter', disabled: font.mono > 0 },
             { label: 'Move every letter up' },
             { label: 'Move every letter down' },
         ],
     });
-    const picks: Record<number, LettersAsk['picked']> = { 0: 'go', 2: 'fit', 3: 'up', 4: 'down' };
+    const picks: Record<number, LettersAsk['picked']> = {
+        0: 'go',
+        1: 'remove',
+        3: 'fit',
+        4: 'up',
+        5: 'down',
+    };
     if (pane.picked !== null) ask.picked = picks[pane.picked];
+    const all = CHARS.length + pastAscii(font).length;
     kit.label(
         { x: rect.x, y: rect.y, w: rect.w - 2 * kit.size.ctrl - foldW(column), h: kit.size.title },
-        `${CHARS.filter((char) => letters.has(char)).length} of ${CHARS.length} drawn`,
+        `${letters.size} of ${all} drawn`,
         { kind: 'dim', align: 'right' },
     );
 
-    const { cellW, cellH, ...grid } = letterGrid(rect);
+    const rows = Math.ceil(chars.length / GRID_COLS);
+    const { cellW, cellH, ...grid } = letterGrid(rect, rows);
+    const foot = { ...grid, y: rect.y + rect.h - kit.size.inner - kit.size.ctrl, h: kit.size.ctrl };
+    const addW = kit.buttonW('+ ADD…');
+    if (hasFoot(rect)) {
+        const add = kit.button('fontLetters:add', { ...foot, w: addW }, '+ ADD…', {
+            name: 'Add letters',
+            tip: 'Letters past ASCII, such as é or Ж',
+            disabled,
+        });
+        if (add.pressed) ask.picked = 'add';
+    }
+
+    // The letter chosen is brought into view when it is another
+    const at = chars.indexOf(st.fontChar);
+    const top = Math.floor(at / GRID_COLS) * cellH;
+    const key = `${st.fontPath} ${st.fontChar} ${rows}`;
+    if (key !== broughtTo && at >= 0) {
+        const pos = kit.scrollPos(GRID_SCROLL);
+        if (top < pos) kit.scrollTo(GRID_SCROLL, top);
+        else if (top + cellH > pos + grid.h) kit.scrollTo(GRID_SCROLL, top + cellH - grid.h);
+        broughtTo = key;
+    }
+    const wide = { ...grid, w: grid.w + (rows > GRID_ROWS ? kit.size.bar : 0) };
+    const { pos } = kit.scrollArea(GRID_SCROLL, wide, rows * cellH, () => {});
     const res = kit.control('fontGrid', grid, { name: 'Letters', disabled });
     const col = Math.floor(res.x / cellW);
-    const under = CHARS[Math.floor(res.y / cellH) * GRID_COLS + col];
-    const over = (res.hover || res.held) && col >= 0 && col < GRID_COLS ? under : undefined;
+    const under = chars[Math.floor((res.y + pos) / cellH) * GRID_COLS + col];
+    // Not past its edges, as a choice there would scroll the next row under the pointer
+    const inside = col >= 0 && col < GRID_COLS && res.y >= 0 && res.y < grid.h;
+    const over = (res.hover || res.held) && inside ? under : undefined;
     if (res.held && over !== undefined && over !== st.fontChar) ask.choose = over;
 
-    kit.clipPush(rect);
-    CHARS.forEach((char, at) => {
+    kit.clipPush({ ...grid, h: Math.min(grid.h, rect.y + rect.h - grid.y) });
+    const first = Math.floor(pos / cellH) * GRID_COLS;
+    const shown = (Math.ceil(grid.h / cellH) + 1) * GRID_COLS;
+    chars.slice(first, first + shown).forEach((char, nth) => {
+        if (char === undefined) return;
         const cell = {
-            x: grid.x + (at % GRID_COLS) * cellW,
-            y: grid.y + Math.floor(at / GRID_COLS) * cellH,
+            x: grid.x + (nth % GRID_COLS) * cellW,
+            y: grid.y + Math.floor((first + nth) / GRID_COLS) * cellH - pos,
             w: cellW - 1,
             h: cellH - 1,
         };
@@ -276,13 +360,8 @@ export function drawLettersPane(
         if (isChosen) kit.fill(cell, kit.theme.on);
         else if (char === over) kit.fill(cell, kit.theme.over);
         if (char === ' ' || !letter) {
-            const text = char === ' ' ? 'sp' : char;
             const drawn = letter ? kit.theme.textDim : kit.theme.textOff;
-            kit.label(cell, text, {
-                align: 'center',
-                cut: false,
-                col: isChosen ? kit.theme.onText : drawn,
-            });
+            drawStandIn(cell, char, isChosen ? kit.theme.onText : drawn);
             return;
         }
         const cols = font.mono || letter.width;
@@ -292,6 +371,10 @@ export function drawLettersPane(
         const y = cell.y + (cell.h >> 1) - middle;
         drawLetter(letter, cols, x, y, 1, isChosen ? kit.theme.onText : kit.theme.text, cell);
     });
+    const line = grid.y + GRID_ROWS * cellH - pos - 1;
+    if (rows > GRID_ROWS) {
+        kit.fill({ x: grid.x, y: line, w: grid.w, h: 1 }, kit.theme.raised);
+    }
     kit.clipPop();
     return ask;
 }
@@ -303,7 +386,7 @@ export interface LetterAsk {
     width?: number;
     move?: [number, number];
     flip?: 'x' | 'y';
-    does?: 'fit' | 'copy' | 'clear' | 'regular';
+    does?: 'fit' | 'copy' | 'clear' | 'regular' | 'plain';
 }
 
 /** What a game shows for the letter. */
@@ -314,7 +397,7 @@ function shownNote(font: Font, style: Style, char: string): string {
     if (style === ITALIC) return 'Italic is the regular letters, leaning';
     if (isDrawn(char)) return font.mono > 0 ? 'The width is that of every letter' : '';
     if (char === ' ') return 'Empty, a third as wide as it is high';
-    if (char !== char.toUpperCase() && isDrawn(char.toUpperCase())) {
+    if (isDrawn(capitalOf(char))) {
         return 'Not drawn: a game shows its capital';
     }
     return 'Not drawn: a game shows a box with an X';
@@ -330,7 +413,8 @@ export function drawLetterPane(
 ): LetterAsk {
     const char = st.fontChar;
     const ask: LetterAsk = {};
-    const { body } = kit.pane('fontLetter', rect, `LETTER ${char === ' ' ? 'space' : char}`);
+    const title = char === ' ' ? 'space' : isReadable(char) ? char : '';
+    const { body } = kit.pane('fontLetter', rect, `LETTER ${title}`);
     const isDrawn = lettersOf(font, style).has(char);
     // Italic has no letters of its own to change
     const off = disabled || style === ITALIC;
@@ -350,10 +434,14 @@ export function drawLetterPane(
         return kit.button(`fontLetter:${id}`, at, text, opts).pressed;
     };
 
-    kit.label({ ...body, y: rect.y, h: kit.size.title }, `code ${char.charCodeAt(0)}`, {
-        kind: 'dim',
-        align: 'right',
-    });
+    kit.label(
+        { ...body, y: rect.y, h: kit.size.title },
+        isWide(char) ? codeName(char) : `code ${char.charCodeAt(0)}`,
+        {
+            kind: 'dim',
+            align: 'right',
+        },
+    );
     row('Width');
     const wide = kit.stepperW(2, 'px');
     const width = kit.stepper('fontWidth', { ...paneRow(body, body.y), x, w: wide }, cols, {
@@ -410,6 +498,12 @@ export function drawLetterPane(
     const copyTip = 'Draw it from another letter';
     if (press('copy', 'COPY FROM…', { name: 'Copy a letter here', tip: copyTip, disabled: off })) {
         ask.does = 'copy';
+    }
+    const plain = plainOf(char);
+    if (plain !== '' && lettersOf(font, style).has(plain)) {
+        const from = charText(plain);
+        const opts = { name: `Start from ${from}`, tip: 'Then draw the accent', disabled: off };
+        if (press('plain', `FROM ${from}`, opts)) ask.does = 'plain';
     }
     if (style === BOLD) {
         const opts = {

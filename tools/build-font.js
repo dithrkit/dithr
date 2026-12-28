@@ -120,7 +120,10 @@ const CARTRIDGE_FACES = {
  * The fonts that the editor's text shows letters past ASCII with, since dithr's own
  * have none. They come from X11, where they are in the public domain.
  */
-const STAND_IN_FACES = [{ file: "x11/6x9.bdf", macro: "", what: "Latin, Greek, Cyrillic, signs" }];
+const STAND_IN_FACES = [
+    { file: "x11/6x9.bdf", macro: "", what: "Latin, Greek, Cyrillic, signs" },
+    { file: "x11/12x13ja-kana.bdf", macro: "KANA_", what: "Kana, and the signs beside them" },
+];
 
 /** The first character past ASCII that has a shape: the no-break space. */
 const STAND_IN_FIRST = 0xa0;

@@ -137,18 +137,17 @@ one first, as in `["fr-CA", "en-US"]`.
 with an X in it. Print other letters with a font of the cart's own:
 
 1. In the editor's FONT tab, make a font. It can start as a copy of one of dithr's own.
-2. Add the letters to the font's file, in the project's `fonts` folder, one line for each. The key
-   is the letter, and `rows` is one hex number for each row of pixels, as many as the
-   font's `height`:
+2. Press `+ ADD…` in LETTERS, and paste a text of the game in the new language. Its letters
+   are in gray then, for you to [draw](editor.md#fonts).
+3. Use the font in the game with `gfx.font("talk")`, by the `name` that FONT shows.
 
-    ```json
-    "é": { "width": 4, "rows": "20 40 00 60 90 f0 80 70 00 00" }
-    ```
+A script can write letters too. In the font's file each is one line: the key is the letter,
+and `rows` is one hex number for each row of pixels, as many as the font's `height`.
+[Fonts](cart-format.md#fonts) has the whole format.
 
-3. Use the font in the game with `gfx.font("talk")`, by the `name` in its file.
-
-The FONT tab keeps these letters, and changes them with the rest of the font, but does
-not show them yet. [Fonts](cart-format.md#fonts) has the whole format.
+```json
+"é": { "width": 4, "rows": "20 40 00 60 90 f0 80 70 00 00" }
+```
 
 - **A font can have 4096 letters past ASCII**, which is enough for Japanese. `rows` are
   written as in a BDF file, so a script can take letters from a BDF font. Read the

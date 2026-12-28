@@ -46,24 +46,17 @@ import { drawFilesPane, focusFiles } from './files_pane.js';
 import { drawOutlinePane, splitSide } from './outline_pane.js';
 import { drawSearchPane, searchMarks } from './search_pane.js';
 import { SIDE_SEARCH, drawSideShut } from './side.js';
+import { standInOf } from './stand_in.js';
 import { tourOpen } from './help_tour.js';
 import * as kit from '../../sdk/uikit/index.js';
-
-/** The width of the shape for each character past ASCII that the code had, or 0 without one. */
-const shapeWidths = new Map<string, number>();
 
 /** Whether the code can show a character past ASCII: there is a shape that fits its cell. */
 function isShown(ch: string): boolean {
     // Half of a character that takes two: the engine cannot tell which one it is of
     if (ch < '\xa0' || (ch >= '\ud800' && ch <= '\udfff')) return false;
-    let width = shapeWidths.get(ch);
-    if (width === undefined) {
-        const shape = dev.standIn(ch);
-        // One with no pixels, as the no-break space, would look like a space
-        width = shape?.rows.some((row) => row !== 0) ? shape.width : 0;
-        shapeWidths.set(ch, width);
-    }
-    return width > 0 && width <= CODE_CW;
+    // The no-break space has none, as it would look like a space
+    const shape = standInOf(ch);
+    return shape !== null && shape.width <= CODE_CW;
 }
 
 // ─── File tab bar (open files, code mode only) ─────────────────────────────────

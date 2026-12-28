@@ -89,28 +89,47 @@ int32_t dtr_gfx_wide_letter(const dtr_wide_letters_t *wide, uint32_t code)
 }
 
 #if DEV_BUILD
-bool dtr_gfx_stand_in(uint32_t code, dtr_stand_in_t *shape)
+/** Where a character is in a table's codes, which are in order, or -1 */
+static int32_t prv_find_code(const uint16_t *codes, int32_t count, uint32_t code)
 {
     int32_t low  = 0;
-    int32_t high = DTR_STAND_IN_COUNT - 1;
+    int32_t high = count - 1;
 
     while (low <= high) {
         int32_t mid = (low + high) / 2;
 
-        if (DTR_STAND_IN_CODES[mid] == code) {
-            shape->rows   = DTR_STAND_IN_ROWS[mid];
-            shape->width  = DTR_STAND_IN_W;
-            shape->height = DTR_STAND_IN_H;
-            shape->ascent = DTR_STAND_IN_ASCENT;
-            return true;
+        if (codes[mid] == code) {
+            return mid;
         }
-        if (DTR_STAND_IN_CODES[mid] < code) {
+        if (codes[mid] < code) {
             low = mid + 1;
         } else {
             high = mid - 1;
         }
     }
-    return false;
+    return -1;
+}
+
+bool dtr_gfx_stand_in(uint32_t code, dtr_stand_in_t *shape)
+{
+    int32_t idx = prv_find_code(DTR_STAND_IN_CODES, DTR_STAND_IN_COUNT, code);
+
+    if (idx >= 0) {
+        shape->rows   = DTR_STAND_IN_ROWS[idx];
+        shape->width  = DTR_STAND_IN_W;
+        shape->height = DTR_STAND_IN_H;
+        shape->ascent = DTR_STAND_IN_ASCENT;
+        return true;
+    }
+    idx = prv_find_code(DTR_STAND_IN_KANA_CODES, DTR_STAND_IN_KANA_COUNT, code);
+    if (idx < 0) {
+        return false;
+    }
+    shape->rows   = DTR_STAND_IN_KANA_ROWS[idx];
+    shape->width  = DTR_STAND_IN_KANA_W;
+    shape->height = DTR_STAND_IN_KANA_H;
+    shape->ascent = DTR_STAND_IN_KANA_ASCENT;
+    return true;
 }
 #endif
 

@@ -39,6 +39,7 @@ import {
     drawTryPane,
     endName,
     gameCode,
+    gridChars,
 } from './font_panes.js';
 import type { FontAsk, FontsAsk, LetterAsk, LettersAsk } from './font_panes.js';
 import { drawCanvas, fontBoard, lineAt, lineUnder, onEdge, pixelAt } from './font_view.js';
@@ -56,8 +57,11 @@ import {
     flippedX,
     flippedY,
     isBlank,
+    isWide,
     lettersOf,
     nudged,
+    pastAscii,
+    plainOf,
     resized,
     setPixel,
     shifted,
@@ -67,6 +71,7 @@ import {
     thickened,
     widest,
     withLetter,
+    withoutChar,
     withWidth,
 } from './fonts.js';
 import type { Font, Letter, Style } from './fonts.js';
@@ -79,9 +84,11 @@ import { drawFolded } from './fold_pane.js';
 import { titleRight } from './pane_layout.js';
 import { drawRail } from './rail.js';
 import type { RailButton } from './rail.js';
+import { askAdd } from './font_add.js';
 import { askNewFont } from './font_new.js';
 import { plotCircle, plotLine, plotRect } from './raster.js';
 import { showTab } from './shell.js';
+import { charText } from './stand_in.js';
 import { st } from './state.js';
 import { askChar, askSure } from './tab_ask.js';
 import * as kit from '../../sdk/uikit/index.js';
@@ -244,21 +251,30 @@ function askCopy(): void {
 
 // ─── The font chosen ─────────────────────────────────────────────────────────
 
-/** A character in a line of text: a space would not be seen. */
-function charText(char: string): string {
-    return char === ' ' ? 'space' : char;
+/** Choose another letter when the font does not have the one chosen, as after a step back. */
+function findChar(font: Font): void {
+    const chars = gridChars(font);
+    if (chars.includes(st.fontChar)) return;
+    const plain = plainOf(st.fontChar);
+    st.fontChar = chars.includes(plain) ? plain : 'A';
 }
 
 /** Choose a letter. */
 function chooseChar(char: string): void {
-    if (char === st.fontChar || !CHARS.includes(char)) return;
+    const font = chosenFont();
+    if (char === st.fontChar || !font || !gridChars(font).includes(char)) return;
     settleFont();
     st.fontChar = char;
 }
 
 /** Go through the letters as they are set in LETTERS. */
 function stepChar(by: number): void {
-    const char = CHARS[CHARS.indexOf(st.fontChar) + by];
+    const font = chosenFont();
+    if (!font) return;
+    const chars = gridChars(font);
+    const to = chars.indexOf(st.fontChar) + by;
+    // The one place with no letter is after the last of ASCII
+    const char = chars[to] ?? chars[to + Math.sign(by)];
     if (char !== undefined) chooseChar(char);
 }
 
@@ -270,7 +286,9 @@ function chooseStyle(style: number): void {
 
 function askGo(): void {
     askChar('GO TO A LETTER', 'GO', (char) => {
-        if (!CHARS.includes(char)) return 'A font has no such letter';
+        const font = chosenFont();
+        if (!font || !gridChars(font).includes(char))
+            return 'It is not in the font: + ADD… adds it';
         jumpMade();
         chooseChar(char);
         return '';
@@ -360,6 +378,12 @@ function doLetter(ask: LetterAsk): void {
     if (ask.does === 'fit') editLetter(fitted);
     if (ask.does === 'copy') askCopy();
     if (ask.does === 'clear') clearLetter();
+    if (ask.does === 'plain') {
+        editFont((font) => {
+            const plain = lettersOf(font, st.fontStyle).get(plainOf(st.fontChar));
+            return plain ? changed(font, () => plain, true) : null;
+        });
+    }
     if (ask.does === 'regular') {
         editFont((font) => {
             const regular = font.letters.get(st.fontChar);
@@ -383,10 +407,23 @@ function clearLetter(): void {
     );
 }
 
+/** Take the letter chosen, one past ASCII, out of the font: the one beside it is chosen then. */
+function removeChar(): void {
+    const font = chosenFont();
+    const char = st.fontChar;
+    if (!font || !isWide(char)) return;
+    const chars = pastAscii(font);
+    const at = chars.indexOf(char);
+    editFont((now) => withoutChar(now, char));
+    st.fontChar = chars[at + 1] ?? chars[at - 1] ?? CHARS[CHARS.length - 1];
+}
+
 /** Do what LETTERS asks. */
 function doLetters(ask: LettersAsk): void {
     if (ask.choose !== undefined) chooseChar(ask.choose);
     if (ask.picked === 'go') askGo();
+    if (ask.picked === 'add') askAdd();
+    if (ask.picked === 'remove') removeChar();
     if (ask.picked === 'fit') editFont(allFitted);
     if (ask.picked === 'up' || ask.picked === 'down') {
         const by = ask.picked === 'up' ? -1 : 1;
@@ -657,6 +694,7 @@ export function leaveFonts(): void {
 export function updateFontEditor(): void {
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
     const font = chosenFont();
+    if (font) findChar(font);
     const shell = fontShell(font !== null);
 
     // Before another font can be chosen: the name is this one's. With no font there is no FONT
@@ -726,6 +764,13 @@ function aimed(board: FontBoard, font: Font): Point | null {
     return at.x >= 0 && at.x < colsOf(font) && at.y >= 0 && at.y < font.height ? at : null;
 }
 
+/** What to draw over: the regular letter under a bold one, and the plain one under one with an accent. */
+function ghostOf(font: Font, style: Style): Letter | null {
+    if (style === ITALIC) return null;
+    const regular = style === BOLD ? font.letters.get(st.fontChar) : undefined;
+    return regular ?? lettersOf(font, style).get(plainOf(st.fontChar)) ?? null;
+}
+
 /** Draw CANVAS; the pixel that the pointer is on, or null. */
 function drawCanvasPane(shell: Shell, font: Font, covered: boolean): Point | null {
     const { canvasPane } = shell;
@@ -789,7 +834,7 @@ function drawCanvasPane(shell: Shell, font: Font, covered: boolean): Point | nul
         char: st.fontChar,
         letter: letterIn(font),
         cols,
-        ghost: style === BOLD && !isDrawn ? (font.letters.get(st.fontChar) ?? null) : null,
+        ghost: isDrawn ? null : ghostOf(font, style),
         aim,
         lit,
     });
@@ -839,6 +884,7 @@ function drawNone(rect: DithrRect, disabled: boolean): void {
  */
 export function drawFontEditor(covered: boolean): void {
     const font = chosenFont();
+    if (font) findChar(font);
     const shell = fontShell(font !== null);
     const fonts = shell.fontsPane.h > 0 ? drawFontsPane(shell.fontsPane, covered) : {};
 

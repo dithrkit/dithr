@@ -2029,6 +2029,11 @@ DTR_GFX_TEST(test_gfx_stand_in, 64, 48)
     DTR_ASSERT(!dtr_gfx_stand_in('A', &zhe));
     DTR_ASSERT(!dtr_gfx_stand_in(0x4E00, &zhe));
     DTR_ASSERT(!dtr_gfx_stand_in(0x1F600, &zhe));
+    // A kana's is of another size, too wide for the text: a list of letters has it
+    DTR_ASSERT(dtr_gfx_stand_in(0x304B, &zhe));
+    DTR_ASSERT_EQ_INT((zhe.width * 100) + zhe.height, 1213);
+    DTR_ASSERT(!dtr_gfx_stand_in(0x3000, &zhe));
+    DTR_ASSERT(!dtr_gfx_stand_in(0x3100, &zhe));
     DTR_ASSERT(dtr_gfx_stand_in(0x416, &zhe));
 
     // A game's text has the box
