@@ -8610,14 +8610,15 @@ static void test_window_title(void)
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "Moth Lamp - dithr editor");
 
-    // ... or its file cannot be written: a folder has its place
-    (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/sfx.json");
-    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sfx.json"));
-    (void)prv_js(editor, "st.sfxDirty = true; sfxData.saveSfxToDisk(true); 0");
+    // ... or its file cannot be written. Nothing changes on disk, which the editor would ask
+    // about on a machine slow enough for the host to look
+    (void)prv_js(editor,
+                 "globalThis.write = sys.writeFile; sys.writeFile = () => false;"
+                 "st.sfxDirty = true; sfxData.saveSfxToDisk(true); 0");
     prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[failedText() !== '', conflictOpen()].join()"), "true,false");
     DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "* Moth Lamp - dithr editor");
-    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/sfx.json"));
-    (void)prv_js(editor, "sfxData.saveSfxToDisk(true); 0");
+    (void)prv_js(editor, "sys.writeFile = write; sfxData.saveSfxToDisk(true); 0");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "Moth Lamp - dithr editor");
 
