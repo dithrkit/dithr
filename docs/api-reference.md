@@ -1222,7 +1222,7 @@ falls back to an immersive fixed-layout mode sized to the visual viewport.
 | -------------- | ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `textInput`    | `enabled?` | —        | Enable/disable OS text input (triggers `text:input` events)                                                                                                                                                 |
 | `clipboardGet` |            | `string` | The system clipboard in the frame the player presses V with Ctrl or Cmd held (the key in the V position of a US keyboard); otherwise the text this cart last set. On the web, always the text this cart set |
-| `clipboardSet` | `text`     | —        | Write to the system clipboard                                                                                                                                                                               |
+| `clipboardSet` | `text`     | —        | Write to the system clipboard. In a browser it works only from a press, on a page served by HTTPS or from `localhost`. A frame from another site needs `allow="clipboard-write"`                            |
 
 ### File I/O (sandboxed to cart directory)
 

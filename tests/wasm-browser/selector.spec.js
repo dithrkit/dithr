@@ -65,6 +65,7 @@ test.beforeAll(async () => {
                 sys.clipboardSet("set by the cart");
                 sys.log("clipboard after: [" + sys.clipboardGet() + "]");
             }
+            export function _update() { if (mouse.btnp(0)) sys.clipboardSet("pressed: \u{1F7E9}"); }
             export function _draw() { gfx.cls(2); }`,
         ),
     );
@@ -545,6 +546,69 @@ test("sys.clipboardGet returns only what the cart itself set", async ({ page, co
         "after: [set by the cart]",
     );
     expect(logs.join("\n")).not.toContain("secret");
+});
+
+test("sys.clipboardSet reaches the browser's clipboard, but only after a press", async ({
+    page,
+    context,
+}) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const logs = watchLogs(page);
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await page.evaluate(() => navigator.clipboard.writeText("the visitor's own"));
+
+    // The cart sets a text as it starts, when nobody pressed anything on its page. Until the key
+    // below no script of the test may run there: Playwright runs each as if after a press.
+    await page.goto(`${BASE_URL}/clipboard/`, { waitUntil: "domcontentloaded" });
+    await expect.poll(() => logs.some((line) => line.includes("clipboard after:"))).toBe(true);
+    // Nor does that text wait for a key much later
+    await page.waitForTimeout(2100);
+    await page.keyboard.press("x");
+    await page.waitForTimeout(200);
+    expect(await clipboard()).toBe("the visitor's own");
+
+    await page.locator("#canvas").click({ delay: 100 });
+    await expect.poll(clipboard).toBe("pressed: \u{1F7E9}");
+
+    await page.evaluate(() => navigator.clipboard.writeText("something else"));
+    await page.locator("#canvas").tap();
+    await expect.poll(clipboard).toBe("pressed: \u{1F7E9}");
+});
+
+test("a text the browser does not take in a frame goes out when the press ends", async ({
+    page,
+}) => {
+    // A browser that takes a text only while it handles the end of a press. Nothing may be read from
+    // the page with evaluate(), which counts as a press, so what it takes is logged.
+    await page.addInitScript(() => {
+        let handling = false;
+        for (const type of ["pointerup", "touchend", "keyup"]) {
+            const over = () => (handling = false);
+            window.addEventListener(type, () => ((handling = true), setTimeout(over)), true);
+        }
+        navigator.clipboard.writeText = (text) => {
+            console.log(`${handling ? "taken" : "refused"}: ${text}`);
+            return handling ? Promise.resolve() : Promise.reject(new Error("no press"));
+        };
+    });
+    const logs = watchLogs(page);
+    const count = (start) => logs.filter((line) => line.startsWith(start)).length;
+    await page.goto(`${BASE_URL}/clipboard/`, { waitUntil: "domcontentloaded" });
+    await expect.poll(() => logs.some((line) => line.includes("clipboard after:"))).toBe(true);
+    // What the cart set at its start is dropped by now
+    await page.waitForTimeout(2100);
+
+    await page.mouse.move(200, 200);
+    await page.mouse.down();
+    await expect.poll(() => count("refused: pressed")).toBeGreaterThan(0);
+    expect(count("taken")).toBe(0);
+    await page.mouse.up();
+    await expect.poll(() => count("taken: pressed")).toBe(1);
+    // It went out once: the next release has nothing to send
+    await page.keyboard.press("x");
+    await page.waitForTimeout(200);
+    expect(count("taken")).toBe(1);
 });
 
 test("sys.locales gives the browser's languages", async ({ page }) => {

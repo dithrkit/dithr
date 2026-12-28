@@ -104,7 +104,8 @@ Each was weighed and turned down, for a reason that still holds.
   that copies another's title cannot read or overwrite its saves.
 - **A game reads the system clipboard only when the player pastes.** At any
   other time `sys.clipboardGet` gives back what the game itself last set. The
-  web player never reads the browser's clipboard.
+  web player never reads the browser's clipboard, and writes to it only after a
+  press.
 - **Whatever reads a file from a cart has a fuzz target,** and the cart loader
   caps the size of what it unpacks.
 - **The game runs on a copy of the assets.** The editor owns the originals, so
