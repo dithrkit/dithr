@@ -1,6 +1,7 @@
 # The editor at home on your system: design and order of work
 
-Status: **agreed** on 2026-12-28. The pointer (section 2) is built; the other three are not.
+Status: **agreed** on 2026-12-28. The pointer and the theme (sections 2
+and 3) are built; the other two are not.
 
 The editor keeps its own pixel look. This makes it match the system in four places where
 people notice: the pointer, the theme, the title bar, and where the window opens.
@@ -13,8 +14,8 @@ use. Exported games don't change.
 - **The pointer was always the arrow.** The engine could only show or hide it.
 - **A game could hide the editor's pointer.** `mouse.hide()` hid the system's pointer for
   the whole program, so a game in the GAME tab also hid it over the top bar.
-- **The theme is Dark until you choose another.** Light and High contrast are built in. The
-  system's own setting is not read.
+- **The theme was Dark until you chose another.** Light and High contrast were built in. The
+  system's own setting was not read.
 - **The title bar says `Coin Room - dithr editor`.** It is set once, as the editor opens. It
   doesn't follow a new name given on the CART page, or say that code is unsaved.
 - **The editor opens at its default size every time.** Only the game's own window is

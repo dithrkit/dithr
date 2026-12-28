@@ -415,6 +415,7 @@ reference.
 | `dev.replies()`                             | What `dithrkit dev` answered since the last call: lines of JSON, the first one what it can be asked for       |
 | `dev.uiScale(scale?)`                       | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use                        |
 | `dev.cursor(name)`                          | The system's pointer over the editor: `'arrow'`, `'text'`, `'resizeX'`, `'resizeY'` or `'move'`               |
+| `dev.systemTheme()`                         | Whether the system is `'light'` or `'dark'`; null when it does not say                                        |
 | `dev.settings(text?)`                       | Read, or write, the editor's personal settings file, the same for every project                               |
 | `dev.settingsPath()`                        | Where that file is, for the settings page to show                                                             |
 | `dev.themeFiles()`                          | The themes folder, beside that file, and the theme files in it                                                |
@@ -1022,7 +1023,8 @@ uikit.end();
   changing a number. A game would tie the roles to its own palette's numbers
   with `setTheme`. Your own themes are files that `theme_files.ts` reads
   through `dev.themeFiles` and `dev.themeFile`, looking at the folder once a
-  second; `contrast.ts` finds text that is too faint to read.
+  second. "Match the system" is Light or Dark by `dev.systemTheme`, asked each
+  frame, and is kept as `"system"`. `contrast.ts` finds text that is too faint to read.
 - **Tips and keys.** Every control takes a `tip`, a `key` and a `name`, and
   may have a second key (`key2`). Its tip shows when the pointer has rested on
   it for half a second: the name and the keys, then what it does, wrapped at

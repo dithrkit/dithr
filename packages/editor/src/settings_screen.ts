@@ -38,7 +38,6 @@ import {
 import { st } from './state.js';
 import { tabAskOpen } from './tab_ask.js';
 import { allThemes, ownThemes, themeFor, themeProblem, themesFolder } from './theme_files.js';
-import { BUILT_IN } from './themes.js';
 import * as kit from '../../sdk/uikit/index.js';
 
 /** The file the shared settings are kept in. */
@@ -151,9 +150,9 @@ function themeRow(): Row {
         label: 'Theme',
         owner: 'all',
         draw: (id, rect, disabled) => {
-            const mine = ownThemes();
+            const themes = allThemes();
             const lines: [kit.MenuItem, (() => void) | null][] = [
-                ...[...BUILT_IN, ...mine].map((theme): [kit.MenuItem, () => void] => [
+                ...themes.map((theme): [kit.MenuItem, () => void] => [
                     {
                         label: theme.name,
                         tick: theme.id === chosen(),
@@ -168,11 +167,12 @@ function themeRow(): Row {
                 ],
             ];
             // Yours below a line of their own
-            if (mine.length > 0) lines.splice(BUILT_IN.length, 0, ['line', null]);
+            const mine = ownThemes().length;
+            if (mine > 0) lines.splice(themes.length - mine, 0, ['line', null]);
             const opts = { icon: DOWN_ICON, iconAfter: true, disabled };
             // Room for the longest name: the button does not move what is after it
             const wide = Math.max(
-                ...allThemes().map((theme) => kit.buttonW(theme.name.toUpperCase(), opts)),
+                ...themes.map((theme) => kit.buttonW(theme.name.toUpperCase(), opts)),
             );
             const res = kit.menuButton(
                 id,

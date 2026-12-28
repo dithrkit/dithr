@@ -70,7 +70,7 @@ import { givePointer } from './pointer.js';
 import { updateFolds } from './fold.js';
 import { askSheetColorsLater, drawNewColors, loadPaletteText, newColorsOpen } from './palette.js';
 import {
-    followThemeFiles,
+    followTheme,
     loadSharedSettings,
     loadUserSettings,
     updateSettingsKeys,
@@ -468,7 +468,7 @@ function restTab(dt: number): void {
 function updateEditor(dt: number): void {
     // Where the frame starts from: a jump in it leaves a mark here
     watchWay();
-    followThemeFiles();
+    followTheme();
     clearHint();
     updateFolds();
     escTaken = false;

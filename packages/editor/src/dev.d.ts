@@ -402,6 +402,11 @@ declare const dev: {
      */
     cursor(name: DevCursor): void;
     /**
+     * Whether the system is set to light or dark, as it is now; null when it
+     * does not say, as on a Linux desktop without the setting.
+     */
+    systemTheme(): 'light' | 'dark' | null;
+    /**
      * The editor's personal settings file, the same for every project: its
      * text, or undefined when there is none. Give text to write it instead;
      * returns whether it was written.

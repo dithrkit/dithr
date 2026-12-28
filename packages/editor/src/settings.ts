@@ -16,8 +16,8 @@
 import { readText } from './fileio.js';
 import { CODE_FONT, FONT_SIZES, useCodeFont, useIndent, TAB } from './config.js';
 import { ensureVisible, modKey, status, statusError } from './helpers.js';
-import { themeFor, readThemeFiles, watchThemeFiles } from './theme_files.js';
-import { useTheme } from './themes.js';
+import { SYSTEM, themeFor, readThemeFiles, watchThemeFiles } from './theme_files.js';
+import { themeInUse, useTheme } from './themes.js';
 
 /** The code font's size until one is chosen. */
 export const DEFAULT_CODE_FONT: DithrFontSize = 'sm';
@@ -162,9 +162,15 @@ export function setThemeSetting(id: string): void {
     status(`Theme: ${chosen.name}`);
 }
 
-/** Follow the themes folder: a theme file saved changes the editor at once. Each frame. */
-export function followThemeFiles(): void {
-    if (watchThemeFiles()) useTheme(themeFor(themeId).colours);
+/**
+ * Follow the themes folder and the system: a theme file saved, or the system
+ * turned light or dark, changes the editor at once. Each frame.
+ */
+export function followTheme(): void {
+    const changed = watchThemeFiles();
+    if (!changed && themeId !== SYSTEM) return;
+    const { colours } = themeFor(themeId);
+    if (changed || colours !== themeInUse()) useTheme(colours);
 }
 
 /**

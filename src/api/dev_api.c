@@ -2082,6 +2082,27 @@ static JSValue js_dev_cursor(JSContext *ctx, JSValueConst this_val, int argc, JS
 }
 
 // ------------------------------------------------------------------
+// dev.systemTheme() — whether the system is light or dark
+// ------------------------------------------------------------------
+
+// SDL keeps the answer as the system's events come in, so it can be asked every frame
+static JSValue
+js_dev_system_theme(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    switch (SDL_GetSystemTheme()) {
+        case SDL_SYSTEM_THEME_LIGHT:
+            return JS_NewString(ctx, "light");
+        case SDL_SYSTEM_THEME_DARK:
+            return JS_NewString(ctx, "dark");
+        default:
+            return JS_NULL;
+    }
+}
+
+// ------------------------------------------------------------------
 // dev.push(kind) — copy an edited asset into the game
 // ------------------------------------------------------------------
 
@@ -2578,6 +2599,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("push", 1, js_dev_push),
     JS_CFUNC_DEF("uiScale", 1, js_dev_ui_scale),
     JS_CFUNC_DEF("cursor", 1, js_dev_cursor),
+    JS_CFUNC_DEF("systemTheme", 0, js_dev_system_theme),
     JS_CFUNC_DEF("settings", 1, js_dev_settings),
     JS_CFUNC_DEF("settingsPath", 0, js_dev_settings_path),
     JS_CFUNC_DEF("themeFiles", 0, js_dev_theme_files),

@@ -45,6 +45,8 @@ open one. Update everyone who works on the project with
   new letters, larger and easier to read, in English as well: dithr's own with accents, and MIT.
 - **The editor's pointer says what it can do.** It is a text beam over the code and every field, two
   arrows over an edge that drags, and four while the map is panned.
+- **The editor can match the system's light or dark.** "Match the system" is the first line of THEME, in the
+  settings: Light or Dark, and it changes when the system does. Dark is still what a new user gets.
 
 ### Changed
 
