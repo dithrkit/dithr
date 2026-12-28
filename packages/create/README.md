@@ -1,6 +1,6 @@
 # @dithrkit/create
 
-Scaffold a new [dithr](https://github.com/dithrkit/dithr) project.
+Scaffold a new [dithr](https://dithrkit.com/) project.
 
 ## Usage
 
@@ -43,6 +43,9 @@ my-game/
 └── src/
     └── main.ts
 ```
+
+Next, [make your first game](https://dithrkit.com/docs/first-game/), or look through
+[the guides](https://dithrkit.com/docs/).
 
 ## License
 

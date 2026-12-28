@@ -110,7 +110,7 @@ function scaffoldProject({ dir, name, safeName, template }) {
         [
             `# ${name}`,
             "",
-            `A game made with [dithr](https://github.com/dithrkit/dithr).`,
+            "A game made with [dithr](https://dithrkit.com/).",
             "",
             "## Getting Started",
             "",
@@ -118,6 +118,8 @@ function scaffoldProject({ dir, name, safeName, template }) {
             "npm install",
             "npm start  # opens the editor, rebuilding your code on save",
             "```",
+            "",
+            "The guides and the API reference are at [dithrkit.com/docs](https://dithrkit.com/docs/).",
             "",
         ].join("\n"),
     );

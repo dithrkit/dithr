@@ -1,6 +1,6 @@
 # @dithrkit/sdk
 
-SDK and CLI for [dithr](https://github.com/dithrkit/dithr), a pixel-art game engine for TypeScript.
+SDK and CLI for [dithr](https://dithrkit.com/), a pixel-art game engine for TypeScript.
 
 ## Installation
 
@@ -55,11 +55,19 @@ module.exports = [...dithrConfig.ts];
 
 ## Documentation
 
-- [Getting Started](https://github.com/dithrkit/dithr/blob/main/docs/getting-started.md)
-- [API Reference](https://github.com/dithrkit/dithr/blob/main/docs/api-reference.md)
-- [Menus and Controls](https://github.com/dithrkit/dithr/blob/main/docs/uikit.md)
-- [Games in More Than One Language](https://github.com/dithrkit/dithr/blob/main/docs/localization.md)
-- [Cart Format](https://github.com/dithrkit/dithr/blob/main/docs/cart-format.md)
+The guides for the newest release are at [dithrkit.com/docs](https://dithrkit.com/docs/):
+
+- [Getting Started](https://dithrkit.com/docs/getting-started/)
+- [Your First Game](https://dithrkit.com/docs/first-game/)
+- [The Editor](https://dithrkit.com/docs/editor/)
+- [Menus and Controls](https://dithrkit.com/docs/uikit/)
+- [Games in More Than One Language](https://dithrkit.com/docs/languages/)
+- [API Reference](https://dithrkit.com/docs/api/)
+- [Cart Format](https://dithrkit.com/docs/cart-format/)
+- [CLI Reference](https://dithrkit.com/docs/cli/)
+
+For work on dithr itself:
+
 - [Architecture](https://github.com/dithrkit/dithr/blob/main/docs/architecture.md)
 - [Building](https://github.com/dithrkit/dithr/blob/main/docs/building.md)
 

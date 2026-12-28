@@ -13,8 +13,8 @@ Linux and macOS.
 
 **[dithrkit.com](https://dithrkit.com/)** ·
 [Play the examples in your browser](https://dithrkit.com/arcade/) ·
-[Getting started](docs/getting-started.md) · [The editor](docs/editor.md) ·
-[API reference](docs/api-reference.md)
+[Getting started](https://dithrkit.com/docs/getting-started/) · [The editor](https://dithrkit.com/docs/editor/) ·
+[API reference](https://dithrkit.com/docs/api/)
 
 [![build](https://img.shields.io/github/actions/workflow/status/dithrkit/dithr/ci.yml?branch=main&label=build)](https://github.com/dithrkit/dithr/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@dithrkit/sdk?label=npm)](https://www.npmjs.com/package/@dithrkit/sdk)
@@ -225,6 +225,9 @@ Any final positional argument is the path to a `cart.json` file or a cart file
 executable if there is one, and otherwise `cart.json` in the current directory.
 
 ## Documentation
+
+[dithrkit.com/docs](https://dithrkit.com/docs/) has the guides for the newest release, with a search. The files below
+are for what is on this branch, which can be ahead of it.
 
 | Document                                                | Description                                              |
 | ------------------------------------------------------- | -------------------------------------------------------- |
