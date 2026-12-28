@@ -173,7 +173,7 @@ const PANES: { title: string; rows: Row[] }[] = [
     { title: 'ABOUT', rows: ['title', 'author', 'version', 'id', 'description'] },
     {
         title: 'SCREEN',
-        rows: ['gameSize', 'window', 'scaleMode', 'scaleNote', 'fullscreen', 'vsync'],
+        rows: ['gameSize', 'window', 'scaleMode', 'scaleNote', 'fullscreen', 'vsync', 'bootScreen'],
     },
     { title: 'TIMING', rows: ['fps', 'ups'] },
 ];

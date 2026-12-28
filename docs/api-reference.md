@@ -1181,7 +1181,7 @@ one cart at a time:
 - **One cart** (`dithrkit export --web`): the page fetches it on load and starts
   it. Most browsers keep the sound off until the player taps, clicks or presses a
   key, and until then a crossed-out speaker (`#dithr-sound-off`) is in the
-  game's corner. The game runs meanwhile, and that first tap is the game's too. On a site of several
+  game's corner. The game runs meanwhile, and that first tap is the game's too, unless it skips the boot screen. On a site of several
   carts, a `back` address beside `carts` in the page's config shows the elements
   with `data-dithr-back`, which go there.
 - **Several carts** (the selector): the page shows each cart's title, with its
@@ -1213,6 +1213,12 @@ caps the canvas at `display.windowWidth` × `display.windowHeight` on a
 top-level page, and fills the frame when embedded in an iframe (see
 [Scaling and window size](cart-format.md#scaling-and-window-size)). Custom
 shells omit that marker when they want complete control over canvas CSS.
+Its canvas also has `data-dithr-boot`, for the
+[boot screen](cart-format.md#boot-screen): it is over the whole page, in `#dithr-boot`, from when
+a cart is opened until less than a second after the cart runs. The cart then waits for it, also
+after `dithr:ready`. A page can show something of its own in that way: set `window.__dithrHold` to
+`true` before the cart opens, and call `Module._dtr_web_go()` after `dithr:ready` to let the cart
+go on. `__dithrHold` is `false` at `dithr:ready` if the cart stopped on an error and so did not wait.
 On browsers or embedded webviews that block element fullscreen, `DithrWeb`
 falls back to an immersive fixed-layout mode sized to the visual viewport.
 

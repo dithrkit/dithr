@@ -48,6 +48,7 @@ marks a value it can't take.
         "windowHeight": 540, // initial window / web size cap (default height x 3)
         "fullscreen": false, // start fullscreen on native platforms
         "vsync": true, // show frames on the display's refresh (default true)
+        "bootScreen": true, // open with dithr's logo and chime (default true)
         "scaleMode": "integer", // "integer", "letterbox", "stretch", "overscan" or "expand"
         "palette": "palette.hex", // the cart's colours (see Palette below)
     },
@@ -139,6 +140,7 @@ marks a value it can't take.
 | `display.scaleMode`     | string | `"integer"`  | `"integer"`, `"letterbox"`, `"stretch"`, `"overscan"` or `"expand"`                                  |
 | `display.fullscreen`    | bool   | `false`      | Start in fullscreen on native platforms; web ignores it                                              |
 | `display.vsync`         | bool   | `true`       | Show frames on the display's refresh (`sys.setVsync`); web always does                               |
+| `display.bootScreen`    | bool   | `true`       | Open with dithr's logo and chime (see [Boot screen](#boot-screen))                                   |
 | `display.palette`       | string | —            | Palette file (see [Palette](#palette))                                                               |
 | `timing.fps`            | int    | 60           | Target frames per second                                                                             |
 | `timing.ups`            | int    | 60           | Fixed updates per second (`_fixedUpdate` tick rate)                                                  |
@@ -349,6 +351,33 @@ reset, so draw the whole screen every frame and set a clip where you draw. A
 size change the game asks for itself, with `sys.setWindowSize(w, h)`, takes effect
 before its next frame. On the web the canvas fills the space it is given, and in
 the editor the game fills the GAME tab, or its own window.
+
+### Boot screen
+
+A game opens with dithr's boot screen: stars come out, and a shooting star writes the logo to a
+chime. It takes about four seconds. Any key, button, click or tap skips it, and the game does not
+see that press. The game's code has run and its `_init` has been called by then, but its first
+`_update`, its first frame and its sound wait until the boot screen gives way. An error in the code
+shows at once.
+
+It shows when a player opens the game: with `dithrkit run`, in a desktop export and on a web page.
+It does not show when you press RUN in the editor, after a hot reload or `sys.restart()`, or with
+`--headless` or `--frames`.
+
+On a web page it plays while the game loads. The game starts as it ends, or as soon as the game is
+there if that takes longer. After four seconds four dots under the logo show that loading goes on.
+A player who skips it before then sees the logo and the dots, without sound. Most browsers play no
+sound on a page until the player has touched it, so the chime is often not heard there. A
+[shell of your own](cli.md#dithrkit-export) has the boot screen if its canvas has the
+`data-dithr-boot` attribute, as the default shell's has. A shell made with an earlier version
+doesn't, and keeps its own loading screen.
+
+A cart with `audio.enabled` off opens in silence. The chime follows the volume that `_init` sets
+with `sys.setVolume`, except on a web page, where it plays before the game is there.
+
+`"bootScreen": false` in `display` leaves the boot screen out. dithr 0.17 and earlier have none and
+ignore the key. A web build of the engine with a cart built in (`DTR_WASM_CART_DIR`) always has it: its
+page can't read `cart.json`.
 
 ### Web toolbar
 

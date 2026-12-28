@@ -27,7 +27,7 @@ const {
     webHelperPath,
     webWorkerPath,
 } = require("./web-shell.js");
-const { resolveWebConfig, webConfigScript } = require("./web-config.js");
+const { bootConfig, resolveWebConfig, webConfigScript } = require("./web-config.js");
 
 /**
  * Why an export stopped: `message` says what, `hint` (when set) what to do.
@@ -295,7 +295,7 @@ function exportWeb({ root, cart, code, log, warn }, out, shownOut, shellOverride
     const scripts = [
         webConfigScript({
             ...webConfig,
-            carts: [{ url: cartName, title }],
+            carts: [{ url: cartName, title, ...bootConfig(cart) }],
             offline: WEB_WORKER_NAME,
         }),
         '<script src="dithr-web.js"></script>',

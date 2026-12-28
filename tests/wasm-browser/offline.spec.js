@@ -12,6 +12,9 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
+const { noBoot } = require("./no-boot.js");
+
+test.beforeEach(({ context }) => context.addInitScript(noBoot));
 
 const ROOT = path.resolve(__dirname, "../..");
 const { writeZip } = require(path.join(ROOT, "packages/sdk/lib/cart-writer.js"));

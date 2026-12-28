@@ -37,6 +37,7 @@ export const CART_KEYS: Record<string, string[]> = {
         'scaleMode',
         'fullscreen',
         'vsync',
+        'bootScreen',
         'palette',
         'scale',
         'pauseKey',

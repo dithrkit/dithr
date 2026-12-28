@@ -10,6 +10,12 @@ open one. Update everyone who works on the project with
 
 ### Added
 
+- **Games open with dithr's boot screen.** Stars come out, and a shooting star writes the logo to a chime,
+  in about four seconds. Any key, button or tap skips it, and the game does not see that press. It shows in
+  `dithrkit run`, in desktop exports and on web pages, and not in the editor or after a reload or
+  `sys.restart()`. On a web page it plays while the game loads, and dots show when that takes over four seconds.
+  "Boot screen" on the CART page, or `"bootScreen": false` in `display` in `cart.json`, leaves it out. A web
+  shell of your own keeps its loading screen, unless you give its canvas `data-dithr-boot`.
 - **Letters past ASCII in a cart's fonts**, so a game can print French, Russian or Japanese. Each is
   one more line in the font's file, such as `"é": { "width": 4, "rows": "20 40 00 60 90 f0 80 70 00" }`, up to
   4096 in a font. A small letter that is missing uses its capital, as in ASCII. `sys.limit("maxFontLetters")` gives the most there can be.

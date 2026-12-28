@@ -5,6 +5,8 @@
 
 #include "host.h"
 
+#include "audio.h"
+#include "boot.h"
 #include "cart.h"
 #include "event.h"
 #include "gamepad.h"
@@ -1203,6 +1205,9 @@ static void prv_present(dtr_host_t *host)
             prv_draw_view(host->renderer, &host->programs[idx], origin, smooth);
         }
     }
+    if (host->boot != NULL) {
+        dtr_boot_render(host->boot);
+    }
     SDL_RenderPresent(host->renderer);
 }
 
@@ -1560,6 +1565,10 @@ static bool prv_start(dtr_host_t *host, int32_t index, const char *cart_path)
         dtr_host_note(host, DTR_DEV_INFO, "The game started");
 #endif
     }
+    // One that restarts behind the boot screen waits for it as well
+    if (index == DTR_HOST_MAIN && host->boot_hold) {
+        dtr_console_set_held(con, true);
+    }
     dtr_console_boot(con);
     // A paused game that restarts is shown before its next frame, and a new
     // texture is undefined until written
@@ -1756,12 +1765,168 @@ static void prv_open_editor_window(dtr_host_t *host)
 }
 #endif
 
+/**
+ * \brief           Let the main program go on from the boot screen, which may still be seen
+ */
+static void prv_end_boot_hold(dtr_host_t *host)
+{
+    dtr_host_program_t *prog = &host->programs[DTR_HOST_MAIN];
+
+    if (!host->boot_hold) {
+        return;
+    }
+    host->boot_hold = false;
+    dtr_console_set_held(prog->con, false);
+    // A trigger pulled meanwhile is not a press, nor how far the mouse went a move
+    dtr_gamepad_sync_triggers(prog->con->gamepads);
+    prog->con->mouse->dx = 0.0f;
+    prog->con->mouse->dy = 0.0f;
+#ifdef __APPLE__
+    // Nor is Cmd+W, which the console gives a game that runs as a W
+    prog->con->mac_cmd_close_frames = 0;
+#endif
+    // Its first frame is there from the first of the boot screen that shows any of it
+    prog->next_due_ns = 0;
+}
+
+/**
+ * \brief           Take the boot screen away, and let the main program go on
+ */
+static void prv_close_boot(dtr_host_t *host)
+{
+    prv_end_boot_hold(host);
+    dtr_boot_destroy(host->boot);
+    host->boot = NULL;
+}
+
+/**
+ * \brief           Open the boot screen over the main program, which has started and waits
+ * \param[in]       own: false when the page has one of its own (dtr_host_go)
+ */
+static void prv_open_boot(dtr_host_t *host, bool own)
+{
+    const dtr_console_t *con = dtr_host_main(host);
+
+    // An error is shown at once
+    if (!con->runtime->error_active) {
+        if (!own) {
+            return;
+        }
+        // At the volume the game is at, which it may have set from its own settings. A game
+        // without sound opens without
+        host->boot = dtr_boot_create(host->renderer, dtr_audio_get_master_volume(con->audio));
+    }
+    if (host->boot == NULL) {
+        prv_end_boot_hold(host);
+    }
+}
+
+void dtr_host_go(dtr_host_t *host)
+{
+    prv_close_boot(host);
+}
+
+/**
+ * \brief           Move the boot screen on, and start the game when it gives way
+ */
+static void prv_advance_boot(dtr_host_t *host, uint64_t now_ns)
+{
+    dtr_boot_phase_t phase = dtr_boot_advance(host->boot, now_ns);
+
+    if (phase == DTR_BOOT_OVER) {
+        prv_close_boot(host);
+    } else if (phase == DTR_BOOT_LEAVING) {
+        prv_end_boot_hold(host);
+    }
+}
+
+static void prv_skip_boot(dtr_host_t *host)
+{
+    // A page that has one of its own skips that itself
+    if (host->boot != NULL) {
+        dtr_boot_skip(host->boot);
+    }
+}
+
+/**
+ * \brief           Take a key, button, press or tap for the boot screen: any skips it
+ * \return          true for one the game is not to see
+ */
+static bool prv_boot_event(dtr_host_t *host, const SDL_Event *event)
+{
+    switch (event->type) {
+        case SDL_EVENT_KEY_DOWN:
+            // Fullscreen works as ever
+            if (event->key.scancode == SDL_SCANCODE_F11) {
+                return false;
+            }
+            // Ctrl, Shift, Alt and Cmd may be the start of a shortcut of the system's
+            if (!event->key.repeat && (event->key.scancode < SDL_SCANCODE_LCTRL ||
+                                       event->key.scancode > SDL_SCANCODE_RGUI)) {
+                prv_skip_boot(host);
+            }
+            host->boot_key = event->key.scancode;
+            return true;
+
+        case SDL_EVENT_KEY_UP:
+            if (event->key.scancode == host->boot_key) {
+                host->boot_key = SDL_SCANCODE_UNKNOWN;
+            }
+            return false;
+
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            prv_skip_boot(host);
+            return true;
+
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            // A trigger pulled half in is a button
+            if ((event->gaxis.axis != SDL_GAMEPAD_AXIS_LEFT_TRIGGER &&
+                 event->gaxis.axis != SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) ||
+                event->gaxis.value <= SDL_JOYSTICK_AXIS_MAX / 2) {
+                return false;
+            }
+            prv_skip_boot(host);
+            return true;
+
+        case SDL_EVENT_TEXT_INPUT:
+        case SDL_EVENT_MOUSE_WHEEL:
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+/**
+ * \brief           Whether an event is a repeat of the key the boot screen took, held on
+ *
+ * To the game it would be a press. Only the key pressed last repeats.
+ */
+static bool prv_boot_key_repeats(dtr_host_t *host, const SDL_Event *event)
+{
+    if (host->boot_key == SDL_SCANCODE_UNKNOWN) {
+        return false;
+    }
+    if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat) {
+        host->boot_key = SDL_SCANCODE_UNKNOWN;
+        return false;
+    }
+    if (event->type == SDL_EVENT_KEY_UP && event->key.scancode == host->boot_key) {
+        host->boot_key = SDL_SCANCODE_UNKNOWN;
+        return false;
+    }
+    return event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_TEXT_INPUT;
+}
+
 dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *options)
 {
     dtr_host_t         *host;
     dtr_host_program_t *prog;
     dtr_console_t      *con;
     SDL_WindowFlags     flags;
+    bool                shown = true;
 
     host = DTR_CALLOC(1, sizeof(dtr_host_t));
     if (host == NULL) {
@@ -1862,7 +2027,17 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
 #if DEV_BUILD
     prv_watch_project(host);
 #endif
+    // Before the cart's code runs: what it plays as it starts waits for the boot screen
+    if (options != NULL && !con->is_editor &&
+        (options->hold || (options->boot_screen && con->cart->display.boot_screen))) {
+        shown           = !options->hold;
+        host->boot_hold = true;
+        dtr_console_set_held(con, true);
+    }
     dtr_console_boot(con);
+    if (host->boot_hold) {
+        prv_open_boot(host, shown);
+    }
 #if DEV_BUILD
     if (con->is_editor) {
         prv_open_editor_window(host);
@@ -1912,6 +2087,7 @@ void dtr_host_destroy(dtr_host_t *host)
     if (host->cursor_hidden) {
         (void)SDL_ShowCursor();
     }
+    dtr_boot_destroy(host->boot);
     if (host->renderer != NULL) {
         SDL_DestroyRenderer(host->renderer);
     }
@@ -2682,6 +2858,10 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
         prv_from_closed_window(event)) {
         return;
     }
+    if ((host->boot_hold && prv_boot_event(host, event)) ||
+        (!host->boot_hold && prv_boot_key_repeats(host, event))) {
+        return;
+    }
 #if DEV_BUILD
     if (con->is_editor &&
         (event->type == SDL_EVENT_WINDOW_MOVED || event->type == SDL_EVENT_WINDOW_RESIZED ||
@@ -3054,9 +3234,16 @@ static bool prv_handle_requests(dtr_host_t *host, int32_t index)
     }
 
     // sys.restart()
-    if (con->restart && !prv_restart(host, index)) {
-        SDL_Log("Failed to recreate program %d on restart", (int)index);
-        return false;
+    if (con->restart) {
+        if (!prv_restart(host, index)) {
+            SDL_Log("Failed to recreate program %d on restart", (int)index);
+            return false;
+        }
+        // Behind the boot screen, which an error does not wait for
+        if (index == DTR_HOST_MAIN && host->boot_hold &&
+            dtr_host_main(host)->runtime->error_active) {
+            prv_close_boot(host);
+        }
     }
     return true;
 }
@@ -3123,6 +3310,9 @@ bool dtr_host_iterate(dtr_host_t *host)
     prv_measure_frame(host, now_ns);
     dtr_host_update_vsync(host, now_ns);
     prv_update_rate(host);
+    if (host->boot != NULL) {
+        prv_advance_boot(host, now_ns);
+    }
 
     // The main program's edits since the game's last frame, and all of its
     // assets again if the game reloaded its own from disk (its file watcher, cart.reloadAssets)
@@ -3139,7 +3329,7 @@ bool dtr_host_iterate(dtr_host_t *host)
         }
     }
 
-    presented = false;
+    presented = host->boot != NULL;
     own_shown = 0;
     for (int32_t idx = 0; idx < DTR_HOST_MAX_PROGRAMS; ++idx) {
         dtr_host_program_t *prog = &host->programs[idx];
@@ -3148,7 +3338,7 @@ bool dtr_host_iterate(dtr_host_t *host)
         if (prog->con == NULL) {
             continue;
         }
-        held = idx == host->game && prv_hold_game(host);
+        held = idx == DTR_HOST_MAIN ? host->boot_hold : idx == host->game && prv_hold_game(host);
         if (!dtr_host_frame_due(
                 now_ns, &prog->next_due_ns, prog->con->target_fps, host->frame_ns)) {
             continue;

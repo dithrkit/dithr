@@ -17,6 +17,7 @@
 #ifndef DTR_HOST_H
 #define DTR_HOST_H
 
+#include "boot.h"
 #include "console.h"
 #include "dev_msg.h"
 #include "dev_watch.h"
@@ -113,10 +114,14 @@ typedef struct dtr_host {
     bool          vsync_on;       /**< It waits: host frames follow the display */
     bool          vsync_warned;   /**< Told the log once that a wait did not hold */
 
-    bool    fullscreen;
-    bool    cursor_hidden; /**< The program that has the pointer hides it */
-    int32_t win_width;     /**< Current window size, in window coordinates */
-    int32_t win_height;
+    bool fullscreen;
+    bool cursor_hidden; /**< The program that has the pointer hides it */
+    bool boot_hold;     /**< The main program waits for the boot screen, its console held */
+    /** The key last pressed at the boot screen, while its repeats are kept from the game */
+    SDL_Scancode boot_key;
+    dtr_boot_t  *boot;      /**< The boot screen over the main program, or NULL */
+    int32_t      win_width; /**< Current window size, in window coordinates */
+    int32_t      win_height;
 
 #if DEV_BUILD
     // Opens a link in the system's program for it: SDL_OpenURL, or a test's
@@ -191,6 +196,16 @@ typedef struct dtr_host {
  * \return          Host, or NULL on failure
  */
 dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *options);
+
+/**
+ * \brief           Let a main program go on that was created to wait (options.hold)
+ *
+ * It waits as behind the boot screen (boot.h): its code and _init have run, no frame of it
+ * has, its sound is paused, and it does not see what is pressed. One that has stopped on an
+ * error does not wait (boot_hold is false). Call it between frames, once their events are
+ * handled: what was pressed until then is not the program's.
+ */
+void dtr_host_go(dtr_host_t *host);
 
 /**
  * \brief           Destroy every program, then the window

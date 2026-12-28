@@ -186,6 +186,14 @@ export const SPECS = {
         note: '',
         tip: "Whether frames wait for the display's refresh, which keeps them whole",
     },
+    bootScreen: {
+        kind: 'flag',
+        label: 'Boot screen',
+        steps: ['display', 'bootScreen'],
+        unset: true,
+        note: 'for players',
+        tip: "Whether the game opens with dithr's logo and chime. It never does in the editor",
+    },
     fps: {
         kind: 'number',
         label: 'Frames a second',
@@ -213,7 +221,16 @@ export type Field = keyof typeof SPECS;
 /** The order of the members in cart.json: a new one goes after those before it. */
 const ORDER: Record<string, string[]> = {
     '': ['title', 'author', 'version', 'description', 'id'],
-    display: ['width', 'height', 'windowWidth', 'windowHeight', 'fullscreen', 'vsync', 'scaleMode'],
+    display: [
+        'width',
+        'height',
+        'windowWidth',
+        'windowHeight',
+        'fullscreen',
+        'vsync',
+        'bootScreen',
+        'scaleMode',
+    ],
     timing: ['fps', 'ups'],
 };
 

@@ -208,7 +208,9 @@ typedef struct dtr_console_options {
     int32_t window_height; // 0 = use cart default; overrides only when both are set
     bool    fullscreen;
     bool    fullscreen_override;
-    bool    mute; // start with the master volume at 0
+    bool    mute;        // start with the master volume at 0
+    bool    boot_screen; // a player's window opens with dithr's (boot.h), unless the cart has none
+    bool    hold; // the cart starts and then waits for dtr_host_go: a web page's own boot screen
     /*
      * Dev runtime only: folder of the editor bundle. The console then runs the
      * editor on the cart: assets and palette from cart.json, code, screen and
