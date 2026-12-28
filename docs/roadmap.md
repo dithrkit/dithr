@@ -41,6 +41,9 @@ This is not a schedule. One item is agreed at a time, before it is begun.
 
 - **The rest of the editor's design.** What was drawn and is not built: HISTORY.
   Section 1 of [the editor's design](editor-redesign-design.md) has the list.
+- **Games in more than one language.** Text read by character, letters past ASCII
+  in a cart's own fonts, and `sys.locales()`. [The design](localization-design.md)
+  is agreed, in three steps. It raises the cart format to 4.
 - **A cart format that has settled, and then 1.0.** `1.0` comes once the cart
   file format has settled through real use. From then on a cart made for one
   version must open in the next. [Settling the cart format](cart-format-design.md)
