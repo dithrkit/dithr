@@ -1,7 +1,7 @@
 // A player for balance runs: sees only what a person sees, and tries every way through the open room.
 
-import { isMonster, isPotion, isWeapon, numbersFrom, shuffled, valueOf } from "../src/cards";
-import { actionsOf, healthMost, play, SHARP, type Action, type State } from "../src/rules";
+import { isMonster, isPotion, isWeapon, numbersFrom, shuffled, valueOf } from '../src/cards';
+import { actionsOf, healthMost, play, SHARP, type Action, type State } from '../src/rules';
 
 /**
  * What the player cares for, found by trying: how much low health frightens, a sharp weapon, its edge,
@@ -20,8 +20,8 @@ export const CARES = {
 
 /** How good it is to stand here, from the health, the weapon and the card that stays. */
 function feel(state: State, stays: readonly number[]): number {
-    if (state.over === "died") return -1000;
-    if (state.over === "won") return 1000 + state.health;
+    if (state.over === 'died') return -1000;
+    if (state.over === 'won') return 1000 + state.health;
     const most = healthMost(state.law);
     const reach = state.edge === SHARP ? 15 : state.edge;
     let good = state.health - Math.max(0, CARES.low - state.health) * CARES.fear;
@@ -49,7 +49,7 @@ export function chooseRoom(state: State): Action[] {
     const before = new Set(state.room.filter(Boolean));
     const look = (at: State, actions: Action[]): void => {
         for (const action of actionsOf(at)) {
-            if (action.type === "avoid") continue;
+            if (action.type === 'avoid') continue;
             const place = action.place;
             const after = play(at, action).state;
             const list = [...actions, action];
@@ -65,7 +65,7 @@ export function chooseRoom(state: State): Action[] {
     look(state, []);
     const avoid = actionsOf(state)[0];
     // Avoiding only puts the cards off, and the next room can't be avoided then
-    if (avoid?.type === "avoid" && most < feel(state, []) - CARES.flee) return [avoid];
+    if (avoid?.type === 'avoid' && most < feel(state, []) - CARES.flee) return [avoid];
     return best;
 }
 
@@ -89,7 +89,7 @@ function waysThrough(state: State): { end: State; actions: Action[]; good: numbe
                 continue;
             }
             const stays =
-                action.type === "avoid" ? [] : at.room.filter((c, i) => c && i !== action.place);
+                action.type === 'avoid' ? [] : at.room.filter((c, i) => c && i !== action.place);
             const key = [action.type, stays, end.weapon, end.edge, end.gold, end.corked].join();
             const same = ways.get(key);
             if (!same || same.end.health < end.health) {
@@ -117,9 +117,9 @@ export function playSkilled(start: State, seed: number, tries = 16, most = 8): S
         let best: Action[] = [];
         let score = -Infinity;
         const all = waysThrough(state);
-        const avoid = all.filter((way) => way.actions[0].type === "avoid");
+        const avoid = all.filter((way) => way.actions[0].type === 'avoid');
         for (const way of [
-            ...all.filter((w) => w.actions[0].type !== "avoid").slice(0, most),
+            ...all.filter((w) => w.actions[0].type !== 'avoid').slice(0, most),
             ...avoid,
         ]) {
             let sum = 0;
@@ -128,7 +128,7 @@ export function playSkilled(start: State, seed: number, tries = 16, most = 8): S
                 for (const action of way.actions) at = play(at, action).state;
                 const end = playOut(at);
                 // How deep it gets counts a little, or all ways look the same when none wins
-                sum += end.over === "won" ? 100 + end.health + end.gold * 0.5 : -end.deck.length;
+                sum += end.over === 'won' ? 100 + end.health + end.gold * 0.5 : -end.deck.length;
             }
             if (sum > score) [score, best] = [sum, way.actions];
         }

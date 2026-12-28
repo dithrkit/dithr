@@ -2,7 +2,7 @@
 // who weighs what may come. Run it after a change to a number in rules.ts or descent.ts, for the
 // seconds given: npm run balance -- 20
 
-import { dungeonCards, numbersFrom, shuffled } from "../src/cards";
+import { dungeonCards, numbersFrom, shuffled } from '../src/cards';
 import {
     beginDescent,
     buyRelic,
@@ -14,9 +14,9 @@ import {
     RELIC_PRICES,
     rest,
     withRelic,
-} from "../src/descent";
-import { openDungeon, type State } from "../src/rules";
-import { playOut, playSkilled } from "./player";
+} from '../src/descent';
+import { openDungeon, type State } from '../src/rules';
+import { playOut, playSkilled } from './player';
 
 type Player = (start: State, seed: number) => State;
 const PLAYERS: Record<string, Player> = {
@@ -27,7 +27,7 @@ const PLAYERS: Record<string, Player> = {
 const REST_FIRST = 14;
 
 const winsDungeon = (player: Player, seed: number): boolean =>
-    player(openDungeon(shuffled(dungeonCards(), numbersFrom(seed))), seed).over === "won";
+    player(openDungeon(shuffled(dungeonCards(), numbersFrom(seed))), seed).over === 'won';
 
 /** Takes any gift and any door, and buys the dearest relic it can. */
 function winsDescent(player: Player, seed: number): boolean {
@@ -36,7 +36,7 @@ function winsDescent(player: Player, seed: number): boolean {
     run = withRelic(run, shuffled(offers(run), next)[0]);
     while (!isThrough(run)) {
         const end = player(enterFloor(run, shuffled(doors(run), next)[0]), seed);
-        if (end.over !== "won") return false;
+        if (end.over !== 'won') return false;
         run = leaveFloor(run, end);
         run = rest(run, Math.max(0, REST_FIRST - run.health));
         const dearest = offers(run).sort((a, b) => RELIC_PRICES[b] - RELIC_PRICES[a]);

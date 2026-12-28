@@ -17,7 +17,7 @@ import {
     SPADES,
     suitOf,
     valueOf,
-} from "./cards";
+} from './cards';
 
 export const ROOM_SIZE = 4;
 export const HEALTH_MOST = 20;
@@ -26,25 +26,25 @@ export const SHARP = 99;
 
 /** What the player owns on a descent. `text.ts` will have what each says. */
 export type Relic =
-    | "grip" // The weapon can hit a monster as strong as the last one
-    | "salt" // The first wound in each room is 1 less
-    | "cork" // The second potion of a room is drunk when the next room opens
-    | "steel" // Weapons under 5 count as 5
-    | "gloves" // Bare hands take 2 off each wound
-    | "crowbar" // Two rooms in a row can be avoided
-    | "lantern" // The next two cards are seen
-    | "candle" // Once in each dungeon a deadly wound leaves 1 health
-    | "purse" // Chains pay double
-    | "hearth" // 5 more health
-    | "butcher"; // Monsters of 5 and less leave the edge as it was
+    | 'grip' // The weapon can hit a monster as strong as the last one
+    | 'salt' // The first wound in each room is 1 less
+    | 'cork' // The second potion of a room is drunk when the next room opens
+    | 'steel' // Weapons under 5 count as 5
+    | 'gloves' // Bare hands take 2 off each wound
+    | 'crowbar' // Two rooms in a row can be avoided
+    | 'lantern' // The next two cards are seen
+    | 'candle' // Once in each dungeon a deadly wound leaves 1 health
+    | 'purse' // Chains pay double
+    | 'hearth' // 5 more health
+    | 'butcher'; // Monsters of 5 and less leave the edge as it was
 
 /** What lies behind a door, for one dungeon. */
 export type Danger =
-    | "crypt" // Spades under 8 are 1 stronger
-    | "sealed" // Only two rooms can be avoided
-    | "rust" // Weapons over 8 count as 8
-    | "bitter" // Potions heal 1 less
-    | "hunger"; // Each avoided room costs 1 health
+    | 'crypt' // Spades under 8 are 1 stronger
+    | 'sealed' // Only two rooms can be avoided
+    | 'rust' // Weapons over 8 count as 8
+    | 'bitter' // Potions heal 1 less
+    | 'hunger'; // Each avoided room costs 1 health
 
 /** What stays the same through a dungeon. */
 export interface Law {
@@ -91,33 +91,33 @@ export interface State {
     /** The value of the last card if it was a potion, for the score. */
     readonly lastPotion: number;
     readonly gold: number;
-    readonly over: "" | "won" | "died";
+    readonly over: '' | 'won' | 'died';
 }
 
 export type Action =
-    | { type: "avoid" }
+    | { type: 'avoid' }
     /** Face the card in a place. `armed` says whether to fight a monster with the weapon. */
-    | { type: "take"; place: number; armed: boolean };
+    | { type: 'take'; place: number; armed: boolean };
 
 /** What happened, in order, for the table to show. */
 export type Happening =
-    | { type: "avoided" }
-    | { type: "dealt"; places: number[] }
-    | { type: "equipped"; place: number }
-    | { type: "healed"; place: number; by: number }
-    | { type: "spilled"; place: number }
-    | { type: "corked"; place: number }
-    | { type: "uncorked"; by: number }
-    | { type: "slain"; place: number; armed: boolean; wound: number }
-    | { type: "paid"; gold: number }
-    | { type: "robbed"; gold: number }
-    | { type: "grew"; place: number }
-    | { type: "barred" }
-    | { type: "reaped"; wound: number }
-    | { type: "hungered"; wound: number }
-    | { type: "saved" }
-    | { type: "won" }
-    | { type: "died" };
+    | { type: 'avoided' }
+    | { type: 'dealt'; places: number[] }
+    | { type: 'equipped'; place: number }
+    | { type: 'healed'; place: number; by: number }
+    | { type: 'spilled'; place: number }
+    | { type: 'corked'; place: number }
+    | { type: 'uncorked'; by: number }
+    | { type: 'slain'; place: number; armed: boolean; wound: number }
+    | { type: 'paid'; gold: number }
+    | { type: 'robbed'; gold: number }
+    | { type: 'grew'; place: number }
+    | { type: 'barred' }
+    | { type: 'reaped'; wound: number }
+    | { type: 'hungered'; wound: number }
+    | { type: 'saved' }
+    | { type: 'won' }
+    | { type: 'died' };
 
 const CORK_LEAST = 1;
 const SALT = 1;
@@ -144,7 +144,7 @@ export const hasTrait = (state: State, card: number, value: number): boolean =>
     isMonster(card) && valueOf(card) === value && state.law.court.includes(value);
 
 export const healthMost = (law: Law): number =>
-    HEALTH_MOST + (law.relics.includes("hearth") ? HEARTH : 0);
+    HEALTH_MOST + (law.relics.includes('hearth') ? HEARTH : 0);
 
 /**
  * A dungeon with its first room open. The deck is dealt in the order it has. A descent brings the
@@ -179,7 +179,7 @@ export function openDungeon(
         candleUsed: false,
         lastPotion: 0,
         gold,
-        over: "",
+        over: '',
     };
     deal(state, []);
     return state;
@@ -190,11 +190,11 @@ export function strength(state: State, place: number): number {
     const card = state.room[place];
     const value = valueOf(card);
     if (isWeapon(card)) {
-        const steel = owns(state, "steel") ? Math.max(value, STEEL_LEAST) : value;
-        return faces(state, "rust") ? Math.min(steel, RUST_MOST) : steel;
+        const steel = owns(state, 'steel') ? Math.max(value, STEEL_LEAST) : value;
+        return faces(state, 'rust') ? Math.min(steel, RUST_MOST) : steel;
     }
-    if (isPotion(card)) return Math.max(0, value - (faces(state, "bitter") ? BITTER : 0));
-    const crypt = faces(state, "crypt") && suitOf(card) === SPADES && value < CRYPT_UNDER ? 1 : 0;
+    if (isPotion(card)) return Math.max(0, value - (faces(state, 'bitter') ? BITTER : 0));
+    const crypt = faces(state, 'crypt') && suitOf(card) === SPADES && value < CRYPT_UNDER ? 1 : 0;
     return value + crypt + (place === state.kept ? state.grown : 0);
 }
 
@@ -202,37 +202,37 @@ export function strength(state: State, place: number): number {
 export function canStrike(state: State, place: number): boolean {
     if (!state.weapon || !isMonster(state.room[place])) return false;
     const strong = strength(state, place);
-    return strong < state.edge || (strong === state.edge && owns(state, "grip"));
+    return strong < state.edge || (strong === state.edge && owns(state, 'grip'));
 }
 
 /** The health that a fight costs. The table shows it before the player decides. */
 export function woundOf(state: State, place: number, armed: boolean): number {
-    const off = armed ? state.weapon : owns(state, "gloves") ? GLOVES : 0;
+    const off = armed ? state.weapon : owns(state, 'gloves') ? GLOVES : 0;
     const wound = Math.max(0, strength(state, place) - off);
-    return wound > 0 && !state.wounded && owns(state, "salt") ? Math.max(0, wound - SALT) : wound;
+    return wound > 0 && !state.wounded && owns(state, 'salt') ? Math.max(0, wound - SALT) : wound;
 }
 
 /** The edge that the weapon has after it killed the monster in a place. */
 export function edgeAfter(state: State, place: number): number {
     const strong = strength(state, place);
-    return owns(state, "butcher") && strong <= BUTCHER_MOST ? state.edge : strong;
+    return owns(state, 'butcher') && strong <= BUTCHER_MOST ? state.edge : strong;
 }
 
 export function canAvoid(state: State): boolean {
     if (state.over || state.touched || !state.deck.length) return false;
-    if (state.barred || (faces(state, "sealed") && state.fled >= SEALED_MOST)) return false;
-    if (faces(state, "hunger") && state.health <= HUNGER) return false;
-    return state.avoided < (owns(state, "crowbar") ? 2 : 1);
+    if (state.barred || (faces(state, 'sealed') && state.fled >= SEALED_MOST)) return false;
+    if (faces(state, 'hunger') && state.health <= HUNGER) return false;
+    return state.avoided < (owns(state, 'crowbar') ? 2 : 1);
 }
 
 /** All that the player can do. */
 export function actionsOf(state: State): Action[] {
     if (state.over) return [];
-    const actions: Action[] = canAvoid(state) ? [{ type: "avoid" }] : [];
+    const actions: Action[] = canAvoid(state) ? [{ type: 'avoid' }] : [];
     state.room.forEach((card, place) => {
         if (!card) return;
-        actions.push({ type: "take", place, armed: false });
-        if (canStrike(state, place)) actions.push({ type: "take", place, armed: true });
+        actions.push({ type: 'take', place, armed: false });
+        if (canStrike(state, place)) actions.push({ type: 'take', place, armed: true });
     });
     return actions;
 }
@@ -241,7 +241,7 @@ export function actionsOf(state: State): Action[] {
 export function play(before: State, action: Action): { state: State; happened: Happening[] } {
     const state: Draft = { ...before };
     const happened: Happening[] = [];
-    if (action.type === "avoid") {
+    if (action.type === 'avoid') {
         if (canAvoid(before)) avoid(state, happened);
     } else if (!before.over && before.room[action.place]) {
         if (!action.armed || canStrike(before, action.place)) {
@@ -252,7 +252,7 @@ export function play(before: State, action: Action): { state: State; happened: H
 }
 
 function avoid(state: Draft, happened: Happening[]): void {
-    happened.push({ type: "avoided" });
+    happened.push({ type: 'avoided' });
     state.deck = [...state.deck, ...state.room];
     state.seen += ROOM_SIZE;
     state.room = [0, 0, 0, 0];
@@ -260,9 +260,9 @@ function avoid(state: Draft, happened: Happening[]): void {
     state.grown = 0;
     state.avoided++;
     state.fled++;
-    if (faces(state, "hunger")) {
+    if (faces(state, 'hunger')) {
         state.health -= HUNGER;
-        happened.push({ type: "hungered", wound: HUNGER });
+        happened.push({ type: 'hungered', wound: HUNGER });
     }
     deal(state, happened);
 }
@@ -278,8 +278,8 @@ function take(state: Draft, place: number, armed: boolean, happened: Happening[]
     state.left--;
     if (state.health <= 0) {
         state.health = 0;
-        state.over = "died";
-        happened.push({ type: "died" });
+        state.over = 'died';
+        happened.push({ type: 'died' });
     } else if (state.left === 0) {
         leaveRoom(state, happened);
     }
@@ -290,7 +290,7 @@ function equip(state: Draft, place: number, happened: Happening[]): void {
     state.weaponCard = state.room[place];
     state.edge = SHARP;
     state.slain = [];
-    happened.push({ type: "equipped", place });
+    happened.push({ type: 'equipped', place });
 }
 
 function drink(state: Draft, place: number, happened: Happening[]): void {
@@ -301,12 +301,12 @@ function drink(state: Draft, place: number, happened: Happening[]): void {
         const by = Math.min(value, healthMost(state.law) - state.health);
         state.health += by;
         state.drank = true;
-        happened.push({ type: "healed", place, by });
-    } else if (owns(state, "cork") && value >= CORK_LEAST && !state.corked) {
+        happened.push({ type: 'healed', place, by });
+    } else if (owns(state, 'cork') && value >= CORK_LEAST && !state.corked) {
         state.corked = value;
-        happened.push({ type: "corked", place });
+        happened.push({ type: 'corked', place });
     } else {
-        happened.push({ type: "spilled", place });
+        happened.push({ type: 'spilled', place });
     }
 }
 
@@ -315,18 +315,18 @@ function fight(state: Draft, place: number, armed: boolean, happened: Happening[
     const wound = woundOf(state, place, armed);
     state.health -= wound;
     if (wound > 0) state.wounded = true;
-    happened.push({ type: "slain", place, armed, wound });
-    if (state.health <= 0 && owns(state, "candle") && !state.candleUsed) {
+    happened.push({ type: 'slain', place, armed, wound });
+    if (state.health <= 0 && owns(state, 'candle') && !state.candleUsed) {
         state.health = 1;
         state.candleUsed = true;
-        happened.push({ type: "saved" });
+        happened.push({ type: 'saved' });
     }
     if (!armed) return;
     // Each kill on the same weapon pays 1 more than the one before, and the first one nothing
-    const gold = state.slain.length * (owns(state, "purse") ? 2 : 1);
+    const gold = state.slain.length * (owns(state, 'purse') ? 2 : 1);
     if (gold && state.health > 0) {
         state.gold += gold;
-        happened.push({ type: "paid", gold });
+        happened.push({ type: 'paid', gold });
     }
     state.edge = edgeAfter(state, place);
     state.slain = [...state.slain, card];
@@ -336,8 +336,8 @@ function fight(state: Draft, place: number, armed: boolean, happened: Happening[
 function leaveRoom(state: Draft, happened: Happening[]): void {
     const kept = state.room.findIndex((card) => card > 0);
     if (kept < 0 && !state.deck.length) {
-        state.over = "won";
-        happened.push({ type: "won" });
+        state.over = 'won';
+        happened.push({ type: 'won' });
         return;
     }
     if (kept !== state.kept) state.grown = 0;
@@ -354,18 +354,18 @@ function leaveBehind(state: Draft, place: number, happened: Happening[]): void {
     if (hasTrait(state, card, JACK) && state.gold) {
         const gold = Math.min(THEFT, state.gold);
         state.gold -= gold;
-        happened.push({ type: "robbed", gold });
+        happened.push({ type: 'robbed', gold });
     } else if (hasTrait(state, card, QUEEN)) {
         state.grown += GROWTH;
-        happened.push({ type: "grew", place });
+        happened.push({ type: 'grew', place });
     } else if (hasTrait(state, card, KING)) {
         state.barred = true;
-        happened.push({ type: "barred" });
+        happened.push({ type: 'barred' });
     } else if (hasTrait(state, card, ACE)) {
         // It hurts but doesn't kill
         const wound = Math.min(TOLL, state.health - 1);
         state.health -= wound;
-        if (wound) happened.push({ type: "reaped", wound });
+        if (wound) happened.push({ type: 'reaped', wound });
     }
 }
 
@@ -387,12 +387,12 @@ function deal(state: Draft, happened: Happening[]): void {
     state.touched = false;
     state.drank = false;
     state.wounded = false;
-    happened.push({ type: "dealt", places });
+    happened.push({ type: 'dealt', places });
     if (state.corked) {
         const by = Math.min(state.corked, healthMost(state.law) - state.health);
         state.health += by;
         state.corked = 0;
-        happened.push({ type: "uncorked", by });
+        happened.push({ type: 'uncorked', by });
     }
 }
 
@@ -401,7 +401,7 @@ function deal(state: Draft, happened: Happening[]): void {
  * died gets the monsters still in the deck, as a number below 0.
  */
 export function scoreOf(state: State): number {
-    if (state.over === "won") {
+    if (state.over === 'won') {
         return state.health + (state.health === healthMost(state.law) ? state.lastPotion : 0);
     }
     return -state.deck.reduce((sum, card) => sum + (isMonster(card) ? valueOf(card) : 0), 0);

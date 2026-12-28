@@ -3,7 +3,7 @@
 // makes no call to the engine. Everything random comes from the seed, each part from numbers of its
 // own, so that what the player buys doesn't change the cards below.
 
-import { ACE, dungeonCards, JACK, KING, numbersFrom, QUEEN, shuffled, valueOf } from "./cards";
+import { ACE, dungeonCards, JACK, KING, numbersFrom, QUEEN, shuffled, valueOf } from './cards';
 import {
     HEALTH_MOST,
     healthMost,
@@ -12,7 +12,7 @@ import {
     type Law,
     type Relic,
     type State,
-} from "./rules";
+} from './rules';
 
 /** The strongest monster of each floor. */
 const FLOORS = [JACK, KING, ACE];

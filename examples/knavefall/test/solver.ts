@@ -2,7 +2,7 @@
 // thousand places to be in, so a way that it finds is one, but a dungeon that it gives up on may still
 // have one.
 
-import { isMonster, isPotion, isWeapon, valueOf } from "../src/cards";
+import { isMonster, isPotion, isWeapon, valueOf } from '../src/cards';
 import {
     actionsOf,
     openDungeon,
@@ -11,7 +11,7 @@ import {
     SHARP,
     type Action,
     type State,
-} from "../src/rules";
+} from '../src/rules';
 
 export interface Way {
     score: number;
@@ -45,10 +45,10 @@ function keyOf(state: State): string {
     const { wounded, candleUsed, barred, fled } = state;
     const cards = [...room].sort((a, b) => a - b);
     const kept = state.grown ? state.room[state.kept] : 0;
-    const flags = [touched, drank, wounded, candleUsed, barred].map(Number).join("");
+    const flags = [touched, drank, wounded, candleUsed, barred].map(Number).join('');
     return [
         cards,
-        deck.join("."),
+        deck.join('.'),
         weapon,
         edge,
         avoided,
@@ -57,7 +57,7 @@ function keyOf(state: State): string {
         corked,
         kept,
         state.grown,
-    ].join("|");
+    ].join('|');
 }
 
 /** All states with a room just opened, or at the end, that a room leads to. */
@@ -69,7 +69,7 @@ function throughRoom(from: Step): Step[] {
         for (const step of open) {
             for (const action of actionsOf(step.state)) {
                 const { state } = play(step.state, action);
-                if (state.over === "died") continue;
+                if (state.over === 'died') continue;
                 const after: Step = { state, worth: 0, action, before: step };
                 if (state.over || !state.touched) {
                     ends.push(after);
