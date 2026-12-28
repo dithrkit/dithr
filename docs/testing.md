@@ -165,10 +165,10 @@ cmake --build build/debug
 ctest --test-dir build/debug -R test_editor_ui --output-on-failure
 ```
 
-It is by far the longest suite, so it is built as eight programs,
-`test_editor_ui_1` to `test_editor_ui_8`. Each runs every eighth test, in a
+It is by far the longest suite, so it is built as twelve programs,
+`test_editor_ui_1` to `test_editor_ui_12`. Each runs every twelfth test, in a
 project folder of its own, so `ctest -j` can run them at the same time. The
-`test_editor_ui` target builds all eight, and `-R test_editor_ui` runs them.
+`test_editor_ui` target builds all twelve, and `-R test_editor_ui` runs them.
 
 Without the `npm ci`, CMake prints `test_editor_ui left out` with the reason and
 builds everything else. Pass `-DDTR_REQUIRE_EDITOR_UI_TESTS=ON` to make a
