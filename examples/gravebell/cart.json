@@ -45,5 +45,5 @@
   "code": "dist/main.js",
   "maps": ["village.json", "indoors.json", "barrow.json", "manor.json", "tower.json"],
   "startMap": "indoors.json",
-  "cartFormat": 3
+  "cartFormat": 4
 }

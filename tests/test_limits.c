@@ -424,6 +424,7 @@ static void prv_check_fixed_limits(dtr_console_t *con)
         {"maxMapObjects", CONSOLE_MAX_MAP_OBJECTS},
         {"maxFonts", CONSOLE_MAX_FONTS},
         {"maxFontSize", CONSOLE_MAX_FONT_SIZE},
+        {"maxFontLetters", CONSOLE_MAX_FONT_LETTERS},
         {"maxChannels", DTR_SYNTH_CHANNELS},
         {"jsStackKB", CONSOLE_JS_STACK_KB},
     };

@@ -58,7 +58,7 @@
 #define CONSOLE_MAX_CART_ENTRIES 4096u // Entries in a cart file, folders included
 #endif
 #ifndef CONSOLE_CART_FORMAT
-#define CONSOLE_CART_FORMAT 3 // Newest cartFormat this player runs
+#define CONSOLE_CART_FORMAT 4 // Newest cartFormat this player runs
 #endif
 
 // Sprites
@@ -83,8 +83,9 @@
 #endif
 
 // A cart's fonts. A letter's row is 32 bits, so neither is a build option
-#define CONSOLE_MAX_FONTS     16
-#define CONSOLE_MAX_FONT_SIZE 32 // Width and height of a letter, in pixels
+#define CONSOLE_MAX_FONTS        16
+#define CONSOLE_MAX_FONT_SIZE    32   // Width and height of a letter, in pixels
+#define CONSOLE_MAX_FONT_LETTERS 4096 // Past ASCII, in a font
 
 // Draw list: room for a sprite for each of an object layer's objects, twice over
 #ifndef CONSOLE_MAX_DRAW_CMDS

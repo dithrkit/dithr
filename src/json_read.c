@@ -58,10 +58,15 @@ bool dtr_json_parse(JSContext *ctx, const char *json, size_t len, const char *wh
 JSValue dtr_json_get_own(JSContext *ctx, JSValueConst obj, const char *key)
 {
     JSPropertyDescriptor desc;
+    JSValue              name;
     JSAtom               atom;
     int                  found;
 
-    atom = JS_NewAtom(ctx, key);
+    // By way of a string: JS_NewAtom takes the bytes of a key past ASCII for characters when there
+    // is already a name with those, so that it can find another key
+    name = JS_NewString(ctx, key);
+    atom = JS_IsException(name) ? JS_ATOM_NULL : JS_ValueToAtom(ctx, name);
+    JS_FreeValue(ctx, name);
     if (atom == JS_ATOM_NULL) {
         JS_FreeValue(ctx, JS_GetException(ctx));
         return JS_UNDEFINED;

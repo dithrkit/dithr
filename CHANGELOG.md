@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Migrating from 0.17
+
+The cart format is 4. The editor saves a project as format 4, and dithr 0.17 and earlier refuse to
+open one. Update everyone who works on the project with
+`npm install --save-dev @dithrkit/sdk@latest`. Older projects and carts open as before.
+
+### Added
+
+- **Letters past ASCII in a cart's fonts**, so a game can print French, Russian or Japanese. Each is
+  one more line in the font's file, such as `"é": { "width": 4, "rows": "20 40 00 60 90 f0 80 70 00" }`, up to
+  4096 in a font. A small letter that is missing uses its capital, as in ASCII. The FONT tab keeps
+  these letters, but does not show them yet. `sys.limit("maxFontLetters")` gives the most there can be.
+
 ### Changed
 
 - dithr has a website, [dithrkit.com](https://dithrkit.com/), with an arcade to play the example games

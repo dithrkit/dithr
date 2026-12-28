@@ -252,7 +252,7 @@ export function drawLettersPane(
     if (pane.picked !== null) ask.picked = picks[pane.picked];
     kit.label(
         { x: rect.x, y: rect.y, w: rect.w - 2 * kit.size.ctrl - foldW(column), h: kit.size.title },
-        `${letters.size} of ${CHARS.length} drawn`,
+        `${CHARS.filter((char) => letters.has(char)).length} of ${CHARS.length} drawn`,
         { kind: 'dim', align: 'right' },
     );
 

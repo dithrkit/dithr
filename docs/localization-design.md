@@ -1,7 +1,7 @@
 # Games in more than one language: design and order of work
 
-Status: **agreed** in December 2026. Step 1 of
-[the order of work](#6-order-of-work) is built.
+Status: **agreed** in December 2026. Steps 1 and 2
+of [the order of work](#6-order-of-work) are built.
 
 A game can already keep its text in one TypeScript module per language, but it can
 only print English: text is drawn a byte at a time, from fonts of ASCII letters. This

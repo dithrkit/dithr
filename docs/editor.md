@@ -190,7 +190,7 @@ are not saved, it waits until you have saved them.
 
 Once it has saved a file of the project, the editor also writes the
 [format](cart-format.md#cart-format) it saves in into `cart.json`, as
-`"cartFormat": 3`, if `cart.json` says an older one or none. An older dithr
+`"cartFormat": 4`, if `cart.json` says an older one or none. An older dithr
 then refuses the project, instead of skipping a file it can't read and losing
 what is in it. Opening or playing a project changes nothing.
 
@@ -283,6 +283,10 @@ or as a copy of one of dithr's own fonts, for you to change.
 - **COPY FROM…** in LETTER starts a letter from another one, as an m from an n.
 - **TRY IT** shows any text in the font, as a game draws it. **COPY THE CODE** gives
   you the lines that draw it.
+
+The tab shows the ASCII letters. A font can have others, such as `é` or `か`, written in
+its file. They are kept, and change with the font when you change its height, move all
+its letters or make them bold.
 
 A font has one size. Draw another for a title, or use the `scale` of `gfx.print`.
 Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.

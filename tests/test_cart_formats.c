@@ -63,6 +63,12 @@ static void test_format_3(void)
     DTR_PASS();
 }
 
+static void test_format_4(void)
+{
+    prv_loads_as_it_did("format-4");
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("cart formats");
@@ -75,6 +81,7 @@ int main(void)
     DTR_RUN_TEST(test_format_1);
     DTR_RUN_TEST(test_format_2);
     DTR_RUN_TEST(test_format_3);
+    DTR_RUN_TEST(test_format_4);
 
     SDL_Quit();
     DTR_TEST_END();

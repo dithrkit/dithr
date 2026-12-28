@@ -8,6 +8,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 /** Whether a text starts with a character of a length */
 static bool prv_reads(const char *str, uint32_t code, int32_t len)
@@ -31,6 +32,21 @@ static void test_lengths(void)
     DTR_ASSERT(prv_reads("\xF4\x8F\xBF\xBF", 0x10FFFF, 4));
     // What comes after it is not read
     DTR_ASSERT(prv_reads("\xC3\xA9t\xC3", 0xE9, 2));
+    DTR_PASS();
+}
+
+// Every character comes back as it was written
+static void test_write(void)
+{
+    for (uint32_t code = 1; code <= 0x10FFFF; ++code) {
+        char    text[DTR_UTF8_MAX_LEN + 1];
+        int32_t len = 0;
+
+        dtr_utf8_write(text, code);
+        if (dtr_utf8_read(text, &len) != code || strlen(text) != (size_t)len) {
+            DTR_ASSERT_EQ_INT((int)code, -1);
+        }
+    }
     DTR_PASS();
 }
 
@@ -70,6 +86,7 @@ int main(void)
     DTR_TEST_BEGIN("UTF-8");
 
     DTR_RUN_TEST(test_lengths);
+    DTR_RUN_TEST(test_write);
     DTR_RUN_TEST(test_half_a_pair);
     DTR_RUN_TEST(test_broken_bytes);
 
