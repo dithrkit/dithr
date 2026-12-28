@@ -40,11 +40,11 @@ export function nameOf(card: number): string {
 
 export const text = {
     title: 'Knavefall',
-    credit: 'After Scoundrel, by Zach Gage and Kurt Bieg',
     go: 'NEW DUNGEON',
     goOn: 'CONTINUE',
     settings: 'SETTINGS',
     howTo: 'HOW TO PLAY',
+    credits: 'CREDITS',
     back: 'BACK',
     record: (won: number, played: number, best: string) =>
         `${won} of ${played} dungeons won    Best score ${best}`,
@@ -103,6 +103,12 @@ export const text = {
     shake: 'SHAKE',
     on: 'ON',
     off: 'OFF',
+
+    creditLines: [
+        'The rules are based on Scoundrel, a card game by Zach Gage and Kurt Bieg from 2011.',
+        'They had no part in making Knavefall, and do not endorse it.',
+        'The game, its art and its sound were made for dithr, the fantasy console at dithrkit.com.',
+    ],
 
     rules: [
         'Each room has four cards. Face three of them, in the order you like. The fourth stays for the next room.',

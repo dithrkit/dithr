@@ -20,7 +20,15 @@ import * as uikit from '@dithrkit/sdk/uikit';
 
 import { game, giveUp, goOn, startDungeon } from './game';
 import { layout, updateLayout } from './layout';
-import { askGiveUp, drawEnd, drawPause, drawRules, drawSettings, initMenus } from './menus';
+import {
+    askGiveUp,
+    drawCredits,
+    drawEnd,
+    drawPause,
+    drawRules,
+    drawSettings,
+    initMenus,
+} from './menus';
 import { readAll, readOpen, record } from './save';
 import { play, setQuiet, setTune, setVolumes, updateSound } from './sound';
 import { avoidRoom, canDo, drawTable, isEnded, openTable, takeBack, updateTable } from './table';
@@ -28,7 +36,7 @@ import { text } from './text';
 import { drawTitle, updateTitle } from './title';
 
 let screen: 'title' | 'table' = 'title';
-let menu: 'rules' | 'first' | 'settings' | 'pause' | 'giveUp' | undefined;
+let menu: 'rules' | 'credits' | 'first' | 'settings' | 'pause' | 'giveUp' | undefined;
 
 export function _init(): void {
     math.seed(Date.now() % 0x7fffffff);
@@ -119,6 +127,7 @@ function drawTitleScreen(): void {
     }
     if (menu === 'settings' && !drawSettings()) menu = undefined;
     if (menu === 'rules' && drawRules(text.back)) menu = undefined;
+    if (menu === 'credits' && drawCredits()) menu = undefined;
     if (menu === 'giveUp') {
         const answer = askGiveUp();
         if (answer !== undefined) menu = undefined;

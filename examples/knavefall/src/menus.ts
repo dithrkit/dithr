@@ -124,21 +124,27 @@ export function drawEnd(): 'again' | 'title' | undefined {
     return box.closed ? 'title' : chosen;
 }
 
-/** The rules. Gives back whether the player is done with them. */
-export function drawRules(button: string): boolean {
+/** A page to read, a paragraph for each line. Gives back whether the player is done with it. */
+function drawPage(id: string, title: string, lines: string[], button: string): boolean {
     let done = false;
     const w = math.min(layout.w - 16, 424);
     const inside = w - 24;
     let high = 0;
-    for (const rule of text.rules) high += gfx.textWrapHeight(rule, inside) + 6;
-    const box = uikit.popup('rules', text.howTo, w, high + 54, (body) => {
+    for (const line of lines) high += gfx.textWrapHeight(line, inside) + 6;
+    const box = uikit.popup(id, title, w, high + 54, (body) => {
         let y = body.y + 2;
-        for (const rule of text.rules) {
-            gfx.printWrapped(rule, body.x + 2, y, inside, TEXT);
-            y += gfx.textWrapHeight(rule, inside) + 6;
+        for (const line of lines) {
+            gfx.printWrapped(line, body.x + 2, y, inside, TEXT);
+            y += gfx.textWrapHeight(line, inside) + 6;
         }
         const row = { x: body.x + body.w / 2 - 50, y: body.y + body.h - 22, w: 100, h: 22 };
-        if (uikit.button('rules-done', row, button, { kind: 'accent' }).pressed) done = true;
+        if (uikit.button(`${id}-done`, row, button, { kind: 'accent' }).pressed) done = true;
     });
     return done || box.closed;
 }
+
+export const drawRules = (button: string): boolean =>
+    drawPage('rules', text.howTo, text.rules, button);
+
+export const drawCredits = (): boolean =>
+    drawPage('credits-page', text.credits, text.creditLines, text.back);

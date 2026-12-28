@@ -5,10 +5,10 @@ import * as uikit from '@dithrkit/sdk/uikit';
 import { ACE, cardOf, CLUBS, JACK, KING, QUEEN, SPADES } from './cards';
 import { layout } from './layout';
 import { readOpen, record } from './save';
-import { CARD_H, CARD_W, DIM, drawCard, drawFloor, drawShadow, GOLD, printAt, RAMP } from './sheet';
+import { CARD_H, CARD_W, drawCard, drawFloor, drawShadow, GOLD, printAt, RAMP } from './sheet';
 import { text } from './text';
 
-export type Choice = 'new' | 'on' | 'rules' | 'settings';
+export type Choice = 'new' | 'on' | 'rules' | 'settings' | 'credits';
 
 const COURT = [
     cardOf(CLUBS, JACK),
@@ -56,6 +56,7 @@ export function drawTitle(): Choice | undefined {
         ['new', text.go],
         ['rules', text.howTo],
         ['settings', text.settings],
+        ['credits', text.credits],
     ];
     if (open) buttons.unshift(['on', text.goOn]);
     let chosen: Choice | undefined;
@@ -73,8 +74,7 @@ export function drawTitle(): Choice | undefined {
     });
     if (record.played && record.best !== undefined) {
         const line = text.record(record.won, record.played, `${record.best}`);
-        printAt(line, middle, top + (layout.upright ? 282 : 230), GOLD, 0.5);
+        printAt(line, middle, top + (layout.upright ? 306 : 250), GOLD, 0.5);
     }
-    printAt(text.credit, middle, top + (layout.upright ? 300 : 250), DIM, 0.5);
     return chosen;
 }
