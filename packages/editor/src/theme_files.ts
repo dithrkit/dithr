@@ -12,13 +12,16 @@
 // setting says what is wrong with it.
 
 import { faintText, faintestText } from './contrast.js';
-import { BUILT_IN, DARK, NamedTheme, ThemeColours } from './themes.js';
+import { BUILT_IN, DARK, LIGHT, NamedTheme, ThemeColours } from './themes.js';
 import { ROLES, Role } from '../../sdk/uikit/index.js';
 
 /** A theme from a file: its name and colours, and the first thing wrong with it, or ''. */
 export interface OwnTheme extends NamedTheme {
     problem: string;
 }
+
+/** The theme that is Light or Dark as the system is. A file's id ends in .json, so none is this. */
+export const SYSTEM = 'system';
 
 /** The longest name a theme is shown with. */
 const NAME_MAX = 32;
@@ -164,9 +167,15 @@ export function themesFolder(): string | undefined {
     return folder;
 }
 
-/** Every theme that can be chosen: the built-in ones, then yours. */
+/** The theme that follows the system: Dark too when the system does not say. */
+function systemTheme(): NamedTheme {
+    const light = typeof dev !== 'undefined' && dev.systemTheme() === 'light';
+    return { id: SYSTEM, name: 'Match the system', colours: light ? LIGHT : DARK };
+}
+
+/** Every theme that can be chosen: the system's, the built-in ones, then yours. */
 export function allThemes(): NamedTheme[] {
-    return [...BUILT_IN, ...own];
+    return [systemTheme(), ...BUILT_IN, ...own];
 }
 
 /** A theme by its id; Dark when there is none. */

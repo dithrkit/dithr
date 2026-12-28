@@ -597,6 +597,10 @@ bright room; and HIGH CONTRAST, white on black with the strongest colors. It
 changes every tab at once, and is kept for every project. Your game and its
 sprites, maps and palette keep their own colors.
 
+MATCH THE SYSTEM is LIGHT while your system is light and DARK while it is dark,
+and changes when the system does. Where the system has no such setting, as on
+some Linux desktops, it is DARK.
+
 ![The EDITOR page of the settings in the Light theme](editor/theme-light.png)
 
 **Your own theme** is a file in the `themes` folder, beside the file of your

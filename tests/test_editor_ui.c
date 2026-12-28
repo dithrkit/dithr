@@ -5537,13 +5537,14 @@ static void test_theme_setting(void)
                  "dev.settings = (text) => text === undefined ? kept : ((kept = text), true); 0");
     prv_ctrl(con, SDL_SCANCODE_COMMA);
     DTR_ASSERT_EQ_STR(prv_js(con, "settings.themeSetting()"), "dark");
-    // THEME is a drop-down: the built-in three, then the line that opens the themes folder
+    // THEME is a drop-down: the system's, the built-in three, then the line that opens the themes
+    // folder
     prv_click_button(con, "settings:4");
     DTR_ASSERT_EQ_STR(prv_js(con,
-                             "String(['settings:4:menu:0', 'settings:4:menu:4']"
+                             "String(['settings:4:menu:0', 'settings:4:menu:5']"
                              ".map((id) => id in areas))"),
                       "true,true");
-    prv_click_button(con, "settings:4:menu:1");
+    prv_click_button(con, "settings:4:menu:2");
     DTR_ASSERT_EQ_STR(prv_js(con, "[settings.themeSetting(), st.settingsRow, st.msg].join()"),
                       "light,4,Theme: Light");
     DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0xFFFFFFFFu);
@@ -5576,6 +5577,59 @@ static void test_theme_setting(void)
     (void)prv_js(con, "st.settingsRow = 4; 0");
     prv_tap(con, SDL_SCANCODE_RIGHT);
     DTR_ASSERT_EQ_STR(prv_js(con, "settings.themeSetting()"), "light");
+
+    prv_close(con);
+    DTR_PASS();
+}
+
+// "Match the system", the first line of THEME: Light or Dark as the system is, from the frame
+// it changes in, and Dark when the system does not say. It is kept as "system"
+static void test_theme_of_the_system(void)
+{
+    dtr_console_t  *con = prv_open();
+    dtr_graphics_t *layer;
+
+    prv_frames(con, 1);
+    layer = con->graphics->overlay;
+    // The dummy display has no setting
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(dev.systemTheme())"), "null");
+    (void)prv_js(con,
+                 "globalThis.kept = undefined; globalThis.says = 'light';"
+                 "dev.settings = (text) => text === undefined ? kept : ((kept = text), true);"
+                 "dev.systemTheme = () => says; 0");
+    // Nobody who has not chosen it gets it
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0x0B0D12FFu);
+
+    prv_ctrl(con, SDL_SCANCODE_COMMA);
+    prv_click_button(con, "settings:4");
+    prv_click_button(con, "settings:4:menu:0");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[settings.themeSetting(), JSON.parse(kept).theme, st.msg].join()"),
+        "system,system,Theme: Match the system");
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0xFFFFFFFFu);
+    // The system turns dark, light again, and then does not say
+    (void)prv_js(con, "says = 'dark'; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0x0B0D12FFu);
+    (void)prv_js(con, "says = 'light'; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0xFFFFFFFFu);
+    (void)prv_js(con, "says = null; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0x0B0D12FFu);
+
+    // Read again as the editor starts
+    (void)prv_js(con, "says = 'light'; settings.loadUserSettings(); 0");
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0xFFFFFFFFu);
+    // It is the first: Left stays on it, and Right goes to Dark, whatever the system says
+    (void)prv_js(con, "st.settingsRow = 4; 0");
+    prv_tap(con, SDL_SCANCODE_LEFT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "settings.themeSetting()"), "system");
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "settings.themeSetting()"), "dark");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(con, "back")], (int64_t)0x0B0D12FFu);
 
     prv_close(con);
     DTR_PASS();
@@ -5650,7 +5704,7 @@ static void test_theme_files(void)
     prv_opened_url[0] = '\0';
     prv_ctrl(editor, SDL_SCANCODE_COMMA);
     prv_click_button(editor, "settings:4");
-    prv_click_button(editor, "settings:4:menu:4");
+    prv_click_button(editor, "settings:4:menu:5");
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "Opened the themes folder");
     DTR_ASSERT(dtr_cart_fs_folder_link(EDITOR_UI_SETTINGS_DIR "/themes", link, sizeof(link)));
     DTR_ASSERT_EQ_STR(prv_opened_url, link);
@@ -5688,7 +5742,7 @@ static void test_theme_files(void)
     prv_click_button(editor, "settings:4");
     // The open menu casts a shadow in the theme's colour for it
     DTR_ASSERT(prv_count_in(layer, (int[4]){0, 0, 960, 500}, prv_role(editor, "shadow")) > 0);
-    prv_click_button(editor, "settings:4:menu:5");
+    prv_click_button(editor, "settings:4:menu:6");
     DTR_ASSERT_EQ_STR(prv_js(editor, "[settings.themeSetting(), st.msg].join()"),
                       "dusk.json,Theme: Dusk");
     DTR_ASSERT_EQ_INT((int64_t)layer->colors[prv_role(editor, "back")], (int64_t)0x102030FFu);
@@ -23462,6 +23516,7 @@ int main(void)
     DTR_RUN_TEST(test_palette_editing);
     DTR_RUN_TEST(test_theme_colours);
     DTR_RUN_TEST(test_theme_setting);
+    DTR_RUN_TEST(test_theme_of_the_system);
     DTR_RUN_TEST(test_theme_files);
     DTR_RUN_TEST(test_colour_picker);
     DTR_RUN_TEST(test_help_covers_the_content);

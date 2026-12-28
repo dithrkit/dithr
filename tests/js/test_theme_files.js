@@ -84,7 +84,9 @@
         { file: "lost.json", modified: 1, size: 2 },
     ];
     const read = [];
+    let system = null;
     globalThis.dev = {
+        systemTheme: () => system,
         themeFiles: () => ({ path: "/s/dithr/themes", files: files.slice() }),
         themeFile: (file) => {
             read.push(file);
@@ -103,10 +105,21 @@
     eq(
         T.allThemes()
             .map((one) => one.id)
-            .slice(0, 4),
-        ["dark", "light", "high-contrast", "a.json"],
-        "built-in first",
+            .slice(0, 5),
+        ["system", "dark", "light", "high-contrast", "a.json"],
+        "the system's, then the built-in ones",
     );
+    // The system's is Light or Dark as it says, and Dark when it does not
+    const light = T.parseThemeFile("l.json", '{"from":"light"}').colours;
+    for (const [says, want] of [
+        ["light", light],
+        ["dark", dark],
+        [null, dark],
+    ]) {
+        system = says;
+        eq(T.themeFor("system").colours, want, `the system says ${says}`);
+    }
+    eq(T.themeProblem("system"), "", "nothing is wrong with it");
     eq(hex(T.themeFor("b.json").colours.back), "000001", "by id");
     eq(T.themeFor("nope").id, "dark", "Dark when there is none");
     eq(T.themeProblem("dark"), "", "a built-in one");
