@@ -10,6 +10,7 @@
 #   gravebell          - Top-down adventure: a village map of rooms, one a screen
 #   ritekeeper         - Survivors-like: a ten-minute rite among hundreds of monsters
 #   keybreaker         - Space shooter that teaches touch typing
+#   knavefall          - Solo card game after Scoundrel, with a descent of three floors
 #   spritemark         - Bunnymark-style sprite benchmark
 #   synth_demo         - Procedural sound synthesis with the synth API
 #   touch_demo         - Multi-touch input: finger trails and taps
@@ -25,6 +26,7 @@ install(DIRECTORY
     gravebell
     ritekeeper
     keybreaker
+    knavefall
     spritemark
     synth_demo
     touch_demo

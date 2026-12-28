@@ -225,6 +225,7 @@
         "examples/gravebell",
         "examples/ritekeeper",
         "examples/keybreaker",
+        "examples/knavefall",
         "examples/spritemark",
         "examples/synth_demo",
         "examples/touch_demo"

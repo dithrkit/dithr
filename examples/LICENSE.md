@@ -20,6 +20,7 @@ this table. Those are under the
 | Ritekeeper  | `sprites.hex`, `palette.hex`, `flags.hex`, `arena.json`, `sfx.json`, `music.json`, `cover.png`, `icon.png`, `fonts/rite.json`, `fonts/rite-large.json`                                  | Its first release |
 | Gravebell   | `sprites.hex`, `palette.hex`, `flags.hex`, `village.json`, `indoors.json`, `barrow.json`, `manor.json`, `tower.json`, `cover.png`, `icon.png`, and the title's letters in `src/logo.ts` | 0.16.0            |
 | Keybreaker  | `sprites.hex`, `palette.hex`, `sfx.json`, `music.json`, `cover.png`, `icon.png`                                                                                                         | Its first release |
+| Knavefall   | `sprites.hex`, `palette.hex`, `sfx.json`, `music.json`, `cover.png`, `icon.png`                                                                                                         | Its first release |
 | Lamplighter | `sprites.hex`, `palette.hex`, `flags.hex`, `map.json`, `cover.png`, `icon.png`                                                                                                          | 0.18.0            |
 | Cinderdeep  | `sprites.hex`, `palette.hex`, `cover.png`, `icon.png`, `fonts/`                                                                                                                         | 0.18.0            |
 
@@ -45,9 +46,15 @@ under "Since", stays under the MIT License.
 
 ## Names
 
-No license here gives you the right to use the names Ritekeeper, Keybreaker, Cinderdeep,
+No license here gives you the right to use the names Ritekeeper, Keybreaker, Knavefall, Cinderdeep,
 Gravebell or Lamplighter for your own game, or to present your game as one of these or as approved by their
 author. You may say that your game is based on one of them.
+
+## Knavefall and Scoundrel
+
+The rules of a dungeon in Knavefall are based on Scoundrel, a card game by Zach Gage and Kurt Bieg
+(2011). The code, the words, the art and the sound are Knavefall's own. The authors of Scoundrel have no
+part in it and do not endorse it.
 
 ## Selling a game made from an example
 

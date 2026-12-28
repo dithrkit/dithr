@@ -1,0 +1,17 @@
+Knavefall, copyright (c) 2026 Jake Larson
+https://github.com/dithrkit/dithr
+
+The art and sound (sprites.hex, palette.hex, sfx.json, music.json,
+cover.png and icon.png) are under the Creative Commons Attribution-NonCommercial 4.0 International
+License: you may not use them commercially, which includes selling a game
+that has them.
+https://creativecommons.org/licenses/by-nc/4.0/legalcode.en
+
+The code is under the MIT License:
+https://github.com/dithrkit/dithr/blob/main/LICENSE
+
+Neither license covers the name Knavefall.
+
+The rules of a dungeon are based on Scoundrel, a card game by Zach Gage and Kurt
+Bieg (2011). The code, the words, the art and the sound are Knavefall's own. The authors of
+Scoundrel have no part in this game and do not endorse it.

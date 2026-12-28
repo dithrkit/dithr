@@ -28,6 +28,12 @@ open one. Update everyone who works on the project with
 - **Lamplighter speaks five languages**: English, French, German, Spanish and Brazilian Portuguese. It
   starts in the player's own, and Left and Right or a tap at the bottom right of the title screen change
   it. It has two fonts, dithr's own letters with accents, which are MIT and may be copied into another game.
+- **Knavefall, an example that is a solo card game.** A dungeon is a deck of cards, and each room deals four:
+  face three of them and leave one for the next room. The rules are based on Scoundrel by Zach Gage and Kurt
+  Bieg. Descent leads down three floors, with gold for kills in a row, a market of relics between the
+  floors, and doors that each have a danger and a reward. Classic is one dungeon, and Daily is the same
+  one for everybody that day, with a result to copy and share. It plays with a mouse, keys, a gamepad
+  or a finger, also on a phone held upright. Its art and sound are under CC BY-NC 4.0.
 - **Ritekeeper speaks the same five languages.** It starts in the player's own, and a button in Settings changes
   it. Its black letter has the accented letters too, and the dot of its small `i` and `j` is straight, so
   that it does not look like an accent.
