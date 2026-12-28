@@ -1,5 +1,6 @@
 // What only shows what happened: the numbers over what was hit, and the motes that rise from the dead.
 
+import { print } from './letters';
 import { settings } from './save';
 import {
     COL_BLACK,
@@ -118,9 +119,9 @@ export function drawEffects(): void {
 
 /** Text with a dark line round it, to be read on any ground. */
 export function outlined(text: string, x: number, y: number, col: number, scale = 1): void {
-    gfx.print(text, x - scale, y, COL_BLACK, scale);
-    gfx.print(text, x + scale, y, COL_BLACK, scale);
-    gfx.print(text, x, y - scale, COL_BLACK, scale);
-    gfx.print(text, x, y + scale, COL_BLACK, scale);
-    gfx.print(text, x, y, col, scale);
+    print(text, x - scale, y, COL_BLACK, scale);
+    print(text, x + scale, y, COL_BLACK, scale);
+    print(text, x, y - scale, COL_BLACK, scale);
+    print(text, x, y + scale, COL_BLACK, scale);
+    print(text, x, y, col, scale);
 }

@@ -65,6 +65,7 @@ import {
     updateWaking,
 } from './portal';
 import { dimPicture, drawBossBar, drawBossName, drawEnd, drawHud } from './hud';
+import { startLang, text } from './lang';
 import {
     drawHealth,
     drawKeeper,
@@ -138,6 +139,7 @@ export function _init(): void {
     math.seed(Date.now() % 0x7fffffff);
     middle = initArena();
     readSettings();
+    startLang();
     setVolumes();
     initControls();
     initMenus();
@@ -423,7 +425,7 @@ function drawEndWords({ won, isBest }: { won: boolean; isBest: boolean }, words:
     beginControls();
     const half = room.w / 2 - 3;
     const h = uikit.size.ctrl;
-    if (pressed('again', { ...room, w: half, h }, won ? 'Play again' : 'Try again')) startRun();
-    if (pressed('title', { ...room, x: room.x + half + 6, w: half, h }, 'Main Menu')) goToTitle();
+    if (pressed('again', { ...room, w: half, h }, won ? text.againWon : text.againLost)) startRun();
+    if (pressed('title', { ...room, x: room.x + half + 6, w: half, h }, text.menu)) goToTitle();
     endControls();
 }

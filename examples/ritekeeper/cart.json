@@ -33,7 +33,7 @@
       "pause": ["KEY_ESCAPE", "KEY_P", "PAD_START"]
     }
   },
-  "fonts": ["fonts/rite.json", "fonts/rite-large.json"],
+  "fonts": ["fonts/rite.json", "fonts/rite-large.json", "fonts/note.json", "fonts/page.json"],
   "audio": {
     "enabled": true,
     "sfx": "sfx.json",

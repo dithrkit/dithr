@@ -16,7 +16,8 @@ has a small game that does it, to copy, and what to know about letters and room.
 
 For a whole game that does it, see [Lamplighter](../examples/lamplighter), which is in
 English, French, German, Spanish and Portuguese: its texts are in `src/text`, and its fonts
-are dithr's own with accents added.
+are dithr's own with accents added. [Ritekeeper](../examples/ritekeeper) does it with letters of its own and
+far more text, on cards and buttons of a fixed size.
 
 The small game here has four files. The first has every text of the game in English. A text with a
 number in it is a function, so that each language can put its words in its own order

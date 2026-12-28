@@ -5,7 +5,8 @@ import * as uikit from '@dithrkit/sdk/uikit';
 import { view } from './arena';
 import { beginKit, followMouse } from './follow';
 import { centred, drawPips } from './hud';
-import { largeLetters, plainLetters, riteLetters } from './letters';
+import { text } from './lang';
+import { largeLetters, noteLetters, plainLetters, riteLetters } from './letters';
 import { drawPage, write, writeLines } from './parchment';
 import { run } from './run';
 import {
@@ -73,10 +74,10 @@ export function drawChoice(): void {
     const y = math.flr((view.h - room(rows, PAGE.h)) / 2) + 16;
     // With two levels at once, the first choice is for the lower one
     largeLetters();
-    if (run.picks > 0) centred(`Level ${run.level - run.picks + 1}`, y - 50, COL_CYAN);
-    else centred('Treasure', y - 50, COL_FLAME);
+    if (run.picks > 0) centred(text.levelIs(run.level - run.picks + 1), y - 50, COL_CYAN);
+    else centred(text.treasure, y - 50, COL_FLAME);
     riteLetters();
-    centred('Choose one', y - 24, COL_PALE);
+    centred(text.chooseOne, y - 24, COL_PALE);
     plainLetters();
 
     if (clock >= READY && !ready) {
@@ -119,7 +120,7 @@ const INKS = {
 
 /** Draw an offer as a page of a spell book. The one that would be chosen is lifted, and its circle glows. */
 function drawCard(offer: Offer, { x, y, w }: DithrRect, lit: boolean): void {
-    const { name, icon, level, most, text, golden } = describe(offer);
+    const { name, icon, level, most, gives, golden } = describe(offer);
     const isHeal = offer === 'heal' || offer === 'blessing';
     const [ink, glow] = INKS[isHeal ? 'heal' : UPGRADES[offer].weapon ? 'weapon' : 'charm'];
     const top = lit ? y - 4 : y;
@@ -130,13 +131,16 @@ function drawCard(offer: Offer, { x, y, w }: DithrRect, lit: boolean): void {
 
     riteLetters();
     write(name, mid, top + 81);
-    plainLetters();
-    gfx.font('sm', 'mavee');
+    noteLetters();
     if (most > 0) {
-        write(golden ? 'Golden' : level === 1 ? 'New' : `Level ${level}`, mid, top + 97);
+        write(
+            golden ? text.isGolden : level === 1 ? text.isNew : text.levelIs(level),
+            mid,
+            top + 97,
+        );
         const pips = most * 3 - 1;
         drawPips(math.flr(mid - pips / 2), top + 108, level, most, ink, COL_PAPER_DARK);
     }
-    writeLines(text, mid, top + 113, w - 22);
-    gfx.font();
+    writeLines(gives, mid, top + 113, w - 22);
+    plainLetters();
 }

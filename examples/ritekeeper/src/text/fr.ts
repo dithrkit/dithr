@@ -1,0 +1,138 @@
+import { en } from './en';
+
+export const fr: typeof en = {
+    language: 'Français',
+
+    // The title, the pause and the settings
+    play: 'Jouer',
+    settings: 'Réglages',
+    quit: 'Quitter',
+    paused: 'Pause',
+    resume: 'Continuer',
+    menu: 'Menu',
+    sounds: 'Sons',
+    music: 'Musique',
+    shaking: 'Secousses',
+    numbers: 'Dégâts',
+    fullScreen: 'Plein écran',
+    keys: 'Touches',
+    back: 'Retour',
+    ways: {
+        up: 'Haut',
+        left: 'Gauche',
+        down: 'Bas',
+        right: 'Droite',
+    },
+    askKey: 'Appuyez sur une touche, ou Échap pour garder l’actuelle.',
+    keyTaken: 'Touche déjà prise. Appuyez sur une autre, ou Échap.',
+    alwaysWork: 'Les flèches et la manette marchent aussi.',
+    leaveTitle: 'Quitter le rite\u00a0?',
+    leaveSays: 'Un rite ne s’enregistre pas. Si vous partez maintenant, celui-ci est terminé.',
+    stay: 'Rester',
+    leave: 'Quitter',
+
+    // The fight
+    walkKeys: 'Flèches ou stick pour marcher.',
+    walkTouch: 'Glissez le doigt pour marcher.',
+    byItself: 'La lanterne se balance toute seule.',
+    lv: 'NIV',
+    levelUp: 'Niveau supérieur',
+    treasure: 'Trésor',
+    stagWakes: 'Le Cerf s’éveille',
+    holdsOpen: 'Il tient le sceau ouvert',
+
+    // The end of a run
+    won: 'Le sceau est clos',
+    lost: 'La lumière s’éteint',
+    againWon: 'Rejouer',
+    againLost: 'Réessayer',
+    time: 'Temps',
+    level: 'Niveau',
+    banished: 'Bannis',
+    best: 'Record',
+    newBest: 'Record\u00a0!',
+
+    // The cards. What a level gives has three short lines on them
+    chooseOne: 'Choisissez',
+    levelIs: (level) => `Niveau ${level}`,
+    isNew: 'Nouveau',
+    isGolden: 'En or',
+    rest: 'Repos',
+    heals: (health) => `Rend ${health} points de vie`,
+    blessing: 'Bénédiction',
+    blesses: (health) => `Armes\u00a0: 10\u00a0% de dégâts en plus. Rend ${health} points de vie`,
+    cards: {
+        lantern: {
+            name: 'Lanterne',
+            gives: [
+                'Balaie devant et derrière vous',
+                'Balaie un cinquième plus large',
+                'Frappe bien plus fort',
+                'Balaie aussi large derrière que devant',
+                'Plus rapide et plus forte',
+            ],
+            golden: 'Balaie tout autour, plus large et plus fort',
+        },
+        embers: {
+            name: 'Braises',
+            gives: [
+                'Une étincelle vole vers le monstre le plus proche',
+                'Une étincelle de plus',
+                'Les étincelles frappent plus fort',
+                'Elles traversent un monstre jusqu’au suivant',
+                'Deux étincelles de plus',
+            ],
+            golden: 'Huit étincelles, qui traversent trois monstres',
+        },
+        wisps: {
+            name: 'Feux follets',
+            gives: [
+                'Deux lueurs vous entourent et brûlent les monstres',
+                'Un feu follet de plus',
+                'Les feux follets brûlent plus fort',
+                'Ils tournent plus large et plus vite',
+                'Deux feux follets de plus',
+            ],
+            golden: 'Neuf feux follets deux fois plus brûlants',
+        },
+        thorns: {
+            name: 'Épines',
+            gives: [
+                'Des pointes jaillissent vers le monstre le plus proche',
+                'La ligne de pointes est plus longue',
+                'Les pointes frappent bien plus fort',
+                'Une ligne de plus, dans l’autre sens',
+                'Trois lignes en éventail vers le monstre',
+            ],
+            golden: 'Des pointes jaillissent tout autour de vous',
+        },
+        bell: {
+            name: 'Cloche',
+            gives: [
+                'Une onde sonore repousse les monstres',
+                'L’onde va plus loin',
+                'L’onde frappe deux fois plus fort',
+                'La cloche sonne plus souvent',
+                'Elle sonne deux fois de suite',
+            ],
+            golden: 'Sonne trois fois, bien plus loin et plus fort',
+        },
+        oil: {
+            name: 'Huile',
+            gives: [
+                'Une fiole lancée laisse une flaque de feu',
+                'Les flaques sont plus grandes',
+                'Les flaques brûlent plus fort',
+                'Une fiole de plus',
+                'Les flaques brûlent bien plus longtemps',
+            ],
+            golden: 'Trois fioles, et de grandes flaques de feu',
+        },
+        flint: { name: 'Silex', gives: 'Toutes les armes font 15\u00a0% de dégâts en plus' },
+        wick: { name: 'Mèche', gives: 'Toutes les armes frappent 10\u00a0% plus souvent' },
+        lens: { name: 'Lentille', gives: 'Toutes les armes portent 15\u00a0% plus loin' },
+        boots: { name: 'Bottes', gives: 'Vous marchez 8\u00a0% plus vite' },
+        heartwood: { name: 'Bois de cœur', gives: '20 points de vie en plus, et en rend 20' },
+        lodestone: { name: 'Aimant', gives: 'Les orbes viennent à vous de 40\u00a0% plus loin' },
+    },
+};

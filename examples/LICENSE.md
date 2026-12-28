@@ -17,14 +17,14 @@ this table. Those are under the
 
 | Game        | Files                                                                                                                                                                                   | Since             |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| Ritekeeper  | `sprites.hex`, `palette.hex`, `flags.hex`, `arena.json`, `sfx.json`, `music.json`, `cover.png`, `icon.png`, `fonts/`                                                                    | Its first release |
+| Ritekeeper  | `sprites.hex`, `palette.hex`, `flags.hex`, `arena.json`, `sfx.json`, `music.json`, `cover.png`, `icon.png`, `fonts/rite.json`, `fonts/rite-large.json`                                  | Its first release |
 | Gravebell   | `sprites.hex`, `palette.hex`, `flags.hex`, `village.json`, `indoors.json`, `barrow.json`, `manor.json`, `tower.json`, `cover.png`, `icon.png`, and the title's letters in `src/logo.ts` | 0.16.0            |
 | Keybreaker  | `sprites.hex`, `palette.hex`, `sfx.json`, `music.json`, `cover.png`, `icon.png`                                                                                                         | Its first release |
 | Lamplighter | `sprites.hex`, `palette.hex`, `flags.hex`, `map.json`, `cover.png`, `icon.png`                                                                                                          | 0.18.0            |
 | Cinderdeep  | `sprites.hex`, `palette.hex`, `cover.png`, `icon.png`, `fonts/`                                                                                                                         | 0.18.0            |
 
-The `sfx.json` and `music.json` of Gravebell, Lamplighter and Cinderdeep, and Lamplighter's `fonts/`,
-are not in the table: they are under the MIT License.
+The `sfx.json` and `music.json` of Gravebell, Lamplighter and Cinderdeep, Lamplighter's `fonts/`, and
+Ritekeeper's `fonts/note.json` and `fonts/page.json` are not in the table: they are under the MIT License.
 
 The pictures that this repository shows of the art in the table, those in `docs/ritekeeper/`,
 `docs/gravebell/art/`, `docs/keybreaker/`, `docs/lamplighter/`, `docs/cinderdeep/redraw/` and
