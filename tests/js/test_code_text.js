@@ -76,4 +76,25 @@ assertEq(code('a = "' + long + '" + b'), "a = + b", "a long text in quotes");
 assertEq(code("a = `" + long + "` + b"), "a = + b", "a long template");
 assertEq(code("a = '" + "\\n".repeat(200000) + "' + b"), "a = + b", "many marks in one");
 
+// What is in quotes, with the quote after it or not
+{
+    const texts = (text) =>
+        CodeText.codeOf(text)
+            .quoted.map(([from, past]) => text.slice(from, past))
+            .join("|");
+    assertEq(texts("f('a', \"b\\\"c\") // 'no'\n/* `no` */ g(/'no'/)"), 'a\'|b\\"c"', "two");
+    assertEq(texts("`a ${b + 'c'} d\\` ${{ e: `f` }.e}` + g"), "a |c'| d\\` |f|", "a template");
+    assertEq(texts("a 'left open\nb 'to the end"), "left open|to the end", "with no other quote");
+    assertEq(texts("`left open"), "left open", "a template with none");
+
+    // ... with the characters that are written by their codes
+    const read = (text) => CodeText.textsIn(text).replace(/\n/g, "|");
+    assertEq(read("f('\\u00e9\\xe0\\u{1f600}\\n\\\\u00e9')"), "éà\u{1f600}\\n\\\\u00e9'", "codes");
+    assertEq(
+        read("'\\ud83d\\ude00\\u{ffffff}' // é"),
+        "\u{1f600}\\u{ffffff}'",
+        "two halves, and none",
+    );
+}
+
 __tests;

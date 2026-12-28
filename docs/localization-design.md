@@ -180,7 +180,8 @@ for a game in French, Russian or Japanese.
 Each is a decision of its own.
 
 - **Letters past ASCII in the FONT tab.** Built since: `+ ADD…` in LETTERS gives a font
-  letters from any text or alphabet, to be drawn there.
+  letters from any text or alphabet, to be drawn there. The tab counts those that the
+  game's code uses and the font lacks.
 - **Accented letters in `mavee` and `mavee mono`.** For Western Europe that is roughly 100
   letters in each of 17 files, drawn by hand. Capitals with accents may not fit `xs`,
   which is 6 rows high.

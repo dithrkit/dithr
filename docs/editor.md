@@ -289,7 +289,7 @@ or as a copy of one of dithr's own fonts, for you to change.
 - **TRY IT** shows any text in the font, as a game draws it. **COPY THE CODE** gives
   you the lines that draw it.
 
-![Adding letters to a font: those of a pasted French text](editor/font-add.png)
+![Adding letters to a font: those in the French texts of the game](editor/font-add.png)
 
 **`+ ADD…`** gives a font letters past ASCII, for games in other languages. Type them, or
 paste any text that has them, such as a file of the game's texts: only the letters that the
@@ -299,6 +299,10 @@ kana. In LETTERS they are in rows of their own under the others, gray until you 
 
 - **`é` starts from your `e`.** The canvas shows the plain letter, faint, to draw over, and
   FROM e in LETTER copies it, so that only the accent is left to draw.
+- **LETTERS says how many more your game uses:** the letters in the texts of your code, as
+  last saved, that the font has neither itself nor as a capital. THE 6 IT USES in the
+  pop-up lists them, and ADD puts them in the font. Texts the game reads from a file are
+  not counted: paste those.
 - **A letter that is only in gray is not in the game yet.** It shows the capital of a small
   letter, or the box. A kanji's place shows its code, not its shape.
 - **Take the letter out**, in the menu of LETTERS, removes one from the font.

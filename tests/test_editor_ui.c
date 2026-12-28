@@ -22457,6 +22457,48 @@ static void test_font_past_ascii(void)
     DTR_PASS();
 }
 
+// The letters past ASCII in the texts of the code, not in its comments, that a font does not have
+static void test_font_letters_used(void)
+{
+    dtr_console_t *con;
+
+    prv_write_project(FONTED);
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/fonts"));
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/src"));
+    prv_save("fonts/talk.json",
+             "{\"name\": \"talk\", \"height\": 1, \"more\": \"\u00e0\", \"letters\": {"
+             "\"\u00c9\": {\"width\": 1, \"rows\": \"80\"}}}\n");
+    prv_save("big.json", BIG_JSON);
+    // Of these the font has one to be drawn, and the capital of another
+    prv_save("src/fr.ts",
+             "// \u0416: a comment\nexport const fr = { play: 'd\u00e9j\u00e0', "
+             "hint: `O\\u00f9 ${1} \u00e7a\u00a0?` };\n");
+    con = prv_open_written();
+    prv_ctrl(con, SDL_SCANCODE_2);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontUsed.usedLetters().join('')"), "\u00e0\u00e7\u00e9\u00f9");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontUsed.missingLetters(fontData.chosenFont()).join('')"),
+                      "\u00e7\u00f9");
+    prv_press(con, "fontLetters:add");
+    prv_press(con, "fontAdd:game");
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownAdd().text"), "\u00e7\u00f9");
+    prv_press(con, "fontAdd:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" PAST_ASCII ", st.fontChar].join()"),
+                      "\u00c9\u00e0\u00e7\u00f9,\u00e7");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontUsed.missingLetters(fontData.chosenFont()).length"), "0");
+
+    // A file saved with others is read again, and what the font misses is another list
+    (void)prv_js(con, "openFile('src/fr.ts'); st.buf[1] = 'fr(\"\u0416\")'; st.dirty = true; 0");
+    prv_ctrl(con, SDL_SCANCODE_1);
+    prv_ctrl(con, SDL_SCANCODE_S);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontUsed.usedLetters().join('')"), "\u0416");
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontUsed.missingLetters(fontData.chosenFont()).join('')"),
+                      "\u0416");
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
 // What goes for the whole font: mono, its numbers, bold, italic, and the code to paste
 static void test_font_whole(void)
 {
@@ -23479,6 +23521,7 @@ int main(void)
     DTR_RUN_TEST(test_font_from_a_copy);
     DTR_RUN_TEST(test_font_letter);
     DTR_RUN_TEST(test_font_past_ascii);
+    DTR_RUN_TEST(test_font_letters_used);
     DTR_RUN_TEST(test_font_whole);
     DTR_RUN_TEST(test_font_list);
     DTR_RUN_TEST(test_font_files);
