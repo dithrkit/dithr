@@ -36,9 +36,7 @@ export const T_CAGE = 25 + 1;
 export const T_HEARTH = 26 + 1;
 
 // Other sprites. What the ground looks like is in ground.ts
-export const S_PLAYER = 32;
 export const S_CAGE = 25;
-export const S_EMBERS = 28;
 export const S_SHACKLES = 29;
 export const S_ALLY = 30;
 export const S_WARDEN_DOUSED = 45;

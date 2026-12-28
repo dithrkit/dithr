@@ -26,8 +26,6 @@ import {
     Point,
     S_ALLY,
     S_CAGE,
-    S_EMBERS,
-    S_PLAYER,
     S_SHACKLES,
     S_WARDEN_DOUSED,
     T_ALTAR,
@@ -52,7 +50,21 @@ import {
     TILE,
     W,
 } from './level';
-import { drawFx, shakeOffset } from './fx';
+import {
+    drawArc,
+    drawFallen,
+    drawFigure,
+    drawFigureLarge,
+    Figure,
+    figureOf,
+    flash,
+    HEAP,
+    isBig,
+    PLAYER_FIGURE,
+    PLAYER_ID,
+    turn,
+} from './figures';
+import { drawFx, embers, shakeOffset } from './fx';
 import { L_KNOWN, L_SEEN, spritesAt, updateGround } from './ground';
 import { BRIGHT, DARK, drawLit, Light, lightAt, MIDDLE } from './light';
 import { aName, doused, Monster, monsterAt, seenAs } from './monsters';
@@ -284,12 +296,12 @@ export function drawFloor(
     drawLit(lights, lay.map, math.flr(sys.time() * 2.5), (y, h) => {
         drawCells(lay, v, L_SEEN, y, h);
     });
-    if (f.hearth !== undefined && sees(f.hearth.x, f.hearth.y)) {
-        const frame = math.flr(sys.time() * 8) % 3;
-        const px = lay.ox + f.hearth.x * TILE - TILE / 2;
-        gfx.spr(S_HEARTH_FLAME + frame * 2, px, lay.oy + f.hearth.y * TILE - 31, 2, 3);
-    }
-
+    // Gas lies on the floor: what stands or lies in it is drawn over it
+    eachCell(v, (i, px, py) => {
+        const clear = CLEAR_TILES.includes(f.tiles[i]);
+        drawGas(f.methane[i], lay.ox + px, lay.oy + py, clear, C.DARK_PURPLE, C.PURPLE);
+        drawGas(f.caustic[i], lay.ox + px, lay.oy + py, clear, C.DARK_GREEN, C.LEAF);
+    });
     // Items in sight
     for (const fi of f.items) {
         if (game.visible[idx(fi.x, fi.y)] !== 1) continue;
@@ -297,19 +309,9 @@ export function drawFloor(
         drawItemSprite(fi.item, lay.ox + fi.x * TILE, lay.oy + fi.y * TILE);
     }
     drawOver(lay, true);
-
-    // Fire and gas in sight
-    for (let y = v.y0; y <= v.y1; y++) {
-        for (let x = v.x0; x <= v.x1; x++) {
-            const i = idx(x, y);
-            if (game.visible[i] === 0) continue;
-            const px = lay.ox + x * TILE;
-            const py = lay.oy + y * TILE;
-            if (f.fire[i] > 0) drawFlame(px, py, x, y);
-            drawGas(f.methane[i], px, py, C.PURPLE);
-            drawGas(f.caustic[i], px, py, C.LIGHT_GREEN);
-        }
-    }
+    eachCell(v, (i, px, py) => {
+        if (f.fire[i] > 0) drawFlame(lay.ox + px, lay.oy + py, i % W, math.flr(i / W));
+    });
 
     // The route the mouse points at
     for (const c of routeCells) {
@@ -325,31 +327,98 @@ export function drawFloor(
         gfx.rect(px, py, px + TILE - 1, py + TILE - 1, C.YELLOW);
     }
 
-    // The monsters in sight, sliding from where they were, and with telepathy those out of
-    // sight too, in purple
+    drawStanding(lay, lights, playerPx, slide);
+    drawFx(lay.ox, lay.oy);
+    gfx.clip();
+}
+
+// Of the stairs, doors, vents and altars, gas hides little
+const CLEAR_TILES = [T_DOWN, T_UP, T_EXIT, T_DOOR, T_VAULT_DOOR, T_VENT, T_ALTAR, T_HEARTH];
+
+/** Call `fn` with the index and the place, in pixels, of each cell in sight. */
+function eachCell(
+    v: { x0: number; y0: number; x1: number; y1: number },
+    fn: (i: number, px: number, py: number) => void,
+): void {
+    for (let y = v.y0; y <= v.y1; y++) {
+        for (let x = v.x0; x <= v.x1; x++) {
+            const i = idx(x, y);
+            if (game.visible[i] !== 0) fn(i, x * TILE, y * TILE);
+        }
+    }
+}
+
+/**
+ * Who stands on the floor, from the far side to the near one: the player, the monsters, sliding
+ * from where they were, and the hearth's flames. The big ones come first, so that the player and
+ * the others are seen in front of them. With telepathy those out of sight are drawn too, in purple.
+ */
+function drawStanding(lay: Layout, lights: Light[], playerPx: Point, slide: number): void {
+    const f = floor();
+    const standing: { y: number; draw: () => void }[] = [];
+    if (f.hearth !== undefined && sees(f.hearth.x, f.hearth.y)) {
+        const frame = math.flr(sys.time() * 8) % 3;
+        const px = lay.ox + f.hearth.x * TILE - TILE / 2;
+        const py = lay.oy + f.hearth.y * TILE;
+        standing.push({
+            y: f.hearth.y * TILE - 1,
+            draw: () => gfx.spr(S_HEARTH_FLAME + frame * 2, px, py - 31, 2, 3),
+        });
+    }
+    // A step is a small hop
+    const hop = (moved: boolean): number =>
+        moved && slide < 1 ? math.round(Math.sin(slide * Math.PI) * 2) : 0;
     for (const m of f.monsters) {
         const seen = sees(m.x, m.y);
         if (!seen && game.effects.telepathy <= 0) continue;
-        const px = lay.ox + math.round(math.lerp(m.fromX * TILE, m.x * TILE, slide));
-        const py = lay.oy + math.round(math.lerp(m.fromY * TILE, m.y * TILE, slide));
-        if (seen) {
-            drawShadow(lights, px, py);
-            // However dark it is, a creature in sight can be told from the floor
-            drawMonster(m, px, py, Math.min(MIDDLE, lightAt(lights, px + HALF, py + HALF)));
-        } else {
-            for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, c === 8 ? C.WHITE : 29);
-            gfx.spr(m.kind.sprite, lay.ox + m.x * TILE, lay.oy + m.y * TILE);
-            gfx.pal();
-        }
+        const dx = math.round(math.lerp(m.fromX * TILE, m.x * TILE, slide));
+        const dy = math.round(math.lerp(m.fromY * TILE, m.y * TILE, slide));
+        const figure = figureOf(portrait(m));
+        const px = lay.ox + dx;
+        const py = lay.oy + dy;
+        standing.push({
+            y: isBig(figure) ? dy - MAP_H : dy,
+            draw: () => {
+                if (!seen) {
+                    for (let c = 1; c < C.FIGURE_COLOURS; c++) gfx.pal(c, c === 8 ? C.WHITE : 29);
+                    drawFigure(figure, m.id, lay.ox + m.x * TILE, lay.oy + m.y * TILE);
+                    gfx.pal();
+                    return;
+                }
+                drawShadow(lights, px, py, figure);
+                // However dark it is, a creature in sight can be told from the floor
+                const level = Math.min(MIDDLE, lightAt(lights, px + HALF, py + HALF));
+                const up = hop(m.x !== m.fromX || m.y !== m.fromY);
+                drawMonster(m, figure, px, py - up, level);
+            },
+        });
     }
+    const x = lay.ox + playerPx.x;
+    const y = lay.oy + playerPx.y;
+    standing.push({
+        y: playerPx.y,
+        draw: () => {
+            drawShadow(lights, x, y, PLAYER_FIGURE);
+            const moving = playerPx.x % TILE !== 0 || playerPx.y % TILE !== 0;
+            drawFigure(PLAYER_FIGURE, PLAYER_ID, x, moving ? y - 1 : y);
+            if (game.burning > 0) drawFlame(x, y - 4, game.x, game.y);
+        },
+    });
+    standing.sort((a, b) => a.y - b.y);
+    drawFallen(lay.ox, lay.oy);
+    for (const s of standing) s.draw();
 
-    // The player, the lantern flickering now and then
-    drawShadow(lights, lay.ox + playerPx.x, lay.oy + playerPx.y);
-    const frame = math.flr(sys.time() * 6) % 7 === 0 ? 1 : 0;
-    gfx.spr(S_PLAYER + frame, lay.ox + playerPx.x, lay.oy + playerPx.y);
-    if (game.burning > 0) drawFlame(lay.ox + playerPx.x, lay.oy + playerPx.y - 6, game.x, game.y);
-    drawFx(lay.ox, lay.oy);
-    gfx.clip();
+    // The blows, over all of them
+    for (const m of f.monsters) {
+        if (sees(m.x, m.y))
+            drawArc(figureOf(portrait(m)), m.id, lay.ox + m.x * TILE, lay.oy + m.y * TILE);
+    }
+    drawArc(PLAYER_FIGURE, PLAYER_ID, x, y);
+}
+
+/** The sprite of what a monster looks like now. */
+function portrait(m: Monster): number {
+    return doused(m) && game.effects.hallucination <= 0 ? S_WARDEN_DOUSED : seenAs(m).sprite;
 }
 
 /** Draw the rows of cells that are at least partly between y and y + h on the screen. */
@@ -395,9 +464,10 @@ function lightsInView(f: Floor, lay: Layout, playerPx: Point): Light[] {
 }
 
 /** The flat shadow under what stands or lies in a cell. */
-function drawShadow(lights: Light[], px: number, py: number): void {
+function drawShadow(lights: Light[], px: number, py: number, figure?: Figure): void {
     C.setLight(lightAt(lights, px + HALF, py + HALF));
-    gfx.spr(S_SHADOW, px, py);
+    const wide = figure?.shadow ?? 0;
+    for (let x = -wide; x <= wide; x += Math.max(1, wide / 2)) gfx.spr(S_SHADOW, px + x, py);
     gfx.pal();
 }
 
@@ -420,28 +490,27 @@ function drawOver(lay: Layout, inSight: boolean): void {
     if (e !== null && shown(e.x, e.y)) {
         // The embers glow brighter as the Warden's time to rise comes near
         const soon = e.turn - game.turn < 20 && math.flr(sys.time() * 6) % 2 === 0;
-        if (soon && inSight) gfx.pal(C.DARK_RED, C.ORANGE_RED);
-        gfx.spr(S_EMBERS, lay.ox + e.x * TILE, lay.oy + e.y * TILE);
+        if (soon && inSight) gfx.pal(C.RED, C.ORANGE);
+        gfx.spr(HEAP, lay.ox + (e.x - 1) * TILE, lay.oy + (e.y - 1) * TILE - 1, 3, 2);
         if (soon && inSight) gfx.pal();
     }
 }
 
-function drawMonster(m: Monster, px: number, py: number, level: number): void {
+function drawMonster(m: Monster, figure: Figure, px: number, py: number, level: number): void {
     C.setLight(level);
-    if (m.flash > 0) for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.WHITE);
+    if (m.flash > 0) flash(figure);
     // A spirit blade about to fade flickers
     const fading = m.expires - game.turn <= 3 && math.flr(sys.time() * 10) % 2 === 0;
-    const sprite =
-        doused(m) && game.effects.hallucination <= 0 ? S_WARDEN_DOUSED : seenAs(m).sprite;
-    if (!fading) gfx.spr(sprite, px, py);
+    if (!fading) drawFigure(figure, m.id, px, py);
     gfx.pal();
+    const top = py + TILE - 1 - figure.tall;
     if (m.state === 'captive') gfx.spr(S_SHACKLES, px, py);
-    if (m.ally) gfx.spr(S_ALLY, px, py);
-    if (m.burning > 0) drawFlame(px, py - 6, m.x, m.y);
+    if (m.ally) gfx.spr(S_ALLY, px, top - 7);
+    if (m.burning > 0) drawFlame(px, py - 4, m.x, m.y);
     if (m.state === 'sleep') {
         // A z that rises and comes again
         const t = (sys.time() * 0.8 + m.id * 0.37) % 1;
-        gfx.print('z', px + 12, py - 1 - math.flr(t * 8), t < 0.8 ? C.LIGHT_STONE : C.STONE);
+        gfx.print('z', px + 12, top - 1 - math.flr(t * 8), t < 0.8 ? C.LIGHT_STONE : C.STONE);
     }
 }
 
@@ -453,20 +522,55 @@ function drawFlame(px: number, py: number, x: number, y: number): void {
     gfx.spr(S_FLAME + frame, px, py - 9 + ((h >>> 4) % 4), 1, 2, (h & 8) !== 0);
 }
 
-const GAS_PATTERNS = [0x8421, 0x5a5a, 0xedb7];
+// Thin, middling and thick gas: a haze, and wisps that rise in it. Even the thickest leaves
+// half of the floor to be seen
+const HAZE = [0, 0x8421, 0x5a5a];
+const WISPS = [0x8020, 0x8020, 0x8421];
 
-/** Gas over a cell, thicker the more of it there is. */
-function drawGas(amount: number, px: number, py: number, col: number): void {
+/** Gas over a cell, thicker the more of it there is; `thin` where it must not hide what is there. */
+function drawGas(
+    amount: number,
+    px: number,
+    py: number,
+    thin: boolean,
+    dark: number,
+    light: number,
+): void {
     if (amount < 0.5) return;
-    const level = amount < 4 ? 0 : amount < 15 ? 1 : 2;
-    gfx.fillp(GAS_PATTERNS[level]);
-    gfx.rectfill(px, py, px + TILE - 1, py + TILE - 1, col);
+    const level = thin || amount < 4 ? 0 : amount < 15 ? 1 : 2;
+    const fill = (pattern: number, col: number): void => {
+        gfx.fillp(pattern);
+        gfx.rectfill(px, py, px + TILE - 1, py + TILE - 1, col);
+    };
+    if (level > 0) fill(HAZE[level], dark);
+    // The wisps go up a row at a time
+    const row = (math.flr(sys.time() * 5) % 4) * 4;
+    const w = WISPS[level];
+    fill(((w << row) | (w >> (16 - row))) & 0xffff, light);
     gfx.fillp(0);
 }
 
-/** Monsters lose the flash of a hit over time. */
-export function updateMonsterFlash(dt: number): void {
-    for (const m of floor().monsters) if (m.flash > 0) m.flash -= dt;
+// Seconds until the next spark from what burns, and where the player was, to turn them
+let nextSpark = 0;
+let lastX = 0;
+
+/** Monsters lose the flash of a hit over time, all turn to where they go, and sparks fly. */
+export function updateStanding(dt: number): void {
+    const f = floor();
+    turn(PLAYER_ID, game.x - lastX);
+    lastX = game.x;
+    nextSpark -= dt;
+    const spark = nextSpark <= 0;
+    if (spark) nextSpark = 0.12;
+    for (const m of f.monsters) {
+        if (m.flash > 0) m.flash -= dt;
+        if (!sees(m.x, m.y)) continue;
+        // One that hunts looks at the player, also while it backs away
+        turn(m.id, m.state === 'hunt' && !m.ally ? game.x - m.x : m.x - m.fromX);
+        if (spark && m.kind.guards && !doused(m)) embers(m.x, m.y - 1, 1);
+    }
+    if (spark && f.hearth !== undefined && sees(f.hearth.x, f.hearth.y))
+        embers(f.hearth.x, f.hearth.y - 1, 1);
 }
 
 /** A dithered fade over the floor: 1 is black, 0 is clear. */
@@ -605,7 +709,7 @@ export function drawSide(lay: Layout, hoverText: string): void {
     for (const m of monstersInView().slice(0, 6)) {
         if (y > r.y + r.h - 60) break;
         const k = seenAs(m);
-        gfx.spr(k.sprite, x - 2, y - 2);
+        gfx.spr(portrait(m), x - 2, y - 2);
         const name = k.name;
         const hunting = !m.ally && (m.state === 'hunt' || m.state === 'flee');
         gfx.print(name, x + 16, y + 3, m.ally ? C.LIGHT_GREEN : hunting ? C.ORANGE : C.PALE);
@@ -947,11 +1051,27 @@ export function drawLoupe(lay: Layout, cell: Point, fx: number, fy: number, sw: 
                     gfx.pal();
                 }
             }
-            if (visible && cx === game.x && cy === game.y) drawScaled(S_PLAYER, sx, sy);
-            const m = visible ? monsterAt(f, cx, cy) : undefined;
-            if (m !== undefined) drawScaled(seenAs(m).sprite, sx, sy);
         }
     }
+    // Who stands there, over the cells, as they are taller than one. The big ones come first
+    const standing: { figure: Figure; id: number; sx: number; sy: number }[] = [];
+    for (let j = -half; j <= half; j++) {
+        for (let i = -half; i <= half; i++) {
+            const cx = cell.x + i;
+            const cy = cell.y + j;
+            if (cx < 0 || cy < 0 || cx >= W || cy >= H || !sees(cx, cy)) continue;
+            const m = monsterAt(f, cx, cy);
+            if (m === undefined && !(cx === game.x && cy === game.y)) continue;
+            standing.push({
+                figure: m === undefined ? PLAYER_FIGURE : figureOf(portrait(m)),
+                id: m?.id ?? PLAYER_ID,
+                sx: x + (i + half) * step,
+                sy: y + (j + half) * step,
+            });
+        }
+    }
+    standing.sort((a, b) => Number(isBig(b.figure)) - Number(isBig(a.figure)));
+    for (const s of standing) drawFigureLarge(s.figure, s.id, s.sx, s.sy, LOUPE_SCALE);
     gfx.clip();
     const tx = x + half * step;
     const ty = y + half * step;

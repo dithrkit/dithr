@@ -11,15 +11,18 @@ export const PALE = 7;
 export const WHITE = 8;
 export const BROWN = 10;
 export const GREEN = 14;
+export const LEAF = 15;
 export const LIGHT_GREEN = 16;
 export const WATER = 18;
 export const LIGHT_WATER = 19;
+export const DARK_GREEN = 13;
 export const DARK_RED = 21;
 export const RED = 22;
 export const ORANGE_RED = 23;
 export const ORANGE = 24;
 export const YELLOW = 25;
 export const PALE_YELLOW = 26;
+export const DARK_PURPLE = 27;
 export const PURPLE = 28;
 
 // The ground's own colours, from 32 on
@@ -65,6 +68,8 @@ const BASE_RGB = [
 /** The palette is four banks of 64: close to a light, further off, at its edge, and in the dark. */
 const BANK = 64;
 export const LEVELS = 4;
+/** The creatures use any colour of a bank. */
+export const FIGURE_COLOURS = BANK;
 
 /** What a colour of the first bank is, as red, green and blue, at a level of light. */
 export function litColour(index: number, level: number, warmth = 0): [number, number, number] {

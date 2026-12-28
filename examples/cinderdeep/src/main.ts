@@ -20,6 +20,7 @@
 //   pack.ts    the list of what the player carries, made of the SDK's uikit as the title is
 //   fx.ts      what a fight looks like
 //   ground.ts  which sprites show the ground, by what is round each cell
+//   figures.ts how the creatures stand, turn and strike
 //   light.ts   drawing it bright near a light, and dimmer in steps further off
 //   sound.ts   the sounds and the music, from sfx.json and music.json
 //   view.ts    the layout, and drawing the floor, the sidebar and the log
@@ -31,6 +32,7 @@
 
 import * as uikit from '@dithrkit/sdk/uikit';
 import * as C from './colours';
+import { clearFigures, initFigures, updateFigures } from './figures';
 import { clearFx, initFx, updateFx } from './fx';
 import { endTurn, floor, game, monstersInView, newGame, rest, say, step } from './game';
 import {
@@ -80,7 +82,7 @@ import {
     Layout,
     layout,
     resetCamera,
-    updateMonsterFlash,
+    updateStanding,
 } from './view';
 
 type Mode = 'title' | 'play' | 'dead' | 'won';
@@ -162,6 +164,7 @@ let wins = 0;
 export function _init(): void {
     readTileFlags();
     initFx();
+    initFigures();
     initSound();
     initMenus();
     deepestEver = Number(cart.load(BEST_KEY)) || 0;
@@ -180,6 +183,7 @@ function startRun(): void {
     const seed = seedText !== '' ? seedText : String(100000 + math.rndInt(900000));
     typeSeed(false);
     clearFx();
+    clearFigures();
     resetCamera();
     overview = false;
     newGame(seed);
@@ -231,7 +235,8 @@ export function _update(dt: number): void {
     }
     lay = layout(screenW, screenH, playerPx(), touching);
     updateFx(dt);
-    updateMonsterFlash(dt);
+    updateFigures(dt);
+    updateStanding(dt);
     if (mode === 'dead' || mode === 'won') {
         deathTime += dt;
         if (
