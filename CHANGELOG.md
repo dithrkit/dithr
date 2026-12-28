@@ -31,6 +31,9 @@ open one. Update everyone who works on the project with
 - **Ritekeeper speaks the same five languages.** It starts in the player's own, and a button in Settings changes
   it. Its black letter has the accented letters too, and the dot of its small `i` and `j` is straight, so
   that it does not look like an accent.
+- **Gravebell speaks them too**, with every sign, letter and villager. It starts in the player's own language,
+  and a button in the title's OPTIONS changes it. Its text has new letters, larger and easier to read, in
+  English as well. They are dithr's own with accents, and MIT.
 
 ### Changed
 

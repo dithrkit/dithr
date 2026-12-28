@@ -43,6 +43,7 @@
     "music": "music.json"
   },
   "code": "dist/main.js",
+  "fonts": ["fonts/note.json"],
   "maps": ["village.json", "indoors.json", "barrow.json", "manor.json", "tower.json"],
   "startMap": "indoors.json",
   "cartFormat": 4

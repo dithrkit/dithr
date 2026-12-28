@@ -19,6 +19,7 @@ examples/ritekeeper/arena.json
 examples/ritekeeper/fonts/
 examples/ritekeeper/music.json
 examples/ritekeeper/sfx.json
+examples/gravebell/fonts/
 examples/gravebell/village.json
 examples/gravebell/indoors.json
 examples/gravebell/barrow.json

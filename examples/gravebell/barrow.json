@@ -236,7 +236,7 @@
                     "h": 24,
                     "gid": 0,
                     "props": {
-                        "text": "HERE THE FIRST OF US WERE LAID. LET NO BELL WAKE THEM."
+                        "text": "barrowStone"
                     }
                 },
                 {
@@ -564,7 +564,7 @@
                     "props": {
                         "flag": 25,
                         "gives": "hammer",
-                        "text": "The keepers' bell hammer. A bell wants striking, and so does a cracked wall. X swings it."
+                        "text": "hammerChest"
                     }
                 },
                 {
@@ -661,7 +661,7 @@
                     "h": 36,
                     "gid": 0,
                     "props": {
-                        "text": "A king's coffin, older than the village. The lid is clawed, from the inside."
+                        "text": "kingsCoffin"
                     }
                 },
                 {
@@ -722,7 +722,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "A woodsman's axe, the haft bitten through. Aldous Fenn's mark is on the blade."
+                        "text": "axe"
                     }
                 }
             ]

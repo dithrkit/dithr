@@ -31,6 +31,8 @@ import {
     S_RING,
     S_SPADE_V,
 } from './sprites';
+import { swingSign } from './lang';
+import { print } from './letters';
 
 /** What shows on a headstone while its grave good is in hand, in the order of the graves. */
 export const GOODS = [S_FANG, S_RING, S_COMB];
@@ -159,10 +161,10 @@ export function drawHud(
     // What is in each hand, and the lantern, which is carried lit and has no button
     drawSlot(118);
     if (player.hasSpade) gfx.spr(S_SPADE_V, 123, 9);
-    gfx.print('Z', 143, 11, COL_GREY_BLUE);
+    print(swingSign(), 143, 11, COL_GREY_BLUE);
     drawSlot(154);
     if (player.hasHammer) gfx.spr(S_HAMMER, 159, 9);
-    gfx.print('X', 179, 11, COL_GREY_BLUE);
+    print('X', 179, 11, COL_GREY_BLUE);
     drawSlot(190);
     if (player.hasLantern) gfx.spr(S_LANTERN, 195, 9);
 
@@ -176,17 +178,17 @@ export function drawHud(
 
     // The lost names found, of all there are
     gfx.spr(S_NAME_PLATE, 291, 9);
-    gfx.print(`${names}/${namesInAll}`, 306, 11, names > 0 ? COL_PALE : COL_GREY_BLUE);
+    print(`${names}/${namesInAll}`, 306, 11, names > 0 ? COL_PALE : COL_GREY_BLUE);
 
     // The keys in hand, which are of the map they were found on
     if (keys > 0) {
         gfx.spr(S_KEY, 340, 9);
-        gfx.print(`${keys}`, 354, 11, COL_PALE);
+        print(`${keys}`, 354, 11, COL_PALE);
     }
     if (bigKey) gfx.spr(S_BIG_KEY, 364, 9);
 
     const time = formatTime(runTime);
-    gfx.print(time, SCREEN_W - 5 - gfx.textWidth(time), 11, COL_LIGHT_SLATE);
+    print(time, SCREEN_W - 5 - gfx.textWidth(time), 11, COL_LIGHT_SLATE);
 
     if (said.length > 0) {
         const left = math.flr(SCREEN_W / 2 - SAY_W / 2);
@@ -194,7 +196,7 @@ export function drawHud(
         gfx.rectfill(left - 6, top - 5, left + SAY_W + 5, SCREEN_H - 4, COL_NIGHT);
         gfx.rect(left - 6, top - 5, left + SAY_W + 5, SCREEN_H - 4, COL_SLATE);
         for (let i = 0; i < said.length; i++) {
-            gfx.print(said[i], left, top + i * SAY_LINE, COL_WHITE);
+            print(said[i], left, top + i * SAY_LINE, COL_WHITE);
         }
         // A mark that blinks: Z closes the box
         if (math.flr(sayTime * 3) % 2 === 0) {
@@ -205,6 +207,6 @@ export function drawHud(
         const left = math.flr(SCREEN_W / 2 - w / 2);
         gfx.rectfill(left - 4, SCREEN_H - 15, left + w + 3, SCREEN_H - 4, COL_NIGHT);
         gfx.rect(left - 4, SCREEN_H - 15, left + w + 3, SCREEN_H - 4, COL_NAVY);
-        gfx.print(hint, left, SCREEN_H - 12, COL_WHITE);
+        print(hint, left, SCREEN_H - 12, COL_WHITE);
     }
 }

@@ -196,7 +196,7 @@
                     "h": 24,
                     "gid": 0,
                     "props": {
-                        "text": "The keeper's ledger. The last line: THREE OPEN. I AM GOING TO PUT THEM BACK. You will keep it for him until he is home: it opens from the pause box."
+                        "text": "ledger"
                     }
                 },
                 {
@@ -209,7 +209,7 @@
                     "gid": 0,
                     "props": {
                         "flag": 54,
-                        "text": "The keeper pokes up the fire and lights your candles from it. \"Go on. I will keep it burning.\""
+                        "text": "keeperHome"
                     }
                 },
                 {
@@ -235,7 +235,7 @@
                     "h": 24,
                     "gid": 0,
                     "props": {
-                        "text": "Bread, gone hard, and a note: WE ARE AT THE CHAPEL. BAR THE DOOR BEHIND YOU."
+                        "text": "breadNote"
                     }
                 },
                 {
@@ -248,7 +248,7 @@
                     "gid": 0,
                     "props": {
                         "flag": 12,
-                        "text": "A candle left burning for someone who did not come home. Its flame is yours to keep."
+                        "text": "houseFlame"
                     }
                 },
                 {
@@ -274,7 +274,7 @@
                     "h": 24,
                     "gid": 0,
                     "props": {
-                        "text": "The burial book. THE GRAVEBELL TOLLS ONCE FOR EACH OF US LAID TO REST. Three names are struck out."
+                        "text": "burialBook"
                     }
                 },
                 {
@@ -287,7 +287,7 @@
                     "gid": 0,
                     "props": {
                         "flag": 11,
-                        "text": "CORMAC, WHO WAS NOT ALLOWED A STONE"
+                        "text": "cormac"
                     }
                 },
                 {
@@ -313,7 +313,7 @@
                     "h": 36,
                     "gid": 0,
                     "props": {
-                        "text": "The lid is nailed from the outside. Good."
+                        "text": "nailedLid"
                     }
                 },
                 {

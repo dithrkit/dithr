@@ -27,6 +27,7 @@ import {
 import { SPIRIT_SHADES } from './shades';
 import { done, textOf } from './things';
 import { world } from './world';
+import { swingKey, text } from './lang';
 
 type State = 'drift' | 'gather' | 'draw' | 'wail' | 'hush';
 
@@ -194,12 +195,7 @@ export function updateBanshee(dt: number): void {
             if (banshee.time > DRAW_TIME) {
                 setState('wail');
                 throwPlayer(middle().x, middle().y, WAIL_THROW);
-                showHint(
-                    banshee.sung
-                        ? 'She wails. Ring a bell!'
-                        : 'Her wail throws you back. X: drown it with a bell',
-                    3,
-                );
+                showHint(banshee.sung ? text.wails : text.wailThrows, 3);
                 banshee.sung = true;
             }
             break;
@@ -213,7 +209,7 @@ export function updateBanshee(dt: number): void {
             if (banshee.time > WAIL_TIME) {
                 // Sung to its end, it goes through whoever heard it
                 player.spared = 0;
-                if (hurtPlayer(middle().x, middle().y)) showHint('The wail goes through you', 2.5);
+                if (hurtPlayer(middle().x, middle().y)) showHint(text.wailThrough, 2.5);
                 setState('drift');
             }
             break;
@@ -268,11 +264,11 @@ export function strikeBanshee(x: number, y: number): Blow {
     const at = middle();
     if (Math.abs(x - at.x) > STRIKE_X || Math.abs(y - at.y) > STRIKE_Y) return 'nothing';
     if (!hushed()) {
-        showHint('Nothing reaches her while she sings. Ring a bell', 3);
+        showHint(text.sheSings, 3);
         return 'turned';
     }
     if (world.hour === 'dead') {
-        showHint('The spade goes through her. X: the hammer, beside her', 3);
+        showHint(text.spadeThrough, 3);
         return 'turned';
     }
     land();
@@ -285,7 +281,7 @@ export function pealBanshee(x: number, y: number, reach: number): void {
     const at = middle();
     if (math.dist(x, y, at.x, at.y) > reach) return;
     if (world.hour === 'dead') land();
-    else showHint('No peal touches her in the waking hour. Z: strike', 3);
+    else showHint(text.noPeal(swingKey()), 3);
 }
 
 /** How far down the map the hem of her gown is, or null when she is not here. */
