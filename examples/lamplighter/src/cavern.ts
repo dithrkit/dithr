@@ -390,6 +390,11 @@ function cellOf(tile: number): number {
     return FIRST_TILE + (tile >> 4) * SHEET_COLS + (tile & 15) + 1;
 }
 
+/** The map cell of rock with only rock round it. */
+export function solidRock(cx: number): number {
+    return cellOf(TILE_ROCK + 6 * 16 + (cx & 3));
+}
+
 /** The map cells of the ground. */
 export function tiles(grid: Grid): number[] {
     const ground: number[] = [];
