@@ -385,7 +385,6 @@ jobs:
               uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
               with:
                   body_path: RELEASE_NOTES.md
-                  generate_release_notes: true
                   # Releases here are immutable: no file can be added once one is published.
                   # The action uploads to a draft by itself, but not for a prerelease
                   draft: ${{ steps.release-type.outputs.prerelease }}
