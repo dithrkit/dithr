@@ -29,5 +29,5 @@
     "music": "music.json"
   },
   "code": "dist/main.js",
-  "cartFormat": 3
+  "cartFormat": 4
 }

@@ -3013,7 +3013,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                         ways: [
                             {
                                 args: [
-                                    'key: "fbWidth" | "fbHeight" | "paletteSize" | "maxSprites" | "maxMaps" | "maxMapSize" | "maxMapLayers" | "maxMapObjects" | "maxFonts" | "maxFontSize" | "maxChannels" | "maxDrawCmds" | "maxTweens" | "maxParticles" | "maxSaveKeys" | "maxSaveValue" | "jsHeapMB" | "jsStackKB"',
+                                    'key: "fbWidth" | "fbHeight" | "paletteSize" | "maxSprites" | "maxMaps" | "maxMapSize" | "maxMapLayers" | "maxMapObjects" | "maxFonts" | "maxFontSize" | "maxFontLetters" | "maxChannels" | "maxDrawCmds" | "maxTweens" | "maxParticles" | "maxSaveKeys" | "maxSaveValue" | "jsHeapMB" | "jsStackKB"',
                                 ],
                                 gives: 'number',
                                 text: 'One of dithr\'s limits, such as `"maxSprites"`, `"maxMaps"`, `"maxMapSize"`, `"maxMapLayers"`, `"maxMapObjects"`, `"maxFonts"`, `"paletteSize"`, or one that `usage` counts: `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"` or `"maxSaveValue"`.',

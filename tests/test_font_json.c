@@ -7,6 +7,7 @@
 #include "font_json.h"
 #include "graphics.h"
 #include "test_harness.h"
+#include "utf8.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +29,7 @@ static void prv_setup(void)
 
 static void prv_teardown(void)
 {
+    dtr_gfx_font_free(&s_font);
     JS_FreeContext(s_ctx);
     JS_FreeRuntime(s_rt);
     s_ctx = NULL;
@@ -36,6 +38,7 @@ static void prv_teardown(void)
 
 static bool prv_parse(const char *json)
 {
+    dtr_gfx_font_free(&s_font);
     return dtr_font_json_parse(s_ctx, json, strlen(json), "talk.json", &s_font);
 }
 
@@ -44,13 +47,12 @@ static int32_t prv_idx(char chr)
     return (int32_t)(uint8_t)chr - DTR_CART_FONT_FIRST;
 }
 
-/** Whether a letter has the rows of a picture of it: '#' is a pixel, and '/' ends a row */
-static bool prv_looks_like(int32_t weight, char chr, const char *picture)
+/** Whether rows are those of a picture: '#' is a pixel, and '/' ends a row */
+static bool prv_rows_look_like(const uint32_t *rows, const char *picture)
 {
-    const uint32_t *rows = s_font.rows[weight][prv_idx(chr)];
-    uint32_t        bits = 0;
-    int32_t         row  = 0;
-    int32_t         col  = 0;
+    uint32_t bits = 0;
+    int32_t  row  = 0;
+    int32_t  col  = 0;
 
     for (;; ++picture) {
         if (*picture == '/' || *picture == '\0') {
@@ -71,6 +73,26 @@ static bool prv_looks_like(int32_t weight, char chr, const char *picture)
         ++col;
     }
     return row == s_font.height;
+}
+
+/** Whether a letter has the rows of a picture of it */
+static bool prv_looks_like(int32_t weight, char chr, const char *picture)
+{
+    return prv_rows_look_like(s_font.rows[weight][prv_idx(chr)], picture);
+}
+
+/** The same for a letter past ASCII, and how far it moves the text; false without one */
+static bool prv_wide_is(int32_t weight, uint32_t code, int32_t advance, const char *picture)
+{
+    const dtr_wide_letters_t *wide = s_font.wide;
+    int32_t                   idx  = wide != NULL ? dtr_gfx_wide_letter(wide, code) : -1;
+
+    if (idx < 0) {
+        return false;
+    }
+    idx = (idx * wide->weights) + weight;
+    return wide->advance[idx] == advance &&
+           prv_rows_look_like(&wide->rows[(ptrdiff_t)idx * wide->height], picture);
 }
 
 // ------------------------------------------------------------------
@@ -179,6 +201,258 @@ static void test_font_text_past_ascii(void)
     }
 
     dtr_gfx_destroy(gfx);
+    prv_teardown();
+    DTR_PASS();
+}
+
+// The small letters past ASCII that every font with any has, for their capitals
+enum { ODD_LETTERS = 5 };
+
+// The box of a font 3 rows high
+#define BOX_3 "##/##/"
+
+// Letters past ASCII are read by the character that is their key
+static void test_font_wide_letters(void)
+{
+    prv_setup();
+    DTR_ASSERT(prv_parse("{\"name\": \"t\", \"height\": 3, \"letters\": {"
+                         "\"\xE3\x81\x8B\": {\"width\": 9, \"rows\": \"ff80 0000 0080\"},"
+                         "\"a\": {\"width\": 1, \"rows\": \"80 80 80\"},"
+                         "\"\\u00e9\": {\"width\": 2, \"rows\": \"40 80 c0\"},"
+                         "\"\xF0\x9F\x98\x80\": {\"width\": 3, \"rows\": \"a0 00 e0\"},"
+                         "\"\\u00a0\": {\"width\": 5, \"rows\": \"00 00 00\"}},"
+                         "\"bold\": {"
+                         "\"\\u00e9\": {\"width\": 3, \"rows\": \"60 c0 e0\"}}}"));
+    DTR_ASSERT_NOT_NULL(s_font.wide);
+    DTR_ASSERT_EQ_INT(s_font.wide->count, 4 + ODD_LETTERS);
+    DTR_ASSERT_EQ_INT(s_font.wide->weights, 2);
+    for (int32_t idx = 1; idx < s_font.wide->count; ++idx) {
+        DTR_ASSERT(s_font.wide->codes[idx - 1] < s_font.wide->codes[idx]);
+    }
+    DTR_ASSERT(prv_wide_is(0, 0xE9, 3, ".#/#./##"));
+    DTR_ASSERT(prv_wide_is(0, 0x304B, 10, "#########/........./........#"));
+    DTR_ASSERT(prv_wide_is(0, 0x1F600, 4, "#.#/.../###"));
+    DTR_ASSERT(prv_wide_is(0, 0xA0, 6, "//"));
+    // Bold has its own, and the box for one it lacks; the no-break space is its space
+    DTR_ASSERT(prv_wide_is(1, 0xE9, 4, ".##/##./###"));
+    DTR_ASSERT(prv_wide_is(1, 0x304B, 3, BOX_3));
+    DTR_ASSERT(prv_wide_is(1, 0xA0, s_font.advance[1][0], "//"));
+    DTR_ASSERT_EQ_INT(dtr_gfx_wide_letter(s_font.wide, 0xE8), -1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_wide_letter(s_font.wide, 'a'), -1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_wide_letter(s_font.wide, DTR_UTF8_BAD), -1);
+
+    // In a mono font they are as wide as the rest, and cut there
+    DTR_ASSERT(prv_parse("{\"name\": \"t\", \"height\": 1, \"width\": 2, \"letters\": {"
+                         "\"\\u00e9\": {\"width\": 8, \"rows\": \"ff\"}}}"));
+    DTR_ASSERT_EQ_INT(s_font.wide->weights, 1);
+    DTR_ASSERT(prv_wide_is(0, 0xE9, 3, "##"));
+
+    // Without any there is nothing to keep
+    DTR_ASSERT(prv_parse("{\"name\": \"t\", \"height\": 1, \"letters\": {}}"));
+    DTR_ASSERT_NULL(s_font.wide);
+    prv_teardown();
+    DTR_PASS();
+}
+
+// A small letter that is not drawn is its capital, in every script that has them
+static void test_font_wide_capitals(void)
+{
+    prv_setup();
+    DTR_ASSERT(prv_parse("{\"name\": \"t\", \"height\": 3, \"letters\": {"
+                         "\"\\u00c9\": {\"width\": 2, \"rows\": \"40 80 c0\"},"
+                         "\"\\u0178\": {\"width\": 1, \"rows\": \"80 00 80\"},"
+                         "\"\\u03a3\": {\"width\": 2, \"rows\": \"c0 80 c0\"},"
+                         "\"\\u0416\": {\"width\": 3, \"rows\": \"a0 40 a0\"},"
+                         "\"\\u0419\": {\"width\": 3, \"rows\": \"a0 e0 a0\"},"
+                         "\"\\u0439\": {\"width\": 1, \"rows\": \"80 80 00\"},"
+                         "\"\\u212a\": {\"width\": 1, \"rows\": \"80 80 80\"}},"
+                         "\"bold\": {"
+                         "\"\\u0416\": {\"width\": 4, \"rows\": \"90 60 90\"}}}"));
+    DTR_ASSERT(prv_wide_is(0, 0xE9, 3, ".#/#./##"));
+    DTR_ASSERT(prv_wide_is(0, 0xFF, 2, "#//#"));
+    // Both small sigmas
+    DTR_ASSERT(prv_wide_is(0, 0x3C3, 3, "##/#./##"));
+    DTR_ASSERT(prv_wide_is(0, 0x3C2, 3, "##/#./##"));
+    DTR_ASSERT(prv_wide_is(0, 0x436, 4, "#.#/.#./#.#"));
+    DTR_ASSERT(prv_wide_is(1, 0x436, 5, "#..#/.##./#..#"));
+    // One that is drawn stays, and in a weight that has neither it is the box
+    DTR_ASSERT(prv_wide_is(0, 0x439, 2, "#/#/"));
+    DTR_ASSERT(prv_wide_is(1, 0x439, 3, BOX_3));
+    // The kelvin sign's small letter is ASCII's k, which has a letter of its own
+    DTR_ASSERT(prv_looks_like(0, 'k', BOX_3));
+    prv_teardown();
+    DTR_PASS();
+}
+
+// Small letters that are not what their capital gives in lower case
+static void test_font_wide_odd_capitals(void)
+{
+    prv_setup();
+    DTR_ASSERT(prv_parse("{\"name\": \"t\", \"height\": 3, \"letters\": {"
+                         "\"I\": {\"width\": 1, \"rows\": \"80 80 80\"},"
+                         "\"\\u039c\": {\"width\": 3, \"rows\": \"a0 e0 a0\"},"
+                         "\"\\u1e9e\": {\"width\": 2, \"rows\": \"c0 80 c0\"}},"
+                         "\"bold\": {"
+                         "\"\\u0131\": {\"width\": 2, \"rows\": \"c0 c0 c0\"}}}"));
+    // The Turkish i without a dot, the micro sign beside the small mu, and the sharp s
+    DTR_ASSERT(prv_wide_is(0, 0x131, 2, "#/#/#"));
+    DTR_ASSERT(prv_wide_is(0, 0xB5, 4, "#.#/###/#.#"));
+    DTR_ASSERT(prv_wide_is(0, 0x3BC, 4, "#.#/###/#.#"));
+    DTR_ASSERT(prv_wide_is(0, 0xDF, 3, "##/#./##"));
+    // One that is drawn stays, and one whose capital is missing too is the box
+    DTR_ASSERT(prv_wide_is(1, 0x131, 3, "##/##/##"));
+    DTR_ASSERT(prv_wide_is(0, 0x17F, 3, BOX_3));
+    DTR_ASSERT(prv_wide_is(1, 0xB5, 3, BOX_3));
+    prv_teardown();
+    DTR_PASS();
+}
+
+// The bytes of an e with an accent, each taken for a character, are another key
+static void test_font_wide_key_bytes(void)
+{
+    prv_setup();
+    DTR_ASSERT(prv_parse("{\"name\": \"t\", \"height\": 1, \"letters\": {"
+                         "\"\\u00c3\\u00a9\": {\"width\": 8, \"rows\": \"ff\"},"
+                         "\"\\u00e9\": {\"width\": 2, \"rows\": \"c0\"}}}"));
+    DTR_ASSERT(prv_wide_is(0, 0xE9, 3, "##"));
+    prv_teardown();
+    DTR_PASS();
+}
+
+// dithr before cart format 4 never read these, so a mistake in one does not stop the font
+static void test_font_wide_mistakes(void)
+{
+    static const char *const LETTERS[] = {
+        "5",
+        "null",
+        "{}",
+        "{\"width\": 2}",
+        "{\"width\": 0, \"rows\": \"80 80 80\"}",
+        "{\"width\": 33, \"rows\": \"80 80 80\"}",
+        "{\"width\": 2, \"rows\": \"80 80\"}",
+        "{\"width\": 2, \"rows\": \"80 80 20\"}",
+    };
+    // No character past ASCII each: two of them, a control character, half a pair, none
+    static const char *const KEYS[] = {"\\u00e9\\u00e9", "\\u00e9a", "\\u0080", "\\ud83d", ""};
+    char                     json[512];
+
+    prv_setup();
+    for (size_t idx = 0; idx < sizeof(LETTERS) / sizeof(LETTERS[0]); ++idx) {
+        (void)snprintf(json,
+                       sizeof(json),
+                       "{\"name\": \"t\", \"height\": 3, \"letters\": {"
+                       "\"\\u00e8\": %s, \"\\u00ea\": %s,"
+                       "\"\\u00e9\": {\"width\": 2, \"rows\": \"40 80 c0\"}}}",
+                       LETTERS[idx],
+                       LETTERS[idx]);
+        DTR_ASSERT(prv_parse(json));
+        DTR_ASSERT(prv_wide_is(0, 0xE8, 3, BOX_3));
+        DTR_ASSERT(prv_wide_is(0, 0xEA, 3, BOX_3));
+        DTR_ASSERT(prv_wide_is(0, 0xE9, 3, ".#/#./##"));
+    }
+    for (size_t idx = 0; idx < sizeof(KEYS) / sizeof(KEYS[0]); ++idx) {
+        (void)snprintf(json,
+                       sizeof(json),
+                       "{\"name\": \"t\", \"height\": 1, \"letters\": {"
+                       "\"%s\": {\"width\": 2, \"rows\": \"c0\"}}}",
+                       KEYS[idx]);
+        DTR_ASSERT(prv_parse(json));
+        DTR_ASSERT_NULL(s_font.wide);
+    }
+    prv_teardown();
+    DTR_PASS();
+}
+
+// The most letters past ASCII, and one more: the last is left out
+static void test_font_wide_limit(void)
+{
+    enum { FIRST = 0x4E00, LETTER_LEN = 40 };
+    size_t size = ((size_t)CONSOLE_MAX_FONT_LETTERS + 4) * LETTER_LEN;
+    char  *json = malloc(size);
+    size_t len;
+
+    DTR_ASSERT_NOT_NULL(json);
+    prv_setup();
+    len = (size_t)snprintf(json, size, "{\"name\": \"t\", \"height\": 1, \"letters\": {");
+    for (int32_t idx = 0; idx <= CONSOLE_MAX_FONT_LETTERS; ++idx) {
+        len += (size_t)snprintf(json + len,
+                                size - len,
+                                "%s\"\\u%04x\":{\"width\":2,\"rows\":\"c0\"}",
+                                idx > 0 ? "," : "",
+                                (unsigned)(FIRST + idx));
+    }
+    (void)snprintf(json + len, size - len, "}}");
+    DTR_ASSERT(prv_parse(json));
+    DTR_ASSERT_EQ_INT(s_font.wide->count, CONSOLE_MAX_FONT_LETTERS + ODD_LETTERS);
+    DTR_ASSERT(prv_wide_is(0, FIRST, 3, "##"));
+    DTR_ASSERT(prv_wide_is(0, FIRST + CONSOLE_MAX_FONT_LETTERS - 1, 3, "##"));
+    DTR_ASSERT_EQ_INT(dtr_gfx_wide_letter(s_font.wide, FIRST + CONSOLE_MAX_FONT_LETTERS), -1);
+    prv_teardown();
+    free(json);
+    DTR_PASS();
+}
+
+// They are drawn, measured and wrapped as the ASCII ones are, in each style and at a scale
+static void test_font_wide_text(void)
+{
+    // The same letters under ASCII names: what text in them must look like
+    static const char *const ASCII = "ab ba\nab";
+    static const char *const WIDE =
+        "\xC3\xA9\xE3\x81\x8B \xE3\x81\x8B\xC3\xA9\n\xC3\xA9\xE3\x81\x8B";
+    dtr_graphics_t *one;
+    dtr_graphics_t *two;
+    size_t          size = (size_t)64 * 48;
+
+    prv_setup();
+    DTR_ASSERT(prv_parse("{\"name\": \"t\", \"height\": 4, \"gap\": 1,"
+                         "\"italic\": {\"right\": 1, \"left\": 3}, \"letters\": {"
+                         "\"a\": {\"width\": 3, \"rows\": \"40 a0 e0 a0\"},"
+                         "\"b\": {\"width\": 5, \"rows\": \"f8 88 a8 f8\"},"
+                         "\"\\u00e9\": {\"width\": 3, \"rows\": \"40 a0 e0 a0\"},"
+                         "\"\\u304b\": {\"width\": 5, \"rows\": \"f8 88 a8 f8\"}},"
+                         "\"bold\": {"
+                         "\"a\": {\"width\": 4, \"rows\": \"60 f0 f0 90\"},"
+                         "\"b\": {\"width\": 6, \"rows\": \"fc cc cc fc\"},"
+                         "\"\\u00e9\": {\"width\": 4, \"rows\": \"60 f0 f0 90\"},"
+                         "\"\\u304b\": {\"width\": 6, \"rows\": \"fc cc cc fc\"}}}"));
+    one = dtr_gfx_create(64, 48);
+    two = dtr_gfx_create(64, 48);
+    DTR_ASSERT(one != NULL && two != NULL);
+    DTR_ASSERT(dtr_gfx_set_fonts(one, &s_font, 1));
+    DTR_ASSERT(dtr_gfx_set_fonts(two, &s_font, 1));
+    // All three have the same letters, and the first may go
+    DTR_ASSERT_EQ_INT(s_font.wide->refs, 3);
+    dtr_gfx_font_free(&s_font);
+    DTR_ASSERT_NULL(s_font.wide);
+
+    for (uint8_t style = 0; style < 4; ++style) {
+        DTR_ASSERT(dtr_gfx_cart_font(one, dtr_gfx_find_font(one, "t"), style));
+        DTR_ASSERT(dtr_gfx_cart_font(two, dtr_gfx_find_font(two, "t"), style));
+        DTR_ASSERT_EQ_INT(dtr_gfx_text_width(one, ASCII), dtr_gfx_text_width(two, WIDE));
+        for (int32_t scale = 1; scale <= 3; ++scale) {
+            for (int32_t org = -9; org <= 50; ++org) {
+                dtr_gfx_cls(one, 0);
+                dtr_gfx_cls(two, 0);
+                DTR_ASSERT_EQ_INT(dtr_gfx_print_scaled(one, ASCII, org, org, 7, scale),
+                                  dtr_gfx_print_scaled(two, WIDE, org, org, 7, scale));
+                DTR_ASSERT(memcmp(one->framebuffer, two->framebuffer, size) == 0);
+            }
+        }
+        for (int32_t room = 1; room <= 40; ++room) {
+            dtr_gfx_cls(one, 0);
+            dtr_gfx_cls(two, 0);
+            DTR_ASSERT_EQ_INT(dtr_gfx_print_wrapped(one, ASCII, 1, 1, room, 7),
+                              dtr_gfx_print_wrapped(two, WIDE, 1, 1, room, 7));
+            DTR_ASSERT(memcmp(one->framebuffer, two->framebuffer, size) == 0);
+        }
+    }
+    // The fonts replaced by themselves, and by none
+    DTR_ASSERT(dtr_gfx_set_fonts(one, one->fonts, one->font_count));
+    DTR_ASSERT_EQ_INT(one->fonts[0].wide->refs, 2);
+    DTR_ASSERT(dtr_gfx_set_fonts(one, NULL, 0));
+    DTR_ASSERT_EQ_INT(two->fonts[0].wide->refs, 1);
+    dtr_gfx_destroy(one);
+    dtr_gfx_destroy(two);
     prv_teardown();
     DTR_PASS();
 }
@@ -690,6 +964,13 @@ int main(void)
     DTR_RUN_TEST(test_font_largest);
     DTR_RUN_TEST(test_font_mono);
     DTR_RUN_TEST(test_font_text_past_ascii);
+    DTR_RUN_TEST(test_font_wide_letters);
+    DTR_RUN_TEST(test_font_wide_capitals);
+    DTR_RUN_TEST(test_font_wide_odd_capitals);
+    DTR_RUN_TEST(test_font_wide_key_bytes);
+    DTR_RUN_TEST(test_font_wide_mistakes);
+    DTR_RUN_TEST(test_font_wide_limit);
+    DTR_RUN_TEST(test_font_wide_text);
     DTR_RUN_TEST(test_font_missing_letters);
     DTR_RUN_TEST(test_font_italic);
     DTR_RUN_TEST(test_font_reject);

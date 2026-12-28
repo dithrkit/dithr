@@ -65,7 +65,10 @@ const TEXT = `{
         " ": { "width": 2, "rows": "00 00 00" },
         "\\"": { "width": 3, "rows": "a0 00 00" },
         "W": { "width": 9, "rows": "8080 8880 7700" },
-        "é": {"width":1,"rows":"80 80 80"}
+        "é": { "width": 1, "rows": "80 80 80" },
+        "か": { "width": 2, "rows": "c0 40 80" },
+        "ab": {"width":1,"rows":"80 80 80"},
+        "Ж": {"width":1,"rows":"80"}
     },
     "bold": {
         "W": { "width": 10, "rows": "c0c0 ccc0 7f80" }
@@ -75,7 +78,7 @@ const TEXT = `{
 {
     const font = read(TEXT);
     assertEq(F.fontText(font), TEXT, "a file is written as it was read, what is unknown too");
-    assertEq([...font.letters.keys()].join(""), ' "W', "the characters the engine has");
+    assertEq([...font.letters.keys()].join(""), ' "Wéか', "the characters the engine has");
     assertEq(picture(font.letters.get("W")), "#.......#/#...#...#/.###.###.", "two bytes to a row");
     assertEq(font.mono, 0, "every letter has its own width");
     assertEq(F.fontText(read(F.fontText(F.newFont("x")))), F.fontText(F.newFont("x")), "new");
@@ -87,6 +90,19 @@ const TEXT = `{
     assertEq(file({ height: 1 }).baseline, 1, "but a row is above it");
     assertEq(font.bold, null, "no bold");
     assertEq(file({ bold: {} }).bold.size, 0, "bold, with no letter yet");
+}
+// Letters past ASCII, which the tab does not show, change with the font
+{
+    const font = read(TEXT);
+    const tall = F.resized(font, 4);
+    assertEq(picture(tall.letters.get("か")), "##/.#/#./..", "more rows");
+    const again = read(F.fontText(tall));
+    assertEq(again.letters.size, 5, "the engine reads them in the new height");
+    assertEq(F.shifted(font, 1), null, "one at the foot has no room to go down");
+    assertEq(F.withBold(font).bold.get("é").width, 2, "bold ones are made from them");
+    const half = JSON.stringify("\ud83d");
+    const text = `{"name":"x","height":1,"letters":{${half}:{"width":1,"rows":"80"}}}`;
+    assertEq(read(text).letters.size, 0, "half of a pair is no character");
 }
 // What the engine does not load is no font
 for (const wrong of [
@@ -263,4 +279,19 @@ assertEq(picture(F.thickened(letter("#".repeat(32)))), "#".repeat(32), "no wider
     assertEq([slant.right, slant.left].join(), "3,6", "a slant to start from");
     assertEq([0, 3, 6, 9].map((row) => F.slantOf(leaning, row)).join(), "1,0,-1,-1", "its rows");
     assertEq(F.slantOf(font, 0), 0, "upright");
+}
+
+// A bold letter with a mistake gives way to one that is drawn: a key is in the file once
+{
+    const text = JSON.stringify({
+        name: "t",
+        height: 1,
+        letters: { é: { width: 2, rows: "c0" } },
+        bold: { é: { width: 2, rows: "ff" } },
+    });
+    const font = read(text);
+    assertEq(F.fontText(font).split('"é"').length - 1, 2, "the broken one is kept");
+    const drawn = F.fontText(F.withBold(font));
+    assertEq(drawn.split('"é"').length - 1, 2, "but not beside a good one");
+    assertEq(read(drawn).bold.get("é").width, 3, "which is there when it is read again");
 }

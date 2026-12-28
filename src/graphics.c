@@ -88,7 +88,7 @@ void dtr_gfx_destroy(dtr_graphics_t *gfx)
         DTR_FREE(gfx->pal_lut);
     }
     prv_tile_cache_free(&gfx->tile_cache);
-    DTR_FREE(gfx->fonts);
+    dtr_gfx_free_fonts(gfx);
     // The overlay only ever owns its framebuffer: nothing loads sheets into it
     if (gfx->overlay != NULL) {
         DTR_FREE(gfx->overlay->framebuffer);
@@ -1962,17 +1962,21 @@ prv_slant_glyph(const prv_face_t *face, const uint16_t *glyph, int32_t pad, uint
 
 /** What measuring text needs of the current font */
 typedef struct prv_metrics {
-    const uint8_t *advance; /**< How far each letter moves the text, or NULL */
-    int32_t        count;   /**< How many letters it is for; the box is after them */
-    int32_t        step;    /**< How far every character does, when advance is NULL */
-    int32_t        line_h;  /**< The line height */
-    int32_t        gap;     /**< The pixels of a step that come after the character */
+    const uint8_t            *advance; /**< How far each letter moves the text, or NULL */
+    int32_t                   count;   /**< How many letters it is for; the box is after them */
+    int32_t                   step;    /**< How far every character does, when advance is NULL */
+    int32_t                   line_h;  /**< The line height */
+    int32_t                   gap;     /**< The pixels of a step that come after the character */
+    int32_t                   weight;  /**< 1 in bold, for wide */
+    const dtr_wide_letters_t *wide;    /**< The font's letters past ASCII, or NULL */
 } prv_metrics_t;
 
 static prv_metrics_t prv_font_metrics(const dtr_graphics_t *gfx)
 {
     prv_metrics_t met;
 
+    met.wide   = NULL;
+    met.weight = 0;
     if (gfx->custom_font.active) {
         met.advance = NULL;
         met.count   = 0;
@@ -1983,7 +1987,9 @@ static prv_metrics_t prv_font_metrics(const dtr_graphics_t *gfx)
     } else if (gfx->cart_font != NULL) {
         const dtr_cart_font_t *font = gfx->cart_font;
 
-        met.advance = font->advance[(gfx->font_style & DTR_FONT_STYLE_BOLD) != 0 ? 1 : 0];
+        met.wide    = font->wide;
+        met.weight  = (gfx->font_style & DTR_FONT_STYLE_BOLD) != 0 ? 1 : 0;
+        met.advance = font->advance[met.weight];
         met.count   = DTR_CART_FONT_COUNT;
         met.gap     = font->gap;
         met.step    = 0; // Never used: there is an advance
@@ -2005,6 +2011,13 @@ static inline int32_t prv_char_step(const prv_metrics_t *met, uint32_t code)
 {
     if (met->advance == NULL) {
         return met->step;
+    }
+    if (code >= 0x80 && met->wide != NULL) {
+        int32_t idx = dtr_gfx_wide_letter(met->wide, code);
+
+        if (idx >= 0) {
+            return met->wide->advance[(idx * met->wide->weights) + met->weight];
+        }
     }
     return met->advance[dtr_gfx_letter(code, met->count)];
 }

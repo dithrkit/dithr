@@ -117,7 +117,7 @@ marks a value it can't take.
     "fonts": ["fonts/talk.json"],
 
     // --- The format of the cart's files (written by dithrkit create and the editor) ---
-    "cartFormat": 3,
+    "cartFormat": 4,
 }
 ```
 
@@ -233,7 +233,7 @@ that says why, unless the row says otherwise.
 | Waves          | 8 built in and 8 of the cart's own, of 64 steps                                                            |
 | Music patterns | 256, each playing a sound on each of 4 channels                                                            |
 | Names          | A sound's or a pattern's name is kept to 63 bytes                                                          |
-| Fonts          | Letters up to 32×32 pixels, of the 95 printable ASCII characters                                           |
+| Fonts          | Letters up to 32×32 pixels: the 95 of ASCII, and up to 4096 past those                                     |
 | Label art      | 640×360 pixels and 1 MiB (see [Label art](#label-art))                                                     |
 | Cart file      | 4 MiB packed, picture and all; unpacked, 32 MiB for one file, 64 MiB in all and 4096 entries (folders too) |
 
@@ -504,10 +504,15 @@ out for a map with no rooms. A wrong size is ignored with a log message.
 - **A letter** has a `width` from 1 to 32, and `rows`: one hex number for each row,
   from the top, with two digits for every 8 pixels. The first bit is the leftmost
   pixel, so `90` is `#..#`. They are the rows of a BDF file.
-- **The characters** are the 95 printable ASCII ones. A letter for any other is ignored,
-  and text shows the box for it.
+- **The characters** are the 95 printable ASCII ones, and any up to 4096 past those, from
+  U+00A0 on: `"é"`, `"Ж"` or `"か"`. The key is that one character. A key of two or more
+  is ignored, and so are the letters past 4096, those with the highest code points.
+- **A letter past ASCII with a mistake in it** is left out, with a log message, and the
+  rest of the font is loaded. dithr 0.17 and earlier ignored these letters.
 - **A missing letter** shows as a box with an X in it. A small letter uses its
-  capital first. A missing space is empty, a third as wide as the font is high.
+  capital first, in every script that has them. The Turkish `ı` uses `I` in a font with
+  at least one letter past ASCII. A missing space is empty, a third as wide as the font
+  is high.
 - A file that breaks a rule is skipped, with a log message that says which. So is
   one with the name of a font before it in the list. If that happens while the
   game runs, it keeps the font that the file had before.
@@ -680,7 +685,7 @@ with `--source`.
 ## Cart format
 
 `cartFormat` in `cart.json` is the format the cart's files are in, a whole
-number: 3 in this version of dithr. A newer dithr may save a file in a form an
+number: 4 in this version of dithr. A newer dithr may save a file in a form an
 older one can't read. An older one then refuses the whole cart and says to
 update, rather than skip the file, play without it, and lose what was in it
 when its editor saves the file again.
@@ -698,12 +703,13 @@ when its editor saves the file again.
 - **It rises at most once a release**, in a release that saves something an
   older one can't read. The CHANGELOG says so, under "Migrating".
 
-| Format | Written by                        | Its files                                                             |
-| ------ | --------------------------------- | --------------------------------------------------------------------- |
-| 0      | Nothing: there is no `cartFormat` | Any form up to the version that saved them                            |
-| 1      | Exports from 0.10 to 0.14         | As 0.10 saved them; from 0.13 on, also 16 flags, 128 sounds and waves |
-| 2      | Projects and exports of 0.15      | 256 sounds and 256 music patterns; `input.mappings`, `audio.enabled`  |
-| 3      | Every project and export since    | 4096 sprites, and flags for all of them; maps with no tile size       |
+| Format | Written by                            | Its files                                                             |
+| ------ | ------------------------------------- | --------------------------------------------------------------------- |
+| 0      | Nothing: there is no `cartFormat`     | Any form up to the version that saved them                            |
+| 1      | Exports from 0.10 to 0.14             | As 0.10 saved them; from 0.13 on, also 16 flags, 128 sounds and waves |
+| 2      | Projects and exports of 0.15          | 256 sounds and 256 music patterns; `input.mappings`, `audio.enabled`  |
+| 3      | Projects and exports of 0.16 and 0.17 | 4096 sprites, and flags for all of them; maps with no tile size       |
+| 4      | Every project and export since        | Letters past ASCII in the cart's fonts                                |
 
 dithr 0.14 and earlier refuse a newer cart file, but not a newer project folder:
 they open the project, and skip the files they can't read.
@@ -716,7 +722,7 @@ From 1.0 on:
 > 1.x version. An older version refuses a newer cart, with a message, instead of
 > losing what it can't read.
 
-It holds now for formats 1 to 3. Tests keep it: `tests/carts/format-<n>/` is a
+It holds now for formats 1 to 4. Tests keep it: `tests/carts/format-<n>/` is a
 project in the forms of format _n_, with every field of `cart.json` and every
 kind of file it has, and `summary.txt` beside it says what the engine loaded from
 it. The projects are never edited. A later version that loads one differently, or

@@ -41,5 +41,5 @@
   },
   "code": "dist/main.js",
   "maps": ["map.json"],
-  "cartFormat": 3
+  "cartFormat": 4
 }

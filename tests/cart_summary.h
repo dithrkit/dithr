@@ -281,6 +281,19 @@ static void prv_summary_fonts(prv_summary_t *sum, const dtr_graphics_t *gfx)
                         (int)font->upright,
                         (int)font->back,
                         (unsigned)hash);
+        // From format 4 on
+        if (font->wide != NULL) {
+            const dtr_wide_letters_t *wide    = font->wide;
+            size_t                    letters = (size_t)wide->count * (size_t)wide->weights;
+
+            hash = prv_summary_hash(
+                2166136261U, wide->codes, (size_t)wide->count * sizeof(*wide->codes));
+            hash = prv_summary_hash(hash, wide->advance, letters);
+            hash = prv_summary_hash(
+                hash, wide->rows, letters * (size_t)wide->height * sizeof(*wide->rows));
+            prv_summary_add(
+                sum, "  past ASCII %d letters %08x\n", (int)wide->count, (unsigned)hash);
+        }
     }
 }
 

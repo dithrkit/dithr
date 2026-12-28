@@ -95,6 +95,22 @@ typedef enum dtr_font_family {
 #define DTR_CART_FONT_FILE 512
 
 /**
+ * \brief           The letters of a cart's font past ASCII, by code point
+ *
+ * They are never changed once they are read, so copies of a font share them
+ * (dtr_gfx_font_share). It is one block of memory: the tables come after the struct.
+ */
+typedef struct dtr_wide_letters {
+    int32_t   refs;    /**< How many fonts have them */
+    int32_t   count;   /**< How many characters */
+    int32_t   weights; /**< 1, or 2 with bold: each table has regular and bold side by side */
+    int32_t   height;  /**< Rows of each letter */
+    uint32_t *codes;   /**< Their code points, the lowest first */
+    uint32_t *rows;    /**< Rows of each letter in each weight; bit 31 is leftmost */
+    uint8_t  *advance; /**< How far each moves the text, in each weight */
+} dtr_wide_letters_t;
+
+/**
  * \brief           One of the cart's own fonts (font_json.h reads them)
  *
  * Every character has a letter. The first of each pair of tables is regular,
@@ -112,6 +128,7 @@ typedef struct dtr_cart_font {
     int32_t  back;                     /**< In italic, rows from this on are a pixel to the left */
     uint8_t  advance[2][DTR_CART_FONT_COUNT + 1]; /**< How far each character moves the text */
     uint32_t rows[2][DTR_CART_FONT_COUNT + 1][CONSOLE_MAX_FONT_SIZE]; /**< Bit 31 is leftmost */
+    dtr_wide_letters_t *wide; /**< The letters past ASCII, or NULL */
 } dtr_cart_font_t;
 
 // ------------------------------------------------------------------------
@@ -563,6 +580,23 @@ bool dtr_gfx_font_copy(dtr_font_family_t family, dtr_font_size_t size, dtr_cart_
  * \param[in]       name: The name
  */
 bool dtr_gfx_font_name_taken(const char *name);
+
+/**
+ * \brief           Where a font has the letter of a character past ASCII
+ * \return          Its index in \p wide, or -1 without one
+ */
+int32_t dtr_gfx_wide_letter(const dtr_wide_letters_t *wide, uint32_t code);
+
+/**
+ * \brief           Copy a font, sharing its letters past ASCII
+ * \param[in,out]   dst: A font, or zeroed memory: what it had is freed
+ */
+void dtr_gfx_font_share(dtr_cart_font_t *dst, const dtr_cart_font_t *src);
+
+/**
+ * \brief           Free what a font has beside its struct: its letters past ASCII
+ */
+void dtr_gfx_font_free(dtr_cart_font_t *font);
 
 /**
  * \brief           Replace the cart's fonts with copies of others
