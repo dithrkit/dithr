@@ -261,8 +261,16 @@ static void prv_summary_fonts(prv_summary_t *sum, const dtr_graphics_t *gfx)
         const dtr_cart_font_t *font = &gfx->fonts[idx];
         uint32_t               hash = 2166136261U;
 
-        hash = prv_summary_hash(hash, font->advance, sizeof(font->advance));
-        hash = prv_summary_hash(hash, font->rows, sizeof(font->rows));
+        // The summaries are never edited, so this is the table of when the first were made: the
+        // last advance was the space's, and there was no box after the letters
+        for (int32_t weight = 0; weight < 2; ++weight) {
+            hash = prv_summary_hash(hash, font->advance[weight], DTR_CART_FONT_COUNT);
+            hash = prv_summary_hash(hash, &font->advance[weight][0], 1);
+        }
+        for (int32_t weight = 0; weight < 2; ++weight) {
+            hash = prv_summary_hash(
+                hash, font->rows[weight], DTR_CART_FONT_COUNT * sizeof(font->rows[weight][0]));
+        }
         prv_summary_add(sum,
                         "font \"%s\" height %d gap %d bold %d italic %d %d-%d letters %08x\n",
                         font->name,

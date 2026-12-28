@@ -1952,6 +1952,109 @@ prv_var_pixel(const test_var_face_t *face, const char *str, int32_t x, int32_t y
     return false;
 }
 
+// Text is read by character. One that the built-in font does not have is a box, never slanted
+DTR_GFX_TEST(test_gfx_text_past_ascii, 64, 48)
+{
+    // Of two, three and four bytes, and a byte that is no character
+    static const char *const TEXTS[] = {"\xC3\xA9", "\xE3\x81\x8B", "\xF0\x9F\x98\x80", "\xFF"};
+
+    for (int32_t i = 0; i < DTR_FONT_SIZE_COUNT; ++i) {
+        const test_face_t *face = &TEST_FACES[i];
+        const uint16_t    *rows = &face->rows[(ptrdiff_t)DTR_FONT_COUNT * face->cell_h];
+        int32_t            step;
+
+        dtr_gfx_font_size(gfx, face->size);
+        step = dtr_gfx_text_width(gfx, "HH") - dtr_gfx_text_width(gfx, "H");
+        for (int32_t txt = 0; txt < 8; ++txt) {
+            int32_t drawn = 0;
+
+            // The second time in italic, which xs does not have
+            dtr_gfx_font_style(gfx, txt < 4 ? 0 : DTR_FONT_STYLE_ITALIC);
+            dtr_gfx_cls(gfx, 0);
+            DTR_ASSERT_EQ_INT(dtr_gfx_print(gfx, TEXTS[txt % 4], 5, 4, 7), step);
+            DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, TEXTS[txt % 4]), face->cell_w);
+            for (int32_t y = 0; y < 48; ++y) {
+                for (int32_t x = 0; x < 64; ++x) {
+                    int32_t col = x - 5;
+                    int32_t row = y - 4;
+                    bool want = col >= 0 && col < face->cell_w && row >= 0 && row < face->cell_h &&
+                                (rows[row] & (1U << (face->cell_w - 1 - col))) != 0;
+
+                    DTR_ASSERT_EQ_INT(gfx->framebuffer[(y * 64) + x], want ? 7 : 0);
+                    drawn += want ? 1 : 0;
+                }
+            }
+            DTR_ASSERT(drawn > 10);
+        }
+    }
+    DTR_PASS();
+}
+
+// Lines break between characters, never inside one, and not at a no-break space
+DTR_GFX_TEST(test_gfx_wrap_past_ascii, 64, 48)
+{
+    // Three of three bytes each, on a line with room for two
+    static const char KANA[] = "\xE3\x81\x8B\xE3\x81\x8B\xE3\x81\x8B";
+    uint8_t           want[64 * 48];
+
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_wrap_height(gfx, KANA, 9), DTR_FONT_H * 2);
+    dtr_gfx_cls(gfx, 0);
+    (void)dtr_gfx_print(gfx, "\xE3\x81\x8B\xE3\x81\x8B\n\xE3\x81\x8B", 3, 2, 7);
+    memcpy(want, gfx->framebuffer, sizeof(want));
+    dtr_gfx_cls(gfx, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print_wrapped(gfx, KANA, 3, 2, 9, 7), DTR_FONT_H * 2);
+    DTR_ASSERT(memcmp(want, gfx->framebuffer, sizeof(want)) == 0);
+
+    // "aa bb" on a line for four letters: a space breaks it before "bb", a no-break one after
+    // as many letters as fit
+    dtr_gfx_cls(gfx, 0);
+    (void)dtr_gfx_print(gfx, "aa\nbb", 3, 2, 7);
+    memcpy(want, gfx->framebuffer, sizeof(want));
+    dtr_gfx_cls(gfx, 0);
+    (void)dtr_gfx_print_wrapped(gfx, "aa bb", 3, 2, 19, 7);
+    DTR_ASSERT(memcmp(want, gfx->framebuffer, sizeof(want)) == 0);
+    dtr_gfx_cls(gfx, 0);
+    (void)dtr_gfx_print(gfx, "aa b\nb", 3, 2, 7);
+    memcpy(want, gfx->framebuffer, sizeof(want));
+    dtr_gfx_cls(gfx, 0);
+    (void)dtr_gfx_print_wrapped(gfx,
+                                "aa\xC2\xA0"
+                                "bb",
+                                3,
+                                2,
+                                19,
+                                7);
+    DTR_ASSERT(memcmp(want, gfx->framebuffer, sizeof(want)) == 0);
+    DTR_PASS();
+}
+
+// A grid on the sprite sheet may start at any character: here the Russian ones from U+0410
+DTR_GFX_TEST(test_gfx_custom_font_past_ascii, 32, 32)
+{
+    // Two glyphs of 2x2: empty, and full
+    uint8_t sheet_data[4 * 2] = {0, 0, 5, 5, 0, 0, 5, 5};
+    int32_t lit               = 0;
+
+    gfx->sheet.pixels = sheet_data;
+    gfx->sheet.width  = 4;
+    gfx->sheet.height = 2;
+    dtr_gfx_font(gfx, 0, 0, 2, 2, 0x410, 2);
+
+    // U+0411, then what the grid does not have: U+0412, a letter, and a byte that is no
+    // character. Each takes a cell
+    dtr_gfx_cls(gfx, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print(gfx, "\xD0\x91\xD0\x92!\xFF", 1, 1, 9), 4 * 3);
+    for (int32_t idx = 0; idx < 32 * 32; ++idx) {
+        lit += gfx->framebuffer[idx] == 9 ? 1 : 0;
+    }
+    DTR_ASSERT_EQ_INT(lit, 4);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[33], 9);
+
+    dtr_gfx_font_reset(gfx);
+    gfx->sheet.pixels = NULL;
+    DTR_PASS();
+}
+
 // mavee: each glyph as wide as it is, in the same engine calls
 DTR_GFX_TEST(test_gfx_font_variable, 64, 48)
 {
@@ -2018,10 +2121,11 @@ DTR_GFX_TEST(test_gfx_font_variable, 64, 48)
         DTR_ASSERT_EQ_INT(dtr_gfx_text_height(gfx, "i\nW"), face->cell_h * 2);
         DTR_ASSERT(dtr_gfx_text_width(gfx, "i") < dtr_gfx_text_width(gfx, "n"));
         DTR_ASSERT(dtr_gfx_text_width(gfx, "n") < dtr_gfx_text_width(gfx, "m"));
-        // Digits keep in step; a character that the font does not have is a space
+        // Digits keep in step; a control character is a space, and a byte that is no character
+        // is the box, as wide as an H
         DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "1111"), dtr_gfx_text_width(gfx, "0482"));
         DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "n\t\x80\xff\x1fn"),
-                          dtr_gfx_text_width(gfx, "n    n"));
+                          dtr_gfx_text_width(gfx, "n HH n"));
 
         // Every pixel, upright and slanted, at each edge of the screen and at a scale. What
         // reaches out of the screen is cut off, and italic may reach out at the left by one
@@ -5111,6 +5215,9 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_custom_font_far_glyph);
     DTR_RUN_TEST(test_gfx_font_sizes);
     DTR_RUN_TEST(test_gfx_font_styles);
+    DTR_RUN_TEST(test_gfx_text_past_ascii);
+    DTR_RUN_TEST(test_gfx_wrap_past_ascii);
+    DTR_RUN_TEST(test_gfx_custom_font_past_ascii);
     DTR_RUN_TEST(test_gfx_font_variable);
     DTR_RUN_TEST(test_gfx_spr_basic);
     DTR_RUN_TEST(test_gfx_spr_null_sheet);

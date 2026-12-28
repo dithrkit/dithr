@@ -53,7 +53,7 @@ typedef struct dtr_custom_font {
     int32_t char_w; /**< Character width in pixels */
     int32_t char_h; /**< Character height in pixels */
     int32_t cols;   /**< Characters per row in the font grid */
-    char    first;  /**< First ASCII character in the grid */
+    int32_t first;  /**< Code point of the first character in the grid */
     int32_t count;  /**< Total number of characters */
 } dtr_custom_font_t;
 
@@ -98,8 +98,8 @@ typedef enum dtr_font_family {
  * \brief           One of the cart's own fonts (font_json.h reads them)
  *
  * Every character has a letter. The first of each pair of tables is regular,
- * and the second bold. An advance has the gap after the letter in it, and the
- * last one is for characters that the font does not cover.
+ * and the second bold. An advance has the gap after the letter in it. The last
+ * letter is the box for characters that the font does not cover.
  */
 typedef struct dtr_cart_font {
     char     name[DTR_CART_FONT_NAME]; /**< What gfx.font calls it */
@@ -111,7 +111,7 @@ typedef struct dtr_cart_font {
     int32_t  upright;                  /**< In italic, rows above this are a pixel to the right */
     int32_t  back;                     /**< In italic, rows from this on are a pixel to the left */
     uint8_t  advance[2][DTR_CART_FONT_COUNT + 1]; /**< How far each character moves the text */
-    uint32_t rows[2][DTR_CART_FONT_COUNT][CONSOLE_MAX_FONT_SIZE]; /**< Bit 31 is leftmost */
+    uint32_t rows[2][DTR_CART_FONT_COUNT + 1][CONSOLE_MAX_FONT_SIZE]; /**< Bit 31 is leftmost */
 } dtr_cart_font_t;
 
 // ------------------------------------------------------------------------
@@ -471,7 +471,7 @@ int32_t dtr_gfx_text_wrap_height(dtr_graphics_t *gfx, const char *str, int32_t m
  * \\param[in]       sy: Source Y of the font grid on the sheet
  * \\param[in]       char_w: Width of each character cell
  * \\param[in]       char_h: Height of each character cell
- * \\param[in]       first: First ASCII character in the grid (e.g. ' ')
+ * \\param[in]       first: Code point of the first character in the grid (e.g. ' ')
  * \\param[in]       count: Number of characters in the grid
  */
 void dtr_gfx_font(dtr_graphics_t *gfx,
@@ -479,7 +479,7 @@ void dtr_gfx_font(dtr_graphics_t *gfx,
                   int32_t         sy,
                   int32_t         char_w,
                   int32_t         char_h,
-                  char            first,
+                  int32_t         first,
                   int32_t         count);
 
 /**

@@ -206,20 +206,17 @@ int32_t dtr_gfx_print_cart_font(dtr_graphics_t *gfx,
     int64_t                pen_x  = x;
     int64_t                pen_y  = y;
 
-    for (; *str != '\0'; ++str) {
-        int32_t idx = (int32_t)(uint8_t)*str - DTR_CART_FONT_FIRST;
-        int32_t step;
+    while (*str != '\0') {
+        uint32_t code = dtr_gfx_next_char(&str);
+        int32_t  idx;
+        int32_t  step;
 
-        if (*str == '\n') {
+        if (code == '\n') {
             pen_x = x;
             pen_y += (int64_t)font->height * scale;
             continue;
         }
-        if (idx < 0 || idx >= DTR_CART_FONT_COUNT) {
-            // Not a character of the font: the last advance, with nothing drawn
-            pen_x += (int64_t)font->advance[weight][DTR_CART_FONT_COUNT] * scale;
-            continue;
-        }
+        idx  = dtr_gfx_letter(code, DTR_CART_FONT_COUNT);
         step = font->advance[weight][idx] * scale;
         {
             const uint32_t *glyph = font->rows[weight][idx];

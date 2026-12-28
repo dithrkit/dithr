@@ -214,8 +214,8 @@ static void prv_fill_missing(dtr_cart_font_t   *font,
             prv_draw_missing(font, weight, idx, box, base);
         }
     }
-    // What the font does not cover moves the text as a space does (prv_char_step)
-    font->advance[weight][DTR_CART_FONT_COUNT] = font->advance[weight][0];
+    // The letter of every character that the font does not cover (dtr_gfx_letter)
+    prv_draw_missing(font, weight, DTR_CART_FONT_COUNT, box, base);
 }
 
 // ------------------------------------------------------------------

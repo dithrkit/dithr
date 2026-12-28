@@ -24,6 +24,9 @@ const LAST = 127;
 /** The last character: a corgi, sitting up in every style. A font may leave him out. */
 const CORGI = 127;
 
+/** Where the tables have the box for a character that a font does not have, after the last one. */
+const MISSING = LAST + 1;
+
 /** The most bits a row has: the tables are uint16_t. */
 const MAX_W = 16;
 
@@ -281,10 +284,39 @@ function checkSlant(font, [upright, back], name) {
     }
 }
 
+/**
+ * The box that a font draws for a character it does not have: as large as its 'H',
+ * with an X in it, or a stroke across it where there is no room for one.
+ */
+function missingGlyph(font) {
+    const { advance, rows } = font.glyphs.get(72);
+    const bits = rows.reduce((all, row) => all | row, 0);
+    const top = rows.findIndex((row) => row !== 0);
+    const height = rows.findLastIndex((row) => row !== 0) - top + 1;
+    const right = bits === 0 ? 0 : Math.log2(bits & -bits);
+    const width = bits === 0 ? 0 : 32 - Math.clz32(bits) - right;
+
+    return {
+        advance,
+        rows: rows.map((_, y) => {
+            const row = y - top;
+            if (row < 0 || row >= height) return 0;
+            if (row === 0 || row === height - 1) return ((1 << width) - 1) << right;
+            const across = (row * (width - 1)) / (height - 1);
+            const at = Math.round(across);
+            let cross = (1 << at) | (1 << (width - 1 - at));
+            // Halfway between two pixels, the stroke has neither, so that it stays even
+            if (width <= 4) cross = across % 1 === 0.5 ? 0 : 1 << at;
+            return (1 | (1 << (width - 1)) | cross) << right;
+        }),
+    };
+}
+
 /** A glyph's line in its table, or its two lines. */
 function glyphLines(font, code) {
     const digits = font.w > 4 ? 3 : 1;
-    const rows = font.glyphs.get(code)?.rows ?? new Array(font.h).fill(0);
+    const glyph = code === MISSING ? missingGlyph(font) : font.glyphs.get(code);
+    const rows = glyph?.rows ?? new Array(font.h).fill(0);
     const cells = rows.map(
         (row) =>
             `0x${row
@@ -292,7 +324,8 @@ function glyphLines(font, code) {
                 .toUpperCase()
                 .padStart(font.w > 12 ? 4 : digits, "0")}`,
     );
-    const char = code === CORGI ? "the corgi" : `'${String.fromCharCode(code)}'`;
+    const names = { [CORGI]: "the corgi", [MISSING]: "the box" };
+    const char = names[code] ?? `'${String.fromCharCode(code)}'`;
     const note = `// ${String(code).padStart(3)} ${char}`;
 
     if (font.h <= ONE_LINE_ROWS) {
@@ -308,8 +341,8 @@ function glyphLines(font, code) {
 /** A font's table. */
 function tableSource(name, rows, font) {
     let out = "\n// clang-format off\n";
-    out += `static const uint16_t ${name}[DTR_FONT_COUNT][${rows}] = {\n`;
-    for (let code = FIRST; code <= LAST; code++) {
+    out += `static const uint16_t ${name}[DTR_FONT_COUNT + 1][${rows}] = {\n`;
+    for (let code = FIRST; code <= MISSING; code++) {
         out += glyphLines(font, code);
     }
     return `${out}};\n// clang-format on\n`;
@@ -319,7 +352,7 @@ function tableSource(name, rows, font) {
 function advanceSource(name, font) {
     const space = font.glyphs.get(FIRST).advance;
     let out = "\n// clang-format off\n";
-    out += `static const uint8_t ${name}[DTR_FONT_COUNT] = {\n`;
+    out += `static const uint8_t ${name}[DTR_FONT_COUNT + 1] = {\n`;
     for (let code = FIRST; code <= LAST; code += 16) {
         const line = Array.from(
             { length: 16 },
@@ -327,6 +360,7 @@ function advanceSource(name, font) {
         );
         out += `    ${line.join(",")}, // ${String(code).padStart(3)}\n`;
     }
+    out += `    ${missingGlyph(font).advance}, // ${MISSING} the box\n`;
     return `${out}};\n// clang-format on\n`;
 }
 
@@ -371,7 +405,8 @@ function headerSource(fonts) {
  * The families are dithr's own: mavee mono, and mavee (VAR), which has a width
  * for each glyph. Each size covers ASCII 32 (' ') through 126 ('~') and the corgi
  * at 127, one row of bits per glyph row: bit (W - 1) is the leftmost pixel and
- * bit 0 the rightmost.
+ * bit 0 the rightmost. After them, at DTR_FONT_COUNT, is the box that is drawn for
+ * any other character.
  *
  * In mavee mono GAP is how many pixels the text adds after each glyph: the cells
  * from sm up already hold the gap between letters and the space between lines. In
@@ -381,7 +416,7 @@ function headerSource(fonts) {
  * DATA is the regular font and BOLD the bold one. Italic is either with its rows
  * above UPRIGHT a pixel to the right, and those from BACK on a pixel to the
  * left. In mavee mono no glyph reaches out of its cell by that; in mavee one may,
- * by a pixel at each side. The corgi is never slanted.
+ * by a pixel at each side. The corgi and the box are never slanted.
  */
 
 #ifndef DTR_FONT_H_INCLUDED
@@ -469,6 +504,7 @@ module.exports = {
     checkGlyphs,
     checkSlant,
     checkVariable,
+    missingGlyph,
     parseBdf,
 };
 

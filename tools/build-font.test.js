@@ -14,6 +14,7 @@ const {
     checkGlyphs,
     checkSlant,
     checkVariable,
+    missingGlyph,
     parseBdf,
 } = require("./build-font.js");
 
@@ -108,6 +109,33 @@ test("the corgi may be left out", () => {
     const all = Array.from({ length: 96 }, (_, i) => glyph(32 + i, "4 1 0 0", ["F0"]));
     checkGlyphs(parseBdf(bdf(...all), "a.bdf"), "a.bdf");
     checkGlyphs(parseBdf(bdf(...all.slice(0, 95)), "a.bdf"), "a.bdf");
+});
+
+test("the box for a missing character is as large as an H, and advances as far", () => {
+    const box = (w, h, rows) => {
+        const text = bdf(glyph(72, `${w} ${h} 0 0`, rows, 7)).replace(
+            "BOX 4 5 0 -2",
+            "BOX 8 9 0 -2",
+        );
+        return missingGlyph(parseBdf(text, "a.bdf"));
+    };
+    const H = (n) => new Array(n).fill("88");
+
+    // An X in it, and nothing below the baseline
+    const wide = box(5, 6, H(6));
+    assert.equal(wide.advance, 7);
+    assert.deepEqual(
+        wide.rows.map((row) => row.toString(2).padStart(8, "0").replaceAll("0", ".")),
+        ["........", "11111...", "11.11...", "1.1.1...", "1.1.1...", "11.11...", "11111..."].concat(
+            "........",
+            "........",
+        ),
+    );
+    // Too narrow for one: a stroke across
+    assert.deepEqual(
+        box(4, 5, new Array(5).fill("90")).rows.map((row) => row >> 4),
+        [0, 0, 0xf, 0xb, 0x9, 0xd, 0xf, 0, 0],
+    );
 });
 
 test("a bold font has the cell of its regular one, and digits as wide", () => {
