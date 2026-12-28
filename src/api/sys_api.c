@@ -169,6 +169,41 @@ static JSValue js_sys_platform(JSContext *ctx, JSValueConst this_val, int argc, 
 #endif
 }
 
+/** The languages the player's system is set to, the preferred one first: `["fr-CA", "en"]` */
+static JSValue js_sys_locales(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    SDL_Locale **locales;
+    JSValue      arr;
+    uint32_t     count;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+
+    arr     = JS_NewArray(ctx);
+    locales = SDL_GetPreferredLocales(NULL);
+    count   = 0;
+    for (int32_t idx = 0; locales != NULL && locales[idx] != NULL; ++idx) {
+        const char *language = locales[idx]->language;
+        const char *country  = locales[idx]->country;
+        char        tag[128];
+
+        // SDL gives one without a language for a comma at the end
+        if (language == NULL || language[0] == '\0') {
+            continue;
+        }
+        if (country != NULL && country[0] != '\0') {
+            SDL_snprintf(tag, sizeof(tag), "%s-%s", language, country);
+        } else {
+            SDL_strlcpy(tag, language, sizeof(tag));
+        }
+        JS_SetPropertyUint32(ctx, arr, count, JS_NewString(ctx, tag));
+        ++count;
+    }
+    SDL_free((void *)locales);
+    return arr;
+}
+
 // ------------------------------------------------------------------
 // Logging
 // ------------------------------------------------------------------
@@ -1282,6 +1317,7 @@ static const JSCFunctionListEntry js_sys_funcs[] = {
     JS_CFUNC_DEF("height", 0, js_sys_height),
     JS_CFUNC_DEF("version", 0, js_sys_version),
     JS_CFUNC_DEF("platform", 0, js_sys_platform),
+    JS_CFUNC_DEF("locales", 0, js_sys_locales),
     JS_CFUNC_DEF("log", 1, js_sys_log),
     JS_CFUNC_DEF("warn", 1, js_sys_warn),
     JS_CFUNC_DEF("error", 1, js_sys_error),

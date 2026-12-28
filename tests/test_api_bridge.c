@@ -3418,6 +3418,42 @@ static void test_sys_platform(void)
     DTR_PASS();
 }
 
+// SDL's hint stands in for the system's setting, which each platform keeps its own way
+static void test_sys_locales(void)
+{
+    static const char *const CASES[][2] = {
+        {"fr_CA,en_US", "fr-CA,en-US"},
+        {"ja", "ja"},
+        {" de , en_GB ", "de,en-GB"},
+        // As a Mac has it, with the script beside the language
+        {"zh-Hans_CN,en", "zh-Hans-CN,en"},
+        // Without a language, or a region after the underscore
+        {"en,", "en"},
+        {"fr_,en", "fr,en"},
+        {"", ""},
+    };
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_sys_api_register);
+    for (size_t idx = 0; idx < sizeof(CASES) / sizeof(CASES[0]); ++idx) {
+        char code[128];
+
+        // The setting is read each time. It goes over one in the environment
+        DTR_ASSERT(
+            SDL_SetHintWithPriority(SDL_HINT_PREFERRED_LOCALES, CASES[idx][0], SDL_HINT_OVERRIDE));
+        (void)snprintf(code, sizeof(code), "sys.locales().join() === '%s'", CASES[idx][1]);
+        DTR_ASSERT(prv_eval_bool(tc, code));
+        DTR_ASSERT(prv_eval_bool(tc, "sys.locales().every((tag) => tag !== '')"));
+    }
+    (void)SDL_ResetHint(SDL_HINT_PREFERRED_LOCALES);
+    // Whatever this computer is set to
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "Array.isArray(sys.locales()) && "
+                             "sys.locales().every((tag) => /^[^_,\\s]+$/.test(tag))"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 /*
  * A cart reads the system clipboard only in the frame the player presses the
  * paste shortcut. Otherwise it gets the text it set itself.
@@ -4905,6 +4941,7 @@ int main(void)
     DTR_RUN_TEST(test_sys_target_fps);
     DTR_RUN_TEST(test_sys_version);
     DTR_RUN_TEST(test_sys_platform);
+    DTR_RUN_TEST(test_sys_locales);
     DTR_RUN_TEST(test_sys_stat_is_gone);
     DTR_RUN_TEST(test_sys_perf_times);
     DTR_RUN_TEST(test_sys_has_no_pause);

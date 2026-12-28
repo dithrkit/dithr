@@ -1123,10 +1123,13 @@ which changes when the player resizes it.
 
 ### Identity
 
-| Function   | Parameters | Returns  | Description                                                |
-| ---------- | ---------- | -------- | ---------------------------------------------------------- |
-| `version`  |            | `string` | Engine version                                             |
-| `platform` |            | `string` | `"web"`, `"windows"`, `"macos"`, `"linux"`, or `"unknown"` |
+| Function   | Parameters | Returns    | Description                                                                                                                            |
+| ---------- | ---------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`  |            | `string`   | Engine version                                                                                                                         |
+| `platform` |            | `string`   | `"web"`, `"windows"`, `"macos"`, `"linux"`, or `"unknown"`                                                                             |
+| `locales`  |            | `string[]` | The languages the system or browser is set to, the preferred one first, as in `["fr-CA", "en-US"]`. Empty when the system does not say |
+
+[Games in More Than One Language](localization.md) shows how to choose one with `locales`.
 
 ### Logging
 
