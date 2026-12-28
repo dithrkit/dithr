@@ -7,6 +7,14 @@
 - dithr has a website, [dithrkit.com](https://dithrkit.com/), with an arcade to play the example games
   in. The games' own pages moved to `dithrkit.com/dithr/`, and their old addresses lead there. A game saved
   at `dithrkit.github.io` starts anew, as a browser keeps saves by the address.
+- **Lamplighter is redrawn.** Its tiles are 16×16 where they were 8×8, on a screen of 480×270, so the view
+  shows less of the cavern at a time. A lamp's light now falls off in clear steps, each in colors of
+  its own, and lights the rock, the water and whoever stands in it. The cavern, the lamplighter, the moths
+  and the cartridge's cover are new, and on the title screen he runs through the dark with moths behind
+  him. The cavern is laid out as it was; only the gate moved, into the rock.
+- **Lamplighter's new art and map have a license of their own,** CC BY-NC 4.0, which does not allow
+  commercial use. `examples/LICENSE.md` lists the files. Its older art, up to 0.17.0, stays MIT, as do
+  its code and sound.
 
 ## 0.17.0
 

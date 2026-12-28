@@ -15,16 +15,18 @@ this table. Those are under the
 [Creative Commons Attribution-NonCommercial 4.0 International License](https://creativecommons.org/licenses/by-nc/4.0/legalcode.en)
 (CC BY-NC 4.0).
 
-| Game       | Files                                                                                                                                                                                   | Since             |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| Ritekeeper | `sprites.hex`, `palette.hex`, `flags.hex`, `arena.json`, `sfx.json`, `music.json`, `cover.png`, `icon.png`, `fonts/`                                                                    | Its first release |
-| Gravebell  | `sprites.hex`, `palette.hex`, `flags.hex`, `village.json`, `indoors.json`, `barrow.json`, `manor.json`, `tower.json`, `cover.png`, `icon.png`, and the title's letters in `src/logo.ts` | 0.16.0            |
-| Keybreaker | `sprites.hex`, `palette.hex`, `sfx.json`, `music.json`, `cover.png`, `icon.png`                                                                                                         | Its first release |
+| Game        | Files                                                                                                                                                                                   | Since             |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Ritekeeper  | `sprites.hex`, `palette.hex`, `flags.hex`, `arena.json`, `sfx.json`, `music.json`, `cover.png`, `icon.png`, `fonts/`                                                                    | Its first release |
+| Gravebell   | `sprites.hex`, `palette.hex`, `flags.hex`, `village.json`, `indoors.json`, `barrow.json`, `manor.json`, `tower.json`, `cover.png`, `icon.png`, and the title's letters in `src/logo.ts` | 0.16.0            |
+| Keybreaker  | `sprites.hex`, `palette.hex`, `sfx.json`, `music.json`, `cover.png`, `icon.png`                                                                                                         | Its first release |
+| Lamplighter | `sprites.hex`, `palette.hex`, `flags.hex`, `map.json`, `cover.png`, `icon.png`                                                                                                          | 0.18.0            |
 
-Gravebell's `sfx.json` and `music.json` are not in the table: they are under the MIT License.
+The `sfx.json` and `music.json` of Gravebell and Lamplighter are not in the table: they are under the MIT License.
 
 The pictures that this repository shows of the art in the table, those in `docs/ritekeeper/`,
-`docs/gravebell/art/`, `docs/keybreaker/` and `docs/web-install/`, are under the same license as the art.
+`docs/gravebell/art/`, `docs/keybreaker/` and `docs/web-install/`, those of Lamplighter in
+`docs/editor/`, and `docs/cartridge-label.png`, are under the same license as the art.
 
 You may share and change the files in the table if you give credit, link to the license and say
 what you changed. You may not use them commercially: you may not sell them, or a game that has
