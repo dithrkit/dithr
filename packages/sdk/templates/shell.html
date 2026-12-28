@@ -120,10 +120,19 @@
                 align-items: center;
                 justify-content: center;
                 flex-direction: column;
-                background: #111;
+                background: #14151d;
                 color: #aaa;
                 font: 1rem monospace;
                 z-index: 10;
+            }
+            /* Not in the moment before the boot screen, which is over it */
+            #splash > * {
+                animation: splash-late 0s 0.5s both;
+            }
+            @keyframes splash-late {
+                from {
+                    visibility: hidden;
+                }
             }
             #splash.hidden {
                 display: none;
@@ -219,6 +228,7 @@
             <canvas
                 id="canvas"
                 data-dithr-fit
+                data-dithr-boot
                 oncontextmenu="event.preventDefault()"
                 tabindex="-1"
             ></canvas>

@@ -23,7 +23,7 @@ const path = require("node:path");
 const { readCartFile } = require("../packages/sdk/lib/cart-reader.js");
 const { decodePng, encodePng } = require("../packages/sdk/lib/png.js");
 const { iconPng, iconSvg, logoSvg } = require("../packages/sdk/lib/logo.js");
-const { webConfigScript } = require("../packages/sdk/lib/web-config.js");
+const { bootConfig, webConfigScript } = require("../packages/sdk/lib/web-config.js");
 const {
     appFiles,
     appTags,
@@ -156,7 +156,7 @@ function writeCartPage(siteDir, { cart, json }, siteUrl, back) {
     const scripts = [
         webConfigScript({
             toolbar: "auto",
-            carts: [{ url: `../${cart.url}`, title }],
+            carts: [{ url: `../${cart.url}`, title, ...bootConfig(json) }],
             back,
             // One for the site, as the games share the player's files
             offline: `../${WEB_WORKER_NAME}`,

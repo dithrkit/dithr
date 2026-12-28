@@ -3028,7 +3028,7 @@ static void test_cart_page_screen(void)
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"windowWidth\": 192, \"windowHeight\": 1920 }") !=
                NULL);
 
-    // How it fills the window, and the two switches
+    // How it fills the window, and the three switches
     prv_click_button(con, "cart:scaleMode:4");
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"scaleMode\": \"expand\"") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Fills the window: EXPAND, in cart.json");
@@ -3040,6 +3040,10 @@ static void test_cart_page_screen(void)
                       "\"windowHeight\": 1920, \"fullscreen\": true, \"vsync\": false, "
                       "\"scaleMode\": \"integer\" }") != NULL);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Vsync: OFF, in cart.json");
+    prv_click_button(con, "cart:bootScreen:1");
+    DTR_ASSERT(strstr(prv_file("cart.json"),
+                      "\"vsync\": false, \"bootScreen\": false, \"scaleMode\": \"integer\" }") !=
+               NULL);
     // The one that is on already writes nothing
     (void)prv_js(con, "st.msg = ''; 0");
     prv_click_button(con, "cart:vsync:1");

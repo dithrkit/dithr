@@ -364,7 +364,8 @@ Canvas sizing follows `display.scaleMode`, `display.windowWidth`, and
 `display.windowHeight`, and the footer follows `web.toolbar` (see
 [Scaling and window size](cart-format.md#scaling-and-window-size)). They are
 applied by the `DithrWeb` helper, so custom shells that keep `data-dithr-fit`
-and `#dithr-toolbar` honour them too.
+and `#dithr-toolbar` honour them too. A custom shell has the
+[boot screen](cart-format.md#boot-screen) if its canvas has `data-dithr-boot`.
 
 Custom shells must contain `<canvas id="canvas">` and the
 `{{{ DITHR_SCRIPTS }}}` placeholder. The exporter replaces

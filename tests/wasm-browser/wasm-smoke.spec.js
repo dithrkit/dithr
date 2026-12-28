@@ -7,6 +7,9 @@
  */
 
 const { test, expect } = require("@playwright/test");
+const { noBoot } = require("./no-boot.js");
+
+test.beforeEach(({ context }) => context.addInitScript(noBoot));
 
 const PORT = 8091;
 const BASE_URL = `http://localhost:${PORT}`;
@@ -347,6 +350,7 @@ test("canvas buffer matches its fitted size at startup without a resize", async 
         deviceScaleFactor: 1,
     });
     const page = await context.newPage();
+    await page.addInitScript(noBoot);
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 30000 });
     await startGame(page);
 
@@ -375,6 +379,7 @@ test("without a touch screen, integer mode scales by whole device pixels", async
         hasTouch: false,
     });
     const page = await context.newPage();
+    await page.addInitScript(noBoot);
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 30000 });
     await startGame(page);
     await page.evaluate(() => document.getElementById("splash")?.classList.add("hidden"));
@@ -421,6 +426,7 @@ test("on a phone, integer mode fills the screen with a full-density buffer", asy
         hasTouch: true,
     });
     const page = await context.newPage();
+    await page.addInitScript(noBoot);
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 30000 });
     await startGame(page);
     await page.evaluate(() => document.getElementById("splash")?.classList.add("hidden"));
@@ -461,6 +467,7 @@ test("an iframe embed fills the frame past the window size and hides the toolbar
     // Without a touch screen, where integer mode keeps whole steps
     const context = await browser.newContext({ deviceScaleFactor: 2, hasTouch: false });
     const page = await context.newPage();
+    await page.addInitScript(noBoot);
     await page.setViewportSize({ width: 1500, height: 900 });
     // about:blank hosting a localhost frame is cross-origin, like a portal embed
     await page.setContent(

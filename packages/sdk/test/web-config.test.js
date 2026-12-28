@@ -6,7 +6,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const { webHelperPath } = require("../lib/web-shell.js");
-const { resolveWebConfig, webConfigScript } = require("../lib/web-config.js");
+const { bootConfig, resolveWebConfig, webConfigScript } = require("../lib/web-config.js");
 
 // Runs the real DithrWeb helper against a minimal DOM and returns the fitted canvas size.
 function fit({
@@ -32,7 +32,11 @@ function fit({
         },
         ...extra,
     });
-    const canvas = element("canvas", { width: 300, height: 150, hasAttribute: () => true });
+    const canvas = element("canvas", {
+        width: 300,
+        height: 150,
+        hasAttribute: (name) => name === "data-dithr-fit",
+    });
     const toolbar = element("toolbar");
     Object.defineProperty(toolbar, "offsetHeight", {
         get: () => (styles.toolbar.display === "none" ? 0 : 44),
@@ -209,6 +213,20 @@ test("web.toolbar overrides the automatic toolbar visibility", () => {
         "1280px",
     );
     assert.equal(fit({ viewport: [1500, 900], config: { toolbar: "auto" } }).toolbar, "960px");
+});
+
+test("a page's list says which carts go without a boot screen, or its chime", () => {
+    assert.deepEqual(bootConfig({}), {});
+    assert.deepEqual(bootConfig({ display: { bootScreen: true }, audio: { enabled: true } }), {});
+    assert.deepEqual(bootConfig({ display: { bootScreen: null }, audio: null }), {});
+    // As the player reads it
+    assert.deepEqual(bootConfig({ display: { bootScreen: 0 } }), { bootScreen: false });
+    assert.deepEqual(bootConfig({ audio: { channels: 0 } }), { bootScreen: "silent" });
+    assert.deepEqual(bootConfig({ audio: { channels: 8 } }), {});
+    assert.deepEqual(bootConfig({ display: { bootScreen: false }, audio: { enabled: false } }), {
+        bootScreen: false,
+    });
+    assert.deepEqual(bootConfig({ audio: { enabled: false } }), { bootScreen: "silent" });
 });
 
 test("web config defaults the toolbar to auto", () => {

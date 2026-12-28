@@ -80,6 +80,10 @@
           "type": "boolean",
           "description": "Show frames on the display's refresh. Default true"
         },
+        "bootScreen": {
+          "type": "boolean",
+          "description": "Open with dithr's logo and chime, about four seconds, which a player can skip. Default true"
+        },
         "palette": {
           "type": "string",
           "description": "The palette file, palette.hex: one rrggbb colour a line"

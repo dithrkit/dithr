@@ -114,6 +114,22 @@ a console with its own texture.
   it has. Its file watcher runs on, so saved code is loaded. `dtr_host_step_game`
   runs one frame, which lasts exactly one frame of the game's rate. The game
   does not know of any of it.
+- **The boot screen** (`boot.h` / `boot.c`): the player asks for it with
+  `dtr_console_options_t.boot_screen`, and a cart can go without
+  (`display.bootScreen`). The host holds the main program's console before
+  `dtr_console_boot`, so what `_init` plays waits too, and runs no frame of it
+  until the boot screen starts to give way. The game then runs under what is left
+  of it. `dtr_boot_draw` is pure: it draws the picture for a time into pixels of
+  its own size (`dtr_boot_fit`), whatever the cart's screen. The chime is rendered
+  by the synth and has a sound device of its own, as the game's is paused.
+- **The boot screen on a web page:** the player is part of what loads there, so
+  `dithr-web.js` draws the same picture and plays the same chime itself. It sets
+  `window.__dithrHold`, which has the host hold the cart without a boot screen of
+  its own (`dtr_console_options_t.hold`), and calls the exported `dtr_web_go()`
+  (`dtr_host_go`) as it gives way. `packages/sdk/lib/logo.js` and `boot-chime.js`
+  hold the logo and the notes; `node tools/build-boot.js` writes them to
+  `src/boot_data.h` and into `dithr-web.js`. The drawing is written twice, in
+  `boot.c` and in `dithr-web.js`: change both.
 
 The host handles window events itself (quit, resize, F11). After the programs
 step it uploads each new frame to its texture and presents, then carries out
@@ -1157,8 +1173,8 @@ via the dev server's SSE-based hot-reload system.
 A cart is a `cart.json` file that describes the game:
 
 - **Metadata** — title, author, version, description, id.
-- **Display** — the size of the screen and of the window, fullscreen, vsync, scale mode, the
-  palette's file.
+- **Display** — the size of the screen and of the window, fullscreen, vsync, the boot
+  screen, scale mode, the palette's file.
 - **Timing and runtime** — the frame rates, and the limits of the code's memory.
 - **Sprites** — the files of the sprite sheet (PNG or hex) and its flags, tile dimensions.
 - **Audio** — on or off, and the files of the sounds and the music.
@@ -1229,6 +1245,8 @@ src/
 ├── main.c              SDL_MAIN_USE_CALLBACKS entry point
 ├── console_defs.h      SDL-free constants, forward types, stdlib memory macros
 ├── host.c/h            The window: presentation, window events, restart
+├── boot.c/h            The boot screen: its picture, its chime and its time
+├── boot_data.h         Its logo and notes, written by tools/build-boot.js
 ├── panel.c/h           The physical pixels of the display a window is on
 ├── dev_msg.c/h         Console panel messages: parser, log, stdin reader (dev runtime)
 ├── dev_watch.c/h       Project files changed on disk, for the editor (dev runtime)

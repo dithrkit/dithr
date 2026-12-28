@@ -3,6 +3,7 @@
 set(DITHR_CORE_SOURCES
     console.c
     host.c
+    boot.c
     panel.c
     dev_msg.c
     dev_watch.c

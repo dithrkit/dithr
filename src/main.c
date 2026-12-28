@@ -40,6 +40,7 @@ typedef struct app_state {
     bool    idbfs_ready; // true once IDBFS initial sync completes
     int32_t page_fb_w;   // the screen size the page was last told
     int32_t page_fb_h;
+    bool    go; // the page's boot screen gives way: let the cart go on (dtr_web_go)
 #endif
 } app_state_t;
 
@@ -80,6 +81,20 @@ EMSCRIPTEN_KEEPALIVE void dtr_idbfs_ready(void)
 {
     if (s_wasm_app != NULL) {
         s_wasm_app->idbfs_ready = true;
+    }
+}
+
+/**
+ * \brief           Let the cart go on that the page has had wait
+ *
+ * A page that sets window.__dithrHold before the cart opens shows something of its own over
+ * it: dithr's boot screen, in the default shell. The cart then goes on from the next frame,
+ * after what was pressed until now, which it does not see.
+ */
+EMSCRIPTEN_KEEPALIVE void dtr_web_go(void)
+{
+    if (s_wasm_app != NULL) {
+        s_wasm_app->go = true;
     }
 }
 
@@ -352,6 +367,8 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv)
     app->console_options.window_height       = opts.window_height;
     app->console_options.fullscreen          = opts.fullscreen;
     app->console_options.fullscreen_override = opts.fullscreen;
+    // Nobody sees it without a window, and it would keep --frames from its first frame
+    app->console_options.boot_screen = !opts.headless && opts.frames == 0;
 
     // Headless mode: use dummy drivers so no window or audio device is opened
     if (opts.headless) {
@@ -514,7 +531,11 @@ SDL_AppResult SDL_AppIterate(void *appstate)
             app->cart_path = s_web_cart;
             SDL_Log("dithr %s — loading %s", CONSOLE_VERSION, app->cart_path);
         }
-        app->host = dtr_host_create(app->cart_path, NULL);
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wvariadic-macro-arguments-omitted"
+        app->console_options.hold = EM_ASM_INT({ return window.__dithrHold ? 1 : 0; }) != 0;
+#pragma clang diagnostic pop
+        app->host = dtr_host_create(app->cart_path, &app->console_options);
         if (app->host == NULL) {
             SDL_Log("Failed to create console");
             return SDL_APP_FAILURE;
@@ -531,13 +552,20 @@ SDL_AppResult SDL_AppIterate(void *appstate)
                 window.__dithrWindowHeight = $2;
                 window.__dithrScaleMode =
                     "integer letterbox stretch overscan expand".split(" ")[$3] || "integer";
+                // Not when the cart has stopped on an error, which is to be seen
+                window.__dithrHold = $4 == 1;
                 window.dispatchEvent(new CustomEvent("dithr:ready"));
             },
             dtr_host_main(app->host)->audio != NULL,
             dtr_host_main(app->host)->cart->display.window_width,
             dtr_host_main(app->host)->cart->display.window_height,
-            dtr_host_main(app->host)->cart->display.scale_mode);
+            dtr_host_main(app->host)->cart->display.scale_mode,
+            app->host->boot_hold);
 #pragma clang diagnostic pop
+    }
+    if (app->go) {
+        app->go = false;
+        dtr_host_go(app->host);
     }
 #endif
 

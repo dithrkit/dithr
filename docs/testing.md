@@ -140,7 +140,8 @@ Node fails some of them.
 **Browser smoke tests.** `wasm-smoke.spec.js` loads the WASM build from
 `build/wasm/` (or `DTR_WASM_SERVE_DIR`) in headless Chromium and checks that it
 draws. `selector.spec.js` tests the Pages list of carts and their pages, with installing them, and
-`offline.spec.js` a game's page without a connection. Those two run only when
+`offline.spec.js` a game's page without a connection, and `boot.spec.js` the boot screen, which
+the others leave out (`no-boot.js`). Those three run only when
 `DTR_WASM_PLAYER_DIR` names a cart-free player build. All need
 `npx playwright install chromium` once.
 

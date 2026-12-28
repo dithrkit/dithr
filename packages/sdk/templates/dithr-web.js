@@ -728,6 +728,530 @@
             });
     }
 
+    // --- Boot screen: dithr's logo and chime, which a game opens with while it loads ---
+    //
+    // On a page whose canvas has data-dithr-boot. It is the picture of src/boot.c, drawn
+    // here because the player is itself part of what loads. It takes the time it takes: a
+    // game that is ready sooner waits for it, and for one that is not, dots go on.
+
+    // Written by tools/build-boot.js: the logo, and the chime's voices, each note as its
+    // pitch, wave and volume
+    /* boot data */
+    var BOOT_LOGO = [
+        "........####..####....####....####....................",
+        "........####..####....####....####....................",
+        "........####..........####....####....................",
+        "........####..........####....####....................",
+        "..##########..####..########..##########....####..####",
+        "..##########..####..########..##########....####..####",
+        "############..####..########..############..##########",
+        "############..####..########..############..##########",
+        "####....####..####....####....####....####..######....",
+        "##.#....##.#...###.....###.....###.....###..##.###....",
+        "####....####..####....####....####....####..####......",
+        ".#.#.....#.#...#.#.....#.#.....#.#.....#.#...#.#......",
+        "####....####..####....####....####....####..####......",
+        ".#.#.....#.#...#.#.....#.#.....#.#.....#.#...#.#......",
+        "#.#.#.#.#.#...#.#.....#.#.#...#.#.....#.#...#.#.......",
+        ".#.#.#.#.#.#...#.#.....#.#.#...#.#.....#.#...#.#......",
+        "..#.#.#.#.#...#.#.......#.#...#.#.....#.#...#.#.......",
+        ".....#...#.......#.......#.......#.......#...#........",
+    ];
+    var BOOT_CHIME = [
+        "77 0 4,77 0 2,77 0 1,0 0 0,84 0 4,84 0 2,84 0 1,0 0 0,81 0 4,81 0 2,81 0 1,0 0 0,88 0 4,88 0 2,88 0 1,0 0 0,65 0 4,69 0 4,72 0 5,77 0 5,81 0 5,84 0 5,84 0 5,84 0 4,84 0 4,84 0 4,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3,84 0 3",
+        "0 0 0,0 0 0,72 0 3,72 0 2,72 0 1,0 0 0,79 0 3,79 0 2,79 0 1,0 0 0,77 0 3,77 0 2,77 0 1,0 0 0,84 0 3,84 0 2,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,69 0 4,69 0 4,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3,69 0 3",
+        "41 7 2,41 7 2,41 7 2,41 7 2,41 7 3,41 7 3,41 7 3,41 7 3,38 7 3,38 7 3,38 7 3,38 7 3,36 7 4,36 7 4,36 7 4,36 7 4,41 7 5,41 7 5,41 7 5,41 7 5,41 7 5,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4,41 7 4",
+        "0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,49 6 1,49 6 1,49 6 1,49 6 1,49 6 1,0 0 0,89 0 2,0 0 0,84 0 2,0 0 0,89 0 2,0 0 0,84 0 2,0 0 0,89 0 2,0 0 0,84 0 2,0 0 0,89 0 2,0 0 0,84 0 2,0 0 0,89 0 2,0 0 0,84 0 2,0 0 0,89 0 2,0 0 0,84 0 2,0 0 0,89 0 2,0 0 0,84 0 2,0 0 0,89 0 2,0 0 0,84 0 2,0 0 0,89 0 2,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0,0 0 0",
+    ];
+    var BOOT_NOTE_SAMPLES = 2752;
+    var BOOT_FADE_IN = 2;
+    var BOOT_FADE_OUT = 28;
+    /* end of boot data */
+
+    /** When the shooting star starts to write the logo, and when the screen gives way */
+    var BOOT_LOGO_S = 0.998;
+    var BOOT_SHOW_S = 3.2;
+    /** How long it takes to: it is gone as the chime ends. Skipped, it is quick */
+    var BOOT_LEAVE_S = 0.8;
+    var BOOT_SKIP_S = 0.32;
+    /** When the dots come, as the chime ends: most games are there long before */
+    var BOOT_DOTS_S = 4;
+    var BOOT_GAIN = 0.7;
+    /** The latest the chime may join in, where a browser takes its time to let it */
+    var BOOT_CHIME_LATE_S = 0.6;
+
+    // As pixels in memory: alpha, blue, green, red
+    var BACK = 0xff1d1514;
+    var NIGHT = 0xff532b1d;
+    var FAINT = 0xff784a3a;
+    var STAR = 0xffe0b49f;
+    var CREAM = 0xffe3eff4;
+    var PEACH = 0xffa5d6ff;
+    var WHITE = 0xffffffff;
+    /** The colors of dithr's cartridges */
+    var DOTS = [0xff735dff, 0xff47b3ff, 0xff8dd35f, 0xffffa84a];
+
+    var DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+    function dither(x, y) {
+        return DITHER[(y & 3) * 4 + (x & 3)] / 16;
+    }
+
+    /** A number from 0 to 1 that is always the same for the same two */
+    function scatter(one, two) {
+        var hash = (Math.imul(one, 374761393) + Math.imul(two, 668265263)) >>> 0;
+        hash = Math.imul(hash ^ (hash >>> 13), 1274126177) >>> 0;
+        hash = (hash ^ (hash >>> 16)) >>> 0;
+        return (hash >>> 8) / 16777216;
+    }
+
+    /**
+     * The size of the picture for a window in physical pixels: 120 of its pixels tall, or
+     * 137 wide in an upright one, by a whole number
+     */
+    function bootFit(outWidth, outHeight) {
+        var width = Math.max(outWidth, 1);
+        var height = Math.max(outHeight, 1);
+        var scale = Math.max(Math.min(Math.round(height / 120), Math.round(width / 137)), 1);
+        scale = Math.max(scale, Math.ceil(Math.max(width, height) / 1024));
+        return {
+            scale: scale,
+            width: Math.ceil(width / scale),
+            height: Math.ceil(height / scale),
+        };
+    }
+
+    /**
+     * Draw the boot screen at a time.
+     *
+     * @param {Uint32Array} pixels
+     * @param {number} time  Seconds since it began
+     * @param {number} dots  Seconds since the dots came, or less than 0 for none
+     * @param {number} gone  The share of its pixels that has given way
+     */
+    function drawBoot(pixels, width, height, time, dots, gone) {
+        var logoWidth = BOOT_LOGO[0].length;
+        var logoHeight = BOOT_LOGO.length;
+        var left = Math.trunc((width - logoWidth) / 2);
+        var top = Math.trunc((height - logoHeight) / 2);
+        var x;
+        var y;
+        var i;
+
+        function plot(px, py, color) {
+            if (px >= 0 && py >= 0 && px < width && py < height) pixels[py * width + px] = color;
+        }
+
+        // The sky, which rises as the first stars come out, and the stars that are out
+        var risen = Math.min(time / 0.6, 1);
+        for (y = 0; y < height; y++) {
+            var blue = (y / height - 0.55) * 1.5 * risen;
+            for (x = 0; x < width; x++) {
+                pixels[y * width + x] = blue > dither(x, y) ? NIGHT : BACK;
+            }
+        }
+        var count = Math.floor((width * height) / 260);
+        for (i = 0; i < count; i++) {
+            var age = time - (i / count) * BOOT_LOGO_S;
+            var glow = Math.sin(time * 3 + i * 2.4);
+            x = Math.floor(scatter(i, 3) * width);
+            y = Math.floor(scatter(i, 11) * height);
+            // The sky is clear where the logo and the dots go
+            var kept =
+                x > left - 4 &&
+                x < left + logoWidth + 4 &&
+                y > top - 4 &&
+                y < top + logoHeight + 14;
+            if (age < 0 || kept) continue;
+            var color = STAR;
+            if (age < 0.12) color = WHITE;
+            else if (glow > 0.3) color = CREAM;
+            else if (glow <= -0.6) color = FAINT;
+            plot(x, y, color);
+            if (i % 6 === 0 && (age < 0.16 || glow > 0.75)) {
+                plot(x - 1, y, STAR);
+                plot(x + 1, y, STAR);
+                plot(x, y - 1, STAR);
+                plot(x, y + 1, STAR);
+            }
+        }
+        if (time >= BOOT_LOGO_S) drawStar(time - BOOT_LOGO_S);
+
+        // Four dots come on from left to right, and go the same way
+        for (i = 0; i < DOTS.length && dots >= 0; i++) {
+            var on = (dots % 1.6) - i * 0.15;
+            if (on < 0 || on >= 0.8) continue;
+            for (y = 0; y < 3; y++) {
+                for (x = 0; x < 3; x++) {
+                    plot(
+                        left + Math.floor(logoWidth / 2) - 13 + i * 8 + x,
+                        top + logoHeight + 6 + y,
+                        on < 0.08 ? WHITE : DOTS[i],
+                    );
+                }
+            }
+        }
+
+        if (gone <= 0) return;
+        for (y = 0; y < height; y++) {
+            for (x = 0; x < width; x++) if (dither(x, y) < gone) pixels[y * width + x] = 0;
+        }
+
+        /** The shooting star, its dust, and as much of the logo as it has written */
+        function drawStar(since) {
+            var from = left - 14;
+            var way = logoWidth + 30;
+            var front = from + (since / 0.42) * way;
+
+            function flight(at) {
+                var along = at - left;
+                return top + 12 - along * 0.18 - Math.sin((along / logoWidth) * Math.PI) * 5;
+            }
+
+            for (y = 0; y < logoHeight; y++) {
+                for (x = 0; x < logoWidth; x++) {
+                    var behind = front - (left + x) - dither(x, y) * 5;
+                    if (BOOT_LOGO[y][x] !== "#" || behind <= 0) continue;
+                    var ink = behind < 24 + dither(x, y) * 9 ? PEACH : CREAM;
+                    plot(left + x, top + y, behind < 7 ? WHITE : ink);
+                }
+            }
+            for (i = 0; i < 26; i++) {
+                x = Math.round(front - i);
+                y = Math.round(flight(x));
+                if (x < -1 || x > width || dither(x, y) <= i / 26 - 0.1) continue;
+                plot(x, y, i < 5 ? WHITE : PEACH);
+                if (i < 5) plot(x, y + 1, WHITE);
+            }
+            for (i = 0; i < 34; i++) {
+                var start = left - 6 + scatter(i, 5) * (logoWidth + 14);
+                var fallen = since - ((start - from) / way) * 0.42;
+                if (fallen < 0 || fallen > 0.55 || (fallen >= 0.3 && dither(i, 3) <= 0.5)) {
+                    continue;
+                }
+                plot(
+                    Math.round(start - fallen * 6),
+                    Math.round(flight(start) + fallen * fallen * 50 + scatter(i, 9) * 3),
+                    i % 2 ? PEACH : STAR,
+                );
+            }
+        }
+    }
+
+    /** The chime as the player plays it (dtr_boot_chime), at 44100 samples a second. */
+    function bootChime() {
+        var perNote = BOOT_NOTE_SAMPLES;
+        var voices = BOOT_CHIME.map(function (voice) {
+            return voice.split(",").map(function (note) {
+                return note.split(" ").map(Number);
+            });
+        });
+        var mix = new Float32Array(perNote * voices[0].length);
+        voices.forEach(function (notes) {
+            var volume = 0;
+            var noise = 0x12345678;
+            var phase = 0;
+            notes.forEach(function (note, at) {
+                var step = (440 * Math.pow(2, (note[0] - 58) / 12)) / 44100;
+                if (note[2] === 0) {
+                    phase = 0;
+                    return;
+                }
+                for (var i = 0; i < perNote; i++) {
+                    volume += (note[2] / 7 - volume) * 0.005;
+                    phase = (phase + step) % 1;
+                    // The triangle; the phaser adds a second one at twice the pitch; or noise
+                    var wave = (1 - Math.abs(4 * phase - 2)) / 2;
+                    if (note[1] === 7) wave = (2 - Math.abs(8 * phase - 4) + 2 * wave) / 6;
+                    if (note[1] === 6) {
+                        noise ^= noise << 13;
+                        noise ^= noise >>> 17;
+                        noise ^= noise << 5;
+                        wave = noise / 4294967294;
+                    }
+                    mix[at * perNote + i] += wave * volume;
+                }
+            });
+        });
+        for (var i = 0; i < mix.length; i++) {
+            var level =
+                Math.min(i / (BOOT_FADE_IN * perNote), 1) *
+                Math.min((mix.length - 1 - i) / (BOOT_FADE_OUT * perNote), 1);
+            // Squared, a fade sounds even
+            mix[i] = Math.max(-1, Math.min(1, mix[i] * level * level));
+        }
+        return mix;
+    }
+
+    /**
+     * The chime, where the browser lets a page play before it is touched. Made in the click that
+     * chose the cart, if one did, which is when some browsers allow it.
+     *
+     * @returns {{ begin: (now: number) => void, hush: () => void }}  Play it with a picture that
+     *   begins now, and fade it out
+     */
+    function makeChime() {
+        var Context = root.AudioContext || root.webkitAudioContext;
+        var context = null;
+        try {
+            if (Context) context = new Context();
+        } catch (error) {
+            // A device with no sound
+        }
+        if (!context) return { begin: function () {}, hush: function () {} };
+        var gain = context.createGain();
+        var began = -1;
+        var started = false;
+        var done = false;
+
+        function close() {
+            if (done) return;
+            done = true;
+            Promise.resolve(context.close()).catch(function () {});
+        }
+        function start() {
+            if (done || started || began < 0 || context.state !== "running") return;
+            started = true;
+            var samples = bootChime();
+            var buffer = context.createBuffer(1, samples.length, 44100);
+            buffer.getChannelData(0).set(samples);
+            var source = context.createBufferSource();
+            source.buffer = buffer;
+            gain.gain.value = BOOT_GAIN;
+            source.connect(gain);
+            gain.connect(context.destination);
+            source.onended = close;
+            // In time with the picture, also when it joins in late
+            source.start(0, Math.max(root.performance.now() - began, 0) / 1000);
+        }
+        context.addEventListener("statechange", start);
+        if (context.state !== "running") {
+            Promise.resolve(context.resume()).catch(function () {});
+        }
+        return {
+            begin: function (now) {
+                began = now;
+                start();
+                root.setTimeout(function () {
+                    if (!started) close();
+                }, BOOT_CHIME_LATE_S * 1000);
+            },
+            hush: function () {
+                if (!started) return close();
+                if (done) return;
+                gain.gain.setValueAtTime(BOOT_GAIN, context.currentTime);
+                gain.gain.linearRampToValueAtTime(0, context.currentTime + 0.3);
+                root.setTimeout(close, 350);
+            },
+        };
+    }
+
+    /** Whether a key is a press for the boot screen: one that types, or moves in a game */
+    function skipsBoot(event) {
+        return (
+            !event.repeat &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey &&
+            /^(.|Enter|Escape|Backspace|Arrow\w+)$/u.test(event.key || "")
+        );
+    }
+
+    function padPressed() {
+        var nav = root.navigator;
+        var pads = [];
+        try {
+            pads = (nav.getGamepads && nav.getGamepads()) || [];
+        } catch (error) {
+            // A page inside another that may not have them
+        }
+        return Array.prototype.some.call(pads, function (pad) {
+            return (
+                pad &&
+                pad.buttons.some(function (button) {
+                    return button.pressed;
+                })
+            );
+        });
+    }
+
+    /**
+     * Show the boot screen over the page, for a cart of its list or the one built into the
+     * player. The game waits for it (window.__dithrHold), and is let go as it starts to give
+     * way. Either can go without: `bootScreen: false` in the cart's entry or in the page's
+     * config. `"silent"` in the entry leaves out the chime.
+     */
+    function showBoot(cart) {
+        var game = document.getElementById("canvas");
+        var choice = (cart || {}).bootScreen;
+        if (!game || !game.hasAttribute("data-dithr-boot") || choice === false) return;
+        if ((root.__dithrWebConfig || {}).bootScreen === false) return;
+
+        var screen = document.createElement("canvas");
+        var context = screen.getContext("2d");
+        if (!context) return;
+        screen.id = "dithr-boot";
+        screen.setAttribute("aria-hidden", "true");
+        screen.style.cssText =
+            "position: fixed; z-index: 2147483647; touch-action: none;" +
+            " image-rendering: crisp-edges; image-rendering: pixelated;";
+        var image = null;
+        var began = -1;
+        var skippedAt = -1;
+        var dotsAt = -1;
+        var leftAt = -1;
+        var ready = false;
+        var over = false;
+        var chime = choice === "silent" ? null : makeChime();
+        /** The fingers and mouse buttons that went down on it and are held */
+        var held = [];
+        var padHeld = true;
+        var heldKey = null;
+
+        function layOut() {
+            var ratio = root.devicePixelRatio || 1;
+            var fit = bootFit(
+                Math.ceil(root.innerWidth * ratio),
+                Math.ceil(root.innerHeight * ratio),
+            );
+            if (!image || screen.width !== fit.width || screen.height !== fit.height) {
+                screen.width = fit.width;
+                screen.height = fit.height;
+                image = context.createImageData(fit.width, fit.height);
+            }
+            var width = (fit.width * fit.scale) / ratio;
+            var height = (fit.height * fit.scale) / ratio;
+            screen.style.width = width + "px";
+            screen.style.height = height + "px";
+            screen.style.left = (root.innerWidth - width) / 2 + "px";
+            screen.style.top = (root.innerHeight - height) / 2 + "px";
+        }
+
+        function skip() {
+            if (skippedAt >= 0 || leftAt >= 0) return;
+            skippedAt = root.performance.now();
+            if (chime) chime.hush();
+        }
+
+        function onPress(event) {
+            // The game gets neither the press nor the mouse events a browser makes of a tap
+            event.preventDefault();
+            if (event.type !== "pointerdown") return;
+            // Which would have given a page in a frame the keyboard
+            root.focus();
+            held.push(event.pointerId);
+            try {
+                screen.setPointerCapture(event.pointerId);
+            } catch (error) {
+                // It is up again already
+            }
+            skip();
+        }
+
+        function onLift(event) {
+            held = held.filter(function (id) {
+                return id !== event.pointerId;
+            });
+            if (over && held.length === 0) screen.remove();
+        }
+
+        function onKey(event) {
+            if (over && heldKey === null) return;
+            if (event.type === "keyup") {
+                if (event.code === heldKey) heldKey = null;
+                return;
+            }
+            if (event.repeat ? event.code === heldKey : !over && leftAt < 0 && skipsBoot(event)) {
+                heldKey = event.code;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                skip();
+            }
+        }
+
+        function end() {
+            over = true;
+            root.removeEventListener("dithr:ready", onReady);
+            root.removeEventListener("dithr:error", stop);
+            screen.style.pointerEvents = "none";
+            context.clearRect(0, 0, screen.width, screen.height);
+            // To the game a finger that is still down would be a new one once this is gone
+            if (held.length === 0) screen.remove();
+        }
+
+        /** An error, which the page or the game says, shows at once */
+        function stop() {
+            root.__dithrHold = false;
+            if (chime) chime.hush();
+            end();
+        }
+
+        function letGo() {
+            var mod = root.Module || {};
+            root.__dithrHold = false;
+            if (typeof mod._dtr_web_go === "function") mod._dtr_web_go();
+        }
+
+        function onReady() {
+            ready = true;
+            // The player did not wait: the game stopped on an error
+            if (!root.__dithrHold) stop();
+        }
+
+        function frame(now) {
+            if (over) return;
+            if (began < 0) {
+                began = now;
+                if (chime && skippedAt < 0) chime.begin(now);
+            }
+            var pressed = padPressed();
+            if (pressed && !padHeld) skip();
+            padHeld = pressed;
+
+            var time = (now - began) / 1000;
+            // A skip goes straight to the finished logo
+            if (skippedAt >= 0) time = BOOT_SHOW_S + Math.max(now - skippedAt, 0) / 1000;
+            if (leftAt < 0 && ready && time >= BOOT_SHOW_S) {
+                leftAt = now;
+                // What is pressed from now on is the game's
+                screen.style.pointerEvents = "none";
+                letGo();
+            }
+            var taking = skippedAt < 0 ? BOOT_LEAVE_S : BOOT_SKIP_S;
+            var gone = leftAt < 0 ? 0 : (now - leftAt) / 1000 / taking;
+            if (gone >= 1) return end();
+            if (dotsAt < 0 && !ready && (skippedAt >= 0 || time >= BOOT_DOTS_S)) dotsAt = now;
+            layOut();
+            drawBoot(
+                new Uint32Array(image.data.buffer),
+                screen.width,
+                screen.height,
+                time,
+                dotsAt < 0 ? -1 : (now - dotsAt) / 1000,
+                gone,
+            );
+            context.putImageData(image, 0, 0);
+            root.requestAnimationFrame(frame);
+        }
+
+        root.__dithrHold = true;
+        root.addEventListener("dithr:ready", onReady);
+        root.addEventListener("dithr:error", stop);
+        ["pointerdown", "mousedown", "touchstart", "contextmenu"].forEach(function (type) {
+            screen.addEventListener(type, onPress, { passive: false });
+        });
+        ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (type) {
+            screen.addEventListener(type, onLift);
+        });
+        root.addEventListener("keydown", onKey, true);
+        root.addEventListener("keyup", onKey, true);
+        layOut();
+        // In fullscreen only what is in that element shows
+        var full = document.fullscreenElement || document.webkitFullscreenElement;
+        (full && full !== game ? full : document.body).appendChild(screen);
+        root.requestAnimationFrame(frame);
+    }
+
     // --- Carts: the page lists the carts it plays, and never takes another ---
 
     // Resolves with the Emscripten module once its runtime has started. This
@@ -836,6 +1360,7 @@
         }
         if (opened) return Promise.reject(new Error("A cart is already open."));
         opened = true;
+        if (!waitForStart) showBoot(cart);
         var url = new URL(cart.url, document.baseURI).href;
         var path = cartPath(url);
         return Promise.all([fetchCart(url), runtimeReady])
@@ -845,6 +1370,7 @@
                 mod.FS.writeFile(path, new Uint8Array(results[0]));
                 if (!waitForStart) return mod;
                 return whenStarted().then(function () {
+                    showBoot(cart);
                     return mod;
                 });
             })
@@ -946,6 +1472,9 @@
             openCart(list[0]).catch(function () {});
         } else if (list.length > 0) {
             showSelector(list);
+        } else {
+            // A cart built into the player starts without the page
+            showBoot(null);
         }
     }
 

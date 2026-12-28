@@ -13,6 +13,9 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { test, expect } = require("@playwright/test");
+const { noBoot } = require("./no-boot.js");
+
+test.beforeEach(({ context }) => context.addInitScript(noBoot));
 
 const ROOT = path.resolve(__dirname, "../..");
 const { writeZip } = require(path.join(ROOT, "packages/sdk/lib/cart-writer.js"));
@@ -451,6 +454,7 @@ async function iphonePage(browser, { standalone = false } = {}) {
         userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1",
     });
     const page = await context.newPage();
+    await page.addInitScript(noBoot);
     await page.addInitScript((value) => {
         Object.defineProperty(navigator, "standalone", { value });
     }, standalone);
@@ -633,6 +637,7 @@ test("an expanding cart fills a phone's screen whichever way it is held", async 
         hasTouch: true,
     });
     const page = await context.newPage();
+    await page.addInitScript(noBoot);
     // Like an iPhone, which has no element fullscreen: the page's immersive mode
     await page.addInitScript(() => {
         Element.prototype.requestFullscreen = undefined;

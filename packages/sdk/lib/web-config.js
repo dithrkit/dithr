@@ -24,6 +24,23 @@ function resolveWebConfig(cart) {
     return { toolbar };
 }
 
+/**
+ * What a page's list of carts says of a cart's boot screen: nothing for one that has it, as
+ * the engine reads `display.bootScreen`; `false` for one that goes without; and `"silent"`
+ * for a cart without sound, whose boot screen has no chime.
+ *
+ * @param {object} cart  Parsed cart.json
+ * @returns {{ bootScreen?: false | "silent" }}
+ */
+function bootConfig(cart) {
+    // The engine takes any value for true or false; without one the cart has it
+    if (!(cart.display?.bootScreen ?? true)) return { bootScreen: false };
+    // `channels` is the old name, of which 0 was off
+    const { enabled, channels } = cart.audio ?? {};
+    if (enabled === undefined ? channels === 0 : enabled === false) return { bootScreen: "silent" };
+    return {};
+}
+
 /** Inline script that hands the resolved config to the DithrWeb helper. */
 function webConfigScript(config) {
     const json = JSON.stringify(config).replace(/</g, "\\u003c");
@@ -31,6 +48,7 @@ function webConfigScript(config) {
 }
 
 module.exports = {
+    bootConfig,
     resolveWebConfig,
     webConfigScript,
 };
