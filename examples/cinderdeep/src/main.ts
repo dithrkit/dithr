@@ -57,6 +57,7 @@ import { initSound, musicIsOn, setScene, toggleMusic, Tune } from './sound';
 import { drawPack, openPack, Pack, PackAction, updatePack } from './pack';
 import { F_SOLID, F_STAIRS, idx, inside, Point, readTileFlags, TILE } from './level';
 import { distanceMap, downhill, frontier, route, UNREACHED } from './path';
+import { drawTitlePicture, titleHeight } from './title';
 import {
     AIM_BUTTONS,
     ButtonSpec,
@@ -925,14 +926,21 @@ function typeSeed(on: boolean): void {
     seedTyped = on;
 }
 
+// Between the rows of the title's menu, and between the picture and the menu
+const MENU_GAP = 6;
+const TITLE_GAP = 26;
+
+/** How tall a row of the menu is: for a finger as tall as there is room for, as phones are small. */
+function titleRow(): number {
+    return largeTitle ? math.clamp(math.flr(screenH / 16), 20, 32) : 14;
+}
+
 /** The buttons of the title and the seed's field, from `y` down. */
 function drawTitleMenu(y: number): number {
-    if (!mouse.btn(mouse.LEFT)) largeTitle = touching;
-    // For a finger they are as tall as the screen has room for: a phone shows them small
-    const h = largeTitle ? math.clamp(math.flr(screenH / 16), 20, 32) : 14;
+    const h = titleRow();
     const w = largeTitle ? 220 : 150;
     const x = math.flr((screenW - w) / 2);
-    const row = (at: number): DithrRect => ({ x, y: y + at * (h + 6), w, h });
+    const row = (at: number): DithrRect => ({ x, y: y + at * (h + MENU_GAP), w, h });
 
     uikit.begin({ nav: true });
     if (uikit.button('begin', row(0), 'BEGIN', { kind: 'accent' }).pressed) begins = true;
@@ -948,32 +956,25 @@ function drawTitleMenu(y: number): number {
 }
 
 function drawTitle(): void {
-    const cx = math.flr(screenW / 2);
-    const cy = math.flr(screenH / 2) - 40;
+    // The picture, the menu and one line of text, in the middle of the screen from top to bottom.
+    // A keyboard gets a line of help at the foot of it
+    if (!mouse.btn(mouse.LEFT)) largeTitle = touching;
+    const foot = touching ? 6 : 20;
+    const menu = 3 * (titleRow() + MENU_GAP);
+    const art = titleHeight(screenW);
+    const free = screenH - foot - art - TITLE_GAP - menu - 12;
+    const top = Math.max(4, math.flr(free / 2));
+    drawTitlePicture(screenW, top, titleTime);
 
-    // The Ember's glow
-    const r = 38 + Math.sin(titleTime * 3) * 2;
-    gfx.fillp(0x0401);
-    gfx.circfill(cx, cy, r + 34, C.DARK_RED);
-    gfx.fillp(0x5a5a);
-    gfx.circfill(cx, cy, r + 16, C.DARK_RED);
-    gfx.fillp(0);
-    gfx.circfill(cx, cy, r, C.DARK_RED);
-    gfx.circfill(cx, cy + 2, 10 + Math.sin(titleTime * 7) * 1, C.ORANGE_RED);
-    gfx.circfill(cx, cy + 4, 6, C.ORANGE);
-    gfx.circfill(cx, cy + 5, 3, C.PALE_YELLOW);
-
-    gfx.font('xl', 'mavee', 'bold');
-    centre('CINDERDEEP', cy - 8 - 38, C.ORANGE);
-    gfx.font('sm', 'mavee');
-    centre('Bring the Eternal Ember up from the eighth floor.', cy + 48, C.PALE);
     gfx.font('xs');
-
-    const foot = drawTitleMenu(math.flr(screenH / 2) + 30);
-    if (deepestEver > 0) centre(`Deepest so far: depth ${deepestEver}`, foot + 4, C.ORANGE);
+    const y = Math.min(top + art + TITLE_GAP, screenH - foot - 12 - menu);
+    const below = drawTitleMenu(y) + 2;
+    if (deepestEver > 0) centre(`Deepest so far: depth ${deepestEver}`, below, C.ORANGE);
+    else centre('Bring the Eternal Ember up from the eighth floor.', below, C.PALE);
+    if (touching) return;
     centre(
         'Arrows or WASD move, QEZC diagonals, X explores, I opens your pack.',
-        screenH - 14,
+        screenH - 12,
         C.SLATE,
     );
 }

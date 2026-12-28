@@ -11,6 +11,8 @@ import type { Monster } from './monsters';
 export const W = 50;
 export const H = 28;
 export const TILE = 16;
+/** How many cells the sheet is wide. */
+export const SHEET_COLS = 32;
 export const FLOORS = 8;
 
 // Tiles: sprite number + 1

@@ -36,6 +36,14 @@ const ROCK_2 = 39;
 /** The colour of the unseen: the rock's, further off than close to a light. */
 export const UNSEEN = 102;
 
+// For the title: the last of the Ember's light on the dark, the fire from dark to light, and what
+// a spark goes through
+export const TITLE_DARK = ROCK;
+export const UNLIT = 32;
+export const NIGHT_GLOW = 85;
+export const FIRE = [56, 57, 58, 59, 60];
+export const SPARK_COLOURS = [60, 59, 59, 58, 58, 57, 56];
+
 /**
  * The first 64 colours of palette.hex, as they are close to a light: the 32 of the figures, the
  * items and the writing, then those of the ground.

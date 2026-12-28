@@ -3,7 +3,7 @@
 // events, and what a creature is in the middle of is kept here.
 
 import * as C from './colours';
-import { Point, TILE } from './level';
+import { Point, SHEET_COLS, TILE } from './level';
 import { hashCell } from './rng';
 
 export interface Figure {
@@ -26,7 +26,7 @@ export interface Figure {
 }
 
 const small = (n: number, tall: number, arc?: [number, number]): Figure => {
-    const at = 640 + (n >> 1) * 32 + (n & 1) * 6;
+    const at = 576 + math.flr(n / 5) * 2 * SHEET_COLS + (n % 5) * 6;
     return {
         frames: [at, at + 2, at + 4],
         w: 2,
@@ -41,7 +41,7 @@ const small = (n: number, tall: number, arc?: [number, number]): Figure => {
 
 const STEEL: [number, number] = [C.WHITE, C.LIGHT_STONE];
 const warden: Figure = {
-    frames: [800, 808, 880],
+    frames: [800, 808, 816],
     w: 8,
     h: 5,
     foot: 55,
@@ -54,7 +54,7 @@ const warden: Figure = {
 };
 
 export const PLAYER_FIGURE = small(0, 24, STEEL);
-export const HEAP = 960;
+export const HEAP = 713;
 
 /** By the sprite of the species, which is its portrait. */
 const FIGURES: Record<number, Figure> = {
@@ -68,7 +68,7 @@ const FIGURES: Record<number, Figure> = {
     41: small(8, 25, [C.WHITE, C.LIGHT_WATER]),
     43: small(9, 21),
     42: {
-        frames: [652, 700, 748],
+        frames: [704, 707, 710],
         w: 3,
         h: 3,
         foot: 23,
@@ -81,7 +81,7 @@ const FIGURES: Record<number, Figure> = {
     },
     44: warden,
     // Doused, it stands there dark
-    45: { ...warden, frames: [888, 888, 888], strikeFoot: 55, arc: STEEL },
+    45: { ...warden, frames: [824, 824, 824], strikeFoot: 55, arc: STEEL },
 };
 
 export function figureOf(sprite: number): Figure {
@@ -177,8 +177,8 @@ function drawFrame(
         gfx.spr(sprite, x, y, figure.w, figure.h, left);
         return;
     }
-    const sx = (sprite % 16) * TILE;
-    const sy = math.flr(sprite / 16) * TILE;
+    const sx = (sprite % SHEET_COLS) * TILE;
+    const sy = math.flr(sprite / SHEET_COLS) * TILE;
     gfx.sspr(sx, sy, w, h, x, y, w * scale, math.flr(h * scale * squash), left);
 }
 

@@ -27,6 +27,7 @@ import {
     S_ALLY,
     S_CAGE,
     S_SHACKLES,
+    SHEET_COLS,
     S_WARDEN_DOUSED,
     T_ALTAR,
     T_ASH,
@@ -79,7 +80,7 @@ const S_EMBER = 59;
 const S_SHADOW = 474;
 // Three frames of each: a flame on a cell, and the hearth's, two cells wide
 const S_FLAME = 480;
-const S_HEARTH_FLAME = 512;
+const S_HEARTH_FLAME = 484;
 
 // How far lights reach, in pixels. The player's own goes as far as they see
 const FIRE_LIGHT = 46;
@@ -1084,8 +1085,8 @@ export function drawLoupe(lay: Layout, cell: Point, fx: number, fy: number, sw: 
 }
 
 function drawScaled(sprite: number, x: number, y: number): void {
-    const sx = (sprite % 16) * TILE;
-    const sy = math.flr(sprite / 16) * TILE;
+    const sx = (sprite % SHEET_COLS) * TILE;
+    const sy = math.flr(sprite / SHEET_COLS) * TILE;
     gfx.sspr(sx, sy, TILE, TILE, x, y, TILE * LOUPE_SCALE, TILE * LOUPE_SCALE);
 }
 
