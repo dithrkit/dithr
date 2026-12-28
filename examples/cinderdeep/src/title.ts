@@ -18,8 +18,8 @@ interface Piece {
 const WARDEN: Piece = { sx: 0, sy: 480, w: 358, h: 212, x: 61, y: 50 };
 const LEDGE: Piece = { sx: 0, sy: 846, w: 480, h: 27, x: 0, y: 243 };
 // The first of three pictures side by side, as the cape blows, and of four in a square
-const KNIGHT: Piece = { sx: 0, sy: 692, w: 84, h: 112, x: 196, y: 140 };
-const EMBER: Piece = { sx: 432, sy: 480, w: 40, h: 56, x: 244, y: 116 };
+const KNIGHT: Piece = { sx: 0, sy: 692, w: 104, h: 112, x: 176, y: 140 };
+const EMBER: Piece = { sx: 432, sy: 480, w: 40, h: 56, x: 244, y: 117 };
 const CAPE = [0, 1, 2, 1];
 
 const LOGO = { sx: 0, sy: 804, w: 355, h: 42 };
