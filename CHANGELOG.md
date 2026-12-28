@@ -52,6 +52,9 @@ open one. Update everyone who works on the project with
   settings: Light or Dark, and it changes when the system does. Dark is still what a new user gets.
 - **The editor's title bar shows a `*` while something is not saved**, as in `* Coin Room - dithr editor`. The
   name changes when you give the game a new title.
+- **The editor opens where you left it**, at the same size and maximized if it was, for each project. If its
+  title bar would be out of reach, as after a monitor is unplugged, it opens in the middle of the main one. On
+  Linux with Wayland only the size comes back.
 
 ### Changed
 

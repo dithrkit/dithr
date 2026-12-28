@@ -218,6 +218,126 @@ static void prv_expect_window(int32_t avail_w,
     DTR_ASSERT_EQ_INT(ask_h, height);
 }
 
+#if DEV_BUILD
+// The main display has a bar of 40 at its top; the other is to its right, and lower
+static const SDL_Rect displays[2] = {{0, 40, 1600, 960}, {1600, 300, 1200, 700}};
+
+static void prv_check_place(SDL_Rect rect, SDL_Rect want, bool kept)
+{
+    DTR_ASSERT(dtr_host_place_window(displays, 2, 30, &rect) == kept);
+    DTR_ASSERT_EQ_INT(rect.x, want.x);
+    DTR_ASSERT_EQ_INT(rect.y, want.y);
+    DTR_ASSERT_EQ_INT(rect.w, want.w);
+    DTR_ASSERT_EQ_INT(rect.h, want.h);
+}
+
+// A window opens where it was if its title bar can be taken hold of there, else in the middle of
+// the main display, and no larger than the display either way
+static void test_host_place_window(void)
+{
+    SDL_Rect rect = {5, 6, 70, 80};
+
+    prv_check_place((SDL_Rect){100, 120, 800, 600}, (SDL_Rect){100, 120, 800, 600}, true);
+    prv_check_place((SDL_Rect){1700, 400, 800, 500}, (SDL_Rect){1700, 400, 800, 500}, true);
+    // Right under the bar at the top, and hanging off the foot and the left
+    prv_check_place((SDL_Rect){0, 70, 800, 600}, (SDL_Rect){0, 70, 800, 600}, true);
+    prv_check_place((SDL_Rect){-700, 900, 800, 600}, (SDL_Rect){-700, 900, 800, 600}, true);
+    // Too little of the title bar left; over the top; under the foot; off every display
+    prv_check_place((SDL_Rect){-720, 120, 800, 600}, (SDL_Rect){400, 235, 800, 600}, false);
+    prv_check_place((SDL_Rect){100, 40, 800, 600}, (SDL_Rect){400, 235, 800, 600}, false);
+    prv_check_place((SDL_Rect){100, 1040, 800, 600}, (SDL_Rect){400, 235, 800, 600}, false);
+    prv_check_place((SDL_Rect){-900000, 900000, 800, 600}, (SDL_Rect){400, 235, 800, 600}, false);
+    // Beside the lower display, where only the body of the window is on it
+    prv_check_place((SDL_Rect){1700, 200, 800, 600}, (SDL_Rect){400, 235, 800, 600}, false);
+    // Too large: made to fit the display it is on, or the main one
+    prv_check_place((SDL_Rect){1700, 400, 3000, 2000}, (SDL_Rect){1600, 330, 1200, 670}, true);
+    prv_check_place((SDL_Rect){200, 100, 800, 2000}, (SDL_Rect){200, 70, 800, 930}, true);
+    prv_check_place((SDL_Rect){9000, 0, 3000, 2000}, (SDL_Rect){0, 70, 1600, 930}, false);
+    // A title bar taller than it is on the window's own display, right at that one's top
+    rect = (SDL_Rect){1700, 331, 800, 500};
+    DTR_ASSERT(dtr_host_place_window(displays, 2, 70, &rect));
+    DTR_ASSERT_EQ_INT(rect.y, 331);
+    // Wayland: at the corner of its display, whose size limits it
+    rect = (SDL_Rect){1600, 300, 1100, 900};
+    DTR_ASSERT(dtr_host_place_window(displays, 2, 0, &rect));
+    DTR_ASSERT_EQ_INT(rect.w, 1100);
+    DTR_ASSERT_EQ_INT(rect.h, 700);
+    rect = (SDL_Rect){5, 6, 70, 80};
+    // No display that says what it has: left as it is
+    DTR_ASSERT(!dtr_host_place_window(NULL, 0, 30, &rect));
+    DTR_ASSERT_EQ_INT(rect.w, 70);
+    DTR_PASS();
+}
+
+// The place kept is the one given until the window has been somewhere else than it opened
+static void test_host_editor_at(void)
+{
+    const SDL_Rect saved  = {5000, 100, 900, 600};
+    const SDL_Rect opened = {200, 150, 900, 600};
+    dtr_host_t     host;
+
+    SDL_zero(host);
+    host.edit_rect  = saved;
+    host.edit_shown = opened;
+    host.edit_on    = 1;
+    // Its display was gone: it opened in the middle, and its place is kept for when it is back
+    dtr_host_editor_at(&host, opened, false, 1);
+    DTR_ASSERT_EQ_INT(host.edit_rect.x, 5000);
+    // Moved, and moved back to where it opened
+    dtr_host_editor_at(&host, (SDL_Rect){250, 150, 900, 600}, false, 1);
+    DTR_ASSERT_EQ_INT(host.edit_rect.x, 250);
+    dtr_host_editor_at(&host, opened, false, 1);
+    DTR_ASSERT_EQ_INT(host.edit_rect.x, 200);
+    // Maximised, it keeps its ordinary place, and has it again
+    dtr_host_editor_at(&host, (SDL_Rect){0, 0, 1600, 900}, true, 1);
+    DTR_ASSERT(host.edit_max);
+    DTR_ASSERT_EQ_INT(host.edit_rect.w, 900);
+    dtr_host_editor_at(&host, opened, false, 1);
+    DTR_ASSERT(!host.edit_max);
+
+    // One that opened maximised is the same until it is not
+    SDL_zero(host);
+    host.edit_rect    = saved;
+    host.edit_max     = true;
+    host.edit_was_max = true;
+    host.edit_on      = 1;
+    dtr_host_editor_at(&host, (SDL_Rect){0, 0, 1600, 900}, true, 1);
+    DTR_ASSERT(!host.edit_moved);
+    dtr_host_editor_at(&host, saved, false, 1);
+    DTR_ASSERT(host.edit_moved && !host.edit_max);
+
+    // Taken to another display while maximised: it opens, and goes back to a window, there
+    SDL_zero(host);
+    host.edit_rect    = opened;
+    host.edit_max     = true;
+    host.edit_was_max = true;
+    host.edit_on      = 1;
+    dtr_host_editor_at(&host, (SDL_Rect){1600, 30, 1200, 500}, true, 2);
+    DTR_ASSERT(host.edit_moved && host.edit_max);
+    DTR_ASSERT_EQ_INT(host.edit_rect.x, 1750);
+    DTR_ASSERT_EQ_INT(host.edit_rect.y, 30);
+    DTR_ASSERT_EQ_INT(host.edit_rect.w, 900);
+    DTR_ASSERT_EQ_INT(host.edit_rect.h, 500);
+
+    // Maximised where it opened, as its display was gone: that is where it goes back to
+    SDL_zero(host);
+    host.edit_rect  = saved;
+    host.edit_shown = opened;
+    host.edit_on    = 1;
+    dtr_host_editor_at(&host, (SDL_Rect){0, 0, 1600, 900}, true, 1);
+    DTR_ASSERT_EQ_INT(host.edit_rect.x, 200);
+
+    // Maximised at its default place, which nothing had moved it from
+    SDL_zero(host);
+    host.edit_shown = opened;
+    host.edit_on    = 1;
+    dtr_host_editor_at(&host, (SDL_Rect){0, 0, 1600, 900}, true, 1);
+    DTR_ASSERT_EQ_INT(host.edit_rect.x, 200);
+    DTR_PASS();
+}
+
+#endif
+
 static void test_host_fit_window(void)
 {
     int32_t width;
@@ -2772,6 +2892,10 @@ int main(void)
     DTR_RUN_TEST(test_host_layout_fixed_crops);
     DTR_RUN_TEST(test_host_fit_expand);
     DTR_RUN_TEST(test_host_fit_window);
+#if DEV_BUILD
+    DTR_RUN_TEST(test_host_place_window);
+    DTR_RUN_TEST(test_host_editor_at);
+#endif
     DTR_RUN_TEST(test_host_frame_due);
     DTR_RUN_TEST(test_host_vsync_held);
     DTR_RUN_TEST(test_host_ui_scale);

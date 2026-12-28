@@ -29,6 +29,10 @@ Press **F1**, or HELP, for a tour of the tab you are on.
 - **The window's title** is the game's, with a `*` before it while something is not
   saved: code with edits, or a sprite sheet, a map or another asset whose file cannot be
   written. What you draw saves itself a moment later, and brings no `*`.
+- **The window opens where you left it** in this project, at the same size, and
+  maximized if it was. If its title bar would be out of reach, as after a monitor is
+  unplugged, it opens in the middle of the main one. On Linux with Wayland only the
+  size comes back.
 - **The status bar** says where you are at its left. After that it says what the
   pointer can do where it is, such as "Click: draw color 7 · Right-click: draw
   color 0", or, for a few seconds, what was just done. What went wrong is said

@@ -133,15 +133,25 @@ typedef struct dtr_host {
     char             **changed;      /**< Paths changed on disk the editor has not taken */
     int32_t            changed_count;
     int32_t            changed_cap;
-    float              ui_scale;      /**< The editor's chosen UI scale; 0 = automatic */
-    float              ui_scale_auto; /**< The scale the window opens at, from the display */
-    float              ui_scale_now;  /**< Window pixels per editor pixel now; panel pixels where
-                                           panel_ratio is below 1 */
-    float panel_ratio;                /**< Panel pixels per window pixel (dtr_panel_ratio); 0 = 1 */
-    float panel_zoom;    /**< Window pixels per editor pixel where the editor is drawn in
-                              whole panel pixels; 0 = it is not */
-    SDL_FPoint panel_at; /**< ...and where its screen starts, in editor pixels */
-    bool       refit;    /**< Fit the editor's screen again next frame */
+    SDL_Rect edit_rect; /**< The editor window's ordinary place, in desktop coordinates; w = 0:
+                             it opens at its default */
+    SDL_Rect      edit_shown;     /**< ...and where the system put it as it opened */
+    uint64_t      edit_due_ns;    /**< It moved: when to take in where to; 0 = it rests */
+    uint64_t      edit_settle_ns; /**< It opened: when the system is done placing it; 0 = it is */
+    SDL_DisplayID edit_on;        /**< The display it was last taken in on */
+    bool          edit_max;       /**< It is, or opens, maximised */
+    bool          edit_was_max;   /**< ...and was as it opened */
+    bool          edit_moved;     /**< It has been somewhere else since it opened */
+    bool          edit_opening; /**< Hidden until the editor has started (prv_open_editor_window) */
+    float         ui_scale;     /**< The editor's chosen UI scale; 0 = automatic */
+    float         ui_scale_auto; /**< The scale the window opens at, from the display */
+    float         ui_scale_now;  /**< Window pixels per editor pixel now; panel pixels where
+                                      panel_ratio is below 1 */
+    float panel_ratio;           /**< Panel pixels per window pixel (dtr_panel_ratio); 0 = 1 */
+    float panel_zoom;            /**< Window pixels per editor pixel where the editor is drawn in
+                                      whole panel pixels; 0 = it is not */
+    SDL_FPoint panel_at;         /**< ...and where its screen starts, in editor pixels */
+    bool       refit;            /**< Fit the editor's screen again next frame */
 #endif
     bool expand_due; /**< Size expanding screens before the next frame: a cart resized mid-frame */
 } dtr_host_t;
@@ -155,6 +165,20 @@ typedef struct dtr_host {
  * away */
 #define DTR_HOST_EDITOR_OPEN_W 960
 #define DTR_HOST_EDITOR_OPEN_H 500
+
+/** \brief          How long the editor's window rests before its place is taken in, and how
+ *                   long the system has to place it as it opens */
+#define DTR_HOST_REST_MS 500
+
+/** \brief          How much of a title bar has to be on a display to take hold of, across */
+#define DTR_HOST_REACH 96
+
+/** \brief          The most displays that a window's place is looked for on */
+#define DTR_HOST_MAX_DISPLAYS 16
+
+/** \brief          The least a title bar is tall: where the system doesn't say how tall it is,
+ *                   and what has to be within reach of a taller one */
+#define DTR_HOST_LEAST_TITLE 28
 
 /** \brief          The largest UI scale */
 #define DTR_HOST_MAX_UI_SCALE 8
@@ -319,6 +343,51 @@ bool dtr_host_pop_out(dtr_host_t *host, bool out);
  *                  CONSOLE_MAX_WINDOW_SIZE
  */
 bool dtr_host_set_pop_rect(dtr_host_t *host, SDL_Rect rect);
+
+#if DEV_BUILD
+/**
+ * \brief           Set where the editor's window opens, in desktop coordinates
+ *
+ * For the editor's code as it starts: its window is hidden until then.
+ *
+ * \param[in]       rect: Its ordinary place, without the title bar
+ * \param[in]       maximized: Whether it opens maximised
+ * \return          false, changing nothing, once the window is shown, or for a size below 1
+ *                  or above CONSOLE_MAX_WINDOW_SIZE
+ */
+bool dtr_host_set_editor_rect(dtr_host_t *host, SDL_Rect rect, bool maximized);
+
+/**
+ * \brief           Take in where the editor's window is now
+ *
+ * Not while it is as it was when it opened: the place kept is then still the one it was
+ * given, even if that was out of reach and it opened somewhere else.
+ *
+ * Maximised, it keeps the ordinary place it goes back to, which moves along to the middle
+ * when it is maximised on another display.
+ *
+ * \param[in]       rect: Its place now
+ * \param[in]       maximized: Whether it is maximised
+ * \param[in]       display: The display it is on
+ */
+void dtr_host_editor_at(dtr_host_t *host, SDL_Rect rect, bool maximized, SDL_DisplayID display);
+
+/**
+ * \brief           Make sure that a window about to open can be taken hold of
+ *
+ * It keeps its place if enough of its title bar is on a display (DTR_HOST_REACH), and is
+ * centred on the first display otherwise. Either way it is made no larger than that display.
+ * Pure.
+ *
+ * \param[in]       displays: What windows may use of each display, the main one first
+ * \param[in]       count: How many there are
+ * \param[in]       title: The title bar's height; 0 where a window's place says only which
+ *                  display it is on (Wayland)
+ * \param[in,out]   rect: The window's place, without its title bar
+ * \return          `false` when it was centred
+ */
+bool dtr_host_place_window(const SDL_Rect *displays, int32_t count, int32_t title, SDL_Rect *rect);
+#endif
 
 /**
  * \brief           Copy assets from the main program into the game
