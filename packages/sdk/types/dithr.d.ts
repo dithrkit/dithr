@@ -1291,7 +1291,11 @@ interface DithrSys {
      * last set.
      */
     clipboardGet(): string;
-    /** Write to the system clipboard. */
+    /**
+     * Write to the system clipboard. In a browser it works only from a press of a key, a button
+     * or a finger, on a page served by HTTPS or from `localhost`. A page that shows the game in a
+     * frame from another site has to allow it with `allow="clipboard-write"`.
+     */
     clipboardSet(text: string): void;
 
     // File I/O (sandboxed to cart directory)

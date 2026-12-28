@@ -12,6 +12,10 @@
 #include "../input.h"
 #include "api_common.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 // ------------------------------------------------------------------
 // Timing
 // ------------------------------------------------------------------
@@ -795,6 +799,40 @@ js_sys_clipboard_get(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     return JS_NewString(ctx, con->clipboard != NULL ? con->clipboard : "");
 }
 
+#ifdef __EMSCRIPTEN__
+/*
+ * SDL has no clipboard in a browser, so the text goes to the page's own. A browser
+ * takes it only after a press, and a finger that is still down is not one yet, nor does
+ * every browser take it outside the event of a press, while a cart runs in a frame.
+ * What is not taken waits up to 2 seconds for the next release of a key, a button or a
+ * finger, the end of the press that the cart answers. Nothing here reads the clipboard.
+ */
+// clang-format off
+EM_JS(void, prv_web_clipboard_set, (const char *text), {
+    if (!navigator.clipboard) return;
+    var flush = function () {
+        var waiting = Module.dtrClipboard;
+        if (!waiting) return;
+        if (performance.now() > waiting.until) {
+            Module.dtrClipboard = null;
+            return;
+        }
+        if (navigator.userActivation && !navigator.userActivation.isActive) return;
+        navigator.clipboard.writeText(waiting.text).then(
+            function () { if (Module.dtrClipboard === waiting) Module.dtrClipboard = null; },
+            function () {});
+    };
+    if (Module.dtrClipboard === undefined) {
+        ['pointerup', 'touchend', 'keyup'].forEach(function (type) {
+            window.addEventListener(type, flush, true);
+        });
+    }
+    Module.dtrClipboard = { text: UTF8ToString(text), until: performance.now() + 2000 };
+    flush();
+})
+// clang-format on
+#endif
+
 static JSValue
 js_sys_clipboard_set(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -808,7 +846,11 @@ js_sys_clipboard_set(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
     con  = dtr_api_get_console(ctx);
     text = JS_ToCString(ctx, argv[0]);
     if (text != NULL) {
+#ifdef __EMSCRIPTEN__
+        prv_web_clipboard_set(text);
+#else
         SDL_SetClipboardText(text);
+#endif
         SDL_free(con->clipboard);
         con->clipboard = SDL_strdup(text);
         JS_FreeCString(ctx, text);
