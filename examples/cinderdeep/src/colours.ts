@@ -22,31 +22,106 @@ export const YELLOW = 25;
 export const PALE_YELLOW = 26;
 export const PURPLE = 28;
 
-/** The colours of palette.hex, to warm them while the Ember is carried. */
-const BASE_RGB = [
-    0x000000, 0x0b0d17, 0x1a1c2c, 0x2b2f45, 0x3f4560, 0x5d667e, 0x8a92a6, 0xc8ccd8, 0xf4f4f0,
-    0x2a1d17, 0x4e3426, 0x7a5236, 0xb07d4e, 0x1d3a24, 0x2f6a35, 0x5aa03e, 0x9fd35a, 0x10294a,
-    0x1f5592, 0x3a8fd0, 0x8fd8f0, 0x4a0f14, 0x8e1c1c, 0xd8452a, 0xf08a2a, 0xffd04a, 0xfff2a8,
-    0x3b1f4e, 0x6e3a8a, 0xb06ad0, 0xe0a888, 0x7d2048,
-];
+// The ground's own colours, from 32 on
+export const SHADOW = 32;
+const GLITTER = 47;
+const WATER_SHINE = 46;
+const FIRST_GLOW = 56;
+// The top of the rock, which away from a light is one with what the player has never seen
+const ROCK = 38;
+const ROCK_2 = 39;
+/** The colour of the unseen: the rock's, further off than close to a light. */
+export const UNSEEN = 102;
 
 /**
- * Set the palette a part of the way, `t` from 0 to 1, to a warmer one: greys and blues take on
- * the Ember's glow. The water keeps its blue, so that it can still be told apart.
+ * The first 64 colours of palette.hex, as they are close to a light: the 32 of the figures, the
+ * items and the writing, then those of the ground.
  */
-export function warmPalette(t: number): void {
-    for (let i = 1; i < BASE_RGB.length; i++) {
-        const c = BASE_RGB[i];
-        let r = (c >> 16) & 255;
-        let g = (c >> 8) & 255;
-        let b = c & 255;
-        if (i < 17 || i > 20) {
-            r = Math.min(255, Math.round(r + (24 + r * 0.12) * t));
-            g = Math.round(g * (1 - 0.04 * t));
-            b = Math.round(b * (1 - 0.3 * t));
-        }
-        gfx.palSet(i, (r << 16) | (g << 8) | b);
+const BASE_RGB = [
+    // Night, stone, white
+    0x000000, 0x0b0d17, 0x1a1c2c, 0x2b2f45, 0x3f4560, 0x5d667e, 0x8a92a6, 0xc8ccd8, 0xf4f4f0,
+    // Browns, greens, water
+    0x2a1d17, 0x4e3426, 0x7a5236, 0xb07d4e, 0x1d3a24, 0x2f6a35, 0x5aa03e, 0x9fd35a, 0x10294a,
+    0x1f5592, 0x3a8fd0, 0x8fd8f0,
+    // Reds to yellow, purples, skin
+    0x4a0f14, 0x8e1c1c, 0xd8452a, 0xf08a2a, 0xffd04a, 0xfff2a8, 0x3b1f4e, 0x6e3a8a, 0xb06ad0,
+    0xe0a888, 0x7d2048,
+    // Shadow, then flagstones from their joints to their edges
+    0x1a1216, 0x2a2026, 0x43353a, 0x4c3c3f, 0x5b4848, 0x735a52,
+    // The top of the rock, near black, and its rim
+    0x0c0a10, 0x15111a, 0x2a212b, 0x6b4a42,
+    // Water, deep to shore, and three that take turns to shine
+    0x0c1a26, 0x12283a, 0x1d3f52, 0x2c5564, 0x4d8086, 0x1d3f53, 0x1d3f54, 0x1d3f55,
+    // Pale grass
+    0x2f3a30, 0x4c6340, 0x8a9a58,
+    // Bone
+    0x7c6c5a, 0xb8a684, 0xe6d8b0,
+    // Fire: the same in any light
+    0x6a1c14, 0xb43c18, 0xee7a24, 0xffbe4a, 0xfff2c0,
+    // The face of a wall, from its joints to its upper edge. The first is the flagstones' joint
+    0x372a32, 0x574341, 0x80604e,
+];
+
+/** The palette is four banks of 64: close to a light, further off, at its edge, and in the dark. */
+const BANK = 64;
+export const LEVELS = 4;
+
+/** What a colour of the first bank is, as red, green and blue, at a level of light. */
+export function litColour(index: number, level: number, warmth = 0): [number, number, number] {
+    const c = BASE_RGB[index];
+    let r = (c >> 16) & 255;
+    let g = (c >> 8) & 255;
+    let b = c & 255;
+    if (index === 0) return [0, 0, 0];
+    if (level > 0 && index === ROCK) return [9, 8, 13];
+    if (level > 0 && index === ROCK_2) return [12, 11, 17];
+    // The Ember warms all but the water, which must still be told apart
+    const water = (index >= 17 && index <= 20) || (index >= 42 && index < 50);
+    if (warmth > 0 && !water) {
+        r =
+            r +
+            (index < 32 ? 24 : index < ROCK || index > ROCK_2 ? 10 : 2) * warmth +
+            r * 0.12 * warmth;
+        g = g * (1 - 0.04 * warmth);
+        b = b * (1 - 0.3 * warmth);
     }
+    const glow = index >= FIRST_GLOW && index < FIRST_GLOW + 5;
+    if (level > 0 && !(glow && level < LEVELS - 1)) {
+        const light = r * 0.3 + g * 0.55 + b * 0.15;
+        if (level === 1) [r, g, b] = [r * 0.58 + 1, g * 0.58 + 2, b * 0.7 + 7];
+        if (level === 2)
+            [r, g, b] = [
+                r * 0.14 + light * 0.18 + 5,
+                g * 0.14 + light * 0.19 + 6,
+                b * 0.18 + light * 0.32 + 13,
+            ];
+        if (level === 3) [r, g, b] = [light * 0.17 + 7, light * 0.18 + 7, light * 0.29 + 13];
+    }
+    return [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v)))) as [
+        number,
+        number,
+        number,
+    ];
+}
+
+/** Set the palette a part of the way, `t` from 0 to 1, to a warmer one: the Ember's glow. */
+export function warmPalette(t: number): void {
+    for (let level = 0; level < LEVELS; level++) {
+        for (let i = 1; i < BANK; i++) {
+            const [r, g, b] = litColour(i, level, t);
+            gfx.palSet(level * BANK + i, (r << 16) | (g << 8) | b);
+        }
+    }
+}
+
+/**
+ * Draw from now on in a level of light, from 0, close to it, to 3, in the dark. gfx.pal() ends
+ * it. The water's glitter moves on with `phase`.
+ */
+export function setLight(level: number, phase = 0): void {
+    const bank = level * BANK;
+    for (let c = 1; c < BANK; c++) gfx.pal(c, c + bank);
+    if (level < LEVELS - 1) gfx.pal(GLITTER + (phase % 3), WATER_SHINE + bank);
 }
 
 /**

@@ -19,6 +19,8 @@
 //   terrain.ts fire, gas and water, and what they do to whoever is in them
 //   pack.ts    the list of what the player carries, made of the SDK's uikit as the title is
 //   fx.ts      what a fight looks like
+//   ground.ts  which sprites show the ground, by what is round each cell
+//   light.ts   drawing it bright near a light, and dimmer in steps further off
 //   sound.ts   the sounds and the music, from sfx.json and music.json
 //   view.ts    the layout, and drawing the floor, the sidebar and the log
 //   touch.ts   the d-pad and buttons of a touch screen
@@ -47,6 +49,7 @@ import {
     throwPotion,
     zap,
 } from './items';
+import { initGround } from './ground';
 import { aName, foe, Monster } from './monsters';
 import { initSound, musicIsOn, setScene, toggleMusic, Tune } from './sound';
 import { drawPack, openPack, Pack, PackAction, updatePack } from './pack';
@@ -164,6 +167,7 @@ export function _init(): void {
     deepestEver = Number(cart.load(BEST_KEY)) || 0;
     wins = Number(cart.load(WINS_KEY)) || 0;
     map.create(50, 28, 'floor');
+    initGround();
     evt.on('floor', () => {
         resetCamera();
         overview = false;

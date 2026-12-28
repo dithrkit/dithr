@@ -7,7 +7,7 @@
 // and the log are laid out with ui.layout.
 
 import * as C from './colours';
-import { floor, game, Message, monstersInView, sees, wardenNews } from './game';
+import { floor, game, Message, monstersInView, sees, sightRadius, wardenNews } from './game';
 import {
     FloorItem,
     hasEmber,
@@ -20,26 +20,16 @@ import {
 } from './items';
 import { drawItemSprite, withItemColours } from './pack';
 import {
-    F_DOOR,
-    FLOOR_SPRITES,
+    Floor,
     H,
     idx,
-    isWall,
     Point,
     S_ALLY,
-    S_ALTAR,
     S_CAGE,
-    S_DEEP_2,
-    S_DOOR_OPEN,
     S_EMBERS,
-    S_FIRE,
-    S_HEARTH_2,
     S_PLAYER,
-    S_ROCK_2,
     S_SHACKLES,
     S_WARDEN_DOUSED,
-    S_WALL_FACE,
-    S_WALL_MOSS,
     T_ALTAR,
     T_ASH,
     T_BONES,
@@ -48,7 +38,6 @@ import {
     T_DOOR,
     T_DOWN,
     T_EXIT,
-    T_FLOOR,
     T_GRASS,
     T_GRASS2,
     T_HEARTH,
@@ -60,23 +49,32 @@ import {
     T_VAULT_FLOOR,
     T_VENT,
     T_WALL,
-    tileAt,
-    tileHas,
     TILE,
     W,
 } from './level';
 import { drawFx, shakeOffset } from './fx';
+import { L_KNOWN, L_SEEN, spritesAt, updateGround } from './ground';
+import { BRIGHT, DARK, drawLit, Light, lightAt, MIDDLE } from './light';
 import { aName, doused, Monster, monsterAt, seenAs } from './monsters';
 import { hashCell } from './rng';
 
 export const MAP_W = W * TILE;
 export const MAP_H = H * TILE;
 const LINE = 7;
-// Cells this close to the player are in the lantern's full light
-const LANTERN = 5;
-// And the Ember's, when it is carried
-const EMBER_LIGHT = 8;
+// The middle of a cell
+const HALF = TILE / 2;
 const S_EMBER = 59;
+const S_SHADOW = 474;
+// Three frames of each: a flame on a cell, and the hearth's, two cells wide
+const S_FLAME = 480;
+const S_HEARTH_FLAME = 512;
+
+// How far lights reach, in pixels. The player's own goes as far as they see
+const FIRE_LIGHT = 46;
+const HEARTH_LIGHT = 132;
+const WARDEN_LIGHT = 60;
+// Of a large fire, only so many flames light the floor
+const MOST_FIRES = 16;
 
 /**
  * Where everything goes on the screen. `side` is the sidebar of a keyboard and mouse
@@ -242,24 +240,6 @@ function edgeInset(r: DithrRect, edge: 'left' | 'right'): DithrRect {
 // The floor
 // ---------------------------------------------------------------------
 
-/** The sprite that shows a tile in a cell. Walls show their face above an open cell. */
-function spriteFor(x: number, y: number, tile: number): number {
-    const f = floor();
-    if (tile === T_WALL) {
-        if (isWall(tileAt(f, x, y + 1))) return hashCell(x, y, 7) % 2 === 0 ? T_WALL - 1 : S_ROCK_2;
-        return hashCell(x, y, f.depth) % 6 === 0 ? S_WALL_MOSS : S_WALL_FACE;
-    }
-    if (tile === T_FLOOR) return FLOOR_SPRITES[hashCell(x, y, 9) % FLOOR_SPRITES.length];
-    if (tileHas(tile, F_DOOR) && x === game.x && y === game.y) return S_DOOR_OPEN;
-    // Deep water moves: each cell between two frames, out of step with its neighbours
-    if (tile === T_DEEP && (math.flr(sys.time() * 1.5) + hashCell(x, y, 3)) % 2 === 1)
-        return S_DEEP_2;
-    // A cage stands over an altar, and is drawn over what lies on it
-    if (tile === T_CAGE) return S_ALTAR;
-    if (tile === T_HEARTH && math.flr(sys.time() * 4) % 2 === 1) return S_HEARTH_2;
-    return tile - 1;
-}
-
 /** The cells the view shows, at least in part. */
 function cellsInView(lay: Layout): { x0: number; y0: number; x1: number; y1: number } {
     const m = lay.map;
@@ -279,21 +259,21 @@ export function drawFloor(
     slide: number,
 ): void {
     const f = floor();
-    gfx.clip(lay.map.x, lay.map.y, lay.map.w, lay.map.h);
+    const m = lay.map;
+    gfx.clip(m.x, m.y, m.w, m.h);
+    gfx.rectfill(m.x, m.y, m.x + m.w - 1, m.y + m.h - 1, C.UNSEEN);
     const shake = shakeOffset();
     lay = { ...lay, ox: lay.ox + shake.x, oy: lay.oy + shake.y };
     const v = cellsInView(lay);
 
-    // Remembered cells, in the dark blues of memory
+    updateGround(f);
+    const lights = lightsInView(f, lay, playerPx);
+
+    // What is remembered, in the dark, then what the player sees, by the lights
+    C.setLight(DARK);
+    drawCells(lay, v, L_KNOWN, lay.map.y, lay.map.h);
+    gfx.pal();
     for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.MEMORY[c]);
-    for (let y = v.y0; y <= v.y1; y++) {
-        for (let x = v.x0; x <= v.x1; x++) {
-            const i = idx(x, y);
-            const t = f.seen[i];
-            if (t === 0 || game.visible[i] === 1) continue;
-            gfx.spr(spriteFor(x, y, t), lay.ox + x * TILE, lay.oy + y * TILE);
-        }
-    }
     // Items are remembered where they were seen
     for (const fi of f.items) {
         if (fi.spotted && game.visible[idx(fi.x, fi.y)] === 0)
@@ -301,29 +281,20 @@ export function drawFloor(
     }
     drawOver(lay, false);
     gfx.pal();
-
-    // What the player sees: bright near the lantern, a shade darker beyond its reach
-    const ember = hasEmber();
-    const reach = game.effects.darkness > 0 ? (ember ? 3 : 2) : ember ? EMBER_LIGHT : LANTERN;
-    const near = reach * reach;
-    for (let pass = 0; pass < 2; pass++) {
-        if (pass === 0) for (let c = 1; c < C.DIM.length; c++) gfx.pal(c, C.DIM[c]);
-        for (let y = v.y0; y <= v.y1; y++) {
-            for (let x = v.x0; x <= v.x1; x++) {
-                const i = idx(x, y);
-                if (game.visible[i] === 0) continue;
-                const d = (x - game.x) * (x - game.x) + (y - game.y) * (y - game.y);
-                if (d <= near !== (pass === 1)) continue;
-                gfx.spr(spriteFor(x, y, f.tiles[i]), lay.ox + x * TILE, lay.oy + y * TILE);
-            }
-        }
-        gfx.pal();
+    drawLit(lights, lay.map, math.flr(sys.time() * 2.5), (y, h) => {
+        drawCells(lay, v, L_SEEN, y, h);
+    });
+    if (f.hearth !== undefined && sees(f.hearth.x, f.hearth.y)) {
+        const frame = math.flr(sys.time() * 8) % 3;
+        const px = lay.ox + f.hearth.x * TILE - TILE / 2;
+        gfx.spr(S_HEARTH_FLAME + frame * 2, px, lay.oy + f.hearth.y * TILE - 31, 2, 3);
     }
 
     // Items in sight
     for (const fi of f.items) {
-        if (game.visible[idx(fi.x, fi.y)] === 1)
-            drawItemSprite(fi.item, lay.ox + fi.x * TILE, lay.oy + fi.y * TILE);
+        if (game.visible[idx(fi.x, fi.y)] !== 1) continue;
+        if (!fi.altar) drawShadow(lights, lay.ox + fi.x * TILE, lay.oy + fi.y * TILE);
+        drawItemSprite(fi.item, lay.ox + fi.x * TILE, lay.oy + fi.y * TILE);
     }
     drawOver(lay, true);
 
@@ -362,7 +333,9 @@ export function drawFloor(
         const px = lay.ox + math.round(math.lerp(m.fromX * TILE, m.x * TILE, slide));
         const py = lay.oy + math.round(math.lerp(m.fromY * TILE, m.y * TILE, slide));
         if (seen) {
-            drawMonster(m, px, py);
+            drawShadow(lights, px, py);
+            // However dark it is, a creature in sight can be told from the floor
+            drawMonster(m, px, py, Math.min(MIDDLE, lightAt(lights, px + HALF, py + HALF)));
         } else {
             for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, c === 8 ? C.WHITE : 29);
             gfx.spr(m.kind.sprite, lay.ox + m.x * TILE, lay.oy + m.y * TILE);
@@ -371,11 +344,61 @@ export function drawFloor(
     }
 
     // The player, the lantern flickering now and then
+    drawShadow(lights, lay.ox + playerPx.x, lay.oy + playerPx.y);
     const frame = math.flr(sys.time() * 6) % 7 === 0 ? 1 : 0;
     gfx.spr(S_PLAYER + frame, lay.ox + playerPx.x, lay.oy + playerPx.y);
     if (game.burning > 0) drawFlame(lay.ox + playerPx.x, lay.oy + playerPx.y - 6, game.x, game.y);
     drawFx(lay.ox, lay.oy);
     gfx.clip();
+}
+
+/** Draw the rows of cells that are at least partly between y and y + h on the screen. */
+function drawCells(
+    lay: Layout,
+    v: { x0: number; y0: number; x1: number; y1: number },
+    layer: number,
+    y: number,
+    h: number,
+): void {
+    const first = Math.max(v.y0, math.flr((y - lay.oy) / TILE));
+    const last = Math.min(v.y1, math.flr((y + h - 1 - lay.oy) / TILE));
+    if (last < first) return;
+    const x = lay.ox + v.x0 * TILE;
+    for (let k = 0; k < 2; k++) {
+        const dy = lay.oy + first * TILE;
+        map.draw(v.x0, first, x, dy, v.x1 - v.x0 + 1, last - first + 1, layer + k);
+    }
+}
+
+/** What gives light in sight: the player's lantern or the Ember, fires, the hearth, the Warden. */
+function lightsInView(f: Floor, lay: Layout, playerPx: Point): Light[] {
+    const lights: Light[] = [];
+    const add = (px: number, py: number, r: number): void => {
+        lights.push({ x: lay.ox + px + HALF, y: lay.oy + py + HALF, r });
+    };
+    const waver = Math.sin(sys.time() * 7) + Math.sin(sys.time() * 11.3);
+    add(playerPx.x, playerPx.y, (sightRadius() + 0.5) * TILE + waver);
+    if (f.hearth !== undefined && sees(f.hearth.x, f.hearth.y))
+        add(f.hearth.x * TILE, f.hearth.y * TILE, HEARTH_LIGHT + waver * 2);
+    for (const m of f.monsters) {
+        if (!sees(m.x, m.y)) continue;
+        if (m.kind.guards && !doused(m)) add(m.x * TILE, m.y * TILE, WARDEN_LIGHT);
+        else if (m.burning > 0) add(m.x * TILE, m.y * TILE, FIRE_LIGHT);
+    }
+    let fires = 0;
+    for (let i = 0; i < f.fire.length && fires < MOST_FIRES; i++) {
+        if (f.fire[i] === 0 || game.visible[i] === 0) continue;
+        add((i % W) * TILE, math.flr(i / W) * TILE, FIRE_LIGHT + waver);
+        fires++;
+    }
+    return lights;
+}
+
+/** The flat shadow under what stands or lies in a cell. */
+function drawShadow(lights: Light[], px: number, py: number): void {
+    C.setLight(lightAt(lights, px + HALF, py + HALF));
+    gfx.spr(S_SHADOW, px, py);
+    gfx.pal();
 }
 
 /**
@@ -403,7 +426,8 @@ function drawOver(lay: Layout, inSight: boolean): void {
     }
 }
 
-function drawMonster(m: Monster, px: number, py: number): void {
+function drawMonster(m: Monster, px: number, py: number, level: number): void {
+    C.setLight(level);
     if (m.flash > 0) for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.WHITE);
     // A spirit blade about to fade flickers
     const fading = m.expires - game.turn <= 3 && math.flr(sys.time() * 10) % 2 === 0;
@@ -421,10 +445,12 @@ function drawMonster(m: Monster, px: number, py: number): void {
     }
 }
 
-/** Flames over a cell, flickering between two frames. */
+/** Flames over a cell, flickering. */
 function drawFlame(px: number, py: number, x: number, y: number): void {
-    const frame = (math.flr(sys.time() * 8) + hashCell(x, y, 5)) % 2;
-    gfx.spr(S_FIRE + frame, px, py);
+    // No two neighbours alike: another frame, turned over, a little higher or lower
+    const h = hashCell(x, y, 5);
+    const frame = (math.flr(sys.time() * 8) + h) % 3;
+    gfx.spr(S_FLAME + frame, px, py - 9 + ((h >>> 4) % 4), 1, 2, (h & 8) !== 0);
 }
 
 const GAS_PATTERNS = [0x8421, 0x5a5a, 0xedb7];
@@ -898,36 +924,33 @@ export function drawLoupe(lay: Layout, cell: Point, fx: number, fy: number, sw: 
     gfx.clip(x, y, size, size);
     const half = math.flr(LOUPE_CELLS / 2);
     const step = TILE * LOUPE_SCALE;
-    for (let pass = 0; pass < 2; pass++) {
-        // The remembered cells first, in memory's blues
-        if (pass === 0) for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.MEMORY[c]);
-        for (let j = -half; j <= half; j++) {
-            for (let i = -half; i <= half; i++) {
-                const cx = cell.x + i;
-                const cy = cell.y + j;
-                if (cx < 0 || cy < 0 || cx >= W || cy >= H) continue;
-                const n = idx(cx, cy);
-                const visible = game.visible[n] === 1;
-                if (visible !== (pass === 1) || f.seen[n] === 0) continue;
-                const t = visible ? f.tiles[n] : f.seen[n];
-                drawScaled(spriteFor(cx, cy, t), x + (i + half) * step, y + (j + half) * step);
-                if (pass === 1 && cx === game.x && cy === game.y) {
-                    drawScaled(S_PLAYER, x + (i + half) * step, y + (j + half) * step);
-                }
-                const fi = itemAt(f, cx, cy);
-                if (fi !== undefined && fi.spotted) {
-                    const [sx, sy] = [x + (i + half) * step, y + (j + half) * step];
-                    const draw = () => drawScaled(fi.item.kind.sprite, sx, sy);
+    for (let j = -half; j <= half; j++) {
+        for (let i = -half; i <= half; i++) {
+            const cx = cell.x + i;
+            const cy = cell.y + j;
+            if (cx < 0 || cy < 0 || cx >= W || cy >= H) continue;
+            const visible = sees(cx, cy);
+            const sx = x + (i + half) * step;
+            const sy = y + (j + half) * step;
+            C.setLight(visible ? BRIGHT : DARK);
+            for (const sprite of spritesAt({ x: cx, y: cy })) drawScaled(sprite, sx, sy);
+            gfx.pal();
+            const fi = itemAt(f, cx, cy);
+            if (fi !== undefined && fi.spotted) {
+                const draw = () => drawScaled(fi.item.kind.sprite, sx, sy);
+                if (visible) {
+                    withItemColours(fi.item, draw);
+                } else {
                     // A remembered item keeps memory's blues
-                    if (pass === 1) withItemColours(fi.item, draw);
-                    else draw();
+                    for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.MEMORY[c]);
+                    draw();
+                    gfx.pal();
                 }
-                const m = pass === 1 ? monsterAt(f, cx, cy) : undefined;
-                if (m !== undefined)
-                    drawScaled(seenAs(m).sprite, x + (i + half) * step, y + (j + half) * step);
             }
+            if (visible && cx === game.x && cy === game.y) drawScaled(S_PLAYER, sx, sy);
+            const m = visible ? monsterAt(f, cx, cy) : undefined;
+            if (m !== undefined) drawScaled(seenAs(m).sprite, sx, sy);
         }
-        gfx.pal();
     }
     gfx.clip();
     const tx = x + half * step;

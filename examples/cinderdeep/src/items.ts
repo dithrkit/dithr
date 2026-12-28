@@ -11,6 +11,7 @@ import { article, enterFloor, floor, game, say, sees, updateSight } from './game
 import {
     F_SOLID,
     Floor,
+    ground,
     H,
     idx,
     inside,
@@ -771,6 +772,7 @@ function backOnAltar(f: Floor, item: Item): boolean {
 
 /** Change a cell's tile, in what the player remembers and in the engine's map too. */
 export function setTile(f: Floor, p: Point, t: number): void {
+    ground.version++;
     const i = idx(p.x, p.y);
     f.tiles[i] = t;
     if (f.seen[i] !== 0) f.seen[i] = t;
@@ -1053,6 +1055,7 @@ function mapFloor(f: Floor): void {
             if (near) f.seen[i] = f.tiles[i];
         }
     }
+    ground.version++;
 }
 
 function summonAround(f: Floor): void {

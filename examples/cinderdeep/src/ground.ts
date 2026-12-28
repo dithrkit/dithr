@@ -1,0 +1,245 @@
+// What the ground looks like. The rules know a cell by its tile (level.ts); this picks the sprite
+// that fits its neighbours: a wall's face, its dark top and the rim of it, the shadow a wall
+// throws, a shore. The sprites go into layers of the engine's map, one pair for what the player
+// sees and one for what they remember, so that light.ts can draw them again for each light.
+//
+// Only what the player has seen counts: a wall next to the unknown looks like solid rock, and
+// gives nothing away.
+
+import { game } from './game';
+import {
+    Floor,
+    FLOORS,
+    ground,
+    H,
+    idx,
+    inside,
+    Point,
+    T_ALTAR,
+    T_ASH,
+    T_BONES,
+    T_CAGE,
+    T_DEEP,
+    T_DOOR,
+    T_DOWN,
+    T_EXIT,
+    T_GRASS,
+    T_GRASS2,
+    T_HEARTH,
+    T_PEBBLE,
+    T_RUBBLE,
+    T_SHALLOW,
+    T_UP,
+    T_VAULT_DOOR,
+    T_VAULT_FLOOR,
+    T_VENT,
+    T_WALL,
+    W,
+} from './level';
+import { hashCell } from './rng';
+
+// The layers of the map. The first holds the tiles that the rules ask about
+export const L_SEEN = 1;
+export const L_KNOWN = 3;
+const LAYERS = ['Seen', 'Things seen', 'Known', 'Things known'];
+
+// The sheet has the ground from sprite 128 on. Where a group has 4 or 16 places, they are parts of
+// one larger picture, so that the pattern does not show a cell's edge
+const FIRST = 128;
+const FLOOR = FIRST; // 16 places, times: a wall above, a wall at the left
+const CRACKED = FIRST + 64; // 16 places
+const FACE = FIRST + 80; // 4 places, times: open at the left, right; times: one cell of wall only
+const ABOVE = FIRST + 112; // 4 places, times: open at the left, right, above
+const TOP = FIRST + 144; // the same
+const SHALLOW = FIRST + 176; // 4 places, times: a shore at the left, right, above, below
+const DEEP = FIRST + 240; // the same, where it grows shallow
+const VAULT = FIRST + 304; // 4 places, times: a wall above
+const GRASS = 448; // three of each of these two
+const TALL_GRASS = 451;
+const PEBBLES = 454; // and two of each of these
+const RUBBLE = 456;
+const BONES = 458;
+const ASH = 460;
+const VENT = 462;
+const ALTAR = 463;
+const VAULT_DOOR = 464;
+const DOOR = 465; // each door shut, then open
+const SIDE_DOOR = 467;
+const STAIRS_DOWN = 469;
+const STAIRS_UP = 470;
+const WAY_OUT = 471;
+const HEARTH = 472;
+const PILLAR = 473;
+const CRACKED_COLD = 560; // 16 places
+
+// How far from the hearth its heat has split the floor, in cells: with a glow, then without
+const CRACKS_HOT = 4.5;
+const CRACKS = 8;
+
+/** Give the map its layers. Call it once, when the map is made. */
+export function initGround(): void {
+    for (const name of LAYERS) map.addLayer(name);
+}
+
+let drawn = -1;
+
+/** Bring the map's layers up to date, if what the player knows has changed. */
+export function updateGround(f: Floor): void {
+    if (drawn === ground.version) return;
+    drawn = ground.version;
+    for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+            const known = shows(f, x, y);
+            const look = known ? groundOf(f, x, y) : NOTHING;
+            const seen = known && inSight(f, x, y);
+            for (let k = 0; k < 2; k++) {
+                map.set(x, y, seen ? look[k] : 0, L_SEEN + k);
+                map.set(x, y, seen ? 0 : look[k], L_KNOWN + k);
+            }
+        }
+    }
+}
+
+const NOTHING: [number, number] = [0, 0];
+
+function seenTile(f: Floor, x: number, y: number): number {
+    return inside(x, y) ? f.seen[idx(x, y)] : 0;
+}
+
+/** The player knows of the cell, or sees the wall below it, whose face reaches up into it. */
+function shows(f: Floor, x: number, y: number): boolean {
+    return seenTile(f, x, y) !== 0 || faceBelow(f, x, y);
+}
+
+function faceBelow(f: Floor, x: number, y: number): boolean {
+    return seenTile(f, x, y + 1) === T_WALL && !built(f, x, y + 2);
+}
+
+function inSight(f: Floor, x: number, y: number): boolean {
+    if (game.visible[idx(x, y)] === 1) return true;
+    const rock = seenTile(f, x, y) === 0 || seenTile(f, x, y) === T_WALL;
+    return rock && faceBelow(f, x, y) && game.visible[idx(x, y + 1)] === 1;
+}
+
+/** Whether a cell is part of a wall: rock, the unknown, stairs, or a door that faces the player. */
+function built(f: Floor, x: number, y: number): boolean {
+    const t = seenTile(f, x, y);
+    if (t === T_DOOR) return facesUs(f, x, y);
+    return t === 0 || t === T_WALL || isStairs(t) || t === T_VAULT_DOOR;
+}
+
+function isStairs(t: number): boolean {
+    return t === T_DOWN || t === T_UP || t === T_EXIT;
+}
+
+/** A door faces the player if the wall it is in runs from left to right. */
+function facesUs(f: Floor, x: number, y: number): boolean {
+    const wall = (t: number): boolean => t === 0 || t === T_WALL;
+    return wall(seenTile(f, x - 1, y)) && wall(seenTile(f, x + 1, y));
+}
+
+/** The map cells for the ground and for what lies on it: sprite numbers plus one, or 0. */
+function groundOf(f: Floor, x: number, y: number): [number, number] {
+    const t = seenTile(f, x, y);
+    const n = hashCell(x, y, 7);
+    switch (t) {
+        case 0:
+        case T_WALL:
+            return [wallOf(f, x, y) + 1, 0];
+        case T_SHALLOW:
+        case T_DEEP:
+            return [waterOf(f, x, y, t) + 1, 0];
+        case T_DOWN:
+            return [STAIRS_DOWN + 1, 0];
+        case T_UP:
+            return [STAIRS_UP + 1, 0];
+        case T_EXIT:
+            return [WAY_OUT + 1, 0];
+        case T_VAULT_DOOR:
+            return [VAULT_DOOR + 1, 0];
+        case T_VAULT_FLOOR:
+            return [vaultOf(f, x, y) + 1, 0];
+        case T_ALTAR:
+        case T_CAGE:
+            return [vaultOf(f, x, y) + 1, ALTAR + 1];
+        default:
+            return [floorOf(f, x, y) + 1, thingOf(f, x, y, t, n)];
+    }
+}
+
+function thingOf(f: Floor, x: number, y: number, t: number, n: number): number {
+    switch (t) {
+        case T_GRASS:
+            return GRASS + (n % 3) + 1;
+        case T_GRASS2:
+            return TALL_GRASS + (n % 3) + 1;
+        case T_PEBBLE:
+            return PEBBLES + (n % 2) + 1;
+        case T_RUBBLE:
+            return RUBBLE + (n % 2) + 1;
+        case T_BONES:
+            return BONES + (n % 2) + 1;
+        case T_ASH:
+            return ASH + (n % 2) + 1;
+        case T_VENT:
+            return VENT + 1;
+        case T_HEARTH:
+            return HEARTH + 1;
+        case T_DOOR: {
+            // It stands open while the player is in it
+            const open = x === game.x && y === game.y ? 1 : 0;
+            return (facesUs(f, x, y) ? DOOR : SIDE_DOOR) + open + 1;
+        }
+        default:
+            return 0;
+    }
+}
+
+function floorOf(f: Floor, x: number, y: number): number {
+    const place = (y & 3) * 4 + (x & 3);
+    const above = built(f, x, y - 1) && seenTile(f, x, y - 1) !== 0;
+    const left = built(f, x - 1, y) && seenTile(f, x - 1, y) !== 0;
+    if (f.depth === FLOORS && f.hearth !== undefined && !above && !left) {
+        const d = math.dist(x, y, f.hearth.x, f.hearth.y);
+        if (d < CRACKS) return (d < CRACKS_HOT ? CRACKED : CRACKED_COLD) + place;
+    }
+    return FLOOR + (+above + +left * 2) * 16 + place;
+}
+
+function vaultOf(f: Floor, x: number, y: number): number {
+    return VAULT + (x & 1) + (y & 1) * 2 + (built(f, x, y - 1) ? 4 : 0);
+}
+
+function wallOf(f: Floor, x: number, y: number): number {
+    const left = !built(f, x - 1, y);
+    const right = !built(f, x + 1, y);
+    const up = !built(f, x, y - 1);
+    const sides = (x & 3) + (+left + +right * 2) * 4;
+    if (!built(f, x, y + 1)) {
+        if (left && right && up) return PILLAR;
+        return FACE + sides + (up ? 16 : 0);
+    }
+    if (faceBelow(f, x, y)) return ABOVE + sides + (up ? 16 : 0);
+    return TOP + sides + (up ? 16 : 0);
+}
+
+function waterOf(f: Floor, x: number, y: number, t: number): number {
+    // A wall comes straight down into the water: only open ground, or shallows, make an edge
+    const edge = (dx: number, dy: number): boolean => {
+        const o = seenTile(f, x + dx, y + dy);
+        if (o === T_DEEP || (o === T_SHALLOW && t === T_SHALLOW)) return false;
+        return !built(f, x + dx, y + dy) || (dy === -1 && o !== 0 && t === T_SHALLOW);
+    };
+    const shores = +edge(-1, 0) + +edge(1, 0) * 2 + +edge(0, -1) * 4 + +edge(0, 1) * 8;
+    return (t === T_DEEP ? DEEP : SHALLOW) + shores * 4 + (y & 1) * 2 + (x & 1);
+}
+
+/** The sprites that show a cell, the ground first, for a picture of it elsewhere. */
+export function spritesAt(cell: Point): number[] {
+    const sprites: number[] = [];
+    for (const layer of [L_SEEN, L_SEEN + 1, L_KNOWN, L_KNOWN + 1]) {
+        const tile = map.get(cell.x, cell.y, layer);
+        if (tile > 0) sprites.push(tile - 1);
+    }
+    return sprites;
+}
