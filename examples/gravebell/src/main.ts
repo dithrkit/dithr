@@ -9,8 +9,9 @@
 // the next, world.ts for the layers of a map, things.ts for the doors between maps, what
 // can be read and what a key, a peal or a flame opens, enemies.ts for what the night raises
 // in each room, light.ts for the dark of a dark room, boss.ts for what keeps a dungeon's
-// den, sound.ts for what is heard, menus.ts for the title's buttons and the pause box, and
-// intro.ts for the pages a new game opens with.
+// den, sound.ts for what is heard, menus.ts for the title's buttons and the pause box,
+// guide.ts for what the keeper's ledger says is to be done next, and intro.ts for the pages
+// a new game opens with.
 //
 // Arrows or WASD walk, Z swings the spade or uses what is faced, X rings the bell hammer,
 // P pauses, and M turns the music off or on. On a touch screen a drag on the left walks, and
@@ -22,7 +23,7 @@
 //   - village.json, indoors.json, barrow.json, manor.json, tower.json: the maps, their room size set in MAP SETTINGS
 //   - sfx.json, music.json: the sounds and the tunes, played by their names
 
-import { drawArt, drawStanding, type Figure } from './art';
+import { drawArt, drawStanding, drawThicket, type Figure } from './art';
 import {
     drawControls,
     held,
@@ -91,6 +92,7 @@ import {
     updateBurial,
     updateGlow,
 } from './graves';
+import { CREATURES, goalNow, gravesNow, nextStep, TOWER_BRIAR } from './guide';
 import { drawLogo } from './logo';
 import { drawIntro, startIntro, updateIntro } from './intro';
 import { drawDarkness, Light, setLights } from './light';
@@ -145,6 +147,7 @@ import {
     COL_WHITE,
     HALF,
     S_BIG_KEY,
+    S_DROWNED,
     S_FLAME,
     S_KEY,
     S_SPADE_STUCK,
@@ -161,6 +164,7 @@ import {
     done,
     doorTaken,
     besideToUse,
+    climbingHere,
     epitaphFaced,
     facing,
     finish,
@@ -189,7 +193,16 @@ import {
     textOf,
     thingsNear,
 } from './things';
-import { enterMap, firstMap, hourLayer, outdoors, readMaps, resetWorld, world } from './world';
+import {
+    enterMap,
+    firstMap,
+    hourLayer,
+    outdoors,
+    readMaps,
+    resetWorld,
+    spriteAt,
+    world,
+} from './world';
 
 const SCREEN_W = 480;
 const SCREEN_H = 270;
@@ -200,9 +213,9 @@ const DOOR_DARK = 0.2;
 const TOLL_TIME = 0.5;
 /** Frames a bob of the mark over something to use lasts. */
 const MARK_BOB = 20;
-/** Seconds of walking into weeds before they say what clears them, and before they say it again. */
-const WEEDS_LEAN = 0.4;
-const WEEDS_QUIET = 20;
+/** Seconds of walking into weeds or the mere before a line says what would help, and before it is said again. */
+const BUMP_LEAN = 0.4;
+const BUMP_QUIET = 20;
 /** Seconds the room darkens for when the last flame goes out. */
 const FALL_TIME = 1.3;
 /** Flames of health at the start: each flame taken to keep is one more. */
@@ -218,11 +231,16 @@ const GOODS_SHIFT = 1;
 const GOODS_MASK = 7;
 const TOOL_HAMMER = 16;
 const TOOL_LANTERN = 32;
-/** The three creatures, in the order of their grave goods, and what each leaves. */
-const CREATURES = ['werewolf', 'vampire', 'banshee'];
 /** The maps that are dungeons: they have a tune of their own. */
 const DUNGEONS = ['barrow', 'manor', 'tower'];
+/** What each creature leaves, in the order of their graves. */
 const GRAVE_GOODS = ['fang', 'signet ring', 'silver comb'];
+/** What stirs once a grave is filled, by where the night leads next. */
+const STIRS = {
+    barrow: 'Out on the barrow field, to the west, something howls.',
+    manor: "Across the mere, the manor's windows light. In the square, the hour bell hums, and no hand has touched it.",
+    tower: 'Up on the hill, in the bell tower, the singing grows louder.',
+};
 /** What is read when each falls. */
 const FALLS = [
     'The Werewolf falls, and is a man in a torn coat, and then is not there at all. ' +
@@ -316,9 +334,10 @@ let paused = false;
 let pushing = false;
 /** Whether what bars the way is being leaned on, so that it speaks once. */
 let leaning = false;
-/** Seconds of walking into weeds, and before the weeds speak again. */
-let weedsLeaned = 0;
-let weedsQuiet = 0;
+/** Seconds of walking into what bars the way, what it said last, and how long before it says that again. */
+let bumped = 0;
+let bumpSaid = '';
+let bumpQuiet = 0;
 /** What is read once the grave good is laid in its grave, and the burial is over. */
 let buriedText = '';
 /** Whether the third grave is filled: the night ends when what is read of it is closed. */
@@ -385,6 +404,8 @@ function continueGame(): void {
     }
     resetWorld();
     restoreFlags(saved.flags);
+    // A game kept in the tower before briar grew over its door has to come out by that door
+    if (saved.map === 'tower') setFlagEverywhere(TOWER_BRIAR);
     enterMap(saved.map);
 
     resetPlayer(saved.x, saved.y);
@@ -419,8 +440,8 @@ function beginPlay(): void {
     fallen = 0;
     pushing = false;
     leaning = false;
-    weedsLeaned = 0;
-    weedsQuiet = 0;
+    bumped = 0;
+    bumpQuiet = 0;
     ending = false;
     quiet = false;
     clearBurial();
@@ -483,7 +504,7 @@ function setMode(next: Mode): void {
 function pause(): void {
     // The night is over once the last grave is filled: there is nothing to leave or go on with
     if (ending) return;
-    if (!paused) openPause();
+    if (!paused) openPause(gravesNow(goods), nextStep(goods));
     paused = true;
     pauseChoice = null;
 }
@@ -640,7 +661,7 @@ function updatePlay(dt: number): void {
     walkPlayer(dt);
     pickUp();
     leanOn();
-    bumpWeeds(dt);
+    bump(dt);
     if (saying()) return;
     light();
     updateEnemies(dt);
@@ -709,7 +730,7 @@ function pressZ(): void {
             play('read');
             break;
         case 'talk':
-            say(world.hour === 'dead' ? textOf(thing, 'dead') : `"${textOf(thing, 'text')}"`);
+            say(world.hour === 'dead' ? textOf(thing, 'dead') : `"${lineOf(thing)}"`);
             play('read');
             break;
         case 'bell':
@@ -718,7 +739,9 @@ function pressZ(): void {
                 break;
             }
             if (textOf(thing, 'rings') === '') {
-                say('The hour bell. It wants a hammer, and a spade is no hammer.');
+                say(
+                    'The hour bell. It wants a hammer, and a spade is no hammer. The keeper left his with the old kings.',
+                );
             } else say('A bell, green with age. It wants a hammer.');
             play('read');
             break;
@@ -755,7 +778,11 @@ function pressZ(): void {
     }
 }
 
-/** What is in a chest is the apprentice's from now on. */
+/** What someone behind a shutter says in the waking hour: it changes with where the night leads. */
+function lineOf(villager: DithrMapObject): string {
+    return textOf(villager, goalNow() ?? '') || textOf(villager, 'text');
+}
+
 /** Free the keeper from his cell, or, at home, have him light the candles again. */
 function meetKeeper(keeper: DithrMapObject): void {
     say(textOf(keeper, 'text'));
@@ -771,6 +798,7 @@ function meetKeeper(keeper: DithrMapObject): void {
     keepGame();
 }
 
+/** What is in a chest is the apprentice's from now on. */
 function openChest(chest: DithrMapObject): void {
     finish(chest);
     if (textOf(chest, 'gives') === 'hammer') player.hasHammer = true;
@@ -803,6 +831,8 @@ function holdTo(sconce: DithrMapObject): void {
 
 /** What a web or a briar is called. */
 function barName(bar: DithrMapObject): string {
+    const own = textOf(bar, 'text');
+    if (own !== '') return own;
     return textOf(bar, 'of') === 'briar'
         ? 'Black briar, thick with thorns'
         : 'Cobwebs, thick as a shroud';
@@ -879,16 +909,30 @@ function drownWail(): void {
     );
 }
 
-/** Weeds that bar the way say what clears them, once they have been walked into a moment. */
-function bumpWeeds(dt: number): void {
-    if (weedsQuiet > 0) weedsQuiet -= dt;
-    weedsLeaned = held(player.dir) && facesWeeds() ? weedsLeaned + dt : 0;
-    if (weedsLeaned < WEEDS_LEAN || weedsQuiet > 0) return;
-    showHint(
-        player.hasSpade ? 'Thick weeds. Z swings the spade' : 'Thick weeds. A spade would cut them',
-        3,
-    );
-    weedsQuiet = WEEDS_QUIET;
+/** What bars the way and is no thing of the map says what would help, once it is walked into a moment. */
+function bump(dt: number): void {
+    if (bumpQuiet > 0) bumpQuiet -= dt;
+    const line = held(player.dir) ? bumpLine() : '';
+    bumped = line === '' ? 0 : bumped + dt;
+    if (bumped < BUMP_LEAN || (bumpQuiet > 0 && line === bumpSaid)) return;
+    showHint(line, 4);
+    bumpSaid = line;
+    bumpQuiet = BUMP_QUIET;
+}
+
+/** What the weeds or the drowned stones that the apprentice faces have to say, or '' for neither. */
+function bumpLine(): string {
+    if (facesWeeds()) {
+        return player.hasSpade
+            ? 'Thick weeds. Z swings the spade'
+            : 'Thick weeds. A spade would cut them';
+    }
+    const at = reaches();
+    const stone = spriteAt(math.flr(at.x / TILE), math.flr(at.y / TILE), hourLayer());
+    if (stone !== S_DROWNED) return '';
+    return player.hasHammer
+        ? 'The stones lie too deep to walk, at this hour. The bell in the square turns it'
+        : 'The stones lie too deep to walk, at this hour';
 }
 
 /** What bars the way opens to the key in hand, or says once what it wants. */
@@ -1090,7 +1134,10 @@ function bury(cx: number, cy: number): void {
     const grave = graveAt(cx, cy);
     const which = grave ? CREATURES.indexOf(textOf(grave, 'of')) : -1;
     if (!grave || which < 0 || (goods & (1 << which)) === 0) {
-        showHint('An open grave. Nothing lies in it');
+        const holds = gravesNow(goods).includes('held');
+        showHint(
+            holds ? 'What you hold is not from this grave' : 'An open grave. Nothing lies in it',
+        );
         play('empty');
         return;
     }
@@ -1142,8 +1189,15 @@ function fillsIn(which: number): void {
     buriedText =
         `You lay the ${GRAVE_GOODS[which]} in the grave and fill it in. ` +
         `Under the earth something sighs, and is still. ${shut}` +
-        `${lit ? ' A candle more burns for you.' : ''}`;
+        `${lit ? ' A candle more burns for you.' : ''}${stirs()}`;
     keepGame();
+}
+
+/** What stirs where the night leads next, with a space before it, or '' when that creature has fallen. */
+function stirs(): string {
+    const goal = goalNow();
+    if (!goal || gravesNow(goods).includes('held')) return '';
+    return ` ${STIRS[goal]}`;
 }
 
 function throwBits(x: number, y: number, count: number, colours: number[]): void {
@@ -1189,10 +1243,7 @@ export function _draw(): void {
     }
     if (dark <= 0) drawWorld();
     if (paused) dimRoom();
-    const graves = CREATURES.map((creature, i) =>
-        graveFilled(creature) ? 'filled' : (goods & (1 << i)) !== 0 ? 'held' : 'open',
-    );
-    drawHud(runTime, graves, namesFound(), namesToFind(), keysHeld(), holdsBigKey());
+    drawHud(runTime, gravesNow(goods), namesFound(), namesToFind(), keysHeld(), holdsBigKey());
     if (paused) pauseChoice = drawPauseMenu();
     drawControls();
 }
@@ -1215,6 +1266,10 @@ function drawWorld(): void {
     if (outdoors()) {
         drawLampLight(stoneLights(graves, done));
         drawLids(graves.filter((grave) => !done(grave)));
+    }
+    for (const briar of climbingHere()) {
+        const up = Number(briar.props.climbs) * TILE;
+        drawThicket(briar.x - TILE, briar.y - up, briar.w + 2 * TILE, up + TILE);
     }
     drawEnemyShadows();
     if (fallen <= 0) drawPlayerShadow();

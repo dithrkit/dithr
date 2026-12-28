@@ -116,11 +116,14 @@ const STAGE = 75;
 const NEXT_BURIAL = BURIED + 0.4;
 const REST = 3;
 
+/** From one key to the next on their page. */
+const KEYS_LINE = 16;
 /** The keys, and what each does. */
 const KEYS = [
     ['Arrows', 'or WASD: walk'],
     ['Z', 'swing the spade, read, talk, open'],
     ['X', 'the bell hammer, once you find it'],
+    ['P', "pause, and read the keeper's ledger"],
     ['M', 'music off or on'],
 ];
 /** The same for a touch screen. */
@@ -128,6 +131,7 @@ const TOUCH_KEYS = [
     ['Drag', 'on the left of the screen: walk'],
     ['Z', 'swing the spade, read, talk, open'],
     ['X', 'the bell hammer, once you find it'],
+    ['Bars', "at the top: pause, and read the keeper's ledger"],
 ];
 /** The corner of the screen that passes the pages over when it is tapped: its width and top. */
 const SKIP_W = 165;
@@ -335,13 +339,13 @@ function drawTask(): void {
 function drawKeys(): void {
     const keys = onTouch() ? TOUCH_KEYS : KEYS;
     for (let i = 0; i < keys.length; i++) {
-        const y = PIC_Y + 10 + i * 18;
+        const y = PIC_Y + 9 + i * KEYS_LINE;
         const w = gfx.textWidth(keys[i][0]);
         gfx.rect(PIC_X + 12, y - 2, PIC_X + 18 + w, y + 8, COL_GREY_BLUE);
         gfx.print(keys[i][0], PIC_X + 17, y, COL_WHITE);
         gfx.print(keys[i][1], PIC_X + 27 + w, y, COL_LIGHT_SLATE);
     }
-    const y = PIC_Y + 10 + keys.length * 18;
+    const y = PIC_Y + 9 + keys.length * KEYS_LINE;
     for (let i = 0; i < 3; i++) gfx.spr(S_FLAME, PIC_X + 12 + i * 14, y - 3);
     gfx.print('your candles: a hurt puts one out', PIC_X + 60, y, COL_LIGHT_SLATE);
 }
