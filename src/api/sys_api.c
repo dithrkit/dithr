@@ -802,10 +802,10 @@ js_sys_clipboard_get(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
 #ifdef __EMSCRIPTEN__
 /*
  * SDL has no clipboard in a browser, so the text goes to the page's own. A browser
- * takes it only after a press, and Safari only while it handles one, but a cart runs
- * later, in a frame. What it does not take yet waits up to 2 seconds for the next
- * release of a key, a button or a finger, which is the end of the press that the cart
- * answers. Nothing here reads the clipboard.
+ * takes it only after a press, and a finger that is still down is not one yet, nor does
+ * every browser take it outside the event of a press, while a cart runs in a frame.
+ * What is not taken waits up to 2 seconds for the next release of a key, a button or a
+ * finger, the end of the press that the cart answers. Nothing here reads the clipboard.
  */
 // clang-format off
 EM_JS(void, prv_web_clipboard_set, (const char *text), {
@@ -829,7 +829,7 @@ EM_JS(void, prv_web_clipboard_set, (const char *text), {
     }
     Module.dtrClipboard = { text: UTF8ToString(text), until: performance.now() + 2000 };
     flush();
-});
+})
 // clang-format on
 #endif
 
