@@ -225,19 +225,20 @@ executable if there is one, and otherwise `cart.json` in the current directory.
 
 ## Documentation
 
-| Document                                   | Description                                              |
-| ------------------------------------------ | -------------------------------------------------------- |
-| [Getting Started](docs/getting-started.md) | Create, run, and export your first game                  |
-| [Your First Game](docs/first-game.md)      | A small game from nothing, made in the editor            |
-| [The Editor](docs/editor.md)               | What is on each tab, and how to use it                   |
-| [API Reference](docs/api-reference.md)     | All 19 JS namespaces with every function and constant    |
-| [Menus and Controls](docs/uikit.md)        | Buttons, lists and pop-ups for a game's menus: `uikit`   |
-| [CLI Reference](docs/cli.md)               | SDK CLI commands and workflows                           |
-| [Cart Format](docs/cart-format.md)         | `cart.json` schema and asset conventions                 |
-| [Architecture](docs/architecture.md)       | Engine lifecycle, subsystem overview, design decisions   |
-| [Building](docs/building.md)               | Build presets, CMake variables, WASM workflow            |
-| [Code Style](docs/code-style.md)           | C coding conventions for contributors                    |
-| [TS Code Style](docs/ts-code-style.md)     | TypeScript style for cart source files (ESLint/Prettier) |
+| Document                                                | Description                                              |
+| ------------------------------------------------------- | -------------------------------------------------------- |
+| [Getting Started](docs/getting-started.md)              | Create, run, and export your first game                  |
+| [Your First Game](docs/first-game.md)                   | A small game from nothing, made in the editor            |
+| [The Editor](docs/editor.md)                            | What is on each tab, and how to use it                   |
+| [API Reference](docs/api-reference.md)                  | All 19 JS namespaces with every function and constant    |
+| [Menus and Controls](docs/uikit.md)                     | Buttons, lists and pop-ups for a game's menus: `uikit`   |
+| [Games in More Than One Language](docs/localization.md) | Text, letters and the player's language                  |
+| [CLI Reference](docs/cli.md)                            | SDK CLI commands and workflows                           |
+| [Cart Format](docs/cart-format.md)                      | `cart.json` schema and asset conventions                 |
+| [Architecture](docs/architecture.md)                    | Engine lifecycle, subsystem overview, design decisions   |
+| [Building](docs/building.md)                            | Build presets, CMake variables, WASM workflow            |
+| [Code Style](docs/code-style.md)                        | C coding conventions for contributors                    |
+| [TS Code Style](docs/ts-code-style.md)                  | TypeScript style for cart source files (ESLint/Prettier) |
 
 ## Project Structure
 

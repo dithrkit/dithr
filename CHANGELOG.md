@@ -14,6 +14,9 @@ open one. Update everyone who works on the project with
   one more line in the font's file, such as `"é": { "width": 4, "rows": "20 40 00 60 90 f0 80 70 00" }`, up to
   4096 in a font. A small letter that is missing uses its capital, as in ASCII. The FONT tab keeps
   these letters, but does not show them yet. `sys.limit("maxFontLetters")` gives the most there can be.
+- **`sys.locales()`** gives the languages the player's system or browser is set to, the preferred one
+  first, as in `["fr-CA", "en-US"]`.
+- **A guide to [games in more than one language](docs/localization.md)**, with a small game to copy.
 
 ### Changed
 

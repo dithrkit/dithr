@@ -402,6 +402,7 @@ Everyone who works on the project should update at the same time.
 - Make a small game from start to finish with [Your first game](first-game.md)
 - See what each tab of [the editor](editor.md) does
 - Add a pause menu with [Menus and Controls](uikit.md)
+- Write a [game in more than one language](localization.md)
 - Browse the [API Reference](api-reference.md) for all drawing, input, audio,
   and system functions
 - Study the [examples](https://github.com/dithrkit/dithr/tree/main/examples)
