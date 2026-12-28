@@ -56,6 +56,7 @@ import {
     showLayer,
 } from './map_layers.js';
 import { drawFlagLine, flagLine } from './map_flags.js';
+import { askPointer } from './pointer.js';
 import { flagRoom, holdMinimap, mapShell } from './map_layout.js';
 import {
     deleteObject,
@@ -878,6 +879,7 @@ export function updateMapEditor() {
     clampCam();
 
     // ── Middle-click pan ──
+    if (pan.held || (!busy && key.btn(key.SPACE) && left.held)) askPointer('move');
     if (pan.held) panByDrag(midPan, pan.dragX, pan.dragY, tsw, tsh, pan.pressed);
 
     // ── Spacebar+drag pan ──

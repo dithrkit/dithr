@@ -66,6 +66,9 @@ interface DevGameMemory {
 type DevUsageName =
     'maxDrawCmds' | 'maxTweens' | 'maxParticles' | 'maxSaveKeys' | 'maxSaveValue' | 'jsHeapMB';
 
+/** The system pointers the editor may show; the last is arrows in all four directions. */
+type DevCursor = 'arrow' | 'text' | 'resizeX' | 'resizeY' | 'move';
+
 /** A rectangle in whole desktop coordinates. */
 interface DevRect {
     x: number;
@@ -393,6 +396,11 @@ declare const dev: {
      * in use now, which may be such a fraction.
      */
     uiScale(scale?: number): number;
+    /**
+     * The pointer to show over the editor, until another is given. The game has
+     * the arrow over its panel and in its own window, or none if it hid it.
+     */
+    cursor(name: DevCursor): void;
     /**
      * The editor's personal settings file, the same for every project: its
      * text, or undefined when there is none. Give text to write it instead;

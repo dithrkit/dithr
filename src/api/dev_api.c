@@ -12,6 +12,7 @@
 #include "../graphics.h"
 #include "../host.h"
 #include "../map_json.h"
+#include "../mouse.h"
 #include "../utf8.h"
 #include "api_common.h"
 
@@ -2046,6 +2047,41 @@ static JSValue js_dev_ui_scale(JSContext *ctx, JSValueConst this_val, int argc, 
 }
 
 // ------------------------------------------------------------------
+// dev.cursor(name) — the system pointer over the editor
+// ------------------------------------------------------------------
+
+static JSValue js_dev_cursor(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    static const char *const names[DTR_CURSOR_COUNT] = {
+        [DTR_CURSOR_ARROW]    = "arrow",
+        [DTR_CURSOR_TEXT]     = "text",
+        [DTR_CURSOR_RESIZE_X] = "resizeX",
+        [DTR_CURSOR_RESIZE_Y] = "resizeY",
+        [DTR_CURSOR_MOVE]     = "move",
+    };
+    const char *name;
+    int32_t     found = -1;
+
+    (void)this_val;
+    name = argc >= 1 ? JS_ToCString(ctx, argv[0]) : NULL;
+    if (argc >= 1 && name == NULL) {
+        return JS_EXCEPTION;
+    }
+    for (int32_t idx = 0; name != NULL && idx < DTR_CURSOR_COUNT; ++idx) {
+        if (SDL_strcmp(name, names[idx]) == 0) {
+            found = idx;
+        }
+    }
+    JS_FreeCString(ctx, name);
+    if (found < 0) {
+        return JS_ThrowRangeError(
+            ctx, "dev.cursor: expected 'arrow', 'text', 'resizeX', 'resizeY' or 'move'");
+    }
+    dtr_api_get_console(ctx)->mouse->cursor = (dtr_cursor_t)found;
+    return JS_UNDEFINED;
+}
+
+// ------------------------------------------------------------------
 // dev.push(kind) — copy an edited asset into the game
 // ------------------------------------------------------------------
 
@@ -2541,6 +2577,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("gameWindow", 1, js_dev_game_window),
     JS_CFUNC_DEF("push", 1, js_dev_push),
     JS_CFUNC_DEF("uiScale", 1, js_dev_ui_scale),
+    JS_CFUNC_DEF("cursor", 1, js_dev_cursor),
     JS_CFUNC_DEF("settings", 1, js_dev_settings),
     JS_CFUNC_DEF("settingsPath", 0, js_dev_settings_path),
     JS_CFUNC_DEF("themeFiles", 0, js_dev_theme_files),

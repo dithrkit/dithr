@@ -35,13 +35,14 @@ import {
 } from './config.js';
 import { MOD_NAME, clamp, ensureCaches, getCachedBracketMatch } from './helpers.js';
 import { codeShell, editRows, editCols, fillRect } from './layout.js';
+import { askPointer } from './pointer.js';
 import { tokenize } from './tokenizer.js';
 import { selOrdered, switchToFile, requestClose } from './buffer.js';
 import { drawApiPane, drawApiShut } from './api_pane.js';
 import { codeMarks, drawCaretMark, markColor, tipOfMarks } from './code_marks.js';
 import { drawHint } from './call_hint.js';
 import { isShut } from './fold.js';
-import { completing, drawList } from './complete_list.js';
+import { completing, drawList, listRect } from './complete_list.js';
 import { drawFilesPane, focusFiles } from './files_pane.js';
 import { drawOutlinePane, splitSide } from './outline_pane.js';
 import { drawSearchPane, searchMarks } from './search_pane.js';
@@ -156,6 +157,13 @@ function drawNoFile(edit: DithrRect, footer: DithrRect): void {
 /** Draw a wavy line along the foot of a line of code, from x0 to x1. */
 function drawWave(x0: number, x1: number, foot: number, col: number): void {
     for (let x = x0; x <= x1; x++) gfx.pset(x, foot - ((x >> 1) & 1), col);
+}
+
+/** Ask for the beam while the pointer is over the code, and not over the list of names on it. */
+export function askCodePointer(): void {
+    const list = listRect();
+    if (st.openFiles.length === 0 || !kit.pointerIn(codeShell().text)) return;
+    if (!list || !kit.pointerIn(list)) askPointer('text');
 }
 
 /** Draw the code and what is around it. */

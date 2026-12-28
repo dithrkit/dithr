@@ -38,6 +38,10 @@ Press **F1**, or HELP, for a tour of the tab you are on.
 
 Rest the pointer on a button for its name, its key and what it does.
 
+**The pointer** is a text beam over the code and every field, two arrows over an edge that
+drags, and four while you pan the map. A game that hides the pointer hides it over the game
+alone.
+
 A project opens as you left it: on the tab you were on, with the sprite, the
 map, the sound and the pattern that you had chosen.
 

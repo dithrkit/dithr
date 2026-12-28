@@ -20,6 +20,7 @@
 #include "console.h"
 #include "dev_msg.h"
 #include "dev_watch.h"
+#include "mouse.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -80,12 +81,15 @@ typedef struct dtr_host {
     SDL_Renderer *renderer;
 
     dtr_host_program_t programs[DTR_HOST_MAX_PROGRAMS];
-    int32_t            focus;         /**< Program that gets the keyboard and text input */
-    int32_t            mouse_capture; /**< Program a held mouse button went to, or -1 */
-    uint32_t           mouse_buttons; /**< Mouse buttons held, one bit each */
-    int64_t            finger_ids[DTR_HOST_MAX_FINGERS];      /**< Touch points down */
-    int32_t            finger_programs[DTR_HOST_MAX_FINGERS]; /**< ...the program each went to */
-    int32_t            finger_count;
+    SDL_Cursor  *cursors[DTR_CURSOR_COUNT]; /**< Made when first shown; NULL: not yet, or none */
+    dtr_cursor_t cursor;        /**< The pointer the system shows (cursor_hidden: it shows none) */
+    int32_t      focus;         /**< Program that gets the keyboard and text input */
+    int32_t      mouse_capture; /**< Program a held mouse button went to, or -1 */
+    int32_t      mouse_window;  /**< Program whose own window the mouse was last in, or -1 */
+    uint32_t     mouse_buttons; /**< Mouse buttons held, one bit each */
+    int64_t      finger_ids[DTR_HOST_MAX_FINGERS];      /**< Touch points down */
+    int32_t      finger_programs[DTR_HOST_MAX_FINGERS]; /**< ...the program each went to */
+    int32_t      finger_count;
 
     int32_t  game;         /**< The game program the main one plays (dtr_host_play), or -1 */
     uint32_t pushes;       /**< dtr_asset_kind_t flags to copy into the game next frame */
@@ -110,7 +114,8 @@ typedef struct dtr_host {
     bool          vsync_warned;   /**< Told the log once that a wait did not hold */
 
     bool    fullscreen;
-    int32_t win_width; /**< Current window size, in window coordinates */
+    bool    cursor_hidden; /**< The program that has the pointer hides it */
+    int32_t win_width;     /**< Current window size, in window coordinates */
     int32_t win_height;
 
 #if DEV_BUILD

@@ -78,11 +78,9 @@ void dtr_mouse_consume_presses(dtr_mouse_state_t *mouse)
 void dtr_mouse_show(dtr_mouse_state_t *mouse)
 {
     mouse->visible = true;
-    SDL_ShowCursor();
 }
 
 void dtr_mouse_hide(dtr_mouse_state_t *mouse)
 {
     mouse->visible = false;
-    SDL_HideCursor();
 }

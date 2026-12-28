@@ -18,6 +18,7 @@ import {
     endTyping,
     justGiven,
     navigating,
+    noteText,
     ringAround,
     stop,
     takesText,
@@ -219,6 +220,7 @@ export function stepper(
         if (leftId === valueId) leftId = '';
     }
     const res = control(valueId, field, opts);
+    if (!opts.disabled && res.hover) noteText();
     asParts(was);
     if (leftId === valueId) {
         // Another stepper took the keys from this one: what was typed is kept

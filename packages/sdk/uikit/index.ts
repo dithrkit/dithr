@@ -52,6 +52,7 @@ export {
     keys,
     keysSoFar,
     leaveLayer,
+    overText,
     overlayOpen,
     pointerIn,
     setFocus,
