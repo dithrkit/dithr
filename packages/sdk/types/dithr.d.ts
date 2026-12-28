@@ -1244,6 +1244,13 @@ interface DithrSys {
     version(): string;
     /** What the game runs on: `"windows"`, `"macos"`, `"linux"`, `"web"` or `"unknown"`. */
     platform(): string;
+    /**
+     * The languages the player's system or browser is set to, the preferred one first, as in
+     * `["fr-CA", "en-US"]`. Compare the part before the first `-` with the languages the game has.
+     * The list is empty when the system does not say. Call it when the game starts, not in every
+     * frame: it asks the system each time.
+     */
+    locales(): string[];
 
     // Logging
     /** Write a line in the log, which the editor shows in its CONSOLE. */

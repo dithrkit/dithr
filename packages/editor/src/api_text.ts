@@ -2795,6 +2795,17 @@ export const API_TEXT: Record<string, ApiPart> = {
                         ],
                         text: '',
                     },
+                    {
+                        name: 'locales',
+                        ways: [
+                            {
+                                args: [],
+                                gives: 'string[]',
+                                text: 'The languages the player\'s system or browser is set to, the preferred one first, as in `["fr-CA", "en-US"]`. Compare the part before the first `-` with the languages the game has. The list is empty when the system does not say. Call it when the game starts, not in every frame: it asks the system each time.',
+                            },
+                        ],
+                        text: '',
+                    },
                 ],
             },
             {

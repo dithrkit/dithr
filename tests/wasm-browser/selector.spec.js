@@ -69,6 +69,14 @@ test.beforeAll(async () => {
         ),
     );
     fs.writeFileSync(
+        path.join(siteDir, "carts", "languages.dithr"),
+        cartFile(
+            { title: "Languages", code: "main.js", cartFormat: 1 },
+            `export function _init() { sys.log("languages: " + sys.locales().join(" ")); }
+            export function _draw() { gfx.cls(4); }`,
+        ),
+    );
+    fs.writeFileSync(
         path.join(siteDir, "carts", "expand.dithr"),
         cartFile(
             { title: "Expand", code: "main.js", cartFormat: 1, display: { scaleMode: "expand" } },
@@ -138,7 +146,7 @@ test("the list links each cart to its own page, which plays it", async ({ page }
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
 
     const cards = page.locator(".dithr-cart-title");
-    await expect(cards).toHaveText(["Clipboard", "Expand", "Same", "Same"]);
+    await expect(cards).toHaveText(["Clipboard", "Expand", "Languages", "Same", "Same"]);
     // Only the cart with a picture beside it has a cover, whose shape stays the picture's
     const cover = page.locator(".dithr-cart img");
     await expect(cover).toHaveCount(1);
@@ -177,7 +185,7 @@ test("a page whose carts have no pages starts the one chosen itself", async ({ p
     await page.goto(`${BASE_URL}/own.html`, { waitUntil: "domcontentloaded" });
 
     const cards = page.locator(".dithr-cart-title");
-    await expect(cards).toHaveText(["Clipboard", "Expand", "Same", "Same"]);
+    await expect(cards).toHaveText(["Clipboard", "Expand", "Languages", "Same", "Same"]);
     await expect(page.locator("#dithr-selector")).toBeVisible();
     // Nothing runs until a cart is chosen
     await page.waitForTimeout(500);
@@ -537,6 +545,20 @@ test("sys.clipboardGet returns only what the cart itself set", async ({ page, co
         "after: [set by the cart]",
     );
     expect(logs.join("\n")).not.toContain("secret");
+});
+
+test("sys.locales gives the browser's languages", async ({ page }) => {
+    await page.addInitScript(() => {
+        const languages = ["fr-CA", "ja", "zh-Hans-CN"];
+        Object.defineProperty(navigator, "languages", { get: () => languages });
+    });
+    const logs = watchLogs(page);
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await choose(page, "Languages");
+    // SDL keeps the part before the first dash and the one after the last
+    await expect
+        .poll(() => logs.find((line) => line.includes("languages:")))
+        .toContain("languages: fr-CA ja zh-CN");
 });
 
 test("an expanding cart fills a phone's screen whichever way it is held", async ({ browser }) => {

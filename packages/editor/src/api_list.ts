@@ -342,6 +342,7 @@ export const API: Record<string, string[]> = {
         'setWindowSize(width, height)',
         'version()',
         'platform()',
+        'locales()',
         'log(msg)',
         'warn(msg)',
         'error(msg)',

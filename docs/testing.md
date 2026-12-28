@@ -203,6 +203,9 @@ project that imports `@dithrkit/sdk/uikit`, type-checks under its strict
 settings and under the stricter ones `tsc --init` suggests, and builds, from an
 installed SDK and from a linked one.
 
+`packages/sdk/test/localization.test.js` makes a project of the four files in
+`docs/localization.md`, checks and builds it, and plays it in French.
+
 Two tests check the views that draw a scaled copy of the project's content
 against the code that drew them before it was optimised: the map view at zoom
 2, 3 and 4 with a hidden layer, and the sprite canvas. After the editor draws a
