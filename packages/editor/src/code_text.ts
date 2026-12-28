@@ -60,11 +60,14 @@ function startsRegex(before: string): boolean {
 /**
  * The code of a text: a space stands for each comment and each piece of text
  * in quotes. `open` tells that the text ends inside one of those, and
- * `placeOf` where in the text a place in the code is.
+ * `placeOf` where in the text a place in the code is. `quoted` has where each
+ * piece in quotes starts and ends, with the quote after it, and a template's
+ * pieces between its code.
  */
 export function codeOf(text: string): {
     code: string;
     open: boolean;
+    quoted: readonly (readonly [number, number])[];
     placeOf: (at: number) => number;
 } {
     const pieces: string[] = [];
@@ -74,6 +77,9 @@ export function codeOf(text: string): {
     let inTemplate = false;
     // Where each piece starts in the text
     const from: number[] = [];
+    const quoted: [number, number][] = [];
+    // Where the piece of a template that is gone through starts
+    let templateFrom = 0;
     const push = (start: number, past: number) => {
         pieces.push(text.slice(start, past));
         from.push(start);
@@ -100,14 +106,18 @@ export function codeOf(text: string): {
         }
         return from[low] + place - (codeFrom[low] ?? 0);
     };
-    const end = (open: boolean) => ({ code: pieces.join(' '), open, placeOf });
+    const end = (open: boolean) => ({ code: pieces.join(' '), open, quoted, placeOf });
 
     for (;;) {
         if (inTemplate) {
             const hit = next(IN_TEMPLATE, text, at);
-            if (!hit) return end(true);
+            if (!hit) {
+                quoted.push([templateFrom, text.length]);
+                return end(true);
+            }
             at = hit.index + (hit[0] === '`' ? 1 : 2);
             if (hit[0] === '\\') continue;
+            quoted.push([templateFrom, hit.index]);
             if (hit[0] !== '`') braces.push(0);
             inTemplate = false;
         }
@@ -136,6 +146,7 @@ export function codeOf(text: string): {
                 inTemplate = true;
             } else if (ch !== '/') {
                 past = pastQuotes(text, index);
+                quoted.push([at, past < 0 ? text.length : past]);
             } else if (text[at] === '/') {
                 past = text.indexOf('\n', at);
             } else if (text[at] === '*') {
@@ -149,8 +160,22 @@ export function codeOf(text: string): {
             }
             push(start, index);
             if (past < 0) return end(true);
-            if (!inTemplate) at = past;
+            if (inTemplate) templateFrom = at;
+            else at = past;
             break;
         }
     }
+}
+
+/** A character in quotes by its code, `\u00e9`, `\u{e9}` or `\xe9`, or another mark after a slash. */
+const ESCAPE = /\\(?:u\{([0-9a-f]{1,6})\}|u([0-9a-f]{4})|x([0-9a-f]{2})|[^])/gi;
+
+/** What a text has in quotes, one piece to a line, with the characters written by their codes. */
+export function textsIn(text: string): string {
+    const pieces = codeOf(text).quoted.map(([from, past]) => text.slice(from, past));
+    return pieces.join('\n').replace(ESCAPE, (all, long, four, two) => {
+        const code = parseInt(long ?? four ?? two ?? '', 16);
+        // No code: it is a mark such as \n, of ASCII
+        return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+    });
 }
