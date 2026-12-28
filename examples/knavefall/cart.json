@@ -20,6 +20,7 @@
     "tileW": 8,
     "tileH": 8
   },
+  "fonts": ["fonts/note.json", "fonts/head.json"],
   "web": {
     "icon": "icon.png"
   },

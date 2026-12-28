@@ -3,14 +3,17 @@
 
 import * as uikit from '@dithrkit/sdk/uikit';
 
+import { valueOf } from './cards';
 import { marksOf, minutesLeft, type Mark } from './daily';
 import { BOUNTIES, FLOOR_COUNT, type Descent } from './descent';
+import { LINE, printAt, printBold, printHead, printWrapped, useNote, wrap } from './fonts';
 import { game, today } from './game';
+import { text } from './lang';
 import { layout } from './layout';
+import { resultToCopy } from './result';
 import { dailyStreak, record, settings, keepSettings, VOLUME_MOST, type Tally } from './save';
-import { DIM, GOLD, INK, printAt, printBold, RAMP, slab, TEXT } from './sheet';
+import { DIM, GOLD, INK, RAMP, slab, TEXT } from './sheet';
 import { play, setVolumes } from './sound';
-import { monsterOf, nameOf, resultToCopy, text } from './text';
 
 const ROW_H = 20;
 const GAP = 5;
@@ -33,7 +36,8 @@ export function initMenus(): void {
 
 /** The settings, a row each. */
 function settingRows(rows: { x: number; y: number; w: number; h: number }[]): void {
-    const label = 50;
+    const names = [text.sound, text.music, text.shake];
+    const label = names.reduce((most, name) => math.max(most, gfx.textWidth(name) + 8), 50);
     const volume = { min: 0, max: VOLUME_MOST, look: 'pips' as const };
     const sound = uikit.slider(
         'sound',
@@ -129,10 +133,13 @@ function drawMarks(marks: readonly Mark[], middle: number, y: number): void {
 }
 
 function copyResult(): void {
-    const name = nameOf(game.lastCard);
     const { state, score } = game;
-    const end = state.over === 'won' ? text.dayAlive(score) : text.dayFell(name, state.deck.length);
-    sys.clipboardSet(resultToCopy(game.day, end, marksOf(game.seed, game.done)));
+    const end =
+        state.over === 'won'
+            ? text.dayAlive(score)
+            : text.dayFell(valueOf(game.lastCard), state.deck.length);
+    const marks = marksOf(game.seed, game.done);
+    sys.clipboardSet(resultToCopy(text.resultOf(game.day), end, marks));
     sinceCopy = 0;
     play('take');
 }
@@ -147,17 +154,16 @@ export function drawEnd(): 'again' | 'title' | 'market' | undefined {
     const box = uikit.popup('end', won ? text.won : text.died, 226, daily ? 160 : 132, (body) => {
         const middle = body.x + body.w / 2;
         const out = run ? text.descentWon : text.wonLine;
-        printAt(won ? out : text.diedLine(nameOf(game.lastCard)), middle, body.y + 2, DIM, 0.5);
+        printAt(won ? out : text.diedLine(valueOf(game.lastCard)), middle, body.y + 2, DIM, 0.5);
         if (run && !won) {
             // How deep it went says more than a number
             const line = text.diedOn(run.floor + 1, FLOOR_COUNT);
-            gfx.font('lg', 'mavee', 'bold');
-            printAt(line, middle, body.y + 22, RAMP.blood[3], 0.5);
-            gfx.font('sm');
+            printHead(line, middle, body.y + 22, RAMP.blood[3], 0.5);
         } else {
             gfx.font('xl', 'mavee', 'bold');
-            printAt(`${score}`, middle, body.y + 18, won ? GOLD : RAMP.blood[3], 0.5);
-            gfx.font('sm');
+            const left = middle - gfx.textWidth(`${score}`) / 2;
+            gfx.print(`${score}`, math.flr(left), body.y + 18, won ? GOLD : RAMP.blood[3]);
+            useNote();
         }
         const [below, colour] = belowScore(won);
         printAt(below, middle, body.y + 46, colour, 0.5);
@@ -209,7 +215,7 @@ function belowScore(won: boolean): [string, number] {
     if (tally.played === 1 && !won) return ['', DIM];
     if (game.mode === 'descent' && tally.best === undefined) return ['', DIM];
     if (game.isBest) return [text.newBest + row, GOLD];
-    return [`${text.best}: ${tally.best ?? 0}${row}`, DIM];
+    return [text.best(tally.best ?? 0) + row, DIM];
 }
 
 const STAT_H = 14;
@@ -228,7 +234,7 @@ export function drawStats(): boolean {
         const top = body.y + 18;
         labels.forEach((label, i) => printAt(label, body.x + 2, top + i * STAT_H, TEXT));
         columns.forEach(([name, tally, streak], i) => {
-            const x = body.x + body.w - 4 - (columns.length - 1 - i) * 52;
+            const x = body.x + body.w - 4 - (columns.length - 1 - i) * 54;
             printAt(name, x, body.y + 2, DIM, 1);
             const numbers = [tally.played, tally.won, streak, tally.longest, tally.best ?? '-'];
             numbers.forEach((n, row) => printBold(`${n}`, x, top + row * STAT_H, GOLD, 1));
@@ -237,8 +243,7 @@ export function drawStats(): boolean {
         printAt(text.slain(slain), body.x + 2, y, DIM);
         const most = fellTo.reduce((a, b) => math.max(a, b), 0);
         if (most) {
-            const name = monsterOf(fellTo.indexOf(most) + 2);
-            printAt(text.fellMost(name, most), body.x + 2, y + STAT_H, DIM);
+            printAt(text.fellMost(fellTo.indexOf(most) + 2, most), body.x + 2, y + STAT_H, DIM);
         }
         const row = { x: body.x + body.w / 2 - 50, y: body.y + body.h - 22, w: 100, h: 22 };
         if (uikit.button('stats-done', row, text.back, { kind: 'accent' }).pressed) done = true;
@@ -255,12 +260,12 @@ function drawPage(id: string, title: string, lines: string[], button: string): R
     const w = math.min(layout.w - 16, 424);
     const inside = w - 24;
     let high = 0;
-    for (const line of lines) high += gfx.textWrapHeight(line, inside) + 6;
+    for (const line of lines) high += wrap(line, inside).length * LINE + 6;
     const box = uikit.popup(id, title, w, high + 54, (body) => {
         let y = body.y + 2;
         for (const line of lines) {
-            gfx.printWrapped(line, body.x + 2, y, inside, TEXT);
-            y += gfx.textWrapHeight(line, inside) + 6;
+            printWrapped(line, body.x + 2, y, inside, TEXT);
+            y += wrap(line, inside).length * LINE + 6;
         }
         const row = { x: body.x + body.w / 2 - 50, y: body.y + body.h - 22, w: 100, h: 22 };
         if (uikit.button(`${id}-done`, row, button, { kind: 'accent' }).pressed) done = true;

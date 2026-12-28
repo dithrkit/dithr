@@ -15,7 +15,9 @@ import {
     type Descent,
     type Purchase,
 } from './descent';
+import { printAt, printBold, printHead } from './fonts';
 import { game, giveBack, makeDeal, offersHere, runBefore, undoDeal } from './game';
+import { text } from './lang';
 import { layout, type Rect } from './layout';
 import type { Danger, Relic } from './rules';
 import {
@@ -30,8 +32,6 @@ import {
     GOLD,
     HEART,
     panel,
-    printAt,
-    printBold,
     printGold,
     RAMP,
     slab,
@@ -40,7 +40,6 @@ import {
     TEXT,
 } from './sheet';
 import { play, type Sound } from './sound';
-import { DANGER_TEXTS, nameOf, RELIC_TEXTS, text } from './text';
 
 const ROW_H = 38;
 const ROW_STEP = 41;
@@ -128,9 +127,7 @@ export function drawMarket(): boolean {
     gfx.cls(RAMP.stone[0]);
     drawFloor(layout.upright ? layout.x + 135 : layout.x + 340, at.doorTop + 72);
     const [headX, headY] = at.head;
-    gfx.font('lg', 'mavee', 'bold');
-    gfx.print(first ? text.gift : text.market, headX, headY, TEXT);
-    gfx.font('sm');
+    printHead(first ? text.gift : text.market, headX, headY, TEXT);
     printAt(first ? text.giftHint : text.marketHint, headX, headY + 20, DIM);
     if (!first) printGold(run.gold, at.gold[0], at.gold[1]);
 
@@ -162,7 +159,7 @@ function pressBox(id: string, rect: Rect, name: string, open: boolean): boolean 
 
 function drawOffer(run: Descent, relic: Relic, rect: Rect): void {
     const { x, y, w } = rect;
-    const [name, ...lines] = RELIC_TEXTS[relic];
+    const [name, ...lines] = text.relics[relic];
     const free = run.floor === 0;
     const price = RELIC_PRICES[relic];
     const mine = run.relics.includes(relic);
@@ -239,7 +236,7 @@ function drawBuyOut(run: Descent, rect: Rect): void {
         play('move');
     }
     const label = run.boughtOut
-        ? text.boughtOut(nameOf(run.gone[run.gone.length - 1]))
+        ? text.boughtOut(valueOf(run.gone[run.gone.length - 1]))
         : text.buyOut;
     printAt(label, x + 7, y + 5, open ? TEXT : DIM);
     if (run.boughtOut) printAt(text.putBack, x + w - 6, y + 5, RAMP.moss[2], 1);
@@ -256,7 +253,7 @@ function drawWay(
 ): void {
     const x = middle - DOOR_PANEL_W / 2;
     const boxTop = top + DOOR_H + 6;
-    const [name, one, other] = danger ? DANGER_TEXTS[danger] : text.down;
+    const [name, one, other] = danger ? text.dangers[danger] : text.down;
     const open = run.relics.length > 0;
     const whole = { x, y: top, w: DOOR_PANEL_W, h: boxTop - top + DOOR_PANEL_H };
     const res = uikit.control(`door-${door}`, whole, { disabled: !open }, name);
@@ -306,7 +303,10 @@ function drawMonsters(run: Descent): void {
             const rect = { x, y, w: STRIP_W, h: STRIP_H };
             const id = `out-${suitOf(card)}-${valueOf(card)}`;
             const open = valueOf(card) <= run.gold;
-            const res = uikit.control(id, rect, { name: nameOf(card), disabled: !open });
+            const res = uikit.control(id, rect, {
+                name: text.monster(valueOf(card)),
+                disabled: !open,
+            });
             if (uikit.focusLit(id) || (open && res.hover)) {
                 slab(x - 3, y - 3, STRIP_W + 6, STRIP_H + 6, GOLD);
             }

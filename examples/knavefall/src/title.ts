@@ -4,7 +4,9 @@ import * as uikit from '@dithrkit/sdk/uikit';
 
 import { ACE, cardOf, CLUBS, JACK, KING, QUEEN, SPADES } from './cards';
 import { floorOf } from './letters';
+import { printAt } from './fonts';
 import { doneToday, standOf, today } from './game';
+import { nextLang, text } from './lang';
 import { layout, type Rect } from './layout';
 import { readOpen, record, type Mode } from './save';
 import {
@@ -16,10 +18,8 @@ import {
     drawName,
     drawShadow,
     GOLD,
-    printAt,
     RAMP,
 } from './sheet';
-import { text } from './text';
 
 export type Choice = Mode | 'rules' | 'stats' | 'settings' | 'credits';
 
@@ -32,7 +32,7 @@ const COURT = [
 const GAP = 6;
 
 let time = 0;
-/** What stands under the daily button, and the day and letters it was made from. */
+/** What stands under the daily button, and the language, day and letters it was made from. */
 let daily = { of: '', line: '', fresh: false };
 
 export function updateTitle(dt: number): void {
@@ -55,7 +55,7 @@ function descentLine(): string {
 function updateDaily(): void {
     const day = today();
     const done = doneToday();
-    const of = `${day} ${done}`;
+    const of = `${text.language} ${day} ${done}`;
     if (of === daily.of) return;
     const { over, score } = standOf(day, done ?? '');
     const line =
@@ -107,19 +107,25 @@ export function drawTitle(): Choice | undefined {
         printAt(line, x + wayW / 2, y + 26, id === 'daily' && daily.fresh ? GOLD : DIM, 0.5);
     });
 
-    const others: [Choice, string][] = [
+    const others: [Choice | 'lang', string][] = [
         ['rules', text.howTo],
         ['stats', text.stats],
         ['settings', text.settings],
         ['credits', text.credits],
+        // In its own words, for whoever can't read the rest
+        ['lang', text.language.toUpperCase()],
     ];
-    const across = upright ? 2 : 4;
+    const across = upright ? 2 : others.length;
     const w = upright ? 82 : 78;
     const left = middle - (across * (w + GAP) - GAP) / 2;
     others.forEach(([id, label], i) => {
-        const x = left + (i % across) * (w + GAP);
+        // Held upright, the last one is alone in its row
+        const alone = upright && i === others.length - 1;
+        const x = alone ? middle - w / 2 : left + (i % across) * (w + GAP);
         const y = wayTop + (upright ? 134 : 54) + math.flr(i / across) * 26;
-        press(id, { x, y, w, h: 20 }, label);
+        const rect = { x, y, w, h: 20 };
+        if (id !== 'lang') press(id, rect, label);
+        else if (uikit.button(id, rect, label).pressed) nextLang();
     });
     return chosen;
 }

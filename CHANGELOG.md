@@ -43,6 +43,9 @@ open one. Update everyone who works on the project with
 - **Cinderdeep speaks them as well**, in its journal, its pack and all it says of a creature or a thing. It
   starts in the player's own language, and a button beside MUSIC on the title changes it. Its small text has
   new letters, larger and easier to read, in English as well: dithr's own with accents, and MIT.
+- **Knavefall speaks them too**: its cards, relics, doors, rules and the daily result to share. It starts in
+  the player's own language, and a button at the end of the title's second row changes it. Its small text is
+  in narrower letters, in English as well: dithr's own with accents, and MIT.
 - **The editor's pointer says what it can do.** It is a text beam over the code and every field, two
   arrows over an edge that drags, and four while the map is panned.
 

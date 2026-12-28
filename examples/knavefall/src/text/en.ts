@@ -1,10 +1,10 @@
-// What the game says, in one place.
+// The game's texts in English. The other languages have the same names, and `typeof en` makes sure of
+// it. A sentence about a monster or a weapon is given its value, the number on its card.
 
-import { isMonster, isPotion, valueOf } from './cards';
-import type { Mark } from './daily';
-import type { Danger, Relic } from './rules';
+import type { Danger, Relic } from '../rules';
+import { inOrder, type DangerText, type RelicText } from './facts';
 
-const MONSTERS = [
+const monster = inOrder([
     'rat',
     'bat',
     'toad',
@@ -18,8 +18,8 @@ const MONSTERS = [
     'queen',
     'king',
     'reaper',
-];
-const WEAPONS = [
+]);
+const weapon = inOrder([
     'Fork',
     'Cleaver',
     'Cudgel',
@@ -29,21 +29,11 @@ const WEAPONS = [
     'Sword',
     'Hammer',
     'Flamberge',
-];
-const POTIONS = ['Vial', 'Flask', 'Jug'];
+]);
 
-export const monsterOf = (value: number): string => MONSTERS[value - 2];
+const cards = (n: number): string => (n === 1 ? '1 card' : `${n} cards`);
 
-/** What is on a card. Monsters are in lower case, as they come after "the". */
-export function nameOf(card: number): string {
-    const value = valueOf(card);
-    if (isMonster(card)) return monsterOf(value);
-    if (isPotion(card)) return POTIONS[value < 5 ? 0 : value < 8 ? 1 : 2];
-    return WEAPONS[value - 2];
-}
-
-/** What each relic is called, and what it does in one or two short lines. */
-export const RELIC_TEXTS: Record<Relic, readonly [name: string, ...lines: string[]]> = {
+const relics: Record<Relic, RelicText> = {
     grip: ['Firm grip', 'A weapon also hits a', 'monster equal to its last'],
     salt: ['Pinch of salt', 'The first wound in each', 'room is 1 less'],
     cork: ['Cork', 'A second potion waits for', 'the next room'],
@@ -57,8 +47,7 @@ export const RELIC_TEXTS: Record<Relic, readonly [name: string, ...lines: string
     butcher: ["Butcher's oil", 'Monsters of 5 or less', 'do not dull a weapon'],
 };
 
-/** What each danger is called, what it does in two lines, and the same in one line. */
-export const DANGER_TEXTS: Record<Danger, readonly [string, string, string, string]> = {
+const dangers: Record<Danger, DangerText> = {
     crypt: ['Restless crypt', 'Spades under 8', 'are 1 stronger', 'Spades under 8 are 1 stronger'],
     sealed: ['Sealed halls', 'Only two rooms', 'can be avoided', 'Only two rooms can be avoided'],
     rust: ['Rusted armory', 'Weapons over 8', 'count as 8', 'Weapons over 8 count as 8'],
@@ -66,30 +55,12 @@ export const DANGER_TEXTS: Record<Danger, readonly [string, string, string, stri
     hunger: ['Hungry dark', 'Each room avoided', 'costs 1 health', 'Avoiding costs 1 health'],
 };
 
-/** The rooms of a result that can be sent to a friend: a square each, ten in a line. */
-const SQUARES: Record<Mark, string> = {
-    avoided: '⬛',
-    unhurt: '🟩',
-    hurt: '🟨',
-    badly: '🟥',
-    died: '💀',
-};
-const LINE = 10;
+export const en = {
+    language: 'English',
 
-export function resultToCopy(day: number, end: string, marks: readonly Mark[]): string {
-    const lines = [`Knavefall, day ${day}`, end];
-    for (let i = 0; i < marks.length; i += LINE) {
-        lines.push(
-            marks
-                .slice(i, i + LINE)
-                .map((mark) => SQUARES[mark])
-                .join(''),
-        );
-    }
-    return lines.join('\n');
-}
+    monster,
+    weapon,
 
-export const text = {
     go: 'NEW DUNGEON',
     classic: 'CLASSIC',
     daily: 'DAILY',
@@ -117,9 +88,10 @@ export const text = {
     longest: 'Most in a row',
     bestScore: 'Best score',
     slain: (n: number) => (n === 1 ? '1 monster slain' : `${n} monsters slain`),
-    fellMost: (name: string, times: number) => `Fell most often to the ${name}: ${times}`,
+    fellMost: (value: number, times: number) =>
+        `Fell most often to the ${monster(value)}: ${times}`,
 
-    cards: (n: number) => (n === 1 ? '1 card' : `${n} cards`),
+    cards,
     noCards: 'No more',
     toCome: 'To come',
     avoided: 'Come last:',
@@ -143,6 +115,8 @@ export const text = {
     floorShort: (n: number) => `Floor ${n}`,
     floor: (n: number, of: number) => `Floor ${n} of ${of}`,
     pays: (gold: number) => `Next kill pays ${gold}`,
+    /** A danger with what it does, in one line. */
+    danger: (name: string, line: string) => `${name}: ${line.toLowerCase()}`,
     ifLeft: 'If left:',
     steals: '-3 gold',
     grows: '+2',
@@ -164,7 +138,7 @@ export const text = {
     rest: 'Rest',
     restLine: (health: number, most: number) => `${health} of ${most}. 1 gold each`,
     buyOut: 'Buy a monster out',
-    boughtOut: (name: string) => `The ${name} is gone`,
+    boughtOut: (value: number) => `The ${monster(value)} is gone`,
     itsValue: 'its value',
     buyOutTitle: 'WHO SHOULD NOT BE DOWN THERE?',
     doorPays: (gold: number) => `Pays ${gold}`,
@@ -190,20 +164,22 @@ export const text = {
     left: (health: number) => (health > 0 ? `${health} health left` : 'It would kill you'),
     heals: (by: number) => (by > 0 ? `${by} more health` : 'You are at full health'),
     second: 'Only one potion a room works',
-    swap: (old: string) => `It takes the place of the ${old.toLowerCase()}`,
+    swap: (old: number) => `It takes the place of the ${weapon(old).toLowerCase()}`,
     first: 'It takes its number off each wound',
     wasted: 'Wasted',
 
     won: 'YOU ARE OUT',
     wonLine: 'The whole dungeon is behind you.',
     died: 'YOU FELL',
-    diedLine: (name: string) => `The ${name} was too much for you.`,
-    best: 'Best so far',
+    diedLine: (value: number) => `The ${monster(value)} was too much for you.`,
+    best: (score: number) => `Best so far: ${score}`,
     newBest: 'Your best yet',
     dayAlive: (score: number) => `Out alive, score ${score}`,
-    dayFell: (name: string, cards: number) => `The ${name} got me, ${text.cards(cards)} to go`,
+    dayFell: (value: number, left: number) => `The ${monster(value)} got me, ${cards(left)} to go`,
     nextDay: (hours: number, minutes: number) =>
         `The next one opens in ${hours ? `${hours} h ` : ''}${minutes} min`,
+    /** The first line of a result that is copied. */
+    resultOf: (n: number) => `Knavefall, day ${n}`,
     copy: 'COPY RESULT',
     copied: 'COPIED',
     streak: (n: number) => `${n} won in a row`,
@@ -221,10 +197,13 @@ export const text = {
     on: 'ON',
     off: 'OFF',
 
+    relics,
+    dangers,
+
     creditLines: [
         'The rules are based on Scoundrel, a card game by Zach Gage and Kurt Bieg from 2011.',
         'They had no part in making Knavefall, and do not endorse it.',
-        'The game, its art and its sound were made for dithr, the fantasy console at dithrkit.com.',
+        'The game, its art and its sound were made for dithr, the pixel-art game engine at dithrkit.com.',
     ],
 
     descentRules: [

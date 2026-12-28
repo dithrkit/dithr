@@ -24,7 +24,7 @@ export const HEALTH_MOST = 20;
 /** The edge of a weapon that has hit nothing yet: it can hit everything. */
 export const SHARP = 99;
 
-/** What the player owns on a descent. `text.ts` will have what each says. */
+/** What the player owns on a descent. `text/` has what each says. */
 export type Relic =
     | 'grip' // The weapon can hit a monster as strong as the last one
     | 'salt' // The first wound in each room is 1 less
