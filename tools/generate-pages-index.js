@@ -5,12 +5,13 @@
  *        <siteDir>/carts/, by the title in its cart.json, and one for each cart that
  *        plays it, at an address of its own to share: <siteDir>/<cart file's name>/.
  *
- * Usage:  node tools/generate-pages-index.js <siteDir> [siteUrl]
+ * Usage:  node tools/generate-pages-index.js <siteDir> [siteUrl] [backUrl]
  *
  * <siteDir> holds the cart-free player (dithr.js, dithr.wasm) and carts/*.dithr. A
  * picture beside a cart, with its name and .png, is its cover in the list and in a
  * preview of a link to its page, which needs [siteUrl], where the site will be. One with
- * its name and .icon.png is its icon on a phone's home screen.
+ * its name and .icon.png is its icon on a phone's home screen. The button on a cart's page
+ * that leads back goes to [backUrl], or to the list without one.
  * Writes index.html, dithr-web.js, dithr-sw.js, NOTICES.txt, the logo and the icons beside them, and
  * a folder for each cart.
  */
@@ -129,8 +130,9 @@ function enlargeCover(png) {
  * @param {string} siteDir
  * @param {ReturnType<typeof readCarts>[number]} item
  * @param {string | null} siteUrl
+ * @param {string} back  Where its button back leads, from the page's own address
  */
-function writeCartPage(siteDir, { cart, json }, siteUrl) {
+function writeCartPage(siteDir, { cart, json }, siteUrl, back) {
     const dir = path.join(siteDir, decodeURIComponent(cart.page));
     fs.mkdirSync(dir, { recursive: true });
 
@@ -155,7 +157,7 @@ function writeCartPage(siteDir, { cart, json }, siteUrl) {
         webConfigScript({
             toolbar: "auto",
             carts: [{ url: `../${cart.url}`, title }],
-            back: "../",
+            back,
             // One for the site, as the games share the player's files
             offline: `../${WEB_WORKER_NAME}`,
         }),
@@ -174,14 +176,17 @@ function writeCartPage(siteDir, { cart, json }, siteUrl) {
  * <siteDir>.
  *
  * @param {string} siteDir
- * @param {{ title?: string, heading?: string, description?: string, siteUrl?: string }} [options]
- *     The tab's title, the text under the logo, what a preview of the list's link says, and
- *     where the site will be: without it, previews have no picture
+ * @param {{
+ *     title?: string, heading?: string, description?: string, siteUrl?: string, back?: string,
+ * }} [options]
+ *     The tab's title, the text under the logo, what a preview of the list's link says,
+ *     where the site will be (without it, previews have no picture), and where a cart's page
+ *     leads back to: the list, if it is not given
  * @returns {number} How many carts it lists
  */
 function generateSite(
     siteDir,
-    { title = "dithr", heading = title, description, siteUrl = null } = {},
+    { title = "dithr", heading = title, description, siteUrl = null, back = "../" } = {},
 ) {
     for (const file of ["dithr.js", "dithr.wasm"]) {
         if (!fs.existsSync(path.join(siteDir, file))) {
@@ -192,7 +197,7 @@ function generateSite(
     const base = siteUrl === null ? null : siteUrl.replace(/\/*$/, "/");
     const items = readCarts(siteDir);
     if (items.length === 0) throw new Error(`${siteDir}/carts has no cart files.`);
-    for (const item of items) writeCartPage(siteDir, item, base);
+    for (const item of items) writeCartPage(siteDir, item, base, back);
     const carts = items.map(({ cart }) => cart);
 
     // The list plays nothing itself, so it has no player
@@ -223,9 +228,9 @@ function generateSite(
 }
 
 if (require.main === module) {
-    const [siteDir, siteUrl] = process.argv.slice(2);
+    const [siteDir, siteUrl, back] = process.argv.slice(2);
     if (!siteDir) {
-        console.error("Usage: generate-pages-index.js <siteDir> [siteUrl]");
+        console.error("Usage: generate-pages-index.js <siteDir> [siteUrl] [backUrl]");
         process.exit(1);
     }
     try {
@@ -235,6 +240,7 @@ if (require.main === module) {
             description:
                 "Games and demos made with dithr, a pixel-art game engine, to play in the browser.",
             siteUrl,
+            back,
         });
         console.log(`Generated the list and a page each for ${count} carts`);
     } catch (error) {

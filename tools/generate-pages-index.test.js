@@ -84,6 +84,12 @@ test("the list has every cart file by the title in its cart.json", (t) => {
     }
 });
 
+test("a cart's page can lead back to another place than the list", (t) => {
+    const dir = makeSite(t, { "one.dithr": '{"title":"One"}' });
+    generateSite(dir, { back: "https://a.example/arcade/" });
+    assert.equal(pageConfig(path.join(dir, "one")).back, "https://a.example/arcade/");
+});
+
 test("each cart has a page that plays only it, and leads back to the list", (t) => {
     const dir = makeSite(t, {
         "my-game.dithr": '{"title":"My \\"Game\\"","description":"Run & <jump>"}',

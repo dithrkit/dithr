@@ -25,7 +25,7 @@ test("default web shell renders title and runtime script hooks", () => {
     assert.match(html, /id="canvas"/);
     assert.match(html, /data-dithr-fit/);
     assert.match(html, /data-dithr-fullscreen/);
-    assert.match(html, /Made with Dithr/);
+    assert.match(html, /<a href="https:\/\/dithrkit\.com\/"[^>]*>Made with Dithr<\/a>/);
     assert.match(html, /<script src="dithr\.js"><\/script>/);
     assert.doesNotMatch(html, /DITHR_SCRIPTS/);
 });
