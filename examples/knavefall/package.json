@@ -10,6 +10,7 @@
     "build": "esbuild src/main.ts --bundle --format=esm --target=es2020 --outfile=dist/main.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test",
     "test": "esbuild test/*.test.ts --bundle --platform=node --format=esm --outdir=build/test --out-extension:.js=.mjs && node --test \"build/test/*.mjs\"",
+    "days": "esbuild test/days.ts --bundle --platform=node --format=esm --outfile=build/days.mjs --log-level=error && node build/days.mjs",
     "balance": "esbuild test/balance.ts --bundle --platform=node --format=esm --outfile=build/balance.mjs --log-level=error && node build/balance.mjs"
   },
   "devDependencies": {

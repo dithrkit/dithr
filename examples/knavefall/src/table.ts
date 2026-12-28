@@ -137,11 +137,13 @@ function roomLine(state: State): string {
 
 export function openTable(): void {
     finish();
-    ended = false;
+    // A daily dungeon that is done opens at its end
+    ended = game.state.over !== '';
     pick.place = -1;
     showState(game.state);
     const places = game.state.room.map((card, i) => (card ? i : -1)).filter((i) => i >= 0);
-    dealTo(places, 0.1);
+    if (ended) arrives.fill(0);
+    else dealTo(places, 0.1);
 }
 
 /** Whether the dungeon is over and all has been shown. */

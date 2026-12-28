@@ -1,14 +1,18 @@
 // The dungeon that is open: its seed, all that was done in it, and the state that this leads to.
 
-import { dungeonCards, numbersFrom, shuffled } from './cards';
+import { isMonster, valueOf } from './cards';
+import { dayOf, daySeed, deckOf } from './daily';
+import { actionOf, letterOf } from './letters';
 import { openDungeon, play, scoreOf, type Action, type Happening, type State } from './rules';
-import { dropOpen, keepOpen, keepResult } from './save';
+import { dropOpen, keepOpen, keepResult, readOpen, type Mode } from './save';
 
 const SEED_MOST = 1e9;
-/** What an action is in the save: a for avoid, then the four places bare and the four armed. */
-const LETTERS = 'abcdefghi';
+const MONSTERS = 26;
 
 export const game = {
+    mode: 'classic' as Mode,
+    /** The day of a daily dungeon. */
+    day: 0,
     seed: 0,
     state: openDungeon([]),
     /** The states before, for undo, and the letters of what was done. */
@@ -23,22 +27,21 @@ export const game = {
     lastCard: 0,
 };
 
-const letterOf = (action: Action): string =>
-    action.type === 'avoid' ? 'a' : LETTERS[1 + action.place + (action.armed ? 4 : 0)];
-
-function actionOf(letter: string): Action {
-    const n = LETTERS.indexOf(letter) - 1;
-    return n < 0 ? { type: 'avoid' } : { type: 'take', place: n % 4, armed: n >= 4 };
-}
-
-function begin(seed: number): void {
-    game.seed = seed;
-    game.state = openDungeon(shuffled(dungeonCards(), numbersFrom(seed)));
+function begin(mode: Mode, number: number): void {
+    game.mode = mode;
+    game.day = mode === 'daily' ? number : 0;
+    game.seed = mode === 'daily' ? daySeed(number) : number;
+    game.state = openDungeon(deckOf(game.seed));
     game.before = [];
     game.done = '';
     game.showedNew = true;
+    game.isBest = false;
     game.lastCard = 0;
 }
+
+/** Keep the dungeon as it is now. */
+const keep = (): void =>
+    keepOpen(game.mode, game.mode === 'daily' ? game.day : game.seed, game.done);
 
 function step(action: Action): Happening[] {
     const { state, happened } = play(game.state, action);
@@ -47,19 +50,41 @@ function step(action: Action): Happening[] {
     if (action.type === 'take') game.lastCard = game.state.room[action.place];
     game.done += letterOf(action);
     game.state = state;
+    game.score = scoreOf(state);
     game.showedNew = happened.some((one) => one.type === 'dealt' && one.places.length > 0);
     return happened;
 }
 
 export function startDungeon(): void {
-    begin(math.rndInt(SEED_MOST));
-    keepOpen(game.seed, game.done);
+    begin('classic', math.rndInt(SEED_MOST));
+    keep();
 }
 
-/** Open a dungeon from the save, and go to where it was left. */
-export function goOn(seed: number, done: string): void {
-    begin(seed);
+/** Open a dungeon again, by its seed or its day, and go to where it was left. */
+export function goOn(mode: Mode, number: number, done: string): void {
+    begin(mode, number);
     for (const letter of done) step(actionOf(letter));
+}
+
+export const today = (): number => dayOf(new Date());
+
+/** What was done in today's dungeon, or nothing if it wasn't begun. */
+export function doneToday(): string | undefined {
+    const open = readOpen('daily');
+    return open?.number === today() ? open.done : undefined;
+}
+
+/** How a daily dungeon stands: whether it is over, and its score. */
+export function standOf(day: number, done: string): { over: State['over']; score: number } {
+    let state = openDungeon(deckOf(daySeed(day)));
+    for (const letter of done) state = play(state, actionOf(letter)).state;
+    return { over: state.over, score: scoreOf(state) };
+}
+
+/** Today's dungeon: a new one, or the one that was left, or what came of it. */
+export function openDaily(): void {
+    goOn('daily', today(), doneToday() ?? '');
+    keep();
 }
 
 /** Do something in the dungeon. Gives back what happened, which is nothing if it isn't allowed. */
@@ -68,13 +93,27 @@ export function act(action: Action): Happening[] {
     if (!happened.length) return happened;
     if (game.state.over) {
         const won = game.state.over === 'won';
-        game.score = scoreOf(game.state);
-        game.isBest = keepResult(won, game.score);
-        dropOpen();
-    } else {
-        keepOpen(game.seed, game.done);
+        const fellTo = won ? undefined : valueOf(game.lastCard);
+        const day = game.mode === 'daily' ? game.day : undefined;
+        game.isBest = keepResult(game.mode, {
+            won,
+            score: game.score,
+            slain: slain(),
+            fellTo,
+            day,
+        });
     }
+    // The end of a daily dungeon can be looked at for the rest of the day
+    if (game.state.over && game.mode === 'classic') dropOpen('classic');
+    else keep();
     return happened;
+}
+
+/** The monsters that were faced and lost. */
+function slain(): number {
+    const { deck, room, over } = game.state;
+    const left = [...deck, ...room].filter(isMonster).length;
+    return MONSTERS - left - (over === 'died' ? 1 : 0);
 }
 
 export const canUndo = (): boolean => game.before.length > 0 && !game.showedNew && !game.state.over;
@@ -90,12 +129,12 @@ export function undo(): boolean {
     game.state = before;
     game.done = game.done.slice(0, -1);
     game.showedNew = !before.touched;
-    keepOpen(game.seed, game.done);
+    keep();
     return true;
 }
 
 /** Leave the dungeon for good. It counts as lost, but without a score. */
 export function giveUp(): void {
-    keepResult(false);
-    dropOpen();
+    keepResult(game.mode, { won: false, slain: slain() });
+    dropOpen(game.mode);
 }

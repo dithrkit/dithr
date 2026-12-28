@@ -1,6 +1,7 @@
 // What the game says, in one place.
 
 import { isMonster, isPotion, valueOf } from './cards';
+import type { Mark } from './daily';
 
 const MONSTERS = [
     'rat',
@@ -30,24 +31,64 @@ const WEAPONS = [
 ];
 const POTIONS = ['Vial', 'Flask', 'Jug'];
 
+export const monsterOf = (value: number): string => MONSTERS[value - 2];
+
 /** What is on a card. Monsters are in lower case, as they come after "the". */
 export function nameOf(card: number): string {
     const value = valueOf(card);
-    if (isMonster(card)) return MONSTERS[value - 2];
+    if (isMonster(card)) return monsterOf(value);
     if (isPotion(card)) return POTIONS[value < 5 ? 0 : value < 8 ? 1 : 2];
     return WEAPONS[value - 2];
+}
+
+/** The rooms of a result that can be sent to a friend: a square each, ten in a line. */
+const SQUARES: Record<Mark, string> = {
+    avoided: '⬛',
+    unhurt: '🟩',
+    hurt: '🟨',
+    badly: '🟥',
+    died: '💀',
+};
+const LINE = 10;
+
+export function resultToCopy(day: number, end: string, marks: readonly Mark[]): string {
+    const lines = [`Knavefall, day ${day}`, end];
+    for (let i = 0; i < marks.length; i += LINE) {
+        lines.push(
+            marks
+                .slice(i, i + LINE)
+                .map((mark) => SQUARES[mark])
+                .join(''),
+        );
+    }
+    return lines.join('\n');
 }
 
 export const text = {
     title: 'Knavefall',
     go: 'NEW DUNGEON',
-    goOn: 'CONTINUE',
+    classic: 'CLASSIC',
+    daily: 'DAILY',
+    stats: 'STATS',
     settings: 'SETTINGS',
     howTo: 'HOW TO PLAY',
     credits: 'CREDITS',
     back: 'BACK',
-    record: (won: number, played: number, best: string) =>
-        `${won} of ${played} dungeons won    Best score ${best}`,
+    isOpen: 'Carry on',
+    classicNew: 'A new deck each time',
+    wonOf: (won: number, played: number) => `${won} of ${played} won`,
+    day: (n: number) => `Day ${n}`,
+    dayOpen: (n: number) => `Day ${n}: carry on`,
+    dayWon: (n: number, score: number) => `Day ${n}: won with ${score}`,
+    dayLost: (n: number) => `Day ${n}: lost`,
+
+    played: 'Played',
+    wonCount: 'Won',
+    streakNow: 'Won in a row',
+    longest: 'Most in a row',
+    bestScore: 'Best score',
+    slain: (n: number) => (n === 1 ? '1 monster slain' : `${n} monsters slain`),
+    fellMost: (name: string, times: number) => `Fell most often to the ${name}: ${times}`,
 
     cards: (n: number) => (n === 1 ? '1 card' : `${n} cards`),
     noCards: 'No more',
@@ -89,6 +130,12 @@ export const text = {
     diedLine: (name: string) => `The ${name} was too much for you.`,
     best: 'Best so far',
     newBest: 'Your best yet',
+    dayAlive: (score: number) => `Out alive, score ${score}`,
+    dayFell: (name: string, cards: number) => `The ${name} got me, ${text.cards(cards)} to go`,
+    nextDay: (hours: number, minutes: number) =>
+        `The next one opens in ${hours ? `${hours} h ` : ''}${minutes} min`,
+    copy: 'COPY RESULT',
+    copied: 'COPIED',
     streak: (n: number) => `${n} won in a row`,
     again: 'AGAIN',
     toTitle: 'TITLE',
