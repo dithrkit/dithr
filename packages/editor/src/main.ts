@@ -65,7 +65,8 @@ import {
     savePrefs,
     watchFailed,
 } from './save.js';
-import { drawFileTabs, drawEditor } from './draw.js';
+import { askCodePointer, drawFileTabs, drawEditor } from './draw.js';
+import { givePointer } from './pointer.js';
 import { updateFolds } from './fold.js';
 import { askSheetColorsLater, drawNewColors, loadPaletteText, newColorsOpen } from './palette.js';
 import {
@@ -673,6 +674,7 @@ function drawTabScreen(): void {
     } else {
         drawFileTabs();
         drawEditor();
+        if (!covered) askCodePointer();
     }
     const own = kit.keysSoFar();
     kit.cover(false);
@@ -713,4 +715,5 @@ function drawEditorScreen(): void {
     settleGame();
     // The tip of the shell's control under the pointer, over everything
     kit.end();
+    givePointer();
 }

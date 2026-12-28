@@ -1463,6 +1463,7 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
         return NULL;
     }
     host->mouse_capture = -1;
+    host->mouse_window  = -1;
     host->game          = -1;
     host->rate          = -1; // Not yet set: the first frame sets the hint
     host->frame_ns      = SDL_NS_PER_SECOND / 60;
@@ -1586,6 +1587,14 @@ void dtr_host_destroy(dtr_host_t *host)
             prog->window   = NULL;
             prog->renderer = NULL;
         }
+    }
+    for (int32_t idx = 0; idx < DTR_CURSOR_COUNT; ++idx) {
+        if (host->cursors[idx] != NULL) {
+            SDL_DestroyCursor(host->cursors[idx]);
+        }
+    }
+    if (host->cursor_hidden) {
+        (void)SDL_ShowCursor();
     }
     if (host->renderer != NULL) {
         SDL_DestroyRenderer(host->renderer);
@@ -1960,6 +1969,74 @@ static int32_t prv_mouse_target(const dtr_host_t *host, const SDL_Event *event)
 }
 
 /**
+ * \brief           Program that the pointer belongs to: the one holding a button,
+ *                  else the one it is over
+ *
+ * Asked each frame and not at each event: a view may come and go under a
+ * pointer that rests.
+ */
+static int32_t prv_pointer_program(const dtr_host_t *host)
+{
+    const dtr_mouse_state_t *mouse;
+
+    if (host->mouse_capture >= 0 && host->programs[host->mouse_capture].con != NULL) {
+        return host->mouse_capture;
+    }
+    if (host->mouse_window > DTR_HOST_MAIN && host->programs[host->mouse_window].window != NULL) {
+        return host->mouse_window;
+    }
+    // The main program hears of the pointer over another's view too (prv_route_mouse)
+    mouse = host->programs[DTR_HOST_MAIN].con->mouse;
+    return prv_program_at(host, mouse->x, mouse->y);
+}
+
+/**
+ * \brief           Show the pointer of the program that has it
+ *
+ * The system has one pointer for all of them, so a game that hides its own
+ * hides it over the game alone.
+ */
+static void prv_sync_cursor(dtr_host_t *host)
+{
+    static const SDL_SystemCursor system_ids[DTR_CURSOR_COUNT] = {
+        [DTR_CURSOR_ARROW]    = SDL_SYSTEM_CURSOR_DEFAULT,
+        [DTR_CURSOR_TEXT]     = SDL_SYSTEM_CURSOR_TEXT,
+        [DTR_CURSOR_RESIZE_X] = SDL_SYSTEM_CURSOR_EW_RESIZE,
+        [DTR_CURSOR_RESIZE_Y] = SDL_SYSTEM_CURSOR_NS_RESIZE,
+        [DTR_CURSOR_MOVE]     = SDL_SYSTEM_CURSOR_MOVE,
+    };
+    const dtr_mouse_state_t *mouse;
+    dtr_cursor_t             want;
+
+    if (host->programs[DTR_HOST_MAIN].con == NULL) {
+        return;
+    }
+    mouse = host->programs[prv_pointer_program(host)].con->mouse;
+    want  = mouse->cursor;
+    if (want != host->cursor) {
+        SDL_Cursor *cursor = NULL;
+
+        if (want != DTR_CURSOR_ARROW) {
+            if (host->cursors[want] == NULL) {
+                host->cursors[want] = SDL_CreateSystemCursor(system_ids[want]);
+            }
+            cursor = host->cursors[want];
+        }
+        // The arrow, too, where the system has no such pointer
+        (void)SDL_SetCursor(cursor != NULL ? cursor : SDL_GetDefaultCursor());
+        host->cursor = want;
+    }
+    if (mouse->visible == host->cursor_hidden) {
+        host->cursor_hidden = !mouse->visible;
+        if (host->cursor_hidden) {
+            (void)SDL_HideCursor();
+        } else {
+            (void)SDL_ShowCursor();
+        }
+    }
+}
+
+/**
  * \brief           Put a mouse or finger event in the main program's pixels
  */
 static void prv_to_main_pixels(const dtr_host_t *host, SDL_Event *event)
@@ -1999,7 +2076,8 @@ static void prv_route_mouse(dtr_host_t *host, SDL_Event *event, int32_t own)
     int32_t  target;
     uint32_t bit;
 
-    target = own >= 0 ? own : prv_mouse_target(host, event);
+    target             = own >= 0 ? own : prv_mouse_target(host, event);
+    host->mouse_window = own;
     switch (event->type) {
         case SDL_EVENT_MOUSE_MOTION:
             /* The main program hears of the pointer over another's view too:
@@ -2821,6 +2899,7 @@ bool dtr_host_iterate(dtr_host_t *host)
         }
     }
 
+    prv_sync_cursor(host);
     return dtr_host_main(host) != NULL && dtr_host_main(host)->running;
 }
 

@@ -85,6 +85,8 @@ let focusId: string | null = null;
 let focusNew = false;
 /** The control a button went down on this frame. */
 let pressedId: string | null = null;
+/** The pointer is over text that can be typed into, or chooses some of it. */
+let textUnder = false;
 /** The keys declared this frame, and in the last whole frame. */
 let declared: KeyEntry[] = [];
 let lastDeclared: KeyEntry[] = [];
@@ -257,6 +259,7 @@ export function begin(opts: BeginOpts = {}): void {
     hot = null;
     keyed = null;
     pressedId = null;
+    textUnder = false;
     focusNew = false;
     declared = [];
     layer = 0;
@@ -275,6 +278,19 @@ export function begin(opts: BeginOpts = {}): void {
     area = null;
     unfocused = -1;
     if (navOn) beginNav();
+}
+
+/** Take in that the pointer is over text that can be typed into, or chooses some of it. */
+export function noteText(): void {
+    textUnder = true;
+}
+
+/**
+ * Whether the pointer is over a field that takes text, or chooses text in one,
+ * among those asked about so far this frame: for a pointer that shows it.
+ */
+export function overText(): boolean {
+    return textUnder;
 }
 
 /** Whether the keys and a gamepad move the focus this frame. */

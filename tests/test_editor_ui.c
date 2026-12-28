@@ -23156,6 +23156,97 @@ static void prv_double_click_side(dtr_console_t *con, const char *side)
     }
 }
 
+// The pointer over a point, once the editor has drawn with it there
+static int prv_cursor_at(dtr_console_t *con, int pos_x, int pos_y)
+{
+    prv_move(con, pos_x, pos_y);
+    prv_frames(con, 2);
+    return (int)con->mouse->cursor;
+}
+
+// The pointer says what can be done where it is
+static void test_pointer_shapes(void)
+{
+    dtr_console_t *con;
+    int            text[4];
+    int            area[4];
+    int            mid_x;
+    int            mid_y;
+
+    prv_write_project(CART_JSON);
+    con = prv_open_written();
+    DTR_ASSERT(dtr_console_resize(con, 1280, 685));
+    prv_frames(con, 2);
+
+    // The beam over the code and a field, the arrow over a button
+    prv_area(con, "codeText", text);
+    mid_x = text[0] + text[2] / 2;
+    mid_y = text[1] + text[3] / 2;
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, mid_x, mid_y), DTR_CURSOR_TEXT);
+    prv_area(con, "settings", area);
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, area[0] + 4, area[1] + 4), DTR_CURSOR_ARROW);
+    prv_area(con, "api:search", area);
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, area[0] + 8, area[1] + 4), DTR_CURSOR_TEXT);
+
+    // Text being chosen keeps the beam outside the code
+    prv_move(con, mid_x, mid_y);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, 4, mid_y), DTR_CURSOR_TEXT);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, 4, mid_y), DTR_CURSOR_ARROW);
+
+    // A pane's edge, also once the mouse is ahead of it: this one stops at its least width
+    prv_area(con, "divider:left", area);
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, area[0] + 1, area[1] + 100), DTR_CURSOR_RESIZE_X);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, 4, area[1] + 100), DTR_CURSOR_RESIZE_X);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, 4, area[1] + 100), DTR_CURSOR_ARROW);
+
+    // The top edge of the panel, which lies over the code
+    (void)prv_js(con, "st.panelOpen = true; 0");
+    prv_frames(con, 2);
+    prv_area(con, "dividerPanel", area);
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, mid_x, area[1] + area[3] / 2), DTR_CURSOR_RESIZE_Y);
+    (void)prv_js(con, "st.panelOpen = false; 0");
+
+    // The settings and the help lie over the code
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, mid_x, mid_y), DTR_CURSOR_TEXT);
+    (void)prv_js(con, "st.helpOverlay = true; 0");
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, mid_x, mid_y), DTR_CURSOR_ARROW);
+    (void)prv_js(con, "st.helpOverlay = false; 0");
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, mid_x, mid_y), DTR_CURSOR_TEXT);
+
+    // The map, while it is panned with the middle button, or with Space held
+    prv_map_tab(con);
+    prv_frames(con, 1);
+    prv_area(con, "mapView", area);
+    mid_x = area[0] + area[2] / 2;
+    mid_y = area[1] + area[3] / 2;
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, mid_x, mid_y), DTR_CURSOR_ARROW);
+    prv_button(con, SDL_BUTTON_MIDDLE, true);
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, mid_x, mid_y - 4), DTR_CURSOR_MOVE);
+    prv_button(con, SDL_BUTTON_MIDDLE, false);
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, mid_x, mid_y), DTR_CURSOR_ARROW);
+    prv_key(con, SDL_SCANCODE_SPACE, true);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, mid_x, mid_y - 4), DTR_CURSOR_MOVE);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_key(con, SDL_SCANCODE_SPACE, false);
+    DTR_ASSERT_EQ_INT(prv_cursor_at(con, mid_x, mid_y), DTR_CURSOR_ARROW);
+
+    // Only names there are
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[() => dev.cursor('hand'), () => dev.cursor()].map((call) => {"
+                             " try { call(); return 'no' } catch (e) { return e.name } }).join()"),
+                      "RangeError,RangeError");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // The inner edges of the columns at a tab's sides drag, and leave the middle its room
 static void test_side_edges_drag(void)
 {
@@ -23573,6 +23664,7 @@ int main(void)
     DTR_RUN_TEST(test_narrow_help);
     DTR_RUN_TEST(test_wide_gives_panes_more);
     DTR_RUN_TEST(test_side_edges_drag);
+    DTR_RUN_TEST(test_pointer_shapes);
     DTR_RUN_TEST(test_side_widths_are_kept);
     DTR_RUN_TEST(test_perf_report);
 

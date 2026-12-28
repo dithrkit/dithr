@@ -18,6 +18,7 @@ import {
     endTyping,
     focusLit,
     justGiven,
+    noteText,
     stop,
     takesText,
 } from './core.js';
@@ -202,6 +203,7 @@ function drawField(id: string, rect: DithrRect, text: string, opts: FieldOpts): 
     const parts = asParts(true);
     const res = control(id, rect, opts);
     asParts(parts);
+    if (!opts.disabled && (res.hover || res.held)) noteText();
     if (turn !== null && turn.confirm) {
         turn.confirm = false;
         setFocus(id, true);

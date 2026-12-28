@@ -414,6 +414,7 @@ reference.
 | `dev.request(text)`                         | Ask `dithrkit dev` for work only it does, such as an export: one line of JSON; false when nothing was sent    |
 | `dev.replies()`                             | What `dithrkit dev` answered since the last call: lines of JSON, the first one what it can be asked for       |
 | `dev.uiScale(scale?)`                       | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use                        |
+| `dev.cursor(name)`                          | The system's pointer over the editor: `'arrow'`, `'text'`, `'resizeX'`, `'resizeY'` or `'move'`               |
 | `dev.settings(text?)`                       | Read, or write, the editor's personal settings file, the same for every project                               |
 | `dev.settingsPath()`                        | Where that file is, for the settings page to show                                                             |
 | `dev.themeFiles()`                          | The themes folder, beside that file, and the theme files in it                                                |
@@ -1046,6 +1047,10 @@ uikit.end();
   `cover(false)` go round them: they are told nothing either, but the one
   that has the keys keeps them. Code that
   asks `ui.press` itself, outside the kit, has to leave its areas alone then.
+- **The pointer.** The kit has no call that changes it. `overText()` says that it is
+  over a text field, and the editor's `pointer.ts` takes that and what its own parts ask
+  for (`askPointer`; the first to ask in a frame gets it) to `dev.cursor` once the
+  frame is drawn.
 - **Clipping.** `clipPush` and `clipPop` cut drawing and presses to a rect; a
   scroll area and a list use them. The kit calls `gfx.clip` itself, because
   the clip of a `ui` group is that of the game's screen, whichever layer is

@@ -4,6 +4,7 @@ import { st } from './state.js';
 import { command } from './commands.js';
 import { TAB } from './config.js';
 import { codeShell, editRows } from './layout.js';
+import { askPointer } from './pointer.js';
 import {
     codeCellUnderPointer,
     ensureVisible,
@@ -611,6 +612,7 @@ export function updateEdit() {
 
     // ── Mouse ──
     const sel = ui.press('codeText', codeShell().text);
+    if (sel.held) askPointer('text');
     const at = codeCellUnderPointer();
     if (at) {
         const row = at.row;

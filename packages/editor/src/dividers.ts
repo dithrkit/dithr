@@ -16,6 +16,7 @@ import { hint } from './hint.js';
 import { DIVIDER_GRAB, PANE_GAP, TAB_CODE } from './config.js';
 import type { Side } from './fold.js';
 import { panelHeightFor, panelRect } from './layout.js';
+import { askPointer } from './pointer.js';
 import { GAP } from './pane_layout.js';
 import { columnW, dragColumn, resetColumnW, setColumnW } from './pane_width.js';
 import { questionOpen } from './settings_screen.js';
@@ -103,6 +104,12 @@ export function updateDividers(): boolean {
     sideLit = null;
     for (const side of SIDES) held = updateSide(side) || held;
     st.dividerHeld = held;
+    // What is dragged keeps its arrows when the mouse gets ahead of it. Under a menu
+    // or a pop-up an edge has none
+    if (panel.held || panel.pressed) askPointer('resizeY');
+    else if (held) askPointer('resizeX');
+    else if (!kit.overlayOpen() && panelLit) askPointer('resizeY');
+    else if (sideLit) askPointer('resizeX');
     if (panelLit || sideLit) hint('Drag: resize  Double-click: reset', true);
     return held;
 }

@@ -823,6 +823,65 @@ static void test_host_view_draws_and_maps_mouse(void)
     DTR_PASS();
 }
 
+// The system has one pointer: it is the one of the program that the mouse is over
+static void test_host_pointer_of_each_program(void)
+{
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_console_t *game;
+    int32_t        index;
+    SDL_FRect      rect;
+
+    host   = prv_host_with_game(&index);
+    editor = dtr_host_main(host);
+    game   = dtr_host_program(host, index);
+    rect   = dtr_host_set_view(host, index, (SDL_FRect){20.0f, 20.0f, 200.0f, 120.0f}, 0);
+
+    // The game hides its pointer, and the editor shows the beam
+    dtr_mouse_hide(game->mouse);
+    editor->mouse->cursor = DTR_CURSOR_TEXT;
+    prv_mouse(host, SDL_EVENT_MOUSE_MOTION, 2.0f, 2.0f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!host->cursor_hidden);
+    DTR_ASSERT(SDL_CursorVisible());
+    DTR_ASSERT_EQ_INT(host->cursor, DTR_CURSOR_TEXT);
+
+    prv_mouse(host, SDL_EVENT_MOUSE_MOTION, rect.x + 5.0f, rect.y + 5.0f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(host->cursor_hidden);
+    DTR_ASSERT(!SDL_CursorVisible());
+    DTR_ASSERT_EQ_INT(host->cursor, DTR_CURSOR_ARROW);
+
+    // A drag from the game keeps the game's pointer outside it
+    prv_mouse(host, SDL_EVENT_MOUSE_BUTTON_DOWN, rect.x + 5.0f, rect.y + 5.0f);
+    prv_mouse(host, SDL_EVENT_MOUSE_MOTION, 2.0f, 2.0f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(host->cursor_hidden);
+    prv_mouse(host, SDL_EVENT_MOUSE_BUTTON_UP, 2.0f, 2.0f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!host->cursor_hidden);
+    DTR_ASSERT_EQ_INT(host->cursor, DTR_CURSOR_TEXT);
+
+    // The game's view goes from under a pointer that rests, as when another tab is shown
+    prv_mouse(host, SDL_EVENT_MOUSE_MOTION, rect.x + 5.0f, rect.y + 5.0f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(host->cursor_hidden);
+    (void)dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 0.0f, 0.0f}, 0);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!host->cursor_hidden);
+
+    // ... and so does the game itself
+    (void)dtr_host_set_view(host, index, (SDL_FRect){20.0f, 20.0f, 200.0f, 120.0f}, 0);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(host->cursor_hidden);
+    dtr_host_remove_program(host, index);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!host->cursor_hidden);
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 static void test_host_routes_keys_touch_and_text(void)
 {
     dtr_host_t    *host;
@@ -1454,6 +1513,14 @@ static void test_host_game_window(void)
         host, prog->window, prog->renderer, SDL_EVENT_MOUSE_MOTION, rect.x + 80.0f, rect.y + 45.0f);
     DTR_ASSERT_NEAR(game->mouse->x, 80.0f, 0.5f);
     DTR_ASSERT_NEAR(game->mouse->y, 45.0f, 0.5f);
+    // ...and so is what it looks like
+    dtr_mouse_hide(game->mouse);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(host->cursor_hidden);
+    prv_mouse(host, SDL_EVENT_MOUSE_MOTION, 30.0f, 20.0f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!host->cursor_hidden);
+    dtr_mouse_show(game->mouse);
     // ...even at a point its window's view covers (fit: from 0, 0 there)
     DTR_ASSERT_NEAR(dtr_host_set_view(host, index, prog->view.docked, 0).x, 0.0f, 0.001f);
     prv_mouse(host, SDL_EVENT_MOUSE_MOTION, 30.0f, 20.0f);
@@ -2719,6 +2786,7 @@ int main(void)
     DTR_RUN_TEST(test_host_expanding_game_in_a_panel);
     DTR_RUN_TEST(test_host_adds_and_removes_programs);
     DTR_RUN_TEST(test_host_view_draws_and_maps_mouse);
+    DTR_RUN_TEST(test_host_pointer_of_each_program);
     DTR_RUN_TEST(test_host_routes_keys_touch_and_text);
     DTR_RUN_TEST(test_host_game_window_calls_and_lifecycle);
     DTR_RUN_TEST(test_host_vsync);
