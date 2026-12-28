@@ -58,6 +58,8 @@ open one. Update everyone who works on the project with
 - dithr has a website, [dithrkit.com](https://dithrkit.com/), with an arcade to play the example games
   in. The games' own pages moved to `dithrkit.com/dithr/`, and their old addresses lead there. A game saved
   at `dithrkit.github.io` starts anew, as a browser keeps saves by the address.
+- The "Made with Dithr" link under a game on the web leads to dithrkit.com instead of the code on GitHub. On
+  the example games' pages, "All carts" leads to the arcade.
 - **Lamplighter is redrawn.** Its tiles are 16×16 where they were 8×8, on a screen of 480×270, so the view
   shows less of the cavern at a time. A lamp's light now falls off in clear steps, each in colors of
   its own, and lights the rock, the water and whoever stands in it. The cavern, the lamplighter, the moths
