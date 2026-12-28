@@ -22,6 +22,7 @@ import {
 } from './sprites';
 import { done, textOf } from './things';
 import { solidAt } from './world';
+import { text } from './lang';
 
 type State = 'prowl' | 'howl' | 'charge' | 'spent' | 'stagger';
 
@@ -261,8 +262,7 @@ function charge(dt: number): void {
         const y = wolf.y + wolf.wayY * step;
         if (blockedAt(x, y)) {
             // Into the den's bell, and it rings as well for him as for a hammer
-            if (atBell(x, y) && ringDen())
-                showHint('He runs into the bell, and reels. Strike!', 2.5);
+            if (atBell(x, y) && ringDen()) showHint(text.wolfHitsBell, 2.5);
             else setState('spent');
             return;
         }
@@ -299,7 +299,7 @@ export function strikeWolf(x: number, y: number): Blow {
     const dy = Math.abs(y - (wolf.y + WOLF_H / 2));
     if (dx > STRIKE_X || dy > STRIKE_Y) return 'nothing';
     if (wolf.state !== 'stagger') {
-        showHint('Too fast to strike. Ring the bell as he charges', 2.5);
+        showHint(text.wolfTooFast, 2.5);
         return 'turned';
     }
 

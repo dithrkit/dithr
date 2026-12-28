@@ -572,7 +572,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "Cut in the stone by the stairwell: WHAT THE WAKING CLIMB THE DEAD CANNOT, AND WHAT THE DEAD CLIMB THE WAKING CANNOT. RING, AND CLIMB."
+                        "text": "carving"
                     }
                 },
                 {
@@ -619,7 +619,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "A bell rope, cut off high up. Whoever rang these last did not mean them to be rung again."
+                        "text": "rope"
                     }
                 },
                 {
@@ -729,7 +729,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "Tally marks, hundreds of them, and under them: SHE SINGS AT EVERY HOUR NOW."
+                        "text": "scratches"
                     }
                 },
                 {
@@ -1037,7 +1037,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "A hook for the belfry key. The ringers hung it where a sleepwalker could not reach it."
+                        "text": "hook"
                     }
                 },
                 {
@@ -1097,7 +1097,7 @@
                     "h": 36,
                     "gid": 0,
                     "props": {
-                        "text": "THE GRAVEBELL. It tolled each of the village into the ground, and tolled the dawn after. It has not spoken since the night began, and no hammer will make it: it is waiting for three graves."
+                        "text": "gravebell"
                     }
                 },
                 {
@@ -1110,7 +1110,7 @@
                     "gid": 0,
                     "props": {
                         "flag": 50,
-                        "text": "A ringer's candle, still burning in its niche. Its flame is yours to keep."
+                        "text": "ringersFlame"
                     }
                 },
                 {
@@ -1135,7 +1135,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "The ringers' ladder, down the outside of the tower to its door."
+                        "text": "hatch"
                     }
                 },
                 {

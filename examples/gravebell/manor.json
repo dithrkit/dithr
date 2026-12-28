@@ -236,7 +236,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "EDRIC, LORD MOURNE. The painter gave him no shadow, and was right."
+                        "text": "portraitMourne"
                     }
                 },
                 {
@@ -248,7 +248,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "A lady of the house. Her face has been cut out of the canvas."
+                        "text": "portraitLady"
                     }
                 },
                 {
@@ -272,7 +272,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "A cup, dark to the brim. It is not wine."
+                        "text": "cup"
                     }
                 },
                 {
@@ -334,7 +334,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "Chalked on a crate by the cellar stair: THE LAMPS BELOW WENT OUT THE NIGHT THE MASTER CAME HOME. WHAT IS DOWN THERE HATES A FLAME."
+                        "text": "cellarNote"
                     }
                 },
                 {
@@ -358,7 +358,7 @@
                     "props": {
                         "flag": 37,
                         "gives": "lantern",
-                        "text": "A grave lantern, such as is left burning on a new grave. It lights itself in your hand. What lives in the dark will not come near it, and it will light a sconce or burn a web. Z uses it on what you face."
+                        "text": "lanternChest"
                     }
                 },
                 {
@@ -429,7 +429,7 @@
                     "gid": 0,
                     "props": {
                         "flag": 54,
-                        "text": "The keeper! Thin and cold, but alive. \"I came for the three of them, and he came for me. Go on and finish it. I will go home and keep the fire.\" He gives you his own candle: one candle more."
+                        "text": "keeperFound"
                     }
                 },
                 {
@@ -441,7 +441,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "A stain on the flags, long dry. Something was dragged this way, to the cracked wall."
+                        "text": "stain"
                     }
                 },
                 {
@@ -629,7 +629,7 @@
                     "h": 36,
                     "gid": 0,
                     "props": {
-                        "text": "ALARIC MOURNE. HE BUILT THE HOUSE ON THE WATER SO THAT NOTHING COULD CROSS TO IT."
+                        "text": "coffinAlaric"
                     }
                 },
                 {
@@ -641,7 +641,7 @@
                     "h": 36,
                     "gid": 0,
                     "props": {
-                        "text": "MAUD MOURNE. SHE ASKED TO BE BURIED IN THE VILLAGE, AND WAS NOT."
+                        "text": "coffinMaud"
                     }
                 },
                 {
@@ -653,7 +653,7 @@
                     "h": 36,
                     "gid": 0,
                     "props": {
-                        "text": "This one is empty. The plate reads EDRIC, and the lid lies on the floor."
+                        "text": "coffinEmpty"
                     }
                 },
                 {
@@ -738,7 +738,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "A hunt on the barrow field. One rider looks out of the picture, at you."
+                        "text": "portraitHunt"
                     }
                 },
                 {
@@ -750,7 +750,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "The village from the hill, before the tower had a bell."
+                        "text": "portraitVillage"
                     }
                 },
                 {
@@ -945,7 +945,7 @@
                     "h": 24,
                     "gid": 0,
                     "props": {
-                        "text": "Lord Mourne's daybook, open at the last page: I CANNOT ABIDE A LIT ROOM. THE SCONCES IN MY HALL SHALL STAND COLD, ALL FOUR, AND WOE TO THE HAND THAT LIGHTS THEM."
+                        "text": "daybook"
                     }
                 },
                 {
@@ -958,7 +958,7 @@
                     "gid": 0,
                     "props": {
                         "flag": 38,
-                        "text": "A reading candle that has not burned down in all these years. Its flame is yours to keep."
+                        "text": "readingFlame"
                     }
                 },
                 {
@@ -1072,7 +1072,7 @@
                     "h": 36,
                     "gid": 0,
                     "props": {
-                        "text": "His coffin. It is lined with earth, and the earth is from your own graveyard."
+                        "text": "coffinMourne"
                     }
                 },
                 {
@@ -1084,7 +1084,7 @@
                     "h": 12,
                     "gid": 0,
                     "props": {
-                        "text": "Another cup. This one is empty, and has been licked clean."
+                        "text": "emptyCup"
                     }
                 }
             ]

@@ -55,6 +55,7 @@ import {
     TILE,
 } from './sprites';
 import { onEachMap, spriteAt, world } from './world';
+import { text } from './lang';
 
 /** The types of thing that Z does something with when the apprentice faces one. */
 const USED_WITH_Z = ['read', 'talk', 'bell', 'door', 'switch', 'chest', 'sconce', 'web', 'keeper'];
@@ -68,25 +69,6 @@ const NEAR = 3;
 const MARK_NEAR = 21;
 /** What is marked when near: not doors, which show for themselves, nor webs and bars. */
 const MARKED = ['read', 'switch', 'chest', 'bell', 'sconce', 'keeper'];
-
-/**
- * What the common gravestones say. They are tiles of the props layer, not objects: which
- * of these a stone has comes from where it stands, so it says the same each time.
- */
-const EPITAPHS = [
-    'MARGERY PELL. SHE KEPT BEES.',
-    'JOSIAH CRANE. GONE TO HIS REST, AND GLAD OF IT.',
-    'ANNE, WIFE OF THE MILLER. THE WHEEL TURNS WITHOUT HER.',
-    'THOMAS REDD, AGED NINE. THE MERE TOOK HIM.',
-    'WIDOW HARKNESS. SHE OUTLIVED THREE HUSBANDS AND ONE CURSE.',
-    'The name is worn away. Moss has the rest.',
-    'EZRA BLOUNT, GRAVEKEEPER. HE DUG THIS ONE HIMSELF.',
-    'SLEEP, AND DO NOT RISE.',
-    'ABEL TURNER. HE RANG THE BELL THROUGH THE GREAT FROST.',
-    'A SOLDIER OF NO COUNTRY WE KNOW.',
-    'MERCY DUNN. SHE WAS KIND TO THE DEAD.',
-    'OLD NAN. SHE SAID IT WOULD COME TO THIS.',
-];
 
 /** How near a thing to keep must be to be taken, in pixels. */
 const TAKE_NEAR = 10;
@@ -220,14 +202,17 @@ export function besideToUse(): DithrMapObject | null {
     return best;
 }
 
-/** What the gravestone the apprentice faces says, or '' when they face none. */
+/**
+ * What the gravestone the apprentice faces says, or '' when they face none. The common ones are tiles
+ * of the props layer, not objects: what one says comes from where it stands, so it stays the same.
+ */
 export function epitaphFaced(): string {
     const at = reaches();
     const cx = math.flr(at.x / TILE);
     const cy = math.flr(at.y / TILE);
     const sprite = spriteAt(cx, cy, world.props);
     if (sprite < S_STONE_FIRST || sprite > S_STONE_LAST) return '';
-    return EPITAPHS[(cx * 31 + cy * 17) % EPITAPHS.length];
+    return text.epitaphs[(cx * 31 + cy * 17) % text.epitaphs.length];
 }
 
 /** The door the apprentice goes through this frame: one stood on, or one walked against. */

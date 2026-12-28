@@ -2,6 +2,7 @@
 // pause box, says it in words, and the villagers speak of the same place from behind their
 // shutters. Nothing of this is kept: it is worked out from what is in hand and what is done.
 
+import { text } from './lang';
 import { player } from './player';
 import { flagSet, graveFilled } from './things';
 
@@ -16,13 +17,6 @@ const GOALS: Goal[] = ['barrow', 'manor', 'tower'];
 
 /** One of the three graves: open, open with its grave good in hand, or filled. */
 export type Grave = 'open' | 'held' | 'filled';
-
-/** What to do with each grave good once it is in hand. */
-const TO_BURY = [
-    'You have the fang. It goes back to Aldous Fenn, in the grave on the left of the three. They are in the lower graveyard, just north of the hut.',
-    'You have the signet ring. It goes back to Lord Mourne, in the middle grave of the three. They are in the lower graveyard, just north of the hut.',
-    'You have the silver comb. It goes back to Isolde Vane, in the grave on the right of the three. They are in the lower graveyard, just north of the hut.',
-];
 
 /** The state of each grave, in order. `goods` has a bit for each grave good that was won. */
 export function gravesNow(goods: number): Grave[] {
@@ -39,24 +33,19 @@ export function goalNow(): Goal | null {
 
 /** The ledger's last line: what is to be done next, and where. */
 export function nextStep(goods: number): string {
-    if (!player.hasSpade) return 'Your spade stands by the door of the hut. Take it before you go.';
+    const { next } = text;
+    if (!player.hasSpade) return next.spade;
     const held = gravesNow(goods).indexOf('held');
-    if (held >= 0) return TO_BURY[held];
+    if (held >= 0) return next.bury[held];
 
     switch (goalNow()) {
         case 'barrow':
-            return player.hasHammer
-                ? 'The Werewolf dens in the Barrow, at the west end of the village road, behind a great lock. The great key to it lies among the old kings.'
-                : "The keeper's bell hammer lies with the old kings, in the Barrow. From the bell in the square, follow the road west to its end.";
+            return player.hasHammer ? next.werewolf : next.hammer;
         case 'manor':
-            return player.hasLantern
-                ? 'Lord Mourne waits in the hall of his manor, behind a great lock. He cannot abide a lit room, and you carry a flame.'
-                : 'Lord Mourne is home in his manor, out on the mere to the east. The stones across stand dry only in the dead hour: ring the bell in the square to turn it.';
+            return player.hasLantern ? next.mourne : next.mere;
         case 'tower':
-            return flagSet(TOWER_BRIAR)
-                ? 'The Banshee sings at the top of the bell tower. Some of its stairs stand in the waking hour, and some in the dead hour. Its bells turn the one to the other.'
-                : 'The Banshee sings in the bell tower, on the hill north of the square. Black briar has closed its door, and your lantern burns briar.';
+            return flagSet(TOWER_BRIAR) ? next.banshee : next.briar;
         default:
-            return 'All three graves are filled.';
+            return next.done;
     }
 }

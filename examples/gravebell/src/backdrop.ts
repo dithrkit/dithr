@@ -17,6 +17,7 @@ import {
 } from './sprites';
 import { done } from './things';
 import { enterMap, hourLayer, world } from './world';
+import { print } from './letters';
 
 const SCREEN_W = 480;
 
@@ -276,5 +277,5 @@ export function printCentred(
     mid = SCREEN_W / 2,
 ): void {
     const w = gfx.textWidth(text) * scale;
-    gfx.print(text, math.flr(mid - w / 2), y, colour, scale);
+    print(text, math.flr(mid - w / 2), y, colour, scale);
 }

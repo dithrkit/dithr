@@ -15,6 +15,7 @@ import { roomRect } from './room';
 import { COL_RED, HALF, TALL_H, TALL_W, S_BAT, S_MOURNE, S_MOURNE_RAISE, TILE } from './sprites';
 import { done, isLit, sconcesHere, snuffSconce, textOf } from './things';
 import { solidAt } from './world';
+import { text } from './lang';
 
 type State = 'swarm' | 'form' | 'lunge' | 'walk' | 'raise' | 'rest' | 'burst';
 
@@ -263,7 +264,7 @@ export function updateVampire(dt: number): void {
                     snuffSconce(mourne.snuffs);
                     play('snuff');
                     puffAt(mourne.snuffs.x, mourne.snuffs.y - HALF);
-                    showHint('A sconce goes out, and he is bats and dark again', 3);
+                    showHint(text.sconceOut, 3);
                 }
                 mourne.snuffs = null;
                 roam();
@@ -360,7 +361,7 @@ export function strikeVampire(x: number, y: number): Blow {
     const at = middle();
     if (Math.abs(x - at.x) > STRIKE_X || Math.abs(y - at.y) > STRIKE_Y) return 'nothing';
     if (!stands()) {
-        showHint('The spade meets only bats and dark. Light the sconces', 3);
+        showHint(text.onlyBats, 3);
         return 'turned';
     }
 

@@ -10,6 +10,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
+const { transformSync } = require("esbuild");
 const { ESLint } = require("eslint");
 const config = require("../configs/eslint.config.js");
 const { buildSync } = require("../lib/build-helper.js");
@@ -121,6 +122,31 @@ test("the guide's game speaks the player's language, and keeps the one chosen", 
     assert.equal(play("L")[2], "1 pièce");
     assert.equal(start(bundle, ["en-US"], saved)()[0], "La cloche perdue");
     assert.equal(play("L")[0], "The Lost Bell");
+});
+
+test("Gravebell has every text that its maps name, and no other", () => {
+    const dir = path.join(EXAMPLES, "gravebell");
+    const code = fs.readFileSync(path.join(dir, "src", "text", "en.ts"), "utf8");
+    const world = { module: { exports: {} } };
+    vm.runInNewContext(transformSync(code, { loader: "ts", format: "cjs" }).code, world);
+    const { en } = world.module.exports;
+
+    const onMaps = { things: new Set(), plates: new Set(), villagers: new Set() };
+    const kinds = { name: "plates", talk: "villagers" };
+    const { maps } = JSON.parse(fs.readFileSync(path.join(dir, "cart.json"), "utf8"));
+    for (const file of maps) {
+        const { layers } = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+        for (const { type, props = {} } of layers.flatMap((layer) => layer.objects ?? [])) {
+            // The briar's "tower" is not a text: it is how the game finds it
+            if (type === "web") continue;
+            for (const name of [props.text, props.shut]) {
+                if (name) onMaps[kinds[type] ?? "things"].add(name);
+            }
+        }
+    }
+    for (const [kind, names] of Object.entries(onMaps)) {
+        assert.deepEqual([...names].sort(), Object.keys(en[kind]).sort(), kind);
+    }
 });
 
 test("the fonts of the examples have every letter of their texts", () => {

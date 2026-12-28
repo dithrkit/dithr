@@ -9,6 +9,7 @@ import * as uikit from '@dithrkit/sdk/uikit';
 import { onTouch } from './controls';
 import type { Grave } from './guide';
 import { GOODS, wrap } from './hud';
+import { stepLang, text } from './lang';
 import { player } from './player';
 import { hasSave } from './save';
 import {
@@ -58,35 +59,6 @@ const RISEN_LINE = 15;
 export type TitleChoice = 'continue' | 'new';
 /** What was chosen in the pause box. */
 export type PauseChoice = 'resume' | 'quit';
-
-/** What the bell hammer does, which is not told of until it is found. */
-const RING = 'Ring the bell';
-/** What each control does, with its keys and its button on a pad. */
-const KEYS = [
-    ['Walk', 'Arrows, WASD', 'D-pad'],
-    ['Swing, use', 'Z, Space', 'A'],
-    [RING, 'X', 'B'],
-    ['Pause', 'P', 'Start'],
-    ['Music', 'M', ''],
-];
-const TOUCH = [
-    ['Walk', 'Drag on the left'],
-    ['Swing, use', 'Z at the right'],
-    [RING, 'X at the right'],
-    ['Pause', 'The bars at the top'],
-];
-
-/** The three that rose, as the ledger has them, and what it says of each grave. */
-const RISEN = [
-    'The Werewolf, in the Barrow',
-    'Lord Mourne, in his manor',
-    'The Banshee, in the tower',
-];
-const GRAVES: Record<Grave, string> = {
-    open: 'still abroad',
-    held: 'ready to bury',
-    filled: 'at rest',
-};
 
 /** Whether the controls are tall, for a finger. */
 let tall = false;
@@ -146,14 +118,16 @@ export function drawTitleMenu(): TitleChoice | null {
         return rect;
     };
 
-    if (hasSave() && uikit.button('continue', place(), 'CONTINUE').pressed) choice = 'continue';
-    if (uikit.button('new', place(), 'NEW GAME').pressed) choice = 'new';
-    if (uikit.button('options', place(), 'OPTIONS').pressed) options = true;
+    if (hasSave() && uikit.button('continue', place(), text.continue).pressed) choice = 'continue';
+    if (uikit.button('new', place(), text.newGame).pressed) choice = 'new';
+    if (uikit.button('options', place(), text.options).pressed) options = true;
     if (options) {
-        const box = uikit.popup('opts', 'OPTIONS', BOX_W, boxH(3), (body) => {
+        const box = uikit.popup('opts', text.options, BOX_W, boxH(4), (body) => {
             const row = rows(body);
             settings(row);
-            if (uikit.button('done', row(), 'DONE').pressed) options = false;
+            // Each language says its own name, for whoever can't read the others
+            if (uikit.button('lang', row(), text.language).pressed) stepLang(1);
+            if (uikit.button('done', row(), text.done).pressed) options = false;
         });
         if (box.closed) options = false;
     }
@@ -170,32 +144,31 @@ export function drawPauseMenu(): PauseChoice | null {
     // main.ts dims the room and leaves the status strip as it is
     const shade = false;
     if (showsKeys) {
-        const { closed } = uikit.popup('keys', 'CONTROLS', 210, 116, drawKeys, { shade });
+        const { closed } = uikit.popup('keys', text.controls, 210, 116, drawKeys, { shade });
         if (closed) closeKeys();
     } else if (showsLedger) {
         const high = ledgerH();
-        const title = "THE KEEPER'S LEDGER";
-        if (uikit.popup('book', title, LEDGER_W, high, drawLedger, { shade }).closed) closeLedger();
+        if (uikit.popup('book', text.keepersLedger, LEDGER_W, high, drawLedger, { shade }).closed)
+            closeLedger();
     } else {
         const draw = (body: DithrRect): void => {
             const row = rows(body);
-            if (uikit.button('resume', row(), 'RESUME').pressed) choice = 'resume';
-            if (uikit.button('ledger', row(), 'LEDGER').pressed) showsLedger = true;
+            if (uikit.button('resume', row(), text.resume).pressed) choice = 'resume';
+            if (uikit.button('ledger', row(), text.ledger).pressed) showsLedger = true;
             settings(row);
-            if (uikit.button('controls', row(), 'CONTROLS').pressed) showsKeys = true;
-            if (uikit.button('quit', row(), 'QUIT TO TITLE').pressed) quitting = true;
+            if (uikit.button('controls', row(), text.controls).pressed) showsKeys = true;
+            if (uikit.button('quit', row(), text.quitToTitle).pressed) quitting = true;
             if (tall) return;
-            uikit.label(row(), 'Z choose   X back', { kind: 'dim', align: 'center' });
+            uikit.label(row(), text.menuKeys, { kind: 'dim', align: 'center' });
         };
         const high = boxH(tall ? 6 : 7);
-        if (uikit.popup('pause', 'PAUSED', BOX_W, high, draw, { shade }).closed) choice = 'resume';
+        if (uikit.popup('pause', text.paused, BOX_W, high, draw, { shade }).closed)
+            choice = 'resume';
     }
     if (quitting) {
-        const kept = hasSave()
-            ? 'CONTINUE takes you back to where the night was last kept.'
-            : 'This night has only begun, and is not kept.';
-        const answers: uikit.Answer[] = ['STAY', { label: 'QUIT', kind: 'danger' }];
-        const answer = uikit.ask('leave', `Quit to the title? ${kept}`, answers, { shade });
+        const question = hasSave() ? text.quitKept : text.quitLost;
+        const answers: uikit.Answer[] = [text.stay, { label: text.quit, kind: 'danger' }];
+        const answer = uikit.ask('leave', question, answers, { shade });
         if (answer !== null) quitting = false;
         if (answer === 1) choice = 'quit';
     }
@@ -238,7 +211,7 @@ function rows(body: DithrRect): () => DithrRect {
 /** The settings, a row each: how loud the sounds are, and the music. */
 function settings(row: () => DithrRect): void {
     const pips = { min: 0, max: VOLUME_MOST, look: 'pips' as const };
-    const forSound = uikit.formRow(row(), 'SOUND', LABEL_W);
+    const forSound = uikit.formRow(row(), text.sound, LABEL_W);
     const sound = uikit.slider('sound', forSound, soundVolume(), pips);
     if (sound.changed) {
         setSoundVolume(sound.value);
@@ -246,15 +219,30 @@ function settings(row: () => DithrRect): void {
     }
 
     // The music plays on behind the menu, so it is heard to change
-    const forMusic = uikit.formRow(row(), 'MUSIC', LABEL_W);
+    const forMusic = uikit.formRow(row(), text.music, LABEL_W);
     const music = uikit.slider('music', forMusic, musicVolume(), pips);
     if (music.changed) setMusicVolume(music.value);
 }
 
 /** The page of the controls: what each does, with its keys or where a finger goes. */
 function drawKeys(body: DithrRect): void {
-    const all = onTouch() ? TOUCH : KEYS;
-    const lines = all.filter(([what]) => what !== RING || player.hasHammer);
+    const { does, keys: named, fingers } = text;
+    // What the bell hammer does is not told of until it is found
+    const ring = player.hasHammer;
+    const lines = onTouch()
+        ? [
+              [does.walk, fingers.walk],
+              [does.swing, fingers.swing],
+              ...(ring ? [[does.ring, fingers.ring]] : []),
+              [does.pause, fingers.pause],
+          ]
+        : [
+              [does.walk, named.walk, text.pad],
+              [does.swing, named.swing, 'A'],
+              ...(ring ? [[does.ring, 'X', 'B']] : []),
+              [does.pause, 'P', 'Start'],
+              ...(named.music ? [[does.music, named.music]] : []),
+          ];
     lines.forEach(([what, keys, button = ''], at) => {
         const y = body.y + 2 + at * uikit.size.line;
         uikit.print(what, body.x, y, COL_GREY_BLUE);
@@ -262,7 +250,8 @@ function drawKeys(body: DithrRect): void {
         uikit.print(button, body.x + PAD_X, y, COL_PALE);
     });
     const foot = body.y + body.h - uikit.size.ctrl;
-    if (uikit.button('back', { ...body, y: foot, h: uikit.size.ctrl }, 'BACK').pressed) closeKeys();
+    if (uikit.button('back', { ...body, y: foot, h: uikit.size.ctrl }, text.back).pressed)
+        closeKeys();
 }
 
 /** Go back from the controls to the pause box, to the button that opened them. */
@@ -274,27 +263,27 @@ function closeKeys(): void {
 /** How tall the ledger is: its last entry may take a line or five. */
 function ledgerH(): number {
     const { ctrl, inner } = uikit.size;
-    const lines = RISEN.length * RISEN_LINE + 8 + nextLines.length * ENTRY_LINE;
+    const lines = text.risen.length * RISEN_LINE + 8 + nextLines.length * ENTRY_LINE;
     return uikit.titleH() + 5 + lines + 6 + ctrl + inner;
 }
 
 /** The keeper's ledger: the three that rose and how their graves are, and what is to be done next. */
 function drawLedger(body: DithrRect): void {
-    RISEN.forEach((risen, i) => {
+    text.risen.forEach((risen, i) => {
         const y = body.y + 4 + i * RISEN_LINE;
         const rests = graves[i] === 'filled';
         gfx.spr(GOODS[i], body.x, y - 3);
         uikit.print(risen, body.x + TOOK_X, y, rests ? COL_GREY_BLUE : COL_PALE);
         const colour = graves[i] === 'held' ? COL_AMBER : COL_GREY_BLUE;
-        uikit.print(GRAVES[graves[i]], body.x + GRAVE_X, y, colour);
+        uikit.print(text.graves[graves[i]], body.x + GRAVE_X, y, colour);
     });
-    const rule = body.y + 4 + RISEN.length * RISEN_LINE;
+    const rule = body.y + 4 + text.risen.length * RISEN_LINE;
     gfx.line(body.x, rule, body.x + body.w - 1, rule, COL_SLATE);
     nextLines.forEach((line, i) => {
         uikit.print(line, body.x, rule + 8 + i * ENTRY_LINE, COL_PALE);
     });
     const foot = body.y + body.h - uikit.size.ctrl;
-    if (uikit.button('back', { ...body, y: foot, h: uikit.size.ctrl }, 'BACK').pressed) {
+    if (uikit.button('back', { ...body, y: foot, h: uikit.size.ctrl }, text.back).pressed) {
         closeLedger();
     }
 }

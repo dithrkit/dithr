@@ -93,6 +93,8 @@ import {
     updateGlow,
 } from './graves';
 import { CREATURES, goalNow, gravesNow, nextStep, TOWER_BRIAR } from './guide';
+import { plateSays, startLang, swingKey, swingSign, text, thingSays, villagerSays } from './lang';
+import { initLetters, print } from './letters';
 import { drawLogo } from './logo';
 import { drawIntro, startIntro, updateIntro } from './intro';
 import { drawDarkness, Light, setLights } from './light';
@@ -233,27 +235,6 @@ const TOOL_HAMMER = 16;
 const TOOL_LANTERN = 32;
 /** The maps that are dungeons: they have a tune of their own. */
 const DUNGEONS = ['barrow', 'manor', 'tower'];
-/** What each creature leaves, in the order of their graves. */
-const GRAVE_GOODS = ['fang', 'signet ring', 'silver comb'];
-/** What stirs once a grave is filled, by where the night leads next. */
-const STIRS = {
-    barrow: 'Out on the barrow field, to the west, something howls.',
-    manor: "Across the mere, the manor's windows light. In the square, the hour bell hums, and no hand has touched it.",
-    tower: 'Up on the hill, in the bell tower, the singing grows louder.',
-};
-/** What is read when each falls. */
-const FALLS = [
-    'The Werewolf falls, and is a man in a torn coat, and then is not there at all. ' +
-        'His fang lies in the dust. You take it up: it wants its grave. ' +
-        'Out in the village, the night deepens.',
-    'Lord Mourne falls, and is dust in a fine coat, and then the coat is empty. ' +
-        'His signet ring rolls across the boards. You take it up: it wants its grave. ' +
-        'Out in the village, the night deepens.',
-    'The song breaks, and the Banshee is a girl in a grey gown, and then only the gown. ' +
-        'Her silver comb rings on the boards. You take it up: it wants its grave. ' +
-        'Out in the village, the night is at its deepest.',
-];
-
 /** How far the apprentice sees in a dark room, with the grave lantern and without, in pixels. */
 const SIGHT = 36;
 const LANTERN_REACH = 69;
@@ -359,6 +340,8 @@ export function _init(): void {
     readMaps();
     countFlags();
     initSound();
+    startLang();
+    initLetters();
     initMenus();
     const spade = map.object('spade');
     if (spade) spadeHome = { x: spade.x, y: spade.y };
@@ -392,7 +375,7 @@ function newGame(): void {
     runTime = 0;
     clockRuns = false;
     beginPlay();
-    showHint(onTouch() ? 'Drag on the left to walk' : 'Arrows or WASD to walk', 4);
+    showHint(onTouch() ? text.walkHintTouch : text.walkHint, 4);
 }
 
 /** Take up the game that was kept, or begin a new one if it cannot be read. */
@@ -595,7 +578,7 @@ function updateEnd(dt: number): void {
         tolls += 1;
         toll = TOLL_TIME;
         play('gravebell');
-        showHint('The Gravebell tolls', 1.1);
+        showHint(text.gravebellTolls, 1.1);
     }
     if (modeTime > TOLLING + 1.5 && startPressed()) {
         play('next');
@@ -713,9 +696,9 @@ function pressZ(): void {
         const blow = strikeEnemies(at.x, at.y);
         if (blow === 'turned' || blow === 'rang') {
             throwBits(at.x, at.y, 5, [COL_WHITE, COL_PALE, COL_LIGHT_SLATE]);
-            if (blow === 'turned') showHint('The lid turns the blow. Get round it', 2);
-            else if (player.hasHammer) showHint('The bell turns the blow. X: ring it', 2);
-            else showHint('The bell turns the blow', 2);
+            if (blow === 'turned') showHint(text.lidTurns, 2);
+            else if (player.hasHammer) showHint(text.bellTurnsRing, 2);
+            else showHint(text.bellTurns, 2);
         }
         const felt = strikeBoss(at.x, at.y);
         // One sound for the swing: what it struck, or the air
@@ -726,11 +709,15 @@ function pressZ(): void {
     }
     switch (thing.type) {
         case 'read':
-            say(textOf(thing, 'text'));
+            say(thingSays(textOf(thing, 'text')));
             play('read');
             break;
         case 'talk':
-            say(world.hour === 'dead' ? textOf(thing, 'dead') : `"${lineOf(thing)}"`);
+            say(
+                world.hour === 'dead'
+                    ? text.noAnswer
+                    : villagerSays(textOf(thing, 'text'), goalNow()),
+            );
             play('read');
             break;
         case 'bell':
@@ -739,10 +726,8 @@ function pressZ(): void {
                 break;
             }
             if (textOf(thing, 'rings') === '') {
-                say(
-                    'The hour bell. It wants a hammer, and a spade is no hammer. The keeper left his with the old kings.',
-                );
-            } else say('A bell, green with age. It wants a hammer.');
+                say(text.hourBell);
+            } else say(text.oldBell);
             play('read');
             break;
         case 'switch':
@@ -750,7 +735,7 @@ function pressZ(): void {
             finish(thing);
             play('lever');
             throwBits(thing.x + HALF, thing.y + HALF, 5, [COL_WHITE, COL_PALE, COL_LIGHT_SLATE]);
-            showHint('The lever goes over. Far off, iron grinds on stone', 4);
+            showHint(text.lever, 4);
             keepGame();
             break;
         case 'chest':
@@ -765,7 +750,7 @@ function pressZ(): void {
         case 'web':
             if (player.hasLantern) burn(thing);
             else {
-                showHint(`${barName(thing)}. A spade will not clear it`, 3);
+                showHint(barSays(thing, true), 3);
                 play('shut');
             }
             break;
@@ -778,14 +763,9 @@ function pressZ(): void {
     }
 }
 
-/** What someone behind a shutter says in the waking hour: it changes with where the night leads. */
-function lineOf(villager: DithrMapObject): string {
-    return textOf(villager, goalNow() ?? '') || textOf(villager, 'text');
-}
-
 /** Free the keeper from his cell, or, at home, have him light the candles again. */
 function meetKeeper(keeper: DithrMapObject): void {
-    say(textOf(keeper, 'text'));
+    say(thingSays(textOf(keeper, 'text')));
     if (!isHome(keeper)) {
         setFlagEverywhere(typeof keeper.props.flag === 'number' ? keeper.props.flag : -1);
         keepKeeperFound();
@@ -803,7 +783,7 @@ function openChest(chest: DithrMapObject): void {
     finish(chest);
     if (textOf(chest, 'gives') === 'hammer') player.hasHammer = true;
     if (textOf(chest, 'gives') === 'lantern') player.hasLantern = true;
-    say(textOf(chest, 'text') || 'It is empty.');
+    say(thingSays(textOf(chest, 'text')) || text.empty);
     play(textOf(chest, 'gives') !== '' ? 'tool' : 'empty');
     keepGame();
 }
@@ -811,7 +791,7 @@ function openChest(chest: DithrMapObject): void {
 /** Hold the grave lantern to a cold sconce. What is of the dark and near it burns away. */
 function holdTo(sconce: DithrMapObject): void {
     if (!player.hasLantern) {
-        say('A sconce, its candle cold. You have no flame to light it with.');
+        say(text.noFlame);
         play('read');
         return;
     }
@@ -822,20 +802,24 @@ function holdTo(sconce: DithrMapObject): void {
 
     const lit = sconcesHere().filter((other) => isLit(other)).length;
     const creature = roomThings().some((thing) => thing.type === 'boss' && !done(thing));
-    if (!creature) showHint('The sconce takes the flame, and the dark draws back', 3);
-    else if (lit < sconcesHere().length) showHint(`${lit} of ${sconcesHere().length} lit`, 2);
-    else showHint('No dark is left him. Strike!', 3);
+    if (!creature) showHint(text.sconceLit, 3);
+    else if (lit < sconcesHere().length) showHint(text.sconcesLit(lit, sconcesHere().length), 2);
+    else showHint(text.allLit, 3);
     // One that stays lit is kept
     if (done(sconce)) keepGame();
 }
 
-/** What a web or a briar is called. */
-function barName(bar: DithrMapObject): string {
-    const own = textOf(bar, 'text');
-    if (own !== '') return own;
-    return textOf(bar, 'of') === 'briar'
-        ? 'Black briar, thick with thorns'
-        : 'Cobwebs, thick as a shroud';
+/** What a web or a briar in the way says: what it is, and what would clear it. */
+function barSays(bar: DithrMapObject, struck: boolean): string {
+    const burns = player.hasLantern;
+    const key = swingKey();
+    if (textOf(bar, 'text') === 'tower') {
+        return burns ? text.towerBurnIt(key) : struck ? text.towerNoSpade : text.towerNoFlame;
+    }
+    if (textOf(bar, 'of') === 'briar') {
+        return burns ? text.briarBurnIt(key) : struck ? text.briarNoSpade : text.briarNoFlame;
+    }
+    return burns ? text.websBurnIt(key) : struck ? text.websNoSpade : text.websNoFlame;
 }
 
 /** Burn away what the grave lantern burns: cobwebs and black briar. */
@@ -843,7 +827,7 @@ function burn(bar: DithrMapObject): void {
     finish(bar);
     play('burn');
     throwBits(bar.x + bar.w / 2, bar.y + bar.h / 2, 14, FLAME_COLOURS);
-    showHint(textOf(bar, 'of') === 'briar' ? 'The briar burns to ash' : 'The cobwebs burn away', 3);
+    showHint(textOf(bar, 'of') === 'briar' ? text.briarBurns : text.websBurn, 3);
     keepGame();
 }
 
@@ -867,13 +851,13 @@ function peal(): void {
                 COL_LIGHT_SLATE,
                 COL_GREY_BLUE,
             ]);
-            showHint('The cracked stone comes down', 3);
+            showHint(text.crackFalls, 3);
             play('crack');
             keepGame();
         } else if (thing.type === 'bell') {
             const rings = textOf(thing, 'rings');
             if (rings === '') tollHour();
-            else if (rings === 'den' && ringDen()) showHint('He reels. Strike!', 2.5);
+            else if (rings === 'den' && ringDen()) showHint(text.wolfReels, 2.5);
             else if (rings === 'belfry' && ringBelfry()) drownWail();
             // A bell that catches nothing only rings
             else play('clang');
@@ -886,7 +870,7 @@ function tollHour(): void {
     turnHour();
     // What is about in the other hour is here now
     enterRoom();
-    showHint(world.hour === 'dead' ? 'The dead hour' : 'The waking hour', 4);
+    showHint(world.hour === 'dead' ? text.deadHour : text.wakingHour, 4);
     keepGame();
 }
 
@@ -901,12 +885,7 @@ function turnHour(): void {
 /** A bell of the belfry drowned the Banshee's wail: the hour turns, and with it what reaches her. */
 function drownWail(): void {
     turnHour();
-    showHint(
-        world.hour === 'waking'
-            ? 'Her song breaks. Flesh in the waking hour: strike!'
-            : 'Her song breaks. A spirit now. X: the hammer, beside her',
-        4,
-    );
+    showHint(world.hour === 'waking' ? text.songBreaksFlesh : text.songBreaksSpirit, 4);
 }
 
 /** What bars the way and is no thing of the map says what would help, once it is walked into a moment. */
@@ -923,16 +902,12 @@ function bump(dt: number): void {
 /** What the weeds or the drowned stones that the apprentice faces have to say, or '' for neither. */
 function bumpLine(): string {
     if (facesWeeds()) {
-        return player.hasSpade
-            ? 'Thick weeds. Z swings the spade'
-            : 'Thick weeds. A spade would cut them';
+        return player.hasSpade ? text.weedsCut(swingKey()) : text.weeds;
     }
     const at = reaches();
     const stone = spriteAt(math.flr(at.x / TILE), math.flr(at.y / TILE), hourLayer());
     if (stone !== S_DROWNED) return '';
-    return player.hasHammer
-        ? 'The stones lie too deep to walk, at this hour. The bell in the square turns it'
-        : 'The stones lie too deep to walk, at this hour';
+    return player.hasHammer ? text.drownedBell : text.drowned;
 }
 
 /** What bars the way opens to the key in hand, or says once what it wants. */
@@ -948,10 +923,7 @@ function leanOn(): void {
         finish(bar);
         play(bar.type === 'lock' ? 'unlock' : 'great lock');
         throwBits(bar.x + bar.w / 2, bar.y + bar.h / 2, 8, [COL_PALE, COL_LIGHT_SLATE]);
-        showHint(
-            bar.type === 'lock' ? 'The key turns, and the door falls open' : 'The great key turns',
-            3,
-        );
+        showHint(bar.type === 'lock' ? text.keyTurns : text.greatKeyTurns, 3);
         keepGame();
         return;
     }
@@ -960,26 +932,19 @@ function leanOn(): void {
     play('shut');
     switch (bar.type) {
         case 'lock':
-            showHint('Locked. It wants a key');
+            showHint(text.locked);
             break;
         case 'biglock':
-            showHint('A great lock, cold to the touch. It wants a great key', 4);
+            showHint(text.greatLock, 4);
             break;
         case 'gate':
-            showHint('Iron bars. Something must raise them');
+            showHint(text.bars);
             break;
         case 'web':
-            showHint(
-                `${barName(bar)}. ${player.hasLantern ? 'Z: burn it' : 'It wants burning'}`,
-                4,
-            );
+            showHint(barSays(bar, false), 4);
             break;
         default:
-            showHint(
-                player.hasHammer
-                    ? 'Cracked stone. X: ring it down'
-                    : 'The stone is cracked through',
-            );
+            showHint(player.hasHammer ? text.crackRing : text.crackLook);
             break;
     }
 }
@@ -994,7 +959,7 @@ function creatureFell(): void {
     world.stage += 1;
     quiet = true;
     play('boss fall');
-    say(FALLS[Math.max(which, 0)]);
+    say(text.falls[Math.max(which, 0)]);
     keepGame();
 }
 
@@ -1006,7 +971,7 @@ function goThrough(door: DithrMapObject): boolean {
     const to = textOf(door, 'map');
     if (to === '' || !map.list().includes(to)) {
         if (!pushing) {
-            say(textOf(door, 'shut') || 'It does not open.');
+            say(thingSays(textOf(door, 'shut')) || text.shut);
             play('shut');
         }
         pushing = true;
@@ -1058,13 +1023,11 @@ function wake(): void {
     showRoomAt(stands.x, stands.y);
     enterRoom();
     if (world.name === firstMap) {
-        say("You wake in the keeper's bed, cold to the bone. You do not remember the walk back.");
+        say(text.wakeInBed);
     } else if (rest) {
-        say(
-            'You wake on the boards of the bell loft, under the Gravebell. You do not remember the climb.',
-        );
+        say(text.wakeInLoft);
     } else {
-        say('You wake on the cold floor by the way out, with the night air on your face.');
+        say(text.wakeByDoor);
     }
     keepGame();
 }
@@ -1074,10 +1037,10 @@ function pickUp(): void {
     if (kept && kept.name === 'flame') {
         player.healthMax = healthMax();
         player.health = player.healthMax;
-        say(textOf(kept, 'text') || 'A flame to keep.');
+        say(thingSays(textOf(kept, 'text')) || text.flame);
         play('flame');
     } else if (kept) {
-        showHint(kept.name === 'key' ? 'A key' : 'A great key, heavy and cold', 3);
+        showHint(kept.name === 'key' ? text.aKey : text.aGreatKey, 3);
         play(kept.name === 'key' ? 'key' : 'great key');
     }
     if (kept) keepGame();
@@ -1088,7 +1051,7 @@ function pickUp(): void {
     spadeWaits = false;
     player.hasSpade = true;
     play('tool');
-    showHint('The spade. Z swings it', 4);
+    showHint(text.spadeTaken(swingKey()), 4);
 }
 
 /** What the spade does to what it met. Returns whether that was heard. */
@@ -1116,16 +1079,13 @@ function spadeLanded(struck: Struck, cx: number, cy: number): boolean {
 function dug(cx: number, cy: number): void {
     const name = nameUnder(cx, cy);
     if (!name) {
-        showHint('Nothing but earth');
+        showHint(text.onlyEarth);
         play('dig');
         return;
     }
     finish(name);
     play('name');
-    say(
-        `A plate in the earth: ${textOf(name, 'text')}. ` +
-            `That is ${namesFound()} of the ${namesToFind()} the village lost.`,
-    );
+    say(text.plate(plateSays(textOf(name, 'text')), namesFound(), namesToFind()));
     keepGame();
 }
 
@@ -1135,9 +1095,7 @@ function bury(cx: number, cy: number): void {
     const which = grave ? CREATURES.indexOf(textOf(grave, 'of')) : -1;
     if (!grave || which < 0 || (goods & (1 << which)) === 0) {
         const holds = gravesNow(goods).includes('held');
-        showHint(
-            holds ? 'What you hold is not from this grave' : 'An open grave. Nothing lies in it',
-        );
+        showHint(holds ? text.wrongGrave : text.openGrave);
         play('empty');
         return;
     }
@@ -1176,28 +1134,19 @@ function fillsIn(which: number): void {
         bestYet = keepBest(runTime);
         clearSave();
         ending = true;
-        buriedText =
-            `You lay the ${GRAVE_GOODS[which]} in the grave and fill it in. ` +
-            'Under the earth something sighs, and is still. The third grave is shut. ' +
-            'Up on the hill, a bell that no hand is ringing begins to toll.';
+        buriedText = [text.laid[which], text.sighs, text.lastShut].join(' ');
         return;
     }
     const lit = count <= BURIALS_THAT_LIGHT;
     player.healthMax = healthMax();
     player.health = player.healthMax;
-    const shut = count === 1 ? 'One grave of three is shut.' : `${count} graves of three are shut.`;
-    buriedText =
-        `You lay the ${GRAVE_GOODS[which]} in the grave and fill it in. ` +
-        `Under the earth something sighs, and is still. ${shut}` +
-        `${lit ? ' A candle more burns for you.' : ''}${stirs()}`;
-    keepGame();
-}
-
-/** What stirs where the night leads next, with a space before it, or '' when that creature has fallen. */
-function stirs(): string {
+    const said = [text.laid[which], text.sighs, text.gravesShut(count)];
+    if (lit) said.push(text.candleMore);
     const goal = goalNow();
-    if (!goal || gravesNow(goods).includes('held')) return '';
-    return ` ${STIRS[goal]}`;
+    // What stirs where the night leads next, unless that creature has fallen
+    if (goal && !gravesNow(goods).includes('held')) said.push(text.stirs[goal]);
+    buriedText = said.join(' ');
+    keepGame();
 }
 
 function throwBits(x: number, y: number, count: number, colours: number[]): void {
@@ -1336,8 +1285,8 @@ function drawBossHealth(): void {
 function drawZ(): void {
     const x = math.flr(player.x) + 3;
     const y = math.flr(player.y) - 22;
-    gfx.rectfill(x - 1, y - 1, x + gfx.textWidth('Z'), y + 7, COL_NIGHT);
-    gfx.print('Z', x, y, COL_WHITE);
+    gfx.rectfill(x - 1, y - 1, x + gfx.textWidth(swingSign()), y + 7, COL_NIGHT);
+    print(swingSign(), x, y, COL_WHITE);
 }
 
 /** A small mark that bobs over something near to use with Z, so that it is not walked past. */
@@ -1374,16 +1323,15 @@ function drawTitle(): void {
     gfx.fillp(0);
 
     drawLogo(SCREEN_W / 2, 8, modeTime);
-    printShadowed('The night will not end', 47, 1);
+    printShadowed(text.nightWillNotEnd, 47, 1);
     const best = readBest();
     if (best > 0) {
-        const found = readKeeperFound() ? ', keeper found' : '';
-        printCentred(`Best night ${formatTime(best)}${found}`, 256, COL_LIGHT_SLATE, 1);
+        const time = formatTime(best);
+        const line = readKeeperFound() ? text.bestNightKeeper(time) : text.bestNight(time);
+        printCentred(line, 256, COL_LIGHT_SLATE, 1);
     }
     if (!hasSave() && best <= 0) {
-        const how = onTouch()
-            ? 'Drag on the left to walk, Z to swing the spade'
-            : 'Arrows or WASD to walk, Z to swing, P to pause';
+        const how = onTouch() ? text.howToTouch : text.howTo;
         printCentred(how, 256, COL_LIGHT_SLATE, 1);
     }
     titleChoice = drawTitleMenu();
@@ -1398,17 +1346,17 @@ function drawEnd(): void {
     drawDawn(HORIZON + 2, Math.min(since * SUN_CLIMBS, SUN_UP));
     drawGraveyard(TITLE_FRAME, modeTime, { lamps: false, others: titleFigures() });
 
-    printShadowed('DAWN', 8, 4);
-    const best = bestYet ? 'A new best night' : `Best night ${formatTime(readBest())}`;
-    const keeper = keeperFreed() ? 'The keeper is home' : 'The keeper is still missing';
+    printShadowed(text.dawn, 8, 4);
+    const best = bestYet ? text.newBest : text.bestNight(formatTime(readBest()));
+    const keeper = keeperFreed() ? text.keeperHome : text.keeperMissing;
     gfx.rectfill(90, 222, SCREEN_W - 91, 267, COL_NIGHT);
     gfx.rect(90, 222, SCREEN_W - 91, 267, COL_SLATE);
-    printCentred('The Gravebell tolls, and the night is over', 226, COL_WHITE, 1);
-    printCentred(`Your time ${formatTime(runTime)}`, 238, COL_PALE, 1, 168);
+    printCentred(text.nightOver, 226, COL_WHITE, 1);
+    printCentred(text.yourTime(formatTime(runTime)), 238, COL_PALE, 1, 168);
     printCentred(best, 238, COL_PALE, 1, 312);
-    printCentred(`Lost names: ${namesFound()} of ${namesToFind()}`, 248, COL_PALE, 1, 168);
+    printCentred(text.lostNames(namesFound(), namesToFind()), 248, COL_PALE, 1, 168);
     printCentred(keeper, 248, COL_PALE, 1, 312);
     if (since > 1.5 && math.flr(modeTime * 2) % 2 === 0) {
-        printCentred(onTouch() ? 'Tap' : 'Press Z', 258, COL_WHITE, 1);
+        printCentred(onTouch() ? text.tap : text.pressKey, 258, COL_WHITE, 1);
     }
 }

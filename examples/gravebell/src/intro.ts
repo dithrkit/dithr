@@ -34,6 +34,8 @@ import {
     WOLF_ART_H,
     WOLF_ART_W,
 } from './sprites';
+import { text } from './lang';
+import { print } from './letters';
 
 const SCREEN_W = 480;
 
@@ -62,10 +64,9 @@ const LINE_FIRST = 0.2;
 const LINE_NEXT = 0.45;
 const FOOT_Y = 250;
 
-/** A page: a page with no picture has no title either, and its text stands alone. */
+/** A page, whose words are in src/text. One with no picture has no title, and its text stands alone. */
 interface Page {
-    title: string;
-    text: string;
+    name: keyof typeof text.pages;
     picture: (() => void) | null;
 }
 
@@ -74,8 +75,6 @@ const OUT_OF_GROUND = 3;
 
 /** A creature of a grave as its page shows it: a block of sprites, and what it took. */
 interface Risen {
-    name: string;
-    place: string;
     sprite: number;
     w: number;
     h: number;
@@ -84,24 +83,18 @@ interface Risen {
 
 const RISEN: Risen[] = [
     {
-        name: 'The Werewolf',
-        place: 'in the Barrow',
         sprite: S_WOLF_PROWL[0],
         w: WOLF_ART_W,
         h: WOLF_ART_H,
         took: S_FANG,
     },
     {
-        name: 'Lord Mourne',
-        place: 'in his manor',
         sprite: S_MOURNE[0],
         w: TALL_W,
         h: OUT_OF_GROUND,
         took: S_RING,
     },
     {
-        name: 'The Banshee',
-        place: 'in the bell tower',
         sprite: S_BANSHEE[0],
         w: TALL_W,
         h: OUT_OF_GROUND,
@@ -118,66 +111,17 @@ const REST = 3;
 
 /** From one key to the next on their page. */
 const KEYS_LINE = 16;
-/** The keys, and what each does. */
-const KEYS = [
-    ['Arrows', 'or WASD: walk'],
-    ['Z', 'swing the spade, read, talk, open'],
-    ['X', 'the bell hammer, once you find it'],
-    ['P', "pause, and read the keeper's ledger"],
-    ['M', 'music off or on'],
-];
-/** The same for a touch screen. */
-const TOUCH_KEYS = [
-    ['Drag', 'on the left of the screen: walk'],
-    ['Z', 'swing the spade, read, talk, open'],
-    ['X', 'the bell hammer, once you find it'],
-    ['Bars', "at the top: pause, and read the keeper's ledger"],
-];
 /** The corner of the screen that passes the pages over when it is tapped: its width and top. */
 const SKIP_W = 165;
 const SKIP_Y = 234;
 
 const PAGES: Page[] = [
-    {
-        title: 'MOURNWICK',
-        text:
-            'In the village of Mournwick, a great darkness has taken root. Endless horrors ' +
-            'terrorize the villagers, as something evil has been unearthed.',
-        picture: drawVillage,
-    },
-    {
-        title: 'THE NIGHT WILL NOT END',
-        text:
-            'Three graves in the lower graveyard stand open, and what rose from them ' +
-            'keeps the dawn away.',
-        picture: drawGraves,
-    },
-    {
-        title: 'WHAT ROSE',
-        text:
-            'These creatures have taken what was buried with them: a fang, a signet ring ' +
-            'and a silver comb. Each must be returned to have any hope of seeing the dawn again.',
-        picture: drawRisen,
-    },
-    {
-        title: 'WHAT YOU MUST DO',
-        text:
-            "You are the gravekeeper's apprentice, and the keeper is missing. Bring each " +
-            'creature down, take what it leaves and bury it in its own grave.',
-        picture: drawTask,
-    },
-    {
-        title: '',
-        text:
-            'Only you can end the perpetual darkness,\n' +
-            'and bring the village into the light once more.',
-        picture: null,
-    },
-    {
-        title: 'BEFORE YOU GO',
-        text: 'Your spade stands by the door of the hut. The clock starts when you step outside.',
-        picture: drawKeys,
-    },
+    { name: 'village', picture: drawVillage },
+    { name: 'graves', picture: drawGraves },
+    { name: 'rose', picture: drawRisen },
+    { name: 'task', picture: drawTask },
+    { name: 'only', picture: null },
+    { name: 'before', picture: drawKeys },
 ];
 
 let page = 0;
@@ -193,7 +137,7 @@ function turnTo(next: number): void {
     pageTime = 0;
     // A line of a page's text may be ended where it is written
     const width = PAGES[page].picture ? TEXT_W : ALONE_W;
-    lines = PAGES[page].text.split('\n').flatMap((part) => wrap(part, width));
+    lines = text.pages[PAGES[page].name].says.split('\n').flatMap((part) => wrap(part, width));
 }
 
 /** How many lines of the page's text show yet. */
@@ -245,7 +189,7 @@ export function drawIntro(): void {
         drawFoot();
         return;
     }
-    printCentred(PAGES[page].title, 14, COL_PALE, 2);
+    printCentred(text.pages[PAGES[page].name].title, 14, COL_PALE, 2);
 
     gfx.rectfill(PIC_X, PIC_Y, PIC_X + PIC_W - 1, PIC_Y + PIC_H - 1, COL_DEEP_NAVY);
     gfx.clip(PIC_X, PIC_Y, PIC_W, PIC_H);
@@ -261,16 +205,13 @@ export function drawIntro(): void {
 
 // Which page this is, and the keys that turn it
 function drawFoot(): void {
-    gfx.print(onTouch() ? 'SKIP' : 'X: skip', PIC_X, FOOT_Y, COL_SLATE);
+    print(onTouch() ? text.skipTouch : text.skip, PIC_X, FOOT_Y, COL_SLATE);
     const last = page === PAGES.length - 1;
-    const next = `${onTouch() ? 'Tap' : 'Z'}: ${last ? 'begin' : 'next'}`;
+    const turn = onTouch() ? text.turnPageTouch : text.turnPage;
+    const begin = onTouch() ? text.beginTouch : text.begin;
+    const next = last ? begin : turn;
     const colour = linesShown() < lines.length || math.flr(pageTime * 2) % 2 === 0;
-    gfx.print(
-        next,
-        PIC_X + PIC_W - gfx.textWidth(next),
-        FOOT_Y,
-        colour ? COL_WHITE : COL_GREY_BLUE,
-    );
+    print(next, PIC_X + PIC_W - gfx.textWidth(next), FOOT_Y, colour ? COL_WHITE : COL_GREY_BLUE);
     const left = SCREEN_W / 2 - PAGES.length * 4 + 1;
     for (let i = 0; i < PAGES.length; i++) {
         const x = left + i * 8;
@@ -311,8 +252,8 @@ function drawRisen(): void {
         const h = risen.h * TILE * 2;
         drawBig(risen.sprite, risen.w, risen.h, mid - w / 2 - 12, PIC_Y + STAGE - h, 2);
         drawBig(risen.took, 1, 1, mid + w / 2 - 6, PIC_Y + 51, 2);
-        printCentred(risen.name, PIC_Y + 80, COL_PALE, 1, mid);
-        printCentred(risen.place, PIC_Y + 93, COL_GREY_BLUE, 1, mid);
+        printCentred(text.names[i], PIC_Y + 80, COL_PALE, 1, mid);
+        printCentred(text.places[i], PIC_Y + 93, COL_GREY_BLUE, 1, mid);
     }
 }
 
@@ -337,15 +278,15 @@ function drawTask(): void {
 
 // The keys, each in a cap, and the candles
 function drawKeys(): void {
-    const keys = onTouch() ? TOUCH_KEYS : KEYS;
+    const keys = onTouch() ? text.firstTouch : text.firstKeys;
     for (let i = 0; i < keys.length; i++) {
         const y = PIC_Y + 9 + i * KEYS_LINE;
         const w = gfx.textWidth(keys[i][0]);
         gfx.rect(PIC_X + 12, y - 2, PIC_X + 18 + w, y + 8, COL_GREY_BLUE);
-        gfx.print(keys[i][0], PIC_X + 17, y, COL_WHITE);
-        gfx.print(keys[i][1], PIC_X + 27 + w, y, COL_LIGHT_SLATE);
+        print(keys[i][0], PIC_X + 17, y, COL_WHITE);
+        print(keys[i][1], PIC_X + 27 + w, y, COL_LIGHT_SLATE);
     }
     const y = PIC_Y + 9 + keys.length * KEYS_LINE;
     for (let i = 0; i < 3; i++) gfx.spr(S_FLAME, PIC_X + 12 + i * 14, y - 3);
-    gfx.print('your candles: a hurt puts one out', PIC_X + 60, y, COL_LIGHT_SLATE);
+    print(text.candles, PIC_X + 60, y, COL_LIGHT_SLATE);
 }

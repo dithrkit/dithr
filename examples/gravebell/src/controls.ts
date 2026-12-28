@@ -20,6 +20,7 @@ import {
     COL_WHITE,
 } from './sprites';
 import { createStick, drawStick, releaseStick, updateStick } from './touchstick';
+import { print } from './letters';
 
 const SCREEN_W = 480;
 const SCREEN_H = 270;
@@ -144,6 +145,6 @@ export function drawControls(): void {
         gfx.circfill(button.x, button.y, BUTTON_R, down ? COL_SLATE : COL_NIGHT);
         gfx.circ(button.x, button.y, BUTTON_R, down ? COL_WHITE : COL_GREY_BLUE);
         const w = gfx.textWidth(button.label);
-        gfx.print(button.label, button.x - math.flr(w / 2) + 1, button.y - 3, COL_WHITE);
+        print(button.label, button.x - math.flr(w / 2) + 1, button.y - 3, COL_WHITE);
     }
 }
