@@ -144,6 +144,45 @@ static void test_font_mono(void)
     DTR_PASS();
 }
 
+// Text is read by character: one that the font does not have is one box, however many bytes
+static void test_font_text_past_ascii(void)
+{
+    dtr_graphics_t *gfx;
+    uint8_t         box[16 * 16];
+
+    prv_setup();
+    DTR_ASSERT(prv_parse("{\"name\": \"t\", \"height\": 6, \"letters\": {"
+                         "\"a\": {\"width\": 2, \"rows\": \"c0 c0 c0 c0 c0 c0\"}}}"));
+    gfx = dtr_gfx_create(16, 16);
+    DTR_ASSERT_NOT_NULL(gfx);
+    DTR_ASSERT(dtr_gfx_set_fonts(gfx, &s_font, 1));
+    DTR_ASSERT(dtr_gfx_cart_font(gfx, dtr_gfx_find_font(gfx, "t"), 0));
+
+    dtr_gfx_cls(gfx, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print(gfx, "?", 1, 1, 7), 5);
+    memcpy(box, gfx->framebuffer, sizeof(box));
+    DTR_ASSERT_EQ_INT(box[17], 7);
+    for (int32_t i = 0; i < 4; ++i) {
+        // Of two, three and four bytes, and a byte that is no character
+        static const char *const TEXTS[] = {"\xC3\xA9", "\xE3\x81\x8B", "\xF0\x9F\x98\x80", "\xFF"};
+
+        dtr_gfx_cls(gfx, 0);
+        DTR_ASSERT_EQ_INT(dtr_gfx_print(gfx, TEXTS[i], 1, 1, 7), 5);
+        DTR_ASSERT(memcmp(box, gfx->framebuffer, sizeof(box)) == 0);
+        DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, TEXTS[i]), 4);
+    }
+    // Control characters and the no-break space are spaces
+    dtr_gfx_cls(gfx, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print(gfx, "\t\x7f\xC2\x80\xC2\xA0", 1, 1, 7), 4 * 3);
+    for (int32_t i = 0; i < 16 * 16; ++i) {
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[i], 0);
+    }
+
+    dtr_gfx_destroy(gfx);
+    prv_teardown();
+    DTR_PASS();
+}
+
 static void test_font_missing_letters(void)
 {
     prv_setup();
@@ -171,7 +210,11 @@ static void test_font_missing_letters(void)
     // A space is empty, a third as wide as the height
     DTR_ASSERT(prv_looks_like(0, ' ', "///////////"));
     DTR_ASSERT_EQ_INT(s_font.advance[0][prv_idx(' ')], 5);
-    DTR_ASSERT_EQ_INT(s_font.advance[0][DTR_CART_FONT_COUNT], 5);
+    // Every character past ASCII is the box too
+    DTR_ASSERT_EQ_INT(s_font.advance[0][DTR_CART_FONT_COUNT], 9);
+    DTR_ASSERT(memcmp(s_font.rows[0][DTR_CART_FONT_COUNT],
+                      s_font.rows[0][prv_idx('?')],
+                      sizeof(s_font.rows[0][0])) == 0);
 
     // Bold is filled in by itself: no letter comes from the regular ones but the space's width
     DTR_ASSERT(s_font.has_bold);
@@ -568,11 +611,11 @@ DTR_GFX_TEST(test_font_set, 32, 16)
     DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "A"), 4);
     DTR_ASSERT_EQ_INT(dtr_gfx_text_height(gfx, "A\nA"), 6);
 
-    // A character that the font does not cover is as wide as a space, with nothing drawn
+    // A control character is as wide as a space, with nothing drawn
     DTR_ASSERT(dtr_gfx_cart_font(gfx, one, 0));
     dtr_gfx_cls(gfx, 0);
-    DTR_ASSERT_EQ_INT(dtr_gfx_print(gfx, "\x7F\xC3\x01", 2, 2, 7), 6);
-    DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "\x7F\xC3\x01"), 5);
+    DTR_ASSERT_EQ_INT(dtr_gfx_print(gfx, "\x7F\xC2\x85\x01", 2, 2, 7), 6);
+    DTR_ASSERT_EQ_INT(dtr_gfx_text_width(gfx, "\x7F\xC2\x85\x01"), 5);
     for (int32_t idx = 0; idx < 32 * 16; ++idx) {
         DTR_ASSERT_EQ_INT(gfx->framebuffer[idx], 0);
     }
@@ -646,6 +689,7 @@ int main(void)
     DTR_RUN_TEST(test_font_variable);
     DTR_RUN_TEST(test_font_largest);
     DTR_RUN_TEST(test_font_mono);
+    DTR_RUN_TEST(test_font_text_past_ascii);
     DTR_RUN_TEST(test_font_missing_letters);
     DTR_RUN_TEST(test_font_italic);
     DTR_RUN_TEST(test_font_reject);

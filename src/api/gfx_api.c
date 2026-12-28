@@ -968,15 +968,12 @@ static JSValue js_gfx_font(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     } else if (JS_IsString(argv[0])) {
         return prv_font_named(ctx, argc, argv);
     } else {
-        int32_t first_char;
-
-        first_char = dtr_api_opt_int(ctx, argc, argv, 4, 32);
         dtr_gfx_font(GFX(ctx),
                      dtr_api_opt_int(ctx, argc, argv, 0, 0),
                      dtr_api_opt_int(ctx, argc, argv, 1, 0),
                      dtr_api_opt_int(ctx, argc, argv, 2, 8),
                      dtr_api_opt_int(ctx, argc, argv, 3, 8),
-                     (char)first_char,
+                     dtr_api_opt_int(ctx, argc, argv, 4, ' '),
                      dtr_api_opt_int(ctx, argc, argv, 5, 95));
     }
     return JS_UNDEFINED;

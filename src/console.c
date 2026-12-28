@@ -22,6 +22,7 @@
 #include "runtime.h"
 #include "synth_json.h"
 #include "touch.h"
+#include "utf8.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -2689,6 +2690,7 @@ static void prv_render_error_overlay(dtr_console_t *con)
     char            line_buf[64];
     const char     *msg;
     int32_t         y_pos;
+    int32_t         step;
     int32_t         max_chars;
 
     gfx = prv_engine_layer(con);
@@ -2713,37 +2715,25 @@ static void prv_render_error_overlay(dtr_console_t *con)
         dtr_gfx_print(gfx, line_buf, con->fb_width - tw - 2, 2, DTR_OVERLAY_WHITE);
     }
 
-    // Word-wrapped error message
-    max_chars = (con->fb_width - 4) / 4; // 4px per char in default font
-    if (max_chars < 1) {
-        max_chars = 1;
-    }
+    // As many characters on a line as fit, with the gap after the last one left out
+    step      = dtr_gfx_text_width(gfx, "00") - dtr_gfx_text_width(gfx, "0");
+    max_chars = SDL_max((con->fb_width - 4 + step - dtr_gfx_text_width(gfx, "0")) / step, 1);
 
     msg   = con->runtime->error_msg;
     y_pos = 14;
 
     while (*msg != '\0' && y_pos < con->fb_height - 8) {
-        char    wrap_buf[256];
-        int32_t len;
-        int32_t chunk;
+        char    wrap_buf[512];
+        int32_t chunk = 0;
 
-        len = (int32_t)SDL_strlen(msg);
+        // Up to a newline or a full line, and never inside a character
+        for (int32_t idx = 0; idx < max_chars && msg[chunk] != '\0' && msg[chunk] != '\n' &&
+                              chunk + DTR_UTF8_MAX_LEN < (int32_t)sizeof(wrap_buf);
+             ++idx) {
+            int32_t len;
 
-        // Find newline within range
-        chunk = (len < max_chars) ? len : max_chars;
-        {
-            int32_t ci;
-
-            for (ci = 0; ci < chunk; ++ci) {
-                if (msg[ci] == '\n') {
-                    chunk = ci;
-                    break;
-                }
-            }
-        }
-
-        if (chunk > (int32_t)(sizeof(wrap_buf) - 1)) {
-            chunk = (int32_t)(sizeof(wrap_buf) - 1);
+            (void)dtr_utf8_read(msg + chunk, &len);
+            chunk += len;
         }
         SDL_memcpy(wrap_buf, msg, (size_t)chunk);
         wrap_buf[chunk] = '\0';

@@ -185,7 +185,7 @@ gfx.print("HP: 100", 2, 5, 7);
 | `textWrapHeight` | `text, max_w`                              | `int`   | Return wrapped text height without drawing                                                                                                                                                                                                                                                                                                                                                                       |
 | `font`           | `size, family?, style?`                    | —       | Use the built-in font at a size: `'xs'`, `'sm'`, `'md'`, `'lg'` or `'xl'` (see below). `family` is `'mavee mono'` (the default) or `'mavee'`, which has no `'xs'`. `style` is `'regular'` (the default), `'bold'`, `'italic'` or `'bold italic'`; `'xs'` has only `'regular'`. Any other size, family or style throws a `RangeError` (a `TypeError` if the family or style is not a string), and changes nothing |
 | `font`           | `name, style?`                             | —       | Use one of the cart's own fonts (see [Your own fonts](#your-own-fonts)). A name that no font of the cart has, or a style the font does not have, throws a `RangeError` and changes nothing                                                                                                                                                                                                                       |
-| `font`           | `sx?, sy?, charW?, charH?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / charW` columns. `first` is the ASCII code of the first glyph (default 32 = space). No arguments resets to the built-in font at `xs`                                                                                                            |
+| `font`           | `sx?, sy?, charW?, charH?, first?, count?` | —       | Set a custom monospaced font from a sprite sheet region. Characters are laid out left-to-right in the sheet, wrapping to the next row after `(sheet_width - sx) / charW` columns. `first` is the code point of the first glyph (default 32 = space): `0x410` starts a grid of Russian letters. A character outside the grid leaves its cell empty. No arguments resets to the built-in font at `xs`              |
 
 ```js
 // Center a label on screen
@@ -196,6 +196,14 @@ gfx.print(msg, (320 - w) / 2, 87, 7);
 // The same label at three times the size
 gfx.print(msg, (320 - w * 3) / 2, 81, 7, 3);
 ```
+
+Text is drawn, measured and wrapped by character, so `é` takes the room of one
+letter. The built-in font has the ASCII characters, and draws a box with an X in it
+for any other. A no-break space (U+00A0) is a space where `printWrapped` does not
+break the line. An `é` stored as two characters, an `e` and then its accent, is drawn
+as two: `text.normalize("NFC")` joins them.
+
+![The box for a missing letter in mavee mono, xs to xl, then in mavee, sm to xl](font-missing.png)
 
 The built-in font has two families. In `mavee mono`, the default, each letter
 takes the same width, and it comes in five sizes:

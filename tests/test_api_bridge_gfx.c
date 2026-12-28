@@ -1247,6 +1247,24 @@ static bool prv_throws_with(test_ctx_t *tc, const char *expr, const char *text)
     return prv_eval_bool(tc, code);
 }
 
+// JavaScript's text reaches the engine as whole characters
+static void test_gfx_text_past_ascii(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    prv_eval_void(tc, "gfx.font()");
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textWidth('\\u00e9t\\u00e9')"), 14);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textWidth('\\u304b')"), 4);
+    // An emoji is a pair of surrogates, and half of one is a character too
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textWidth('\\ud83d\\ude00')"), 4);
+    DTR_ASSERT_EQ_INT(prv_eval_i32(tc, "gfx.textWidth('\\ud83d')"), 4);
+    prv_eval_void(tc, "gfx.font(0, 0, 8, 8, 0x410, 64)");
+    DTR_ASSERT_EQ_INT(tc->con.graphics->custom_font.first, 0x410);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 // The cart's own fonts go by the name in their file
 static void test_gfx_font_cart(void)
 {
@@ -2486,6 +2504,7 @@ int main(void)
     DTR_RUN_TEST(test_spr_rot_points_along_its_angle);
     DTR_RUN_TEST(test_gfx_spr_rot_pivot);
     DTR_RUN_TEST(test_gfx_font_size);
+    DTR_RUN_TEST(test_gfx_text_past_ascii);
     DTR_RUN_TEST(test_gfx_font_cart);
     DTR_RUN_TEST(test_gfx_text_width);
     DTR_RUN_TEST(test_gfx_clip);

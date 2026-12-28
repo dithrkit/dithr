@@ -467,12 +467,12 @@ static void prv_font(dtr_graphics_t *gfx, prv_input_t *in)
 {
     if (prv_flag(in)) {
         int32_t arg[4];
-        char    first;
+        int32_t first;
 
         for (int32_t idx = 0; idx < 4; ++idx) {
             arg[idx] = prv_coord(in);
         }
-        first = (char)prv_u8(in);
+        first = prv_coord(in);
         dtr_gfx_font(gfx, arg[0], arg[1], arg[2], arg[3], first, prv_coord(in));
         return;
     }

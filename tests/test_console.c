@@ -3189,6 +3189,19 @@ static void test_console_screens_ignore_cart_palette(void)
     DTR_ASSERT_EQ_INT(prv_screen_px(con, 0, 0), 0xFF004DFF);
     DTR_ASSERT_EQ_INT(prv_screen_px(con, 0, 100), 0x000000FF);
 
+    // Its message goes on to the next line after the 63 characters that fit, whole ones: here
+    // of two bytes, each a box of 4 pixels with a gap after it
+    con->runtime->error_msg[0] = '\0';
+    for (int32_t idx = 0; idx < 64; ++idx) {
+        SDL_strlcat(con->runtime->error_msg, "\xD0\x96", sizeof(con->runtime->error_msg));
+    }
+    dtr_console_iterate(con);
+    for (int32_t idx = 0; idx < 64; ++idx) {
+        DTR_ASSERT_EQ_INT(prv_screen_px(con, 2 + (idx * 5), 14),
+                          idx < 63 ? 0xFFF1E8FF : 0x000000FF);
+        DTR_ASSERT_EQ_INT(prv_screen_px(con, 2 + (idx * 5), 21), idx < 1 ? 0xFFF1E8FF : 0x000000FF);
+    }
+
     dtr_console_destroy(con);
     (void)SDL_RemovePath(cart_path);
     (void)SDL_RemovePath(pal_path);
