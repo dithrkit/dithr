@@ -8558,6 +8558,109 @@ static void test_exceptions_and_questions(void)
     DTR_PASS();
 }
 
+/*
+ * The window's title is the project's, with a star while something is not
+ * saved: code with edits, an asset that could not be written, edits to one
+ * whose file did not load, a question about a file. Not an asset's edit that
+ * the autosave is about to write.
+ */
+static void test_window_title(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project("{\"title\": \"Moth\\n Lamp\"}");
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "Moth Lamp - dithr editor");
+    // It is told only when it changes
+    (void)prv_js(editor,
+                 "globalThis.titles = []; const give = dev.windowTitle;"
+                 "dev.windowTitle = (text) => { titles.push(text); give(text); }; 0");
+
+    // Code with edits, until it is saved
+    (void)prv_js(editor, "st.buf[1] = 'let score = 2;'; st.dirty = true; 0");
+    prv_host_frames(host, 5);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "* Moth Lamp - dithr editor");
+    // ... in a file that is open and not shown too
+    (void)prv_js(editor, "openFile('cart.json'); 0");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "* Moth Lamp - dithr editor");
+    prv_host_ctrl(host, SDL_SCANCODE_S, true);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "Moth Lamp - dithr editor");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "titles.join('|')"),
+                      "* Moth Lamp - dithr editor|Moth Lamp - dithr editor");
+
+    // An asset's edit is saved by itself: no star
+    (void)prv_js(editor, "st.musPatterns[0].ch[0] = 1; st.musDirty = true; 0");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.musDirty"), "true");
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "Moth Lamp - dithr editor");
+    // ... unless it changed on disk too, and the editor asks
+    prv_save("music.json", "[]");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen()"), "true");
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "* Moth Lamp - dithr editor");
+    prv_host_tap(host, SDL_SCANCODE_L);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "Moth Lamp - dithr editor");
+
+    // ... or its file cannot be written: a folder has its place
+    (void)SDL_RemovePath(EDITOR_UI_CART_DIR "/sfx.json");
+    DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sfx.json"));
+    (void)prv_js(editor, "st.sfxDirty = true; sfxData.saveSfxToDisk(true); 0");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "* Moth Lamp - dithr editor");
+    DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/sfx.json"));
+    (void)prv_js(editor, "sfxData.saveSfxToDisk(true); 0");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "Moth Lamp - dithr editor");
+
+    // ... or its file did not load, so that it is not saved over
+    SDL_Delay(20);
+    prv_save("music.json", "[{");
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "Moth Lamp - dithr editor");
+    (void)prv_js(editor, "st.musPatterns[0].ch[0] = 2; st.musDirty = true; 0");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "* Moth Lamp - dithr editor");
+    (void)prv_js(editor, "st.musDirty = false; 0");
+
+    // The name follows cart.json, saved by the editor or changed by another program
+    DTR_ASSERT_EQ_STR(
+        prv_js(editor, "String(fileio.writeText('cart.json', '{\"title\": \"Dusk\"}'))"), "true");
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "Dusk - dithr editor");
+    SDL_Delay(20);
+    prv_save("cart.json", "{\"title\": \"Night train\"}");
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "Night train - dithr editor");
+    // Half written, it keeps the name; with no title it has none
+    SDL_Delay(20);
+    prv_save("cart.json", "{\"title\": \"Nig");
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "Night train - dithr editor");
+    SDL_Delay(20);
+    prv_save("cart.json", "{}");
+    prv_host_watch(host);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_STR(SDL_GetWindowTitle(host->window), "Untitled - dithr editor");
+
+    DTR_ASSERT_EQ_STR(prv_js(editor,
+                             "[() => give(1), () => give()].map((call) => {"
+                             " try { call(); return 'no' } catch (e) { return e.name } }).join()"),
+                      "TypeError,TypeError");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 static void test_conflict_is_not_answered_by_typing(void)
 {
     const dtr_console_options_t options = {
@@ -23663,6 +23766,7 @@ int main(void)
     DTR_RUN_TEST(test_quit_keeps_unsaved_code);
     DTR_RUN_TEST(test_exceptions_and_questions);
     DTR_RUN_TEST(test_conflict_is_not_answered_by_typing);
+    DTR_RUN_TEST(test_window_title);
     DTR_RUN_TEST(test_files_pane);
     DTR_RUN_TEST(test_code_outline);
     DTR_RUN_TEST(test_goto);

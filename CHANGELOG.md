@@ -50,6 +50,8 @@ open one. Update everyone who works on the project with
   arrows over an edge that drags, and four while the map is panned.
 - **The editor can match the system's light or dark.** "Match the system" is the first line of THEME, in the
   settings: Light or Dark, and it changes when the system does. Dark is still what a new user gets.
+- **The editor's title bar shows a `*` while something is not saved**, as in `* Coin Room - dithr editor`. The
+  name changes when you give the game a new title.
 
 ### Changed
 

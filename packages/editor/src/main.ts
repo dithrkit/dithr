@@ -57,6 +57,7 @@ import { drawTopBar } from './shell.js';
 import * as kit from '../../sdk/uikit/index.js';
 import {
     autosave,
+    editsWait,
     checkFiles,
     conflictOpen,
     drawConflict,
@@ -67,6 +68,7 @@ import {
 } from './save.js';
 import { askCodePointer, drawFileTabs, drawEditor } from './draw.js';
 import { givePointer } from './pointer.js';
+import { giveTitle } from './window_title.js';
 import { updateFolds } from './fold.js';
 import { askSheetColorsLater, drawNewColors, loadPaletteText, newColorsOpen } from './palette.js';
 import {
@@ -716,4 +718,5 @@ function drawEditorScreen(): void {
     // The tip of the shell's control under the pointer, over everything
     kit.end();
     givePointer();
+    giveTitle(editsWait());
 }

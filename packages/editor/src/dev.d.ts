@@ -401,6 +401,8 @@ declare const dev: {
      * the arrow over its panel and in its own window, or none if it hid it.
      */
     cursor(name: DevCursor): void;
+    /** Give the editor's window a title. The game's own window keeps its. */
+    windowTitle(text: string): void;
     /**
      * Whether the system is set to light or dark, as it is now; null when it
      * does not say, as on a Linux desktop without the setting.

@@ -79,6 +79,7 @@ import {
 import { loadSharedSettings } from './settings.js';
 import { STRIP_MAX_ZOOM } from './sheet_strip.js';
 import { clearUnloaded, isUnloaded, markUnloaded } from './unloaded.js';
+import { titleChanged } from './window_title.js';
 import * as kit from '../../sdk/uikit/index.js';
 
 /** Seconds after an asset's last edit that it is saved. */
@@ -333,6 +334,20 @@ function keptPath(kind: SaveKind): string {
 /** Whether anything has edits that are not saved: a code file that is open, or an asset. */
 export function somethingToSave(): boolean {
     return st.openFiles.some((_, at) => fileDirty(at)) || KINDS.some(isDirty);
+}
+
+/**
+ * Whether there are edits that will not be saved unless something is done: to
+ * code, to an asset whose file could not be written or did not load, or to a
+ * file asked about. Not those that autosave is about to write.
+ */
+export function editsWait(): boolean {
+    return (
+        conflictOpen() ||
+        failedPaths().length > 0 ||
+        st.openFiles.some((_, at) => codeDirty(at)) ||
+        KINDS.some((kind) => isDirty(kind) && isUnloaded(ownFile(kind)))
+    );
 }
 
 /**
@@ -834,6 +849,7 @@ function leaveFile(kind: SaveKind, kept: string[]): boolean {
  * edit. With no file there yet, what the editor has is what it will hold.
  */
 export function cartChanged(): void {
+    titleChanged();
     // Its editor section holds the settings shared with the project
     loadSharedSettings();
     const was = { ...files };
