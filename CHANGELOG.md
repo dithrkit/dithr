@@ -76,6 +76,10 @@ open one. Update everyone who works on the project with
   its own, and lights the rock, the water and whoever stands in it. The cavern, the lamplighter, the moths
   and the cartridge's cover are new, and on the title screen he runs through the dark with moths behind
   him.
+- **Lamplighter fills a phone held upright**, and any other screen, in `expand` mode. Upright, its title and
+  status strip have places of their own, and the camera leans toward the Moth Queen so that both she and the
+  lamplighter show. Rock goes on past a cavern's edges, so a wide window no longer shows where it ends. At
+  480×270 it looks as before.
 - **Lamplighter has five stages, and a boss.** Four caverns, each larger than the last and with a color
   of its own, are dug anew for every game, by `src/cavern.ts`. Below them waits the Moth Queen, who dives
   at your light: she burns when a lit lamp is in her way. The old cavern is gone, and best times start
