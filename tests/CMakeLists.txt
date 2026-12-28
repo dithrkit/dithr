@@ -312,8 +312,8 @@ if (NOT EMSCRIPTEN)
         # a project folder of its own, so `ctest -j` can run them side by side.
         # A part takes about ten times as long under ASan on a CI runner as in
         # a debug build here: make them more before the longest comes near its
-        # time limit there (with four, one of 65 s here ran out of 600 s)
-        set(_editor_ui_parts 8)
+        # time limit there (with four, and later with eight, one ran out of 600 s)
+        set(_editor_ui_parts 12)
         set(_editor_ui_targets "")
         add_custom_target(test_editor_ui)
         foreach (_part RANGE 1 ${_editor_ui_parts})
