@@ -45,39 +45,53 @@ export function levelAt(lights: Light[], x: number, y: number): number {
     return level;
 }
 
+/** What the screen shows of the cavern: a rectangle of it, in pixels. */
+export interface View {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
+
 /**
- * Draw something in the light and the dark, for the view whose top-left corner is (viewX, viewY).
- * Call it with the camera there. `draw` draws the rows of the view from `y`, `h` high: it is called
- * for all of the view in the dark, then for each lit row, and need not draw what is outside. The
- * colours are left as they were for the last call.
+ * Draw something in the light and the dark. `view` is what the screen shows: call it with the
+ * camera there. `part` is where the thing is, or `view` for all of it. `draw` draws the rows from
+ * `y`, `h` high: it is called once in the dark, then for each lit row, and need not draw what is
+ * outside. The colours are left as they were for the last call.
  */
 export function drawLit(
     lights: Light[],
-    viewX: number,
-    viewY: number,
-    viewW: number,
-    viewH: number,
+    view: View,
+    part: View,
     draw: (y: number, h: number) => void,
 ): void {
-    // Only the lights that reach the view
+    const left = Math.max(view.x, part.x);
+    const right = Math.min(view.x + view.w, part.x + part.w);
+    const top = Math.max(view.y, part.y);
+    const foot = Math.min(view.y + view.h, part.y + part.h);
+    if (left >= right || top >= foot) return;
+
+    // Only the lights that reach it
     const near = lights.filter(
-        (l) =>
-            l.x + l.r > viewX &&
-            l.x - l.r < viewX + viewW &&
-            l.y + l.r > viewY &&
-            l.y - l.r < viewY + viewH,
+        (l) => l.x + l.r > left && l.x - l.r < right && l.y + l.r > top && l.y - l.r < foot,
     );
 
     setLevel(LEVEL_DARK);
-    draw(viewY, viewH);
+    gfx.clip(left - view.x, top - view.y, right - left, foot - top);
+    draw(top, foot - top);
 
-    // From the dimmest to the brightest, each over the one before
+    // From the dimmest to the brightest, each over the one before. Rows are counted from the
+    // view's top, so that the light's edge is the same on all that is drawn
+    const first = view.y + math.flr((top - view.y) / STEP) * STEP;
     for (let level = LEVEL_DARK - 1; level >= LEVEL_BRIGHT; level--) {
         setLevel(level);
-        for (let y = viewY; y < viewY + viewH; y += STEP) {
+        for (let y = first; y < foot; y += STEP) {
             findSpans(near, REACH[level], y + STEP / 2);
             for (const span of spans) {
-                gfx.clip(span.left - viewX, y - viewY, span.right - span.left, STEP);
+                const from = Math.max(span.left, left);
+                const to = Math.min(span.right, right);
+                if (from >= to) continue;
+                gfx.clip(from - view.x, y - view.y, to - from, STEP);
                 draw(y, STEP);
             }
         }
