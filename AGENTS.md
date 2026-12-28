@@ -3,11 +3,11 @@
 Rules for AI coding agents working in this repository. Most tasks need only this
 file; the table under "Read before you change" says when to open another.
 
-**dithr** is a fantasy console: a C11 engine (SDL3 + QuickJS-NG) that runs "carts"
-(`cart.json`, TypeScript bundled to JavaScript, and assets) from a project folder or
-one `.dithr` zip. It renders in software into an 8-bit indexed framebuffer, targets
-Windows (MSVC), Linux (GCC/Clang), macOS and the web (Emscripten), and ships to npm
-as `@dithrkit/*`.
+**dithr** is a pixel-art game engine in the style of a fantasy console: a C11 engine
+(SDL3 + QuickJS-NG) that runs "carts" (`cart.json`, TypeScript bundled to JavaScript,
+and assets) from a project folder or one `.dithr` zip. It renders in software into an
+8-bit indexed framebuffer, targets Windows (MSVC), Linux (GCC/Clang), macOS and the web
+(Emscripten), and ships to npm as `@dithrkit/*`.
 
 Do not add to or extend anything `docs/roadmap.md` lists as removed, not planned or
 deferred. Read it before planning work.

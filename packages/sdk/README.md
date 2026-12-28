@@ -1,6 +1,6 @@
 # @dithrkit/sdk
 
-SDK and CLI for the [dithr](https://github.com/dithrkit/dithr) fantasy console.
+SDK and CLI for [dithr](https://github.com/dithrkit/dithr), a pixel-art game engine for TypeScript.
 
 ## Installation
 
