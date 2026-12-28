@@ -25,8 +25,8 @@ this table. Those are under the
 The `sfx.json` and `music.json` of Gravebell and Lamplighter are not in the table: they are under the MIT License.
 
 The pictures that this repository shows of the art in the table, those in `docs/ritekeeper/`,
-`docs/gravebell/art/`, `docs/keybreaker/` and `docs/web-install/`, those of Lamplighter in
-`docs/editor/`, and `docs/cartridge-label.png`, are under the same license as the art.
+`docs/gravebell/art/`, `docs/keybreaker/`, `docs/lamplighter/` and `docs/web-install/`, those of
+Lamplighter in `docs/editor/`, and `docs/cartridge-label.png`, are under the same license as the art.
 
 You may share and change the files in the table if you give credit, link to the license and say
 what you changed. You may not use them commercially: you may not sell them, or a game that has

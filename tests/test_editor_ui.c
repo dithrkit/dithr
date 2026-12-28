@@ -1042,14 +1042,17 @@ static void test_opens_the_flagship_example(void)
     con = prv_open_lamplighter();
 
     DTR_ASSERT_EQ_STR(prv_js(con, "st.buf[0]"), "// Lamplighter");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), map.height()].join()"), "61,34");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.width(), map.height()].join()"), "30,17");
     // The start is on a floor cell, which is not solid
-    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.fget(map.get(4, 2) - 1)"), "0");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "{ const at = map.object('start'); "
+                             "gfx.fget(map.get(at.x / 16, at.y / 16) - 1); }"),
+                      "0");
     DTR_ASSERT_EQ_STR(prv_js(con, "map.layers().join()"), "Ground,Things,Above,Objects");
-    DTR_ASSERT_EQ_STR(prv_js(con, "map.objects('moth').length"), "6");
+    DTR_ASSERT_EQ_STR(prv_js(con, "map.object('queen').type"), "spawn");
     // A lamp's foot is solid, and stands under its head; a lit lamp's flame is the palest color
-    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.fget(32)"), "1");
-    DTR_ASSERT_EQ_STR(prv_js(con, "[map.get(5, 4, 1), map.get(5, 3, 2)].join()"), "33,17");
+    DTR_ASSERT_EQ_STR(prv_js(con, "gfx.fget(64)"), "1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[map.get(7, 7, 1), map.get(7, 6, 2)].join()"), "65,33");
     DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sget(23, 28)"), "56");
     DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(8).speed"), "16");
     DTR_ASSERT_EQ_STR(prv_js(con, "mus.get(0).sfx.join()"), "8,9,-1,-1");
@@ -16123,7 +16126,7 @@ static void test_map_view_pixels_at_zoom(void)
     con = prv_open_lamplighter();
     prv_map_tab(con);
     (void)prv_js(con,
-                 "map.addLayer('top'); map.addLayer('hidden'); "
+                 "map.resize(61, 34); map.addLayer('top'); map.addLayer('hidden'); "
                  "for (let y = 0; y < 34; y++) for (let x = 0; x < 61; x++) "
                  "{ if ((x * 3 + y) % 5 === 0) map.set(x, y, 7 + (x % 5), 4); "
                  "map.set(x, y, 20 + (x + y) % 9, 5); } "
@@ -16301,7 +16304,8 @@ static void test_perf_report(void)
     con = prv_open_lamplighter();
     prv_map_tab(con);
     (void)prv_js(con,
-                 "map.addLayer('top'); for (let y = 0; y < 34; y++) for (let x = 0; x < 61; x++) "
+                 "map.resize(61, 34); map.addLayer('top'); "
+                 "for (let y = 0; y < 34; y++) for (let x = 0; x < 61; x++) "
                  "map.set(x, y, 7 + (x + y) % 5, 4); st.mapCamX = 0; st.mapCamY = 0; 0");
     for (int zoom = 2; zoom <= 4; ++zoom) {
         char code[64];

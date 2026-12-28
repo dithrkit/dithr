@@ -257,7 +257,7 @@ The `examples/` directory contains playable demo carts. Each link plays one in y
 
 | Example                                                  | Description                                           |
 | -------------------------------------------------------- | ----------------------------------------------------- |
-| [`lamplighter`](https://dithrkit.com/dithr/lamplighter/) | Flagship game, its art, map and sound in editor files |
+| [`lamplighter`](https://dithrkit.com/dithr/lamplighter/) | Flagship game: caverns dug anew each time, and a boss |
 | [`hello_world`](https://dithrkit.com/dithr/hello-world/) | Minimal starter — prints text on screen               |
 | [`cinderdeep`](https://dithrkit.com/dithr/cinderdeep/)   | Brogue-style roguelike: monsters, items, sight        |
 | [`gravebell`](https://dithrkit.com/dithr/gravebell/)     | Top-down adventure on a map of rooms, each a screen   |
