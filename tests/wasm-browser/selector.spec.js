@@ -667,3 +667,34 @@ test("an expanding cart fills a phone's screen whichever way it is held", async 
     await expect.poll(() => sizes().pop()).toBe("195x422");
     await context.close();
 });
+
+test("the page knows the size an expanding cart's screen has now", async ({ page }) => {
+    const logs = watchLogs(page);
+    const known = () =>
+        page.evaluate(() => `${window.__dithrFramebufferWidth}x${window.__dithrFramebufferHeight}`);
+    const size = () =>
+        logs
+            .map((line) => line.match(/(?:size|resized) (\d+x\d+)/))
+            .filter(Boolean)
+            .pop()[1];
+
+    await page.setViewportSize({ width: 1000, height: 640 });
+    await page.goto(`${BASE_URL}/expand/`, { waitUntil: "load" });
+    await start(page);
+    await expect.poll(size).toBe("320x180");
+    await expect.poll(known).toBe("320x180");
+
+    // Upright, the screen is another shape, and the page is told
+    await page.setViewportSize({ width: 400, height: 800 });
+    await expect.poll(size).not.toBe("320x180");
+    await expect.poll(async () => (await known()) === size()).toBe(true);
+    // So the scale the page works out is the one the game is drawn at
+    const wrongBy = async () => {
+        const [scale, width] = await page.evaluate(() => [
+            window.DithrWeb.fitCanvas(),
+            document.getElementById("canvas").clientWidth,
+        ]);
+        return Math.abs(scale - width / Number(size().split("x")[0]));
+    };
+    await expect.poll(wrongBy).toBeLessThan(1e-5);
+});
