@@ -37,7 +37,9 @@ typedef struct app_state {
     int32_t               max_frames;      // 0 = unlimited
     dtr_console_options_t console_options;
 #ifdef __EMSCRIPTEN__
-    bool idbfs_ready; // true once IDBFS initial sync completes
+    bool    idbfs_ready; // true once IDBFS initial sync completes
+    int32_t page_fb_w;   // the screen size the page was last told
+    int32_t page_fb_h;
 #endif
 } app_state_t;
 
@@ -462,6 +464,38 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
 // SDL_AppIterate
 // ------------------------------------------------------------------
 
+#ifdef __EMSCRIPTEN__
+/**
+ * \brief           Tell the page the size of the game's screen, if it is a new one
+ *
+ * With display.scaleMode "expand" the screen grows and shrinks with the canvas.
+ */
+// LCOV_EXCL_START
+static void prv_tell_page_size(app_state_t *app)
+{
+    const dtr_console_t *con;
+
+    con = dtr_host_main(app->host);
+    if (con == NULL || (con->fb_width == app->page_fb_w && con->fb_height == app->page_fb_h)) {
+        return;
+    }
+    app->page_fb_w = con->fb_width;
+    app->page_fb_h = con->fb_height;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wvariadic-macro-arguments-omitted"
+#pragma clang diagnostic ignored "-Wdollar-in-identifier-extension"
+    EM_ASM(
+        {
+            window.__dithrFramebufferWidth  = $0;
+            window.__dithrFramebufferHeight = $1;
+        },
+        con->fb_width,
+        con->fb_height);
+#pragma clang diagnostic pop
+}
+// LCOV_EXCL_STOP
+#endif
+
 // LCOV_EXCL_START
 SDL_AppResult SDL_AppIterate(void *appstate)
 {
@@ -485,24 +519,21 @@ SDL_AppResult SDL_AppIterate(void *appstate)
             SDL_Log("Failed to create console");
             return SDL_APP_FAILURE;
         }
+        prv_tell_page_size(app);
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wvariadic-macro-arguments-omitted"
 #pragma clang diagnostic ignored "-Wdollar-in-identifier-extension"
         EM_ASM(
             {
-                window.__dithrReady             = true;
-                window.__dithrAudioReady        = $0 == 1;
-                window.__dithrFramebufferWidth  = $1;
-                window.__dithrFramebufferHeight = $2;
-                window.__dithrWindowWidth       = $3;
-                window.__dithrWindowHeight      = $4;
+                window.__dithrReady        = true;
+                window.__dithrAudioReady   = $0 == 1;
+                window.__dithrWindowWidth  = $1;
+                window.__dithrWindowHeight = $2;
                 window.__dithrScaleMode =
-                    "integer letterbox stretch overscan expand".split(" ")[$5] || "integer";
+                    "integer letterbox stretch overscan expand".split(" ")[$3] || "integer";
                 window.dispatchEvent(new CustomEvent("dithr:ready"));
             },
             dtr_host_main(app->host)->audio != NULL,
-            dtr_host_main(app->host)->fb_width,
-            dtr_host_main(app->host)->fb_height,
             dtr_host_main(app->host)->cart->display.window_width,
             dtr_host_main(app->host)->cart->display.window_height,
             dtr_host_main(app->host)->cart->display.scale_mode);
@@ -515,6 +546,10 @@ SDL_AppResult SDL_AppIterate(void *appstate)
         // No main program left means sys.restart() could not recreate it
         return dtr_host_main(app->host) != NULL ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
     }
+
+#ifdef __EMSCRIPTEN__
+    prv_tell_page_size(app);
+#endif
 
     // --frames N: a cart that has stopped on an error fails the run now, since an error
     // screen draws no frames to count

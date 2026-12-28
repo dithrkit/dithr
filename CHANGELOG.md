@@ -91,6 +91,8 @@ open one. Update everyone who works on the project with
 - `sys.clipboardSet` did nothing in a browser, except that the cart could read the text back. It now writes to
   the browser's clipboard, from a press of a key, a button or a finger. A game still never reads the
   browser's clipboard.
+- On a web page, `window.__dithrFramebufferWidth` and `window.__dithrFramebufferHeight` follow the screen of a
+  game with `scaleMode: "expand"`. They kept the size it had when it started.
 
 ## 0.17.0
 
