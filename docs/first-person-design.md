@@ -1,7 +1,7 @@
 # Games in perspective: design and order of work
 
-Status: **agreed** on 2026-12-28. Built: step 1 of [section 6](#6-order-of-work), `gfx.tex` and
-`gfx.tline`.
+Status: **agreed** on 2026-12-28. Built: steps 1 and 2 of [section 6](#6-order-of-work),
+`gfx.tline` and its light. Undercroft is measured again in [section 1](#1-why).
 
 Two additions to the JS API, so that a cart can draw a scene in perspective fast enough
 for the web, and look round in it with the mouse:
@@ -19,28 +19,34 @@ dithr a 2D console, so [section 5](#5-the-roadmap) has a new wording for that.
 ![A stone hall in first person, lit by a brazier and torches, with a robed skeleton by the fire and puddles on the floor](first-person/undercroft.png)
 
 A scratch cart called Undercroft, kept outside this repository, showed what such a game could look like: one dungeon room
-at 320×180, with torches, moonlight, puddles and dithered shadows. It works with today's
-API, one `gfx.poke` for each pixel. That is what makes it slow.
+at 320×180, with torches, moonlight, puddles and dithered shadows. It worked with the
+API of the time, one `gfx.poke` for each pixel. That is what made it slow.
 
 Milliseconds a frame, averaged over stretches of a tour through the room, on an M3 Pro. At
 60 frames a second there are 16.7 to spend.
 
 |                                     | Native   | Chromium |
 | ----------------------------------- | -------- | -------- |
-| Today                               | 10 to 13 | 16 to 28 |
+| Before                              | 10 to 13 | 16 to 28 |
 | With `gfx.tline`, estimated         | 4 to 8   | 7 to 16  |
 | of which `tline` drawing the pixels | 0.5      | 0.6      |
+| Measured after step 2               | 4 to 6   | 6 to 10  |
 
 **How the estimate was made.** In a copy of the cart, each line of pixels was replaced by a
 `gfx.sspr` call that draws one pixel. That gives the cost of everything else, the calls
 included. The drawing was timed in a stand-in written in C, outside the engine, and in the
 same code built for wasm. The two were then added.
 
+**After step 2** Undercroft draws walls, floor, ceiling, reflections and sprites with lit lines, on
+the same tour. It looks the same, but for a little less pattern in the darkest places. The slowest
+frames take up to 18 ms in Chromium, when a light moves close by. Most of a frame is now the
+cart's own work on its light.
+
+![The same hall drawn with lit lines, seen past a pillar: the skeleton in red and the brazier behind it](first-person/undercroft-lines.png)
+
 What it doesn't show:
 
 - **Phones.** None was tried.
-- **What is left over.** The sprites in Undercroft are lit pixel by pixel in the cart, and take
-  up to 10 ms in Chromium. A game that draws its sprites with `gfx.sspr` doesn't pay that.
 - **Larger screens.** At 640×360 the drawing takes 2.0 ms native and 2.3 ms in wasm. The rest
   of the frame was not measured at that size.
 

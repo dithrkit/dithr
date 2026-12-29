@@ -408,6 +408,60 @@ export const API_TEXT: Record<string, ApiPart> = {
                         text: '',
                     },
                     {
+                        name: 'shades',
+                        ways: [
+                            {
+                                args: [
+                                    'table?: Uint8Array',
+                                    'levels?: number',
+                                    'tints?: number',
+                                    'dither?: boolean',
+                                ],
+                                gives: 'void',
+                                text: 'Turn light on for `tline`. `table` says which color each color becomes in each level of light: `table[(tint * levels + level) * 256 + color]`. Level 0 is the darkest, and there are up to 64. `tints` are whole sets of levels, for light of other colors: up to 8, 1 unless given. A light between two levels is a pattern of both, or with `dither` `false` the nearer one. The table is copied. Without arguments light is off, as when a game starts.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'light',
+                        ways: [
+                            {
+                                args: ['level?: number', 'tint?: number'],
+                                gives: 'void',
+                                text: 'Light the lines from here on evenly. `level` is 0 to 255, from the darkest level of `shades` to the brightest, which is what it is when a game starts. `tint` is 0 unless given, and 255 is the last tint.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'lightMap',
+                        ways: [
+                            {
+                                args: [
+                                    'w?: number',
+                                    'h?: number',
+                                    'levels?: Uint8Array',
+                                    'tints?: Uint8Array',
+                                ],
+                                gives: 'void',
+                                text: 'Set the light at points of the scene, for `lightFrom`: `w` points in each of `h` rows, up to 512 by 512. `levels` has a number from 0 to 255 for each point, and `tints` too, if given. Both are copied, so call it again when they change. Without arguments there is no map.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'lightFrom',
+                        ways: [
+                            {
+                                args: ['x?: number', 'y?: number', 'step?: number'],
+                                gives: 'void',
+                                text: "Light the lines from here on from the light map. A pixel at `u, v` of its texture has the light at `u * step + x, v * step + y`, blended from the four points around it. `u` and `v` are what `tline` counts, before the texture repeats. Past the map's edge, the edge counts.",
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
                         name: 'nineSlice',
                         ways: [
                             {

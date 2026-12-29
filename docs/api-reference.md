@@ -289,6 +289,10 @@ gfx.font("xs");
 | `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?, flipX?, flipY?` | —       | Stretch-blit a region of the spritesheet. Each size defaults to 8. `flipX`/`flipY` mirror it in its place                                                                                                                      |
 | `tex`       | `x?, y?, w?, h?`                                         | —       | Set the part of the sheet that `tline` draws from. Each size defaults to 8. Without arguments it is the whole sheet, as at the start                                                                                           |
 | `tline`     | `x0, y0, x1, y1, u, v, du, dv`                           | —       | Draw a line, both ends included, with colors from that part, which repeats. The first pixel is the one at `u, v` in it, and each pixel after it moves on by `du, dv`                                                           |
+| `shades`    | `table?, levels?, tints?, dither?`                       | —       | Turn light on for `tline`: `table[(tint * levels + level) * 256 + color]` is the color each color becomes. Without arguments light is off, as at the start                                                                     |
+| `light`     | `level?, tint?`                                          | —       | Light the lines from here on evenly. `level` is 0 to 255 (default 255), and so is `tint` (default 0)                                                                                                                           |
+| `lightMap`  | `w?, h?, levels?, tints?`                                | —       | Set the light at `w` × `h` points, a `Uint8Array` of 0 to 255 each. Without arguments there is no map                                                                                                                          |
+| `lightFrom` | `x?, y?, step?`                                          | —       | Light the lines from here on from the map: a pixel at `u, v` has the light at `u * step + x, v * step + y`                                                                                                                     |
 | `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`                | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched                                                                            |
 | `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                         | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`), a point of the sprite. The default is its center                                                                                                           |
 | `sprAffine` | `idx?, x?, y?, originX?, originY?, rotX?, rotY?`         | —       | Draw sprite with 2×2 affine transform. `rotX`/`rotY` = basis vectors (default identity)                                                                                                                                        |
@@ -323,6 +327,22 @@ for (let y = 91; y < 180; y++) {
     gfx.tline(0, y, 319, y, u, v, stepX, stepY);
 }
 ```
+
+Light works on `tline` only. A pixel's color goes through `palt`, then `pal`, then the table.
+
+- `levels` is 1 to 64, and level 0 is the darkest. `tints` is 1 to 8 whole sets of levels, 1 unless given.
+  A tint of 0 is the first set and 255 the last.
+- A light between two levels or tints is drawn as a 4×4 pattern of both, or with `dither` `false` as
+  the nearer one.
+- A light map is at most 512×512 points. The light between points is blended, and past the map's edge
+  the edge counts. `u` and `v` are as `tline` counts them, before the texture repeats. Without a
+  map, `lightFrom` gives full light.
+- `light` and `lightFrom` replace each other: the last one called applies.
+- `shades` and `lightMap` copy their arrays, and throw a `RangeError` if one has the wrong size.
+- If a number of `lightFrom` is `NaN` or infinite, `tline` draws nothing.
+
+[First-Person and Mode 7 Views](perspective.md) has a lit room to copy, with a function that makes the
+table from a palette.
 
 ### Indexed tilemap
 

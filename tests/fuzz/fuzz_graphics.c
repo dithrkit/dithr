@@ -390,6 +390,43 @@ static void prv_texture_line(dtr_graphics_t *gfx, prv_input_t *in)
     dtr_gfx_tline(gfx, arg[0], arg[1], arg[2], arg[3], tex[0], tex[1], tex[2], tex[3]);
 }
 
+/** Tables and light maps of any size, read from anywhere, and lines through them */
+static void prv_texture_light(dtr_graphics_t *gfx, prv_input_t *in)
+{
+    static uint8_t bytes[DTR_MAX_LIGHT_MAP * DTR_MAX_LIGHT_MAP];
+    uint8_t        part = prv_u8(in);
+    int32_t        width;
+    int32_t        height;
+    double         place[3];
+
+    for (int32_t idx = 0; idx < 64; ++idx) {
+        bytes[idx * 101] = (uint8_t)(part + (idx * 37));
+    }
+    if ((part & 7) == 0) {
+        dtr_gfx_shades_reset(gfx);
+    } else if ((part & 7) < 4) {
+        width  = (int32_t)prv_u8(in) % (DTR_MAX_LIGHT_LEVELS + 2);
+        height = (int32_t)prv_u8(in) % (DTR_MAX_LIGHT_TINTS + 2);
+        (void)dtr_gfx_shades(gfx, bytes, width, height, prv_flag(in));
+    }
+    if ((part & 0x18) == 0) {
+        dtr_gfx_light_map_reset(gfx);
+    } else if ((part & 0x18) == 8) {
+        width  = 1 + ((int32_t)prv_u8(in) * (prv_flag(in) ? 2 : 1));
+        height = 1 + ((int32_t)prv_u8(in) * (prv_flag(in) ? 2 : 1));
+        (void)dtr_gfx_light_map(gfx, width, height, bytes, prv_flag(in) ? bytes + 1 : NULL);
+    }
+    for (int32_t idx = 0; idx < 3; ++idx) {
+        place[idx] = prv_place(in);
+    }
+    if ((part & 0x20) != 0) {
+        dtr_gfx_light_from(gfx, place[0], place[1], place[2]);
+    } else {
+        dtr_gfx_light(gfx, place[0], place[1]);
+    }
+    prv_texture_line(gfx, in);
+}
+
 static void prv_sprite_batch(dtr_graphics_t *gfx, prv_input_t *in)
 {
     int32_t  count = prv_size(in, 24);
@@ -605,7 +642,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     prv_new_sheet(gfx, &in);
 
     for (int32_t calls = 0; calls < PRV_MAX_CALLS && in.ptr < in.end; ++calls) {
-        switch (prv_u8(&in) % 13) {
+        switch (prv_u8(&in) % 14) {
             case 0:
             case 1:
                 prv_state(gfx, &in);
@@ -639,6 +676,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                 break;
             case 11:
                 prv_texture_line(gfx, &in);
+                break;
+            case 12:
+                prv_texture_light(gfx, &in);
                 break;
             default:
                 if (prv_flag(&in)) {

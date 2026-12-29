@@ -1699,8 +1699,9 @@ bool dtr_console_reload(dtr_console_t *con)
     uint8_t saved_screen_pal[CONSOLE_PALETTE_SIZE];
     bool    saved_transparent[CONSOLE_PALETTE_SIZE];
 
-    // The texture of dtr_gfx_tline
-    dtr_tex_t saved_tex = {0};
+    // The texture of dtr_gfx_tline, and where the light on it comes from
+    dtr_tex_t   saved_tex   = {0};
+    dtr_light_t saved_light = {0};
 
     // Custom font snapshot
     dtr_custom_font_t saved_custom_font = {0};
@@ -1798,6 +1799,7 @@ bool dtr_console_reload(dtr_console_t *con)
         SDL_memcpy(saved_screen_pal, con->graphics->screen_pal, sizeof(saved_screen_pal));
         SDL_memcpy(saved_transparent, con->graphics->transparent, sizeof(saved_transparent));
         saved_tex         = con->graphics->tex;
+        saved_light       = con->graphics->light;
         saved_custom_font = con->graphics->custom_font;
         saved_font_family = con->graphics->font_family;
         saved_font_size   = con->graphics->font_size;
@@ -1962,6 +1964,7 @@ bool dtr_console_reload(dtr_console_t *con)
         con->graphics->clip_w       = saved_clip_w;
         con->graphics->clip_h       = saved_clip_h;
         con->graphics->tex          = saved_tex;
+        con->graphics->light        = saved_light;
         con->graphics->cursor_x     = saved_cursor_x;
         con->graphics->cursor_y     = saved_cursor_y;
         con->graphics->fill_pattern = saved_fill_pat;

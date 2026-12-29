@@ -234,7 +234,7 @@ static void test_console_reload_roundtrip(void)
     char           folder[256];
     const char    *src1 = "globalThis.__rl = 1;";
     const char    *src2 = "globalThis.__rl = 2; gfx.font('sm'); gfx.pal(5, 6); gfx.palt(1, true);"
-                          "cam.set(7, 7); gfx.tex(1, 2, 3, 4);";
+                          "cam.set(7, 7); gfx.tex(1, 2, 3, 4); gfx.light(9);";
     bool           ok;
 
     con = dtr_console_create("__nonexistent_cart__.json");
@@ -263,6 +263,7 @@ static void test_console_reload_roundtrip(void)
     dtr_gfx_palt(con->graphics, 7, true);
     dtr_gfx_palt(con->graphics, 8, true);
     dtr_gfx_tex(con->graphics, 64, 0, 32, 16);
+    dtr_gfx_light_from(con->graphics, 3.0, 4.0, 0.5);
     // and had been warned of a limit, once
     con->graphics->draw_list.warned = true;
     con->tween.warned               = true;
@@ -303,6 +304,11 @@ static void test_console_reload_roundtrip(void)
     DTR_ASSERT_EQ_INT(con->graphics->tex.x, 64);
     DTR_ASSERT_EQ_INT(con->graphics->tex.w, 32);
     DTR_ASSERT_EQ_INT(con->graphics->tex.h, 16);
+
+    // and where their light comes from
+    DTR_ASSERT(con->graphics->light.from_map);
+    DTR_ASSERT(con->graphics->light.x == 3.0);
+    DTR_ASSERT(con->graphics->light.step == 0.5);
 
     // The font size the game had set is kept, as the custom font is, over
     // one set as the new code loads; so are its family and its style

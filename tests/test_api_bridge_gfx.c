@@ -453,6 +453,91 @@ static void test_gfx_tline(void)
     DTR_PASS();
 }
 
+/** The light on tline as a cart sets it, and what it is told when a size is wrong */
+static void test_gfx_light(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    prv_eval_void(tc,
+                  "gfx.sheetCreate(8, 8, 8, 8);"
+                  "for (let x = 0; x < 8; x++) gfx.sset(x, 0, 1);"
+                  "const table = new Uint8Array(2 * 2 * 256);"
+                  "for (let i = 0; i < 1024; i++) table[i] = 10 + (i >> 8);"
+                  "function row() {"
+                  "  gfx.cls(0); gfx.tline(0, 0, 3, 0, 0, 0, 1, 0);"
+                  "  return [0, 1, 2, 3].map((x) => gfx.pget(x, 0)).join();"
+                  "}"
+                  "function error(fn) {"
+                  "  try { fn(); } catch (err) { return err.name + ': ' + err.message; }"
+                  "  return 'none';"
+                  "}");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '1,1,1,1'"));
+    // Full light and the first tint until light says otherwise
+    prv_eval_void(tc, "gfx.shades(table, 2, 2); table.fill(0)");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '11,11,11,11'"));
+    prv_eval_void(tc, "gfx.light(0)");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '10,10,10,10'"));
+    prv_eval_void(tc, "gfx.light(0, 255)");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '12,12,12,12'"));
+    prv_eval_void(tc, "gfx.light()");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '11,11,11,11'"));
+    // A pattern of two levels, or the nearer one
+    prv_eval_void(tc, "gfx.light(100)");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '10,10,10,11'"));
+    prv_eval_void(tc,
+                  "for (let i = 0; i < 1024; i++) table[i] = 10 + (i >> 8);"
+                  "gfx.shades(table, 2, 2, false)");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '10,10,10,10'"));
+
+    // From a map, with a view of a part of a buffer
+    prv_eval_void(tc,
+                  "const points = new Uint8Array([9, 0, 0, 255, 255, 9]);"
+                  "gfx.lightMap(4, 1, points.subarray(1, 5)); gfx.lightFrom(0, 0, 1)");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '10,10,11,11'"));
+    prv_eval_void(tc, "gfx.lightMap(4, 1, points.subarray(1, 5), points.subarray(1, 5))");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '10,10,13,13'"));
+    prv_eval_void(tc, "gfx.lightFrom(2)");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '13,13,13,13'"));
+    prv_eval_void(tc, "gfx.lightMap()");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '11,11,11,11'"));
+    prv_eval_void(tc, "gfx.shades()");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '1,1,1,1'"));
+
+    // What is wrong is said, and changes nothing
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "error(() => gfx.shades([1, 2], 1)) ==="
+                             " 'TypeError: gfx.shades: the table must be a Uint8Array'"));
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "error(() => gfx.shades(table, 3)) ==="
+                      " 'RangeError: gfx.shades: the table must have 768 elements, not 1024'"));
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "error(() => gfx.shades(table)).startsWith('RangeError: gfx.shades: levels')"
+                      " && error(() => gfx.shades(table, 65)).startsWith('RangeError')"
+                      " && error(() => gfx.shades(table, 1, 9)).startsWith('RangeError')"));
+    DTR_ASSERT(
+        prv_eval_bool(tc,
+                      "error(() => gfx.lightMap(4, 1)).startsWith('TypeError')"
+                      " && error(() => gfx.lightMap(4, 2, points)).startsWith('RangeError')"
+                      " && error(() => gfx.lightMap(3, 2, points, [1])).startsWith('TypeError')"
+                      " && error(() => gfx.lightMap(513, 1, points)).startsWith('RangeError')"
+                      " && error(() => gfx.lightMap(0, 1, points)).startsWith('RangeError')"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "const bad = { valueOf() { throw new Error('mine'); } };"
+                             "error(() => gfx.shades(table, bad)) === 'Error: mine'"
+                             " && error(() => gfx.lightMap(bad, 1, points)) === 'Error: mine'"));
+    // An array whose memory went to another one while the sizes were read
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "const gone = new Uint8Array(256);"
+                             "const thief = { valueOf() { gone.buffer.transfer(); return 1; } };"
+                             "error(() => gfx.shades(gone, thief)).startsWith('RangeError')"));
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '1,1,1,1'"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 /** A sprite that points right in the sheet points along the angle, so math.angle aims it */
 static void test_spr_rot_points_along_its_angle(void)
 {
@@ -2543,6 +2628,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_print_place);
     DTR_RUN_TEST(test_gfx_sspr_flips_like_spr);
     DTR_RUN_TEST(test_gfx_tline);
+    DTR_RUN_TEST(test_gfx_light);
     DTR_RUN_TEST(test_gfx_places_round_down);
     DTR_RUN_TEST(test_spr_rot_points_along_its_angle);
     DTR_RUN_TEST(test_gfx_spr_rot_pivot);

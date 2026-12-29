@@ -224,7 +224,9 @@ All rendering is **software**. The graphics subsystem owns:
 - 16 flags for each sprite, as a `uint16_t`.
 - Draw state: current colour, camera offset, clip rectangle, cursor position,
   draw palette (colour remapping), transparency mask, 4×4 fill pattern, and the
-  part of the sheet that `gfx.tline` draws from.
+  part of the sheet that `gfx.tline` draws from, and where the light on it comes from.
+- The light's table (`gfx.shades`) and light map, which are copies of the cart's arrays. A hot
+  reload leaves them as the new code set them, as it does the sheet.
 
 The `gfx` JS namespace maps directly to `dtr_gfx_*` C functions. The API
 resolves a colour argument of `-1` to the current draw colour, so omitting a
@@ -1257,6 +1259,7 @@ src/
 ├── graphics.c/h        Software framebuffer renderer (includes console_defs.h, not console.h)
 ├── graphics_internal.h Helpers shared by the graphics_*.c files
 ├── graphics_font.c     The cart's own fonts: storage and drawing
+├── graphics_light.c    The light on lines of texture: its table and its map
 ├── graphics_sheet.c    Sprite sheet loading and quantising
 ├── graphics_sprite_meta.c  Sprite flags and sheet pixel access
 ├── graphics_state.c    Palette, camera, clip, fill pattern, colour and cursor state

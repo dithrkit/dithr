@@ -48,7 +48,7 @@ This is not a schedule. One item is agreed at a time, before it is begun.
   accented letters in dithr's own fonts, and line breaks for Japanese and Chinese.
   [The design](localization-design.md#7-what-could-follow) has the list.
 - **More for games in perspective.** Lines of texture (`gfx.tline`), for first-person and Mode 7
-  views, are built. Agreed and not built: light on them, a mouse lock, and lines from a map.
+  views, and light on them are built. Agreed and not built: a mouse lock, and lines from a map.
   [The design](first-person-design.md) has the order of work.
 - **A cart format that has settled, and then 1.0.** `1.0` comes once the cart
   file format has settled through real use. From then on a cart made for one
