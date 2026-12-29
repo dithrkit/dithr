@@ -263,6 +263,7 @@ static void test_console_reload_roundtrip(void)
     dtr_gfx_palt(con->graphics, 7, true);
     dtr_gfx_palt(con->graphics, 8, true);
     dtr_gfx_tex(con->graphics, 64, 0, 32, 16);
+    dtr_gfx_tex_map(con->graphics, 2, 5, false);
     dtr_gfx_light_from(con->graphics, 3.0, 4.0, 0.5);
     // and had been warned of a limit, once
     con->graphics->draw_list.warned = true;
@@ -304,6 +305,10 @@ static void test_console_reload_roundtrip(void)
     DTR_ASSERT_EQ_INT(con->graphics->tex.x, 64);
     DTR_ASSERT_EQ_INT(con->graphics->tex.w, 32);
     DTR_ASSERT_EQ_INT(con->graphics->tex.h, 16);
+    DTR_ASSERT(con->graphics->tex.map);
+    DTR_ASSERT(!con->graphics->tex.map_current);
+    DTR_ASSERT_EQ_INT(con->graphics->tex.map_layer, 2);
+    DTR_ASSERT_EQ_INT(con->graphics->tex.map_slot, 5);
 
     // and where their light comes from
     DTR_ASSERT(con->graphics->light.from_map);

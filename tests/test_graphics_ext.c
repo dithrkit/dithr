@@ -1178,6 +1178,146 @@ static void test_gfx_tline_starts_short(void)
     DTR_PASS();
 }
 
+/** The colour at a place in a map of \p cells, worked out alone; 0 where there is nothing */
+static int32_t
+prv_map_texel(const dtr_graphics_t *gfx, const dtr_map_cells_t *cells, double u, double v)
+{
+    const dtr_sprite_sheet_t *sht = &gfx->sheet;
+    double                    cx  = floor(floor(u) / cells->cell_w);
+    double                    cy  = floor(floor(v) / cells->cell_h);
+    int32_t                   in_x;
+    int32_t                   in_y;
+    int32_t                   idx;
+
+    if (cx < 0 || cy < 0 || cx >= cells->map_w || cy >= cells->map_h) {
+        return 0;
+    }
+    in_x = (int32_t)(floor(u) - (cx * cells->cell_w));
+    in_y = (int32_t)(floor(v) - (cy * cells->cell_h));
+    idx  = cells->tiles[((int32_t)cy * cells->map_w) + (int32_t)cx] - 1;
+    if (idx < 0 || idx >= sht->count || in_x >= sht->tile_w || in_y >= sht->tile_h) {
+        return 0;
+    }
+    in_x += (idx % sht->cols) * sht->tile_w;
+    in_y += (idx / sht->cols) * sht->tile_h;
+    return sht->pixels[(in_y * sht->width) + in_x];
+}
+
+/** Rows and columns through a map, that start outside it or not, against pixels one by one */
+static void test_gfx_tline_map_matches_pixels(void)
+{
+    // An empty cell, sprites, and numbers that are none: the sheet has 8
+    static const int32_t         TILES[] = {1, 0, 3, 8, 9, 2, -4, 7, 5, 6, INT32_MAX, 4, INT32_MIN};
+    static const dtr_map_cells_t MAPS[]  = {
+        {TILES, 4, 3, 8, 8}, {TILES, 3, 4, 5, 6}, {TILES, 13, 1, 11, 9}, {TILES, 1, 1, 8, 8}};
+    static const int32_t ENDS[][2] = {{0, 15}, {15, 0}, {-9, 30}, {30, -9}, {4, 4}, {5, 11}};
+    static const double  STEPS[]   = {0.0, 1.0, -1.0, 0.25, -0.375, 2.5, -4.125, 1000.0};
+    static const double  STARTS[]  = {0.0, 5.5, -0.25, 31.75, -10.5, 23.0};
+    dtr_graphics_t      *gfx       = prv_textured();
+    int32_t              wrong     = 0;
+    int32_t              drawn     = 0;
+
+    for (size_t which = 0; which < 4; ++which) {
+        for (size_t pick = 0; pick < 6 * 8 * 6 * 2; ++pick) {
+            const int32_t *end    = ENDS[pick % 6];
+            double         du     = STEPS[(pick / 6) % 8];
+            double         dv     = STEPS[(pick / 6 + pick) % 8];
+            double         u      = STARTS[(pick / 48) % 6];
+            double         v      = STARTS[(pick / 48 + pick) % 6];
+            bool           column = pick >= 288;
+            int32_t        dir    = end[0] <= end[1] ? 1 : -1;
+            int32_t        length = (end[1] - end[0]) * dir;
+
+            dtr_gfx_cls(gfx, 0);
+            if (column) {
+                dtr_gfx_tline_map(gfx, &MAPS[which], 6, end[0], 6, end[1], u, v, du, dv);
+            } else {
+                dtr_gfx_tline_map(gfx, &MAPS[which], end[0], 6, end[1], 6, u, v, du, dv);
+            }
+            for (int32_t at = 0; at < TW * TH; ++at) {
+                int32_t along = column ? at / TW : at % TW;
+                int32_t side  = column ? at % TW : at / TW;
+                int32_t idx   = (along - end[0]) * dir;
+                int32_t want  = 0;
+
+                if (side == 6 && idx >= 0 && idx <= length) {
+                    want = prv_map_texel(gfx, &MAPS[which], u + (idx * du), v + (idx * dv));
+                }
+                wrong += gfx->framebuffer[at] != want;
+                drawn += want != 0;
+            }
+        }
+    }
+    DTR_ASSERT_EQ_INT(wrong, 0);
+    DTR_ASSERT(drawn > 2000);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+/** What applies to a line of the sheet applies to one of the map, and a map that is none is safe */
+static void test_gfx_tline_map_state(void)
+{
+    static const int32_t TILES[] = {1, 2, 0, 1};
+    dtr_map_cells_t      cells   = {TILES, 4, 1, 8, 8};
+    dtr_graphics_t      *gfx     = prv_textured();
+    uint8_t             *shades  = DTR_CALLOC(2, 256);
+
+    // The part of the sheet that tex set doesn't matter, one with no size included
+    dtr_gfx_tex(gfx, 3, 3, 0, 0);
+    dtr_gfx_camera(gfx, 1, 0);
+    dtr_gfx_clip(gfx, 0, 0, 14, TH);
+    dtr_gfx_palt(gfx, 3, true);
+    dtr_gfx_pal(gfx, 4, 99, false);
+    dtr_gfx_tline_map(gfx, &cells, 0, 2, 40, 2, 0.0, 0.0, 1.0, 0.0);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(2 * TW) + 0], 2);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(2 * TW) + 1], 0);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(2 * TW) + 2], 99);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(2 * TW) + 13], 15);
+    DTR_ASSERT_EQ_INT(gfx->framebuffer[(2 * TW) + 14], 0);
+
+    // The light, whose map is placed by the pixels of the map: dark to its left, bright right of it
+    dtr_gfx_camera(gfx, 0, 0);
+    dtr_gfx_clip(gfx, 0, 0, TW, TH);
+    memset(shades, 70, 256);
+    memset(shades + 256, 80, 256);
+    DTR_ASSERT(dtr_gfx_shades(gfx, shades, 2, 1, false));
+    {
+        static const uint8_t LIGHT[] = {0, 255};
+
+        DTR_ASSERT(dtr_gfx_light_map(gfx, 2, 1, LIGHT, NULL));
+    }
+    dtr_gfx_light_from(gfx, 0.0, 0.0, 1.0 / 15.0);
+    dtr_gfx_tline_map(gfx, &cells, 0, 5, 15, 5, 0.0, 0.0, 1.0, 0.0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 5), 70);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 15, 5), 80);
+    dtr_gfx_shades_reset(gfx);
+
+    // Too far, or no numbers at all
+    dtr_gfx_cls(gfx, 0);
+    dtr_gfx_tline_map(gfx, &cells, 0, 0, 15, 0, -1e300, 0.0, 1e299, 0.0);
+    dtr_gfx_tline_map(gfx, &cells, 0, 0, 15, 0, 0.0, 0.0, 1e308, 0.0);
+    dtr_gfx_tline_map(gfx, &cells, 0, 0, 15, 0, 0.0, 0.0, NAN, 0.0);
+    dtr_gfx_tline_map(gfx, &cells, 0, 0, 15, 0, 0.0, INFINITY, 0.0, 0.0);
+    dtr_gfx_tline_map(gfx, &cells, 0, 0, 15, 0, -5.0, -5.0, 1.0, 0.0);
+    // A step of 2^30 leaves the map after its first pixel
+    dtr_gfx_tline_map(gfx, &cells, 0, 1, 1, 1, 0.0, 0.0, 0x1p30, -0x1p30);
+    // No map, or one with no size
+    cells.map_h = 0;
+    dtr_gfx_tline_map(gfx, &cells, 0, 0, 15, 0, 0.0, 0.0, 1.0, 0.0);
+    cells.map_h  = 1;
+    cells.cell_w = 0;
+    dtr_gfx_tline_map(gfx, &cells, 0, 0, 15, 0, 0.0, 0.0, 1.0, 0.0);
+    cells.cell_w = 8;
+    cells.tiles  = NULL;
+    dtr_gfx_tline_map(gfx, &cells, 0, 0, 15, 0, 0.0, 0.0, 1.0, 0.0);
+    for (int32_t at = 0; at < TW * TH; ++at) {
+        DTR_ASSERT_EQ_INT(gfx->framebuffer[at], at == TW ? 1 : 0);
+    }
+    DTR_FREE(shades);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 /** Thirds hold up over the widest screen */
 static void test_gfx_tline_thirds_wide(void)
 {
@@ -1588,6 +1728,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_tline_far_off_screen);
     DTR_RUN_TEST(test_gfx_tline_thirds);
     DTR_RUN_TEST(test_gfx_tline_starts_short);
+    DTR_RUN_TEST(test_gfx_tline_map_matches_pixels);
+    DTR_RUN_TEST(test_gfx_tline_map_state);
     DTR_RUN_TEST(test_gfx_tline_thirds_wide);
     DTR_RUN_TEST(test_gfx_tline_state);
     DTR_RUN_TEST(test_gfx_tline_part_past_sheet);

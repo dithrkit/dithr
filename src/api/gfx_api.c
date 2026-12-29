@@ -657,9 +657,43 @@ static JSValue js_gfx_tex(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     return JS_UNDEFINED;
 }
 
+static JSValue js_gfx_tex_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    bool    current = !dtr_api_has_arg(argc, argv, 1);
+    int32_t layer   = dtr_api_opt_int(ctx, argc, argv, 0, 0);
+    int32_t slot    = dtr_api_opt_int(ctx, argc, argv, 1, 0);
+
+    (void)this_val;
+    dtr_gfx_tex_map(GFX(ctx), layer, slot, current);
+    return JS_UNDEFINED;
+}
+
+/** The map layer that gfx.texMap named; false if there is none now. Look it up for each line */
+static bool prv_tex_cells(const dtr_console_t *con, dtr_map_cells_t *cells)
+{
+    const dtr_tex_t       *tex   = &con->graphics->tex;
+    const dtr_cart_t      *cart  = con->cart;
+    const dtr_map_layer_t *layer = NULL;
+    int32_t                slot  = tex->map_current ? cart->current_map : tex->map_slot;
+
+    if (slot >= 0 && slot < cart->map_count) {
+        layer = dtr_map_level_tile_layer(cart->maps[slot], tex->map_layer);
+    }
+    if (layer == NULL) {
+        return false;
+    }
+    cells->tiles  = layer->tiles;
+    cells->map_w  = layer->width;
+    cells->map_h  = layer->height;
+    cells->cell_w = cart->sprites.tile_w;
+    cells->cell_h = cart->sprites.tile_h;
+    return true;
+}
+
 static JSValue js_gfx_tline(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    double arg[8];
+    dtr_map_cells_t cells;
+    double          arg[8];
 
     (void)this_val;
     for (int32_t idx = 0; idx < 8; ++idx) {
@@ -668,6 +702,22 @@ static JSValue js_gfx_tline(JSContext *ctx, JSValueConst this_val, int argc, JSV
         if (!isfinite(arg[idx])) {
             return JS_UNDEFINED;
         }
+    }
+    // From here on no code of the cart runs, which could remove the map
+    if (GFX(ctx)->tex.map) {
+        if (prv_tex_cells(dtr_api_get_console(ctx), &cells)) {
+            dtr_gfx_tline_map(GFX(ctx),
+                              &cells,
+                              dtr_gfx_pixel(arg[0]),
+                              dtr_gfx_pixel(arg[1]),
+                              dtr_gfx_pixel(arg[2]),
+                              dtr_gfx_pixel(arg[3]),
+                              arg[4],
+                              arg[5],
+                              arg[6],
+                              arg[7]);
+        }
+        return JS_UNDEFINED;
     }
     dtr_gfx_tline(GFX(ctx),
                   dtr_gfx_pixel(arg[0]),
@@ -1634,6 +1684,7 @@ static const JSCFunctionListEntry js_gfx_funcs[] = {
     JS_CFUNC_DEF("sprBatch", 2, js_gfx_spr_batch),
     JS_CFUNC_DEF("sspr", 10, js_gfx_sspr),
     JS_CFUNC_DEF("tex", 4, js_gfx_tex),
+    JS_CFUNC_DEF("texMap", 2, js_gfx_tex_map),
     JS_CFUNC_DEF("tline", 8, js_gfx_tline),
     JS_CFUNC_DEF("shades", 4, js_gfx_shades),
     JS_CFUNC_DEF("light", 2, js_gfx_light),

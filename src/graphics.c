@@ -3502,15 +3502,133 @@ prv_light_color(const prv_light_t *light, uint8_t col, int32_t scr_x, int32_t sc
     return light->table[(((tint * (uint32_t)light->levels) + level) * CONSOLE_PALETTE_SIZE) + col];
 }
 
-void dtr_gfx_tline(dtr_graphics_t *gfx,
-                   int32_t         x0,
-                   int32_t         y0,
-                   int32_t         x1,
-                   int32_t         y1,
-                   double          u,
-                   double          v,
-                   double          du,
-                   double          dv)
+/** Inlined whatever its size, where a constant argument takes a test out of an inner loop */
+#if defined(_MSC_VER)
+#define PRV_ALWAYS_INLINE __forceinline
+#elif defined(__GNUC__)
+#define PRV_ALWAYS_INLINE inline __attribute__((always_inline))
+#else
+#define PRV_ALWAYS_INLINE inline
+#endif
+
+/** The furthest from a map's corner, in pixels, that a line goes. A place that far fits the bits */
+#define PRV_MAP_REACH 0x1p30
+
+/** Where a line is in a map, as prv_cells_start sets it up. The cell it was last in is kept */
+typedef struct prv_cells {
+    const dtr_sprite_sheet_t *sheet;
+    const int32_t            *tiles; /**< NULL: the line is not one through a map */
+    int32_t                   map_w; /**< In cells */
+    int32_t                   cell_w;
+    int32_t                   cell_h;
+    int64_t                   width; /**< Of the map, in pixels */
+    int64_t                   height;
+    int64_t                   tile_w; /**< The part of a cell that has a sprite's pixels */
+    int64_t                   tile_h;
+    int64_t                   left; /**< The cell, in pixels from the map's corner */
+    int64_t                   top;
+    const uint8_t            *pixels; /**< The first pixel of its sprite, or NULL */
+} prv_cells_t;
+
+/** Go to the cell that has a pixel of the map */
+static void prv_cells_go(prv_cells_t *cells, int64_t x, int64_t y)
+{
+    const dtr_sprite_sheet_t *sht = cells->sheet;
+    int32_t                   cx  = (int32_t)x / cells->cell_w;
+    int32_t                   cy  = (int32_t)y / cells->cell_h;
+    int32_t                   idx = cells->tiles[((ptrdiff_t)cy * cells->map_w) + cx];
+
+    cells->left   = (int64_t)cx * cells->cell_w;
+    cells->top    = (int64_t)cy * cells->cell_h;
+    cells->pixels = NULL;
+    if (idx > 0 && idx <= sht->count) {
+        --idx;
+        cells->pixels =
+            &sht->pixels[((ptrdiff_t)(idx / sht->cols) * sht->tile_h * (ptrdiff_t)sht->width) +
+                         ((ptrdiff_t)(idx % sht->cols) * sht->tile_w)];
+    }
+}
+
+/** The pixel of a sprite that is at a place in the map, or NULL if there is none */
+static inline const uint8_t *prv_cells_at(prv_cells_t *cells, int64_t x, int64_t y)
+{
+    if (x < cells->left || x >= cells->left + cells->cell_w || y < cells->top ||
+        y >= cells->top + cells->cell_h) {
+        if (x < 0 || x >= cells->width || y < 0 || y >= cells->height) {
+            return NULL;
+        }
+        prv_cells_go(cells, x, y);
+    }
+    x -= cells->left;
+    y -= cells->top;
+    if (cells->pixels == NULL || x >= cells->tile_w || y >= cells->tile_h) {
+        return NULL;
+    }
+    return &cells->pixels[(y * cells->sheet->width) + x];
+}
+
+/**
+ * \brief           Set up the way of a line through a map
+ * \param[in]       u: Place in the map of its first pixel
+ * \param[in]       v: The same from the top
+ * \param[in]       end_u: Place of its last pixel
+ * \param[in]       end_v: The same from the top
+ * \return          false if it does not meet the map, or goes too far from it
+ */
+static bool prv_cells_start(const dtr_graphics_t  *gfx,
+                            const dtr_map_cells_t *map,
+                            double                 u,
+                            double                 v,
+                            double                 end_u,
+                            double                 end_v,
+                            prv_cells_t           *cells)
+{
+    const dtr_sprite_sheet_t *sht = &gfx->sheet;
+
+    if (map->tiles == NULL || map->map_w <= 0 || map->map_h <= 0 || map->cell_w <= 0 ||
+        map->cell_h <= 0) {
+        return false;
+    }
+    cells->sheet  = sht;
+    cells->tiles  = map->tiles;
+    cells->map_w  = map->map_w;
+    cells->cell_w = map->cell_w;
+    cells->cell_h = map->cell_h;
+    cells->width  = (int64_t)map->map_w * map->cell_w;
+    cells->height = (int64_t)map->map_h * map->cell_h;
+    cells->tile_w = (map->cell_w < sht->tile_w) ? map->cell_w : sht->tile_w;
+    cells->tile_h = (map->cell_h < sht->tile_h) ? map->cell_h : sht->tile_h;
+    // A pixel more on each side: the places are rounded
+    if (fmax(fabs(u), fabs(end_u)) > PRV_MAP_REACH || fmax(fabs(v), fabs(end_v)) > PRV_MAP_REACH ||
+        cells->width > INT32_MAX || cells->height > INT32_MAX || fmax(u, end_u) < -1.0 ||
+        fmax(v, end_v) < -1.0 || fmin(u, end_u) > (double)cells->width + 1.0 ||
+        fmin(v, end_v) > (double)cells->height + 1.0) {
+        return false;
+    }
+    prv_cells_go(cells, 0, 0);
+    return true;
+}
+
+/** A place in a map, or a step through it: \p val is at most twice PRV_MAP_REACH from 0 */
+static int64_t prv_map_place(double val)
+{
+    return llround(val * (double)((int64_t)1 << PRV_TEX_SHIFT));
+}
+
+/**
+ * Draw a line of the sheet's texture, or, if \p map is not NULL, one through that map. Inlined in
+ * a function for each, so that the pixels of one don't pay for the test of the other
+ */
+static PRV_ALWAYS_INLINE void prv_tline(dtr_graphics_t        *gfx,
+                                        const dtr_map_cells_t *map,
+                                        int32_t                x0,
+                                        int32_t                y0,
+                                        int32_t                x1,
+                                        int32_t                y1,
+                                        double                 u,
+                                        double                 v,
+                                        double                 du,
+                                        double                 dv)
 {
     const dtr_sprite_sheet_t *sht;
     const uint8_t            *sheet;
@@ -3537,18 +3655,21 @@ void dtr_gfx_tline(dtr_graphics_t *gfx,
     int64_t                   quot;
     int64_t                   steps;
     uint16_t                  pat;
+    bool                      all;
     bool                      whole;
     bool                      lit;
     prv_light_t               light = {0};
+    prv_cells_t               cells = {0};
 
     sht = &gfx->sheet;
     if (sht->pixels == NULL) {
         return;
     }
-    tex_x = gfx->tex.whole ? 0 : gfx->tex.x;
-    tex_y = gfx->tex.whole ? 0 : gfx->tex.y;
-    tex_w = gfx->tex.whole ? sht->width : gfx->tex.w;
-    tex_h = gfx->tex.whole ? sht->height : gfx->tex.h;
+    all   = gfx->tex.whole || map != NULL;
+    tex_x = all ? 0 : gfx->tex.x;
+    tex_y = all ? 0 : gfx->tex.y;
+    tex_w = all ? sht->width : gfx->tex.w;
+    tex_h = all ? sht->height : gfx->tex.h;
     if (tex_w <= 0 || tex_h <= 0 || !prv_line_run(gfx, x0, y0, x1, y1, &run)) {
         return;
     }
@@ -3559,16 +3680,34 @@ void dtr_gfx_tline(dtr_graphics_t *gfx,
     if (!isfinite(u) || !isfinite(v) || !isfinite(du) || !isfinite(dv)) {
         return;
     }
+    if (map != NULL) {
+        double count = (double)(run.last - run.first);
+
+        if (!prv_cells_start(gfx, map, u, v, u + (du * count), v + (dv * count), &cells)) {
+            return;
+        }
+    }
     lit = gfx->shades.table != NULL;
     if (lit && !prv_light_start(gfx, u, v, du, dv, &light)) {
         return;
     }
-    span_u = (int64_t)tex_w << PRV_TEX_SHIFT;
-    span_v = (int64_t)tex_h << PRV_TEX_SHIFT;
-    pos_u  = prv_tex_wrap(u + PRV_TEX_NUDGE, tex_w);
-    pos_v  = prv_tex_wrap(v + PRV_TEX_NUDGE, tex_h);
-    step_u = prv_tex_wrap(du, tex_w);
-    step_v = prv_tex_wrap(dv, tex_h);
+    if (map != NULL) {
+        // It never reaches the end of these spans, so it does not repeat
+        span_u = INT64_MAX;
+        span_v = INT64_MAX;
+        pos_u  = prv_map_place(u + PRV_TEX_NUDGE);
+        pos_v  = prv_map_place(v + PRV_TEX_NUDGE);
+        // A line of one pixel has no step, and its du and dv may be anything
+        step_u = (run.last > run.first) ? prv_map_place(du) : 0;
+        step_v = (run.last > run.first) ? prv_map_place(dv) : 0;
+    } else {
+        span_u = (int64_t)tex_w << PRV_TEX_SHIFT;
+        span_v = (int64_t)tex_h << PRV_TEX_SHIFT;
+        pos_u  = prv_tex_wrap(u + PRV_TEX_NUDGE, tex_w);
+        pos_v  = prv_tex_wrap(v + PRV_TEX_NUDGE, tex_h);
+        step_u = prv_tex_wrap(du, tex_w);
+        step_v = prv_tex_wrap(dv, tex_h);
+    }
 
     // Its place on the screen. The steps across are as in dtr_gfx_line
     quot    = (int64_t)(((uint64_t)run.first * run.minor) / run.major);
@@ -3588,12 +3727,18 @@ void dtr_gfx_tline(dtr_graphics_t *gfx,
     whole = tex_x >= 0 && tex_y >= 0 && tex_x <= sht->width - tex_w && tex_y <= sht->height - tex_h;
 
     for (int64_t left = run.last - run.first;; --left) {
-        int64_t src_x = tex_x + (pos_u >> PRV_TEX_SHIFT);
-        int64_t src_y = tex_y + (pos_v >> PRV_TEX_SHIFT);
+        int64_t        src_x = tex_x + (pos_u >> PRV_TEX_SHIFT);
+        int64_t        src_y = tex_y + (pos_v >> PRV_TEX_SHIFT);
+        const uint8_t *texel = NULL;
 
-        if ((whole || (src_x >= 0 && src_x < sht->width && src_y >= 0 && src_y < sht->height)) &&
-            (pat == 0 || (prv_row_pattern(pat, scr_y) & (1 << (scr_x & 3))))) {
-            uint8_t col = sheet[(src_y * sht->width) + src_x];
+        if (map != NULL) {
+            texel = prv_cells_at(&cells, src_x, src_y);
+        } else if (whole ||
+                   (src_x >= 0 && src_x < sht->width && src_y >= 0 && src_y < sht->height)) {
+            texel = &sheet[(src_y * sht->width) + src_x];
+        }
+        if (texel != NULL && (pat == 0 || (prv_row_pattern(pat, scr_y) & (1 << (scr_x & 3))))) {
+            uint8_t col = *texel;
 
             if (!transp[col]) {
                 col = dpal[col];
@@ -3635,6 +3780,33 @@ void dtr_gfx_tline(dtr_graphics_t *gfx,
             light.pos_y += light.step_y;
         }
     }
+}
+
+void dtr_gfx_tline(dtr_graphics_t *gfx,
+                   int32_t         x0,
+                   int32_t         y0,
+                   int32_t         x1,
+                   int32_t         y1,
+                   double          u,
+                   double          v,
+                   double          du,
+                   double          dv)
+{
+    prv_tline(gfx, NULL, x0, y0, x1, y1, u, v, du, dv);
+}
+
+void dtr_gfx_tline_map(dtr_graphics_t        *gfx,
+                       const dtr_map_cells_t *map,
+                       int32_t                x0,
+                       int32_t                y0,
+                       int32_t                x1,
+                       int32_t                y1,
+                       double                 u,
+                       double                 v,
+                       double                 du,
+                       double                 dv)
+{
+    prv_tline(gfx, map, x0, y0, x1, y1, u, v, du, dv);
 }
 
 /** One nine-slice piece; skipped if its position is outside the int32 range. */

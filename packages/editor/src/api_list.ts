@@ -34,6 +34,7 @@ export const API: Record<string, string[]> = {
         'sprBatch(data, count?)',
         'sspr(sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?, flipX?, flipY?)',
         'tex(x?, y?, w?, h?)',
+        'texMap(layer?, slot?)',
         'tline(x0?, y0?, x1?, y1?, u?, v?, du?, dv?)',
         'shades(table?, levels?, tints?, dither?)',
         'light(level?, tint?)',

@@ -284,11 +284,19 @@ interface DithrGfx {
      */
     tex(x?: number, y?: number, w?: number, h?: number): void;
     /**
-     * Draw a line from `x0, y0` to `x1, y1` with colors from the texture that `tex` set. Its first
-     * pixel is the one at `u, v` in the texture, and each pixel after it moves on by `du, dv`. The
-     * texture repeats, and `u, v, du, dv` may have fractions. A row of floor or a column of wall
-     * in a first-person view is one such line. If any of the numbers is `NaN` or infinite,
-     * nothing is drawn.
+     * Make `tline` draw from a layer of a map in place of the sheet, until the next call of `tex`.
+     * `u` and `v` are then pixels of the map from its top left. `layer` is 0, the first, unless
+     * given. `slot` is the place of a map in `map.list()`: without it, a line is drawn from the
+     * map in use at the time. The map does not repeat, and nothing is drawn for an empty cell,
+     * outside the map, or if there is no such layer of tiles.
+     */
+    texMap(layer?: number, slot?: number): void;
+    /**
+     * Draw a line from `x0, y0` to `x1, y1` with colors from the texture that `tex` or `texMap`
+     * set. Its first pixel is the one at `u, v` in the texture, and each pixel after it moves on
+     * by `du, dv`. A part of the sheet repeats, and `u, v, du, dv` may have fractions. A row of
+     * floor or a column of wall in a first-person view is one such line. If any of the numbers is
+     * `NaN` or infinite, nothing is drawn.
      */
     tline(
         x0?: number,

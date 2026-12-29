@@ -552,6 +552,15 @@ bool dtr_map_level_set_rooms(dtr_map_level_t *level, int32_t room_w, int32_t roo
     return true;
 }
 
+const dtr_map_layer_t *dtr_map_level_tile_layer(const dtr_map_level_t *level, int32_t idx)
+{
+    if (level == NULL || idx < 0 || idx >= level->layer_count ||
+        !level->layers[idx].is_tile_layer || level->layers[idx].tiles == NULL) {
+        return NULL;
+    }
+    return &level->layers[idx];
+}
+
 /**
  * \brief           Read the size of the rooms. The engine draws nothing from it, so a map with a
  *                  wrong one loads, without rooms

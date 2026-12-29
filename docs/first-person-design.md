@@ -1,7 +1,7 @@
 # Games in perspective: design and order of work
 
-Status: **agreed** on 2026-12-28. Built: steps 1 to 3 of [section 6](#6-order-of-work),
-`gfx.tline`, its light and the mouse lock. Undercroft is measured again in [section 1](#1-why).
+Status: **agreed** on 2026-12-28, and built: `gfx.tline`, its light, the mouse lock and
+`gfx.texMap`, the four steps of [section 6](#6-order-of-work). Undercroft is measured again in [section 1](#1-why).
 
 Two additions to the JS API, so that a cart can draw a scene in perspective fast enough
 for the web, and look round in it with the mouse:

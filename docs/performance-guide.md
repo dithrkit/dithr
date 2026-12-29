@@ -88,7 +88,8 @@ Results appear in `sys.perf().markers` as `{ physics: 0.42, ai: 0.15 }`.
 | Rotated (`sprRot`) or affine                      | scalar per-pixel                                      |
 | Large `sspr` region                               | proportional to pixel count                           |
 | `tline`                                           | proportional to its pixels on the screen              |
-| `tline` with light from a map                     | about 3.5 times that                                  |
+| `tline` from a map (`texMap`)                     | about 2 times that                                    |
+| `tline` with light from a light map               | about 3.5 times that                                  |
 
 The default palette state is the one a cart starts in and `gfx.pal()` and
 `gfx.palt()` with no arguments return to: no colour remapped in the draw
