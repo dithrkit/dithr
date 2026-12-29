@@ -211,8 +211,7 @@ Each step is a pull request, with its tests, types, `docs/api-reference.md` and 
 - `tests/perf` gets a full screen of lit lines. The target is under 1 ms at 320×180 on an
   M-series Mac.
 - Undercroft is the testbed: each step is tried in it. After step 2 it is measured again, on a phone
-  too. If Chromium stays
-  above 16 ms, the estimate was wrong, and we look again before going on.
+  too. If Chromium stays above 16 ms, the estimate was wrong, and we look again before going on.
 - The lock needs hands: macOS, Safari and Chrome can be tried here. Windows, and Linux under X11
   and Wayland, need a machine.
 
