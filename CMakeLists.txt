@@ -112,7 +112,15 @@ set(DTR_MAX_MAP_LAYERS    6     CACHE STRING "Max layers per map")
 set(DTR_MAX_MAP_OBJECTS   2048  CACHE STRING "Max objects per object layer")
 set(DTR_TARGET_FPS        60    CACHE STRING "Target framerate")
 set(DTR_JS_HEAP_MB        64    CACHE STRING "JS heap size in MB")
-set(DTR_JS_STACK_KB       512   CACHE STRING "JS stack size in KB")
+# In a browser a script's calls also use the browser's own stack, which nothing in the player can
+# measure. If that ends first the whole player dies, so a script has to meet its own limit before.
+# Chromium has the least room: the worst recursion of a script's functions ends it at 434 KB of
+# this stack. Built-in functions that go deep by themselves need less yet: see src/runtime.c.
+if (EMSCRIPTEN)
+    set(DTR_JS_STACK_KB   256   CACHE STRING "JS stack size in KB")
+else()
+    set(DTR_JS_STACK_KB   512   CACHE STRING "JS stack size in KB")
+endif()
 set(DTR_VERSION_STR       ""    CACHE STRING "Engine version string (empty = project version)")
 if (DTR_VERSION_STR)
     set(DTR_ENGINE_VERSION "${DTR_VERSION_STR}")

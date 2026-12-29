@@ -668,6 +668,94 @@ void dtr_runtime_watch_end(dtr_runtime_t *rt)
     }
 }
 
+#ifdef __EMSCRIPTEN__
+
+/**
+ * \brief           Lower the stack limit for C code that calls itself for each level of its data
+ * \return          The limit to give to prv_deep_end
+ *
+ * A level takes little of the stack that QuickJS can measure, 16 bytes for JSON, but far more of
+ * the browser's own: at about 90 KB of the one, the other ends in Chromium, and with it the player.
+ * So this code gets a quarter of what the script has left: 64 KB at most, which is 4,000 levels of
+ * JSON, and less from inside calls, which have used some of the browser's stack too. Functions of
+ * the cart that it calls, such as a toJSON, share it. One inside another gets no more than the
+ * outer one.
+ */
+static size_t prv_deep_begin(dtr_runtime_t *rt)
+{
+    uintptr_t here;
+    size_t    used;
+    size_t    most;
+    size_t    before;
+
+    here   = (uintptr_t)__builtin_frame_address(0);
+    used   = rt->stack_base > here ? rt->stack_base - here : 0;
+    most   = used + (rt->stack_size > used ? (rt->stack_size - used) / 4 : 0);
+    before = rt->stack_limit;
+    if (most < before) {
+        rt->stack_limit = most;
+        JS_SetMaxStackSize(rt->rt, most);
+    }
+    return before;
+}
+
+static void prv_deep_end(dtr_runtime_t *rt, size_t before)
+{
+    rt->stack_limit = before;
+    JS_SetMaxStackSize(rt->rt, before);
+}
+
+/** Call a function of prv_guard_deep with the limit of prv_deep_begin */
+static JSValue prv_deep_call(JSContext    *ctx,
+                             JSValueConst  this_val,
+                             int           argc,
+                             JSValueConst *argv,
+                             int           magic,
+                             JSValueConst *data)
+{
+    dtr_runtime_t *rt;
+    size_t         before;
+    JSValue        ret;
+
+    (void)data;
+    rt     = dtr_runtime_of(ctx);
+    before = prv_deep_begin(rt);
+    ret    = JS_Call(ctx, rt->deep_funcs[magic], this_val, argc, argv);
+    prv_deep_end(rt, before);
+    return ret;
+}
+
+/** Put prv_deep_call in the place of a function of \p owner, which is released */
+static void
+prv_guard_deep_func(dtr_runtime_t *rt, int32_t idx, JSValue owner, const char *name, int length)
+{
+    rt->deep_funcs[idx] = JS_GetPropertyStr(rt->ctx, owner, name);
+    (void)JS_DefinePropertyValueStr(
+        rt->ctx,
+        owner,
+        name,
+        JS_NewCFunctionData2(rt->ctx, prv_deep_call, name, length, idx, 0, NULL),
+        JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
+    JS_FreeValue(rt->ctx, owner);
+}
+
+/** Guard the built-in functions that go as deep as the data they are given */
+static void prv_guard_deep(dtr_runtime_t *rt)
+{
+    JSValue global;
+    JSValue array;
+
+    global = JS_GetGlobalObject(rt->ctx);
+    array  = JS_GetPropertyStr(rt->ctx, global, "Array");
+    prv_guard_deep_func(rt, 0, JS_GetPropertyStr(rt->ctx, global, "JSON"), "parse", 2);
+    prv_guard_deep_func(rt, 1, JS_GetPropertyStr(rt->ctx, global, "JSON"), "stringify", 3);
+    prv_guard_deep_func(rt, 2, JS_GetPropertyStr(rt->ctx, array, "prototype"), "flat", 0);
+    JS_FreeValue(rt->ctx, array);
+    JS_FreeValue(rt->ctx, global);
+}
+
+#endif // __EMSCRIPTEN__
+
 dtr_runtime_t *dtr_runtime_create(dtr_console_t *con, int32_t heap_mb, int32_t stack_kb)
 {
     dtr_runtime_t *rt;
@@ -704,6 +792,15 @@ dtr_runtime_t *dtr_runtime_create(dtr_console_t *con, int32_t heap_mb, int32_t s
     // Store console pointer as context opaque for API access
     JS_SetContextOpaque(rt->ctx, con);
 
+#ifdef __EMSCRIPTEN__
+    // QuickJS counts the stack from where this is called
+    JS_UpdateStackTop(rt->rt);
+    rt->stack_base  = (uintptr_t)__builtin_frame_address(0);
+    rt->stack_size  = (size_t)stack_kb * 1024;
+    rt->stack_limit = rt->stack_size;
+    prv_guard_deep(rt);
+#endif
+
     // Register ES module normalizer + loader
     JS_SetModuleLoaderFunc(rt->rt, prv_module_normalize, prv_module_loader, con);
 
@@ -730,6 +827,10 @@ void dtr_runtime_set_limits(dtr_runtime_t *rt, size_t heap_bytes, size_t stack_b
     }
     JS_SetMemoryLimit(rt->rt, heap_bytes);
     JS_SetMaxStackSize(rt->rt, stack_bytes);
+#ifdef __EMSCRIPTEN__
+    rt->stack_size  = stack_bytes;
+    rt->stack_limit = stack_bytes;
+#endif
 }
 
 void dtr_runtime_destroy(dtr_runtime_t *rt)
@@ -745,6 +846,11 @@ void dtr_runtime_destroy(dtr_runtime_t *rt)
         JS_FreeAtom(rt->ctx, rt->atom_draw);
         JS_FreeAtom(rt->ctx, rt->atom_save);
         JS_FreeAtom(rt->ctx, rt->atom_restore);
+#ifdef __EMSCRIPTEN__
+        for (int32_t idx = 0; idx < DTR_DEEP_FUNCS; ++idx) {
+            JS_FreeValue(rt->ctx, rt->deep_funcs[idx]);
+        }
+#endif
         JS_FreeContext(rt->ctx);
     }
     if (rt->rt != NULL) {
@@ -974,11 +1080,30 @@ void dtr_runtime_drain_jobs(dtr_runtime_t *rt)
 // JSON parsing
 // ------------------------------------------------------------------
 
+JSValue dtr_runtime_read_json(JSContext *ctx, const char *json, size_t len, const char *what)
+{
+#ifdef __EMSCRIPTEN__
+    dtr_runtime_t *rt;
+    size_t         before;
+    JSValue        result;
+
+    // A context that dtr_runtime_create did not make has no runtime here
+    rt = dtr_runtime_of(ctx);
+    if (rt != NULL) {
+        before = prv_deep_begin(rt);
+        result = JS_ParseJSON(ctx, json, len, what);
+        prv_deep_end(rt, before);
+        return result;
+    }
+#endif
+    return JS_ParseJSON(ctx, json, len, what);
+}
+
 JSValue dtr_runtime_parse_json(dtr_runtime_t *rt, const char *json, size_t len)
 {
     JSValue result;
 
-    result = JS_ParseJSON(rt->ctx, json, len, "<json>");
+    result = dtr_runtime_read_json(rt->ctx, json, len, "<json>");
     if (JS_IsException(result)) {
         dtr_runtime_capture_exception(rt);
     }

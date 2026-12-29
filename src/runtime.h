@@ -16,6 +16,9 @@ extern "C" {
 // Maximum length of the error message stored for the overlay
 #define DTR_ERROR_MSG_LEN 1024
 
+// Built-in functions with a stack limit of their own in a browser (see prv_guard_deep)
+#define DTR_DEEP_FUNCS 3
+
 /**
  * \brief           JS runtime wrapper
  */
@@ -37,6 +40,14 @@ struct dtr_runtime {
     uint64_t deadline_ms; /**< SDL_GetTicks() value to stop at; 0 while idle */
     int32_t  watch_depth;
     bool     timed_out;
+
+#ifdef __EMSCRIPTEN__
+    // For the stack that JSON and Array.prototype.flat may use (see prv_deep_begin)
+    uintptr_t stack_base;                 /**< Where the JS stack begins; it grows down from here */
+    size_t    stack_size;                 /**< The JS stack limit of a script, in bytes */
+    size_t    stack_limit;                /**< The one in force: less inside prv_deep_begin */
+    JSValue   deep_funcs[DTR_DEEP_FUNCS]; /**< The functions themselves */
+#endif
 
     // Error overlay state
     bool    error_active;
@@ -119,6 +130,18 @@ void dtr_runtime_drain_jobs(dtr_runtime_t *rt);
  * Capture the pending QuickJS exception into the runtime error overlay.
  */
 void dtr_runtime_capture_exception(dtr_runtime_t *rt);
+
+/**
+ * \brief           JS_ParseJSON for text from a file, which may be nested without end
+ * \param[in]       ctx: JS context to parse in
+ * \param[in]       json: JSON text, with a zero byte after it
+ * \param[in]       len: Length of \p json in bytes, without the zero byte
+ * \param[in]       what: File name for the error
+ * \return          Parsed value to free, or JS_EXCEPTION: a RangeError if it is nested too deep
+ *
+ * In a browser JS_ParseJSON itself could end the page's own stack, and with it the player.
+ */
+JSValue dtr_runtime_read_json(JSContext *ctx, const char *json, size_t len, const char *what);
 
 /**
  * \brief           Parse a JSON string using the JS context

@@ -160,7 +160,7 @@ marks a value it can't take.
 | `editor.indent`         | int    | 2            | Spaces the editor indents code by, 1 to 8 (see below)                                                |
 | `input.mappings`        | object | `{}`         | Button name → array of binding strings                                                               |
 | `runtime.memoryLimitMB` | int    | 64           | JS heap limit; a larger value is cut to the build's ceiling (64)                                     |
-| `runtime.stackLimitKB`  | int    | 512          | JS stack limit; a larger value is cut to the build's ceiling (512)                                   |
+| `runtime.stackLimitKB`  | int    | 512          | JS stack limit; a larger value is cut to the build's ceiling (512, and 256 in a browser)             |
 | `code`                  | string | —            | Path to the bundled JS file (relative to cart.json)                                                  |
 | `maps`                  | array  | `[]`         | Map file paths (see [Maps](#maps))                                                                   |
 | `startMap`              | string | —            | The file in `maps` the game starts on; the first one by default                                      |
@@ -244,25 +244,31 @@ particles, tweens, `cart.save` and JS memory, [`sys.usage`](api-reference.md#con
 tells a game how near it comes, and the LIMITS page's GAME column shows it while
 the game plays.
 
-| What                           | Limit                                                                                   |
-| ------------------------------ | --------------------------------------------------------------------------------------- |
-| Draw list (`gfx.dlBegin`)      | 4096 commands; the rest are not drawn, and `dlEnd` says so once                         |
-| Particles                      | 1024; `emit` makes as many as there is room for                                         |
-| Tweens                         | 256; a new one takes the slot of the one that finished longest ago                      |
-| Tween sequences and parallels  | 16, of up to 8 steps; steps past 8 are left out                                         |
-| Events                         | 128 handlers and 256 queued events; names shorter than 48 bytes                         |
-| UI layout (`ui`)               | 256 nodes in a tree, nested up to 16 deep                                               |
-| Perf markers (`sys.perfBegin`) | 16 a frame                                                                              |
-| Text scale (`gfx.print`)       | 1 to 16                                                                                 |
-| Gamepads                       | 4                                                                                       |
-| Touch                          | 10 fingers                                                                              |
-| JS memory                      | 64 MiB heap and 512 KiB stack (`runtime.memoryLimitMB` and `stackLimitKB` may set less) |
-| `cart.save` keys and values    | 64 keys of up to 63 bytes, with values of up to 4095 bytes                              |
-| `cart.dset` slots              | 64 numeric slots, numbered 0 to 63                                                      |
+| What                           | Limit                                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Draw list (`gfx.dlBegin`)      | 4096 commands; the rest are not drawn, and `dlEnd` says so once                                               |
+| Particles                      | 1024; `emit` makes as many as there is room for                                                               |
+| Tweens                         | 256; a new one takes the slot of the one that finished longest ago                                            |
+| Tween sequences and parallels  | 16, of up to 8 steps; steps past 8 are left out                                                               |
+| Events                         | 128 handlers and 256 queued events; names shorter than 48 bytes                                               |
+| UI layout (`ui`)               | 256 nodes in a tree, nested up to 16 deep                                                                     |
+| Perf markers (`sys.perfBegin`) | 16 a frame                                                                                                    |
+| Text scale (`gfx.print`)       | 1 to 16                                                                                                       |
+| Gamepads                       | 4                                                                                                             |
+| Touch                          | 10 fingers                                                                                                    |
+| JS memory                      | 64 MiB heap and 512 KiB stack, 256 KiB in a browser (`runtime.memoryLimitMB` and `stackLimitKB` may set less) |
+| `cart.save` keys and values    | 64 keys of up to 63 bytes, with values of up to 4095 bytes                                                    |
+| `cart.dset` slots              | 64 numeric slots, numbered 0 to 63                                                                            |
 
 Some of these are CMake cache variables, so a custom build may differ: the
 palette, the sprites, the maps and their size, layers and objects, and the JS
 heap and stack. `sys.limit()` reports them.
+
+The stack is what functions that call each other fill. A small function can call itself about 500
+times deep on a desktop and 700 in a browser, whose calls take less room; a large one, fewer. Past
+that a game gets a `RangeError`. Where something can go deeper, such as a flood fill, keep a list of
+what is left to do instead. `JSON.parse` and `JSON.stringify` take data about 2,000 levels deep. In
+a browser a reviver or a `toJSON` can go only about 150 calls deep.
 
 ### Scaling and window size
 

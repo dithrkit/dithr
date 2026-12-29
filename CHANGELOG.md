@@ -152,6 +152,14 @@ open one. Update everyone who works on the project with
   down four times, the middle frame of a walk takes 8 ms where it took 67 ms, and going to a new floor
   17 ms where it took 306 ms. A seed still makes the same dungeon.
 - The first game of Cinderdeep after it is loaded is no longer always in the same dungeon.
+- A function that calls itself without end no longer stops the web player for good in Chrome. The game gets a
+  `RangeError`, as on the desktop. For that a script's stack in a browser is 256 KB instead of 512, and
+  `sys.limit("jsStackKB")` says so. Functions can still call each other deeper there than on the desktop.
+  An existing WASM build folder keeps the old limit until it is configured with `-U DTR_JS_STACK_KB`.
+- Data nested very deep, such as a saved list where each item holds the next, no longer stops the web player
+  for good either. In a browser `JSON.parse` and `JSON.stringify` take up to about 4,000 levels, and past that
+  throw a `RangeError`. So does `flat(Infinity)` for a list that contains itself, and a file of a cart that is
+  nested so deep is refused, as on the desktop. A reviver or a `toJSON` can go about 150 calls deep there.
 
 ### Performance
 
