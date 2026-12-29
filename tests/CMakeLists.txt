@@ -66,6 +66,10 @@ function(dtr_add_test name source)
     else()
         add_test(NAME ${name} COMMAND ${name})
     endif()
+    # A folder for each: suites run at the same time, and a cart watches its folder for changes
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/run/${name}")
+    set_tests_properties(${name} PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/run/${name}")
 endfunction()
 
 # --- Input tests ---
