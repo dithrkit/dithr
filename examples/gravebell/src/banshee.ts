@@ -12,7 +12,7 @@ import { Blow, puffAt, whiten } from './enemies';
 import { showHint } from './hud';
 import { hurtPlayer, player, pushPlayer, throwPlayer } from './player';
 import { play } from './sound';
-import { roomRect } from './room';
+import { roomRect, type Sighted } from './room';
 import {
     COL_PALE,
     COL_WHITE,
@@ -282,6 +282,16 @@ export function pealBanshee(x: number, y: number, reach: number): void {
     if (math.dist(x, y, at.x, at.y) > reach) return;
     if (world.hour === 'dead') land();
     else showHint(text.noPeal(swingKey()), 3);
+}
+
+/**
+ * Where she is for the view, or null. While she sings the view does not lean toward her: she is in
+ * the middle of the belfry, and it is her bells that are looked for.
+ */
+export function bansheeAt(): Sighted | null {
+    if (!banshee) return null;
+    const sings = banshee.state === 'draw' || banshee.state === 'wail';
+    return { ...middle(), leans: !sings, strikes: sings };
 }
 
 /** How far down the map the hem of her gown is, or null when she is not here. */

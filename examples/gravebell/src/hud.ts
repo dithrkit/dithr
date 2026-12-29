@@ -1,5 +1,5 @@
 // The status strip along the top of the screen, and at the foot the line of help and
-// the box of what is read or said.
+// the box of what is read or said. Upright, the strip has two rows, and the others are under the room.
 
 import type { Grave } from './guide';
 import { player } from './player';
@@ -31,29 +31,36 @@ import {
     S_RING,
     S_SPADE_V,
 } from './sprites';
+import { onStage, roomFoot, stage } from './screen';
 import { swingSign } from './lang';
 import { print } from './letters';
 
 /** What shows on a headstone while its grave good is in hand, in the order of the graves. */
 export const GOODS = [S_FANG, S_RING, S_COMB];
 
-/** The strip's height: the room is drawn under it. */
-export const HUD_H = 30;
 /** How many candles fit at their full spacing before the box of what is in hand. */
 const CANDLES_AT_FULL_STEP = 8;
+/** Where the strip's second row is upright: how far left and down from its place in the one row. */
+const ROW_LEFT = 112;
+const ROW_DOWN = 26;
+/** The room for the pause button at the right of the clock, upright. */
+const PAUSE_W = 28;
 
-const SCREEN_W = 480;
-const SCREEN_H = 270;
-
-/** The width of the text in the box of what is read or said. */
+/** The most the text in the box of what is read or said is wide, and what is beside it upright. */
 const SAY_W = 360;
+const SAY_BESIDE = 32;
 /** From the top of one line of it to the top of the next, in pixels. */
 const SAY_LINE = 12;
+/** From the room's foot to the box or the line of help under it, upright. */
+const UNDER_ROOM = 12;
 
 let hint = '';
 let hintTime = 0;
 /** What is being read or said, or '' for nothing. The game waits while it shows. */
+let sayText = '';
+/** Its lines, and the width they were broken at. */
 let said: string[] = [];
+let saidAt = 0;
 let sayTime = 0;
 
 /** Show a line at the foot of the screen for a few seconds. */
@@ -68,16 +75,31 @@ export function clearHint(): void {
 
 /** Show a text in a box at the foot of the screen until it is closed. */
 export function say(text: string): void {
-    said = wrap(text, SAY_W);
+    sayText = text;
+    saidAt = 0;
+    breakSaid();
     sayTime = 0;
     hintTime = 0;
 }
 
+/** How wide the text in the box is. */
+function sayW(): number {
+    return Math.min(SAY_W, stage.w - SAY_BESIDE);
+}
+
+/** Break what is said into lines, again when the screen has another width. */
+function breakSaid(): void {
+    if (saidAt === sayW()) return;
+    saidAt = sayW();
+    said = wrap(sayText, saidAt);
+}
+
 export function saying(): boolean {
-    return said.length > 0;
+    return sayText !== '';
 }
 
 export function closeSay(): void {
+    sayText = '';
     said = [];
 }
 
@@ -95,6 +117,21 @@ export function wrap(text: string, width: number): string[] {
         }
     }
     if (line !== '') lines.push(line);
+    return lines;
+}
+
+/**
+ * Break a text that is drawn in the middle. On the short lines of an upright screen they are made
+ * about as long as each other, so that no word is left alone on the last.
+ */
+export function wrapCentred(text: string, width: number): string[] {
+    let lines = wrap(text, width);
+    if (!stage.upright || lines.length < 2) return lines;
+    for (let less = width - 6; less > width / 2; less -= 6) {
+        const shorter = wrap(text, less);
+        if (shorter.length > lines.length) break;
+        lines = shorter;
+    }
     return lines;
 }
 
@@ -147,9 +184,10 @@ export function drawHud(
     namesInAll: number,
     keys: number,
     bigKey: boolean,
+    paused: boolean,
 ): void {
-    gfx.rectfill(0, 0, SCREEN_W - 1, HUD_H - 1, COL_NIGHT);
-    gfx.line(0, HUD_H - 1, SCREEN_W - 1, HUD_H - 1, COL_STONE_DARK);
+    gfx.rectfill(0, 0, stage.w - 1, stage.hud - 1, COL_NIGHT);
+    gfx.line(0, stage.hud - 1, stage.w - 1, stage.hud - 1, COL_STONE_DARK);
 
     // Health: a candle for each, lit or burnt out
     // A candle every 13 pixels, closer when there are more than 8 of them, to keep clear of the hands
@@ -157,6 +195,11 @@ export function drawHud(
     for (let i = 0; i < player.healthMax; i++) {
         gfx.spr(i < player.health ? S_FLAME : S_FLAME_OUT, 7 + i * step, 9);
     }
+
+    const time = formatTime(runTime);
+    const right = stage.w - 5 - (stage.upright ? PAUSE_W : 0);
+    print(time, right - gfx.textWidth(time), 11, COL_LIGHT_SLATE);
+    if (stage.upright) onStage(ROW_LEFT, -ROW_DOWN);
 
     // What is in each hand, and the lantern, which is carried lit and has no button
     drawSlot(118);
@@ -187,26 +230,37 @@ export function drawHud(
     }
     if (bigKey) gfx.spr(S_BIG_KEY, 364, 9);
 
-    const time = formatTime(runTime);
-    print(time, SCREEN_W - 5 - gfx.textWidth(time), 11, COL_LIGHT_SLATE);
+    onStage();
 
-    if (said.length > 0) {
-        const left = math.flr(SCREEN_W / 2 - SAY_W / 2);
-        const top = SCREEN_H - 9 - said.length * SAY_LINE;
-        gfx.rectfill(left - 6, top - 5, left + SAY_W + 5, SCREEN_H - 4, COL_NIGHT);
-        gfx.rect(left - 6, top - 5, left + SAY_W + 5, SCREEN_H - 4, COL_SLATE);
-        for (let i = 0; i < said.length; i++) {
-            print(said[i], left, top + i * SAY_LINE, COL_WHITE);
-        }
-        // A mark that blinks: Z closes the box
-        if (math.flr(sayTime * 3) % 2 === 0) {
-            gfx.rectfill(left + SAY_W, SCREEN_H - 9, left + SAY_W + 2, SCREEN_H - 7, COL_PALE);
-        }
-    } else if (hintTime > 0 && hint !== '') {
-        const w = gfx.textWidth(hint);
-        const left = math.flr(SCREEN_W / 2 - w / 2);
-        gfx.rectfill(left - 4, SCREEN_H - 15, left + w + 3, SCREEN_H - 4, COL_NIGHT);
-        gfx.rect(left - 4, SCREEN_H - 15, left + w + 3, SCREEN_H - 4, COL_NAVY);
-        print(hint, left, SCREEN_H - 12, COL_WHITE);
+    if (saying()) drawSaid();
+    // Upright the pause box is where the line of help is
+    else if (hintTime > 0 && hint !== '' && !(paused && stage.upright)) drawHint();
+}
+
+/** What is read or said, at the foot of the screen, or under the room upright. */
+function drawSaid(): void {
+    breakSaid();
+    const w = sayW();
+    const h = said.length * SAY_LINE + 13;
+    const left = math.flr(stage.w / 2 - w / 2);
+    const top = (stage.upright ? roomFoot() + UNDER_ROOM : stage.h - h - 1) + 5;
+    const foot = top + h - 8;
+    gfx.rectfill(left - 6, top - 5, left + w + 5, foot, COL_NIGHT);
+    gfx.rect(left - 6, top - 5, left + w + 5, foot, COL_SLATE);
+    said.forEach((line, i) => print(line, left, top + i * SAY_LINE, COL_WHITE));
+    // A mark that blinks: Z closes the box
+    if (math.flr(sayTime * 3) % 2 === 0) {
+        gfx.rectfill(left + w, foot - 5, left + w + 2, foot - 3, COL_PALE);
     }
+}
+
+function drawHint(): void {
+    const lines = wrapCentred(hint, stage.w - SAY_BESIDE);
+    const w = Math.max(...lines.map((line) => gfx.textWidth(line)));
+    const h = lines.length * SAY_LINE;
+    const left = math.flr(stage.w / 2 - w / 2);
+    const top = stage.upright ? roomFoot() + UNDER_ROOM : stage.h - h - 3;
+    gfx.rectfill(left - 4, top, left + w + 3, top + h - 1, COL_NIGHT);
+    gfx.rect(left - 4, top, left + w + 3, top + h - 1, COL_NAVY);
+    lines.forEach((line, i) => print(line, left, top + 3 + i * SAY_LINE, COL_WHITE));
 }

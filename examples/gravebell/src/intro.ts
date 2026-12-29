@@ -8,14 +8,13 @@ import { BURIED } from './graves';
 import type { Frame } from './lamps';
 import { NIGHT_SHAPES } from './shades';
 import { onTouch, startPressed, tap } from './controls';
-import { wrap } from './hud';
+import { wrap, wrapCentred } from './hud';
 import { play } from './sound';
 import {
     COL_DEEP_NAVY,
     COL_GREY_BLUE,
     COL_LIGHT_SLATE,
     COL_NAVY,
-    COL_NIGHT,
     COL_PALE,
     COL_SLATE,
     COL_WHITE,
@@ -36,33 +35,35 @@ import {
 } from './sprites';
 import { text } from './lang';
 import { print } from './letters';
-
-const SCREEN_W = 480;
+import { clipStage, onStage, stage } from './screen';
 
 /** The picture of a page: its left, top, width and height in pixels. */
-const PIC_X = 48;
-const PIC_Y = 45;
-const PIC_W = 384;
-const PIC_H = 108;
-/** The lower graveyard in a picture: from its wall down to the foot of its graves. */
-const GRAVEYARD: Frame = {
-    x: 0,
-    y: PIC_Y - 12,
-    shows: { x: PIC_X, y: PIC_Y, w: PIC_W, h: PIC_H },
-};
+const PIC: DithrRect = { x: 48, y: 45, w: 384, h: 108 };
+/** Upright it is taller, and what is under it has more room. */
+const PIC_UPRIGHT = 150;
+const PIC_BESIDE = 12;
+/** How far down an upright screen a page begins: this part of it. */
+const PAGE_DOWN = 0.12;
 
-/** The text under the picture: its top, its width, and from one line to the next. */
-const TEXT_Y = 170;
+/** The lower graveyard in a picture: from its wall down to the foot of its graves. */
+function graveyard(): Frame {
+    return { x: 0, y: pic.y - 12, shows: pic };
+}
+
+/** The text under the picture: how far under it, its width, and from one line to the next. */
+const TEXT_UNDER = 17;
 const TEXT_W = 340;
 const TEXT_LINE = 14;
-/** A page of words alone: the width of its text, from line to line, and its middle. */
+/** A page of words alone: the width of its text, from line to line, and its middle from half way down. */
 const ALONE_W = 340;
 const ALONE_LINE = 18;
-const ALONE_MID = 126;
+const ALONE_MID = -9;
 /** Seconds before the first line of a page shows, and from one line to the next. */
 const LINE_FIRST = 0.2;
 const LINE_NEXT = 0.45;
-const FOOT_Y = 250;
+/** The line at the foot: how far from the foot of the stage. */
+const FOOT = 20;
+const FOOT_UPRIGHT = 36;
 
 /** A page, whose words are in src/text. One with no picture has no title, and its text stands alone. */
 interface Page {
@@ -102,18 +103,20 @@ const RISEN: Risen[] = [
     },
 ];
 
-/** Where the ground of the village's picture begins, and of the creatures', from its top. */
-const STREET = 96;
+/** How deep the ground of the village's picture is, and where the creatures' begins, from its top. */
+const STREET = 12;
 const STAGE = 75;
+/** Upright each creature has ground of its own: how tall its part of the picture is. */
+const RISEN_H = 86;
 /** Seconds from one burial to the next on the page of what is to be done, and the rest after them. */
 const NEXT_BURIAL = BURIED + 0.4;
 const REST = 3;
 
 /** From one key to the next on their page. */
 const KEYS_LINE = 16;
-/** The corner of the screen that passes the pages over when it is tapped: its width and top. */
-const SKIP_W = 165;
-const SKIP_Y = 234;
+/** The corner of the screen that passes the pages over when it is tapped: how much of the width, and from the line at the foot. */
+const SKIP_W = 0.34375;
+const SKIP_H = 16;
 
 const PAGES: Page[] = [
     { name: 'village', picture: drawVillage },
@@ -127,6 +130,9 @@ const PAGES: Page[] = [
 let page = 0;
 let pageTime = 0;
 let lines: string[] = [];
+/** How wide the lines were broken, and the picture of the page as the stage has room for it. */
+let brokenAt = 0;
+let pic = PIC;
 
 export function startIntro(): void {
     turnTo(0);
@@ -135,9 +141,34 @@ export function startIntro(): void {
 function turnTo(next: number): void {
     page = next;
     pageTime = 0;
+    fitPage();
+}
+
+/** Lay the page out for the stage, again when a phone was turned. */
+function fitPage(): void {
+    pic = stage.upright
+        ? {
+              x: PIC_BESIDE,
+              y: math.flr(stage.h * PAGE_DOWN) + 31,
+              w: stage.w - 2 * PIC_BESIDE,
+              h: picH(),
+          }
+        : PIC;
+    const width = Math.min(PAGES[page].picture ? TEXT_W : ALONE_W, stage.w - 2 * PIC_BESIDE);
+    if (width === brokenAt && pageTime > 0) return;
+    brokenAt = width;
     // A line of a page's text may be ended where it is written
-    const width = PAGES[page].picture ? TEXT_W : ALONE_W;
-    lines = text.pages[PAGES[page].name].says.split('\n').flatMap((part) => wrap(part, width));
+    lines = text.pages[PAGES[page].name].says
+        .split('\n')
+        .flatMap((part) => wrapCentred(part, width));
+}
+
+/** How tall a page's picture is upright. */
+function picH(): number {
+    if (PAGES[page].picture === drawRisen) return RISEN.length * RISEN_H;
+    if (PAGES[page].picture === drawKeys)
+        return 9 + (keyLines().length + candleLines().length) * KEYS_LINE + 6;
+    return PIC_UPRIGHT;
 }
 
 /** How many lines of the page's text show yet. */
@@ -150,7 +181,7 @@ function linesShown(): number {
 export function updateIntro(dt: number): boolean {
     pageTime += dt;
     const at = tap();
-    if (input.btnp('tool') || (at && at.x < SKIP_W && at.y >= SKIP_Y)) {
+    if (input.btnp('tool') || (at && at.x < stage.w * SKIP_W && at.y >= footY() - SKIP_H)) {
         play('start');
         return true;
     }
@@ -177,45 +208,53 @@ export function updateIntro(dt: number): boolean {
 
 export function drawIntro(): void {
     gfx.pal();
-    gfx.cls(COL_NIGHT);
+    fitPage();
     const shown = linesShown();
     const picture = PAGES[page].picture;
     if (!picture) {
         // Words alone stand in the middle of the screen
-        const top = ALONE_MID - math.flr((lines.length * ALONE_LINE) / 2);
+        const top = math.flr(stage.h / 2) + ALONE_MID - math.flr((lines.length * ALONE_LINE) / 2);
         for (let i = 0; i < shown; i++) {
             printCentred(lines[i], top + i * ALONE_LINE, COL_PALE, 1);
         }
         drawFoot();
         return;
     }
-    printCentred(text.pages[PAGES[page].name].title, 14, COL_PALE, 2);
+    printCentred(text.pages[PAGES[page].name].title, pic.y - 31, COL_PALE, 2);
 
-    gfx.rectfill(PIC_X, PIC_Y, PIC_X + PIC_W - 1, PIC_Y + PIC_H - 1, COL_DEEP_NAVY);
-    gfx.clip(PIC_X, PIC_Y, PIC_W, PIC_H);
+    const { x, y, w, h } = pic;
+    gfx.rectfill(x, y, x + w - 1, y + h - 1, COL_DEEP_NAVY);
+    clipStage(x, y, w, h);
     picture();
-    gfx.clip();
-    gfx.rect(PIC_X - 1, PIC_Y - 1, PIC_X + PIC_W, PIC_Y + PIC_H, COL_NAVY);
+    onStage();
+    gfx.rect(x - 1, y - 1, x + w, y + h, COL_NAVY);
 
     for (let i = 0; i < shown; i++) {
-        printCentred(lines[i], TEXT_Y + i * TEXT_LINE, COL_LIGHT_SLATE, 1);
+        printCentred(lines[i], y + h + TEXT_UNDER + i * TEXT_LINE, COL_LIGHT_SLATE, 1);
     }
     drawFoot();
 }
 
+function footY(): number {
+    return stage.h - (stage.upright ? FOOT_UPRIGHT : FOOT);
+}
+
 // Which page this is, and the keys that turn it
 function drawFoot(): void {
-    print(onTouch() ? text.skipTouch : text.skip, PIC_X, FOOT_Y, COL_SLATE);
+    const y = footY();
+    print(onTouch() ? text.skipTouch : text.skip, pic.x, y, COL_SLATE);
     const last = page === PAGES.length - 1;
     const turn = onTouch() ? text.turnPageTouch : text.turnPage;
     const begin = onTouch() ? text.beginTouch : text.begin;
     const next = last ? begin : turn;
     const colour = linesShown() < lines.length || math.flr(pageTime * 2) % 2 === 0;
-    print(next, PIC_X + PIC_W - gfx.textWidth(next), FOOT_Y, colour ? COL_WHITE : COL_GREY_BLUE);
-    const left = SCREEN_W / 2 - PAGES.length * 4 + 1;
+    print(next, pic.x + pic.w - gfx.textWidth(next), y, colour ? COL_WHITE : COL_GREY_BLUE);
+    // Upright the marks of the pages are over the line, which is full
+    const marks = stage.upright ? y - 14 : y + 2;
+    const left = math.flr(stage.w / 2) - PAGES.length * 4 + 1;
     for (let i = 0; i < PAGES.length; i++) {
         const x = left + i * 8;
-        gfx.rectfill(x, FOOT_Y + 2, x + 2, FOOT_Y + 4, i === page ? COL_PALE : COL_SLATE);
+        gfx.rectfill(x, marks, x + 2, marks + 2, i === page ? COL_PALE : COL_SLATE);
     }
 }
 
@@ -231,29 +270,40 @@ function drawBig(sprite: number, w: number, h: number, x: number, y: number, sca
 
 // The village against the sky, the red moon over it
 function drawVillage(): void {
-    const ground = PIC_Y + STREET;
-    drawNight(PIC_Y, ground, PIC_X + 184, pageTime);
-    gfx.rectfill(PIC_X, ground, PIC_X + PIC_W - 1, PIC_Y + PIC_H - 1, NIGHT_SHAPES[1]);
+    const ground = pic.y + pic.h - STREET;
+    drawNight(pic.y, ground, pic.x + math.flr(pic.w * 0.48), pageTime);
+    drawGround(ground);
+}
+
+/** The ground of a picture, from a height down to its foot. */
+function drawGround(y: number, foot = pic.y + pic.h): void {
+    gfx.rectfill(pic.x, y, pic.x + pic.w - 1, foot - 1, NIGHT_SHAPES[1]);
 }
 
 // The three graves, open
 function drawGraves(): void {
-    drawGraveyard(GRAVEYARD, pageTime);
+    drawGraveyard(graveyard(), pageTime);
 }
 
-// The three that rose, each with its name, where it is and what it took
+// The three that rose, each with its name, where it is and what it took: side by side, or upright
+// one under the other
 function drawRisen(): void {
-    drawSky(PIC_Y, PIC_Y + STAGE, pageTime);
-    gfx.rectfill(PIC_X, PIC_Y + STAGE, PIC_X + PIC_W - 1, PIC_Y + PIC_H - 1, NIGHT_SHAPES[1]);
+    drawSky(pic.y, pic.y + (stage.upright ? pic.h : STAGE), pageTime);
+    if (!stage.upright) drawGround(pic.y + STAGE);
     for (let i = 0; i < RISEN.length; i++) {
         const risen = RISEN[i];
-        const mid = PIC_X + 65 + i * 128;
         const w = risen.w * TILE * 2;
         const h = risen.h * TILE * 2;
-        drawBig(risen.sprite, risen.w, risen.h, mid - w / 2 - 12, PIC_Y + STAGE - h, 2);
-        drawBig(risen.took, 1, 1, mid + w / 2 - 6, PIC_Y + 51, 2);
-        printCentred(text.names[i], PIC_Y + 80, COL_PALE, 1, mid);
-        printCentred(text.places[i], PIC_Y + 93, COL_GREY_BLUE, 1, mid);
+        const top = pic.y + (stage.upright ? i * RISEN_H : 0);
+        const mid = pic.x + (stage.upright ? math.flr(pic.w * 0.3) : 65 + i * 128);
+        if (stage.upright) drawGround(top + STAGE, top + RISEN_H);
+        drawBig(risen.sprite, risen.w, risen.h, mid - w / 2 - 12, top + STAGE - h, 2);
+        drawBig(risen.took, 1, 1, mid + w / 2 - 6, top + 51, 2);
+        const says = stage.upright ? pic.x + math.flr(pic.w * 0.76) : mid;
+        const y = top + (stage.upright ? 34 : 80);
+        printCentred(text.names[i], y, COL_PALE, 1, says);
+        const place = stage.upright ? COL_LIGHT_SLATE : COL_GREY_BLUE;
+        printCentred(text.places[i], y + 13, place, 1, says);
     }
 }
 
@@ -273,20 +323,44 @@ function drawTask(): void {
             drawArt(S_PLAYER_SIDE[1], x, y, FIGURE, FIGURE, true);
         },
     };
-    drawGraveyard(GRAVEYARD, pageTime, { others: [apprentice], burials });
+    drawGraveyard(graveyard(), pageTime, { others: [apprentice], burials });
+}
+
+/** A line of the page of keys: the cap of a key, if it begins with one, and what it says. */
+interface KeyLine {
+    cap: string;
+    says: string;
+}
+
+/** The keys and what each does. Upright, what does not fit beside its key goes on under it. */
+function keyLines(): KeyLine[] {
+    const keys = onTouch() ? text.firstTouch : text.firstKeys;
+    return keys.flatMap(([cap, does]) => {
+        const room = stage.upright ? stage.w - 2 * PIC_BESIDE - 34 - gfx.textWidth(cap) : Infinity;
+        return wrap(does, room).map((says, i) => ({ cap: i === 0 ? cap : '', says }));
+    });
+}
+
+/** What the candles are, beside three of them. */
+function candleLines(): string[] {
+    return wrap(text.candles, stage.upright ? stage.w - 2 * PIC_BESIDE - 66 : Infinity);
 }
 
 // The keys, each in a cap, and the candles
 function drawKeys(): void {
-    const keys = onTouch() ? text.firstTouch : text.firstKeys;
-    for (let i = 0; i < keys.length; i++) {
-        const y = PIC_Y + 9 + i * KEYS_LINE;
-        const w = gfx.textWidth(keys[i][0]);
-        gfx.rect(PIC_X + 12, y - 2, PIC_X + 18 + w, y + 8, COL_GREY_BLUE);
-        print(keys[i][0], PIC_X + 17, y, COL_WHITE);
-        print(keys[i][1], PIC_X + 27 + w, y, COL_LIGHT_SLATE);
-    }
-    const y = PIC_Y + 9 + keys.length * KEYS_LINE;
-    for (let i = 0; i < 3; i++) gfx.spr(S_FLAME, PIC_X + 12 + i * 14, y - 3);
-    print(text.candles, PIC_X + 60, y, COL_LIGHT_SLATE);
+    let beside = 0;
+    keyLines().forEach(({ cap, says }, i) => {
+        const y = pic.y + 9 + i * KEYS_LINE;
+        if (cap !== '') {
+            beside = gfx.textWidth(cap);
+            gfx.rect(pic.x + 12, y - 2, pic.x + 18 + beside, y + 8, COL_GREY_BLUE);
+            print(cap, pic.x + 17, y, COL_WHITE);
+        }
+        print(says, pic.x + 27 + beside, y, COL_LIGHT_SLATE);
+    });
+    const y = pic.y + 9 + keyLines().length * KEYS_LINE;
+    for (let i = 0; i < 3; i++) gfx.spr(S_FLAME, pic.x + 12 + i * 14, y - 3);
+    candleLines().forEach((line, i) => {
+        print(line, pic.x + 60, y + i * KEYS_LINE, COL_LIGHT_SLATE);
+    });
 }

@@ -20,10 +20,10 @@
 // few seconds, and a blow lands on them from any side.
 
 import { drawArt, Figure } from './art';
-import { wardAt } from './light';
+import { litAt, wardAt } from './light';
 import { Dir, hurtPlayer, player } from './player';
 import { play } from './sound';
-import { roomRect } from './room';
+import { roomRect, type Sighted } from './room';
 import {
     COL_LAST,
     COL_WHITE,
@@ -54,7 +54,7 @@ import {
     S_SPIT,
     TILE,
 } from './sprites';
-import { textOf } from './things';
+import { darkInSight, textOf } from './things';
 import { feetBlocked, outdoors, solidAt, world } from './world';
 
 type Kind =
@@ -777,6 +777,19 @@ export function drawEnemiesUnder(): void {
 /** Whether an enemy is tall enough to be seen before or behind what stands. */
 function stands(enemy: Enemy): boolean {
     return onFeet(enemy) || enemy.state === 'rise';
+}
+
+/**
+ * Where the enemies are that are up and about, for the view. One that a dark room hides is not told
+ * of, and nor is one that keeps to its place, which is seen before it can reach.
+ */
+export function enemiesAbout(): Sighted[] {
+    const dark = darkInSight().length > 0;
+    return enemies
+        .filter((enemy) => onFeet(enemy) || (KINDS[enemy.kind].flies && enemy.state !== 'wait'))
+        .map((enemy) => ({ enemy, x: enemy.x + HALF, y: enemy.y + HALF }))
+        .filter(({ enemy, x, y }) => !dark || inDark(enemy) || litAt(x, y))
+        .map(({ enemy, x, y }) => ({ x, y, leans: false, strikes: enemy.kind === 'bat' }));
 }
 
 /** What walks, for `drawStanding`. */

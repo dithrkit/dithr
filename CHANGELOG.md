@@ -80,6 +80,12 @@ open one. Update everyone who works on the project with
   status strip have places of their own, and the camera leans toward the Moth Queen so that both she and the
   lamplighter show. Rock goes on past a cavern's edges, so a wide window no longer shows where it ends. At
   480×270 it looks as before.
+- **Gravebell fills a phone held upright**, in `expand` mode. The view follows the apprentice across a room,
+  and leans toward the Werewolf, Lord Mourne or the Banshee so that both show. Red arrows at the edges point to
+  enemies out of view, and in a creature's den yellow ones to its bells and cold sconces. The status strip has
+  two rows, and what is said and larger buttons are under the room. The title, the pages before a game, the
+  ledger and the dawn have an upright layout too, and the phone can be turned at any time. On a wide screen
+  the game is as it was.
 - **Lamplighter has five stages, and a boss.** Four caverns, each larger than the last and with a color
   of its own, are dug anew for every game, by `src/cavern.ts`. Below them waits the Moth Queen, who dives
   at your light: she burns when a lit lamp is in her way. The old cavern is gone, and best times start

@@ -11,7 +11,7 @@ import { Blow, puffAt, whiten } from './enemies';
 import { showHint } from './hud';
 import { hurtPlayer, player } from './player';
 import { play } from './sound';
-import { roomRect } from './room';
+import { roomRect, type Sighted } from './room';
 import { COL_RED, HALF, TALL_H, TALL_W, S_BAT, S_MOURNE, S_MOURNE_RAISE, TILE } from './sprites';
 import { done, isLit, sconcesHere, snuffSconce, textOf } from './things';
 import { solidAt } from './world';
@@ -398,6 +398,13 @@ function burst(): void {
     if (farthest) bindTo(farthest.x + HALF, farthest.y + HALF);
     else bindTo(at.x, at.y);
     setState('burst');
+}
+
+/** Where he is for the view, or null while he is bats in the dark. */
+export function mourneAt(): Sighted | null {
+    if (!mourne || mourne.state === 'swarm' || mourne.state === 'burst') return null;
+    const strikes = mourne.state !== 'rest' && mourne.state !== 'walk';
+    return { ...middle(), leans: true, strikes };
 }
 
 /** How far down the map his feet are, or null when he is not here. */

@@ -9,7 +9,7 @@ import { Blow, puffAt, whiten } from './enemies';
 import { showHint } from './hud';
 import { hurtPlayer, player } from './player';
 import { play } from './sound';
-import { roomRect } from './room';
+import { roomRect, type Sighted } from './room';
 import {
     HALF,
     S_WOLF_CHARGE,
@@ -313,6 +313,17 @@ export function strikeWolf(x: number, y: number): Blow {
         wolf = null;
     }
     return 'hit';
+}
+
+/** Where he is for the view, or null. He is always kept in it if he can be. */
+export function wolfAt(): Sighted | null {
+    if (!wolf) return null;
+    return {
+        x: wolf.x + WOLF_W / 2,
+        y: wolf.y + WOLF_H / 2,
+        leans: true,
+        strikes: wolf.state === 'howl' || wolf.state === 'charge',
+    };
 }
 
 /** How far down the map his feet are, or null when he is not here. */

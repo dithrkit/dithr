@@ -2,8 +2,8 @@
 // three rings, each brighter than the one round it: turf, flagstones and gravestones alike.
 // See LIT_FROM and LIT_TO for the colours.
 
-import { HUD_H } from './hud';
 import { view } from './room';
+import { clipStage, ROOM_H, stage } from './screen';
 import { LIT_FROM, LIT_TO } from './shades';
 import { S_LAMP, TILE } from './sprites';
 import { hourLayer, spriteAt, world } from './world';
@@ -29,15 +29,17 @@ export interface Lamp {
     size: number;
 }
 
-/** Where the room is on the screen: its corner, and the part of the screen it shows in. */
+/** Where the room is on the stage: its corner, and the part of the stage it shows in. */
 export interface Frame {
     x: number;
     y: number;
     shows: DithrRect;
 }
 
-/** The room as it is played: all of the screen under the status strip. */
-const PLAYED: Frame = { x: 0, y: HUD_H, shows: { x: 0, y: HUD_H, w: 480, h: 270 - HUD_H } };
+/** The room as it is played: under the status strip, as wide as the stage. */
+export function playedFrame(): Frame {
+    return { x: 0, y: stage.hud, shows: { x: 0, y: stage.hud, w: stage.w, h: ROOM_H } };
+}
 
 /** The lamps of the map, found the first time any light is drawn: they never move. */
 let lamps: Lamp[] | null = null;
@@ -71,7 +73,7 @@ function drawRing(lamp: Lamp, halfW: number, halfH: number, frame: Frame): void 
         const above = Math.max(y - math.flr(view.y) + frame.y, shows.y);
         const below = Math.min(y - math.flr(view.y) + frame.y + STRIP, shows.y + shows.h);
         if (to <= from || below <= above) continue;
-        gfx.clip(from, above, to - from, below - above);
+        clipStage(from, above, to - from, below - above);
         const cx = math.flr(left / TILE);
         const cy = math.flr(y / TILE);
         const cells = math.flr((right - 1) / TILE) - cx + 1;
@@ -82,7 +84,7 @@ function drawRing(lamp: Lamp, halfW: number, halfH: number, frame: Frame): void 
 }
 
 /** Light the ground round each lamp in sight, and round `more`. Call it with the camera on the room. */
-export function drawLampLight(more: Lamp[] = [], frame = PLAYED): void {
+export function drawLampLight(more: Lamp[], frame: Frame): void {
     lamps ??= findLamps();
     const [wide, tall] = RINGS[0];
     const seen = lamps
@@ -103,6 +105,5 @@ export function drawLampLight(more: Lamp[] = [], frame = PLAYED): void {
     }
     for (const colour of LIT_FROM) gfx.pal(colour, colour);
     const { x, y, w, h } = frame.shows;
-    if (frame === PLAYED) gfx.clip();
-    else gfx.clip(x, y, w, h);
+    clipStage(x, y, w, h);
 }

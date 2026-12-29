@@ -12,6 +12,7 @@ import { GOODS, wrap } from './hud';
 import { stepLang, text } from './lang';
 import { player } from './player';
 import { hasSave } from './save';
+import { onStage, stage } from './screen';
 import {
     musicVolume,
     play,
@@ -31,11 +32,9 @@ import {
     COL_SLATE,
 } from './sprites';
 
-const SCREEN_W = 480;
-
-/** A button of the title, and the space to the next. */
-const TITLE_Y = 232;
+/** A button of the title, and the space to the next. Upright they stand one under the other. */
 const TITLE_W = 90;
+const TITLE_W_UPRIGHT = 130;
 const TITLE_GAP = 6;
 /** How tall a control is, and taller for a finger. */
 const CONTROL_H = 14;
@@ -47,13 +46,18 @@ const LABEL_W = 50;
 const KEYS_X = 86;
 const PAD_X = 162;
 
-/** The page of the ledger: its width, and how far in what each took and how its grave is stand. */
+/**
+ * The page of the ledger: its width, and how far in what each took and how its grave is stand.
+ * Upright, how the grave is stands under what took it.
+ */
 const LEDGER_W = 300;
+const PAGE_BESIDE = 12;
 const TOOK_X = 18;
 const GRAVE_X = 196;
 /** From one line of its last entry to the next, and from one of the three to the next. */
 const ENTRY_LINE = 12;
 const RISEN_LINE = 15;
+const RISEN_LINE_UPRIGHT = 27;
 
 /** What was chosen on the title. */
 export type TitleChoice = 'continue' | 'new';
@@ -70,6 +74,7 @@ let showsLedger = false;
 let quitting = false;
 /** What the ledger says: how each grave is, and what is to be done next. */
 let graves: Grave[] = [];
+let nextSays = '';
 let nextLines: string[] = [];
 
 /** Give the controls the game's colours, and its keys to walk with. */
@@ -94,7 +99,7 @@ export function initMenus(): void {
 /** Open the pause box at its first page, with what the ledger is to say. */
 export function openPause(gravesAre: Grave[], next: string): void {
     graves = gravesAre;
-    nextLines = wrap(next, LEDGER_W - 24);
+    nextSays = next;
     showsKeys = false;
     showsLedger = false;
     quitting = false;
@@ -106,16 +111,30 @@ export function startChoice(): TitleChoice | null {
     return hasSave() ? 'continue' : 'new';
 }
 
-/** Draw the title's buttons. Gives what was chosen, or null. */
-export function drawTitleMenu(): TitleChoice | null {
+/** Where the title's buttons end, when the first is at `y`. */
+export function menuFoot(y: number): number {
+    const step = uikit.size.ctrl + 2 + TITLE_GAP;
+    return y + (stage.upright ? titleButtons() : 1) * step - TITLE_GAP;
+}
+
+function titleButtons(): number {
+    return hasSave() ? 3 : 2;
+}
+
+/** Draw the title's buttons, the first at `y`. Gives what was chosen, or null. */
+export function drawTitleMenu(y: number): TitleChoice | null {
     let choice: TitleChoice | null = null;
     beginMenu();
-    const count = hasSave() ? 3 : 2;
-    let x = (SCREEN_W - count * TITLE_W - (count - 1) * TITLE_GAP) / 2;
+    const count = stage.upright ? 1 : titleButtons();
+    const w = stage.upright ? TITLE_W_UPRIGHT : TITLE_W;
+    const h = uikit.size.ctrl + 2;
+    const left = math.flr((stage.w - count * w - (count - 1) * TITLE_GAP) / 2);
+    const rect = { x: stage.x + left, y: stage.y + y, w, h };
     const place = (): DithrRect => {
-        const rect = { x, y: TITLE_Y, w: TITLE_W, h: uikit.size.ctrl + 2 };
-        x += TITLE_W + TITLE_GAP;
-        return rect;
+        const here = { ...rect };
+        if (stage.upright) rect.y += h + TITLE_GAP;
+        else rect.x += w + TITLE_GAP;
+        return here;
     };
 
     if (hasSave() && uikit.button('continue', place(), text.continue).pressed) choice = 'continue';
@@ -147,8 +166,10 @@ export function drawPauseMenu(): PauseChoice | null {
         const { closed } = uikit.popup('keys', text.controls, 210, 116, drawKeys, { shade });
         if (closed) closeKeys();
     } else if (showsLedger) {
+        const wide = Math.min(LEDGER_W, stage.w - PAGE_BESIDE);
+        nextLines = wrap(nextSays, wide - 24);
         const high = ledgerH();
-        if (uikit.popup('book', text.keepersLedger, LEDGER_W, high, drawLedger, { shade }).closed)
+        if (uikit.popup('book', text.keepersLedger, wide, high, drawLedger, { shade }).closed)
             closeLedger();
     } else {
         const draw = (body: DithrRect): void => {
@@ -181,6 +202,9 @@ export function drawPauseMenu(): PauseChoice | null {
  * changes only while nothing is pressed, so that a press meets them as they were drawn.
  */
 function beginMenu(): void {
+    // The kit has the whole screen to draw on
+    gfx.camera(0, 0);
+    gfx.clip();
     if (!mouse.btn(mouse.LEFT)) tall = onTouch();
     uikit.setSizes({ ctrl: tall ? TOUCH_H : CONTROL_H });
     uikit.begin({ nav: true });
@@ -189,6 +213,7 @@ function beginMenu(): void {
 /** End a menu's frame, with a sound when the focus moved. */
 function endMenu(): void {
     uikit.end();
+    onStage();
     if (uikit.focusMoved()) play('move');
 }
 
@@ -260,24 +285,30 @@ function closeKeys(): void {
     uikit.setFocus('controls');
 }
 
+/** From one of the three to the next. */
+function risenLine(): number {
+    return stage.upright ? RISEN_LINE_UPRIGHT : RISEN_LINE;
+}
+
 /** How tall the ledger is: its last entry may take a line or five. */
 function ledgerH(): number {
     const { ctrl, inner } = uikit.size;
-    const lines = text.risen.length * RISEN_LINE + 8 + nextLines.length * ENTRY_LINE;
+    const lines = text.risen.length * risenLine() + 8 + nextLines.length * ENTRY_LINE;
     return uikit.titleH() + 5 + lines + 6 + ctrl + inner;
 }
 
 /** The keeper's ledger: the three that rose and how their graves are, and what is to be done next. */
 function drawLedger(body: DithrRect): void {
     text.risen.forEach((risen, i) => {
-        const y = body.y + 4 + i * RISEN_LINE;
+        const y = body.y + 4 + i * risenLine();
         const rests = graves[i] === 'filled';
         gfx.spr(GOODS[i], body.x, y - 3);
         uikit.print(risen, body.x + TOOK_X, y, rests ? COL_GREY_BLUE : COL_PALE);
         const colour = graves[i] === 'held' ? COL_AMBER : COL_GREY_BLUE;
-        uikit.print(text.graves[graves[i]], body.x + GRAVE_X, y, colour);
+        const [x, down] = stage.upright ? [TOOK_X, 11] : [GRAVE_X, 0];
+        uikit.print(text.graves[graves[i]], body.x + x, y + down, colour);
     });
-    const rule = body.y + 4 + text.risen.length * RISEN_LINE;
+    const rule = body.y + 4 + text.risen.length * risenLine();
     gfx.line(body.x, rule, body.x + body.w - 1, rule, COL_SLATE);
     nextLines.forEach((line, i) => {
         uikit.print(line, body.x, rule + 8 + i * ENTRY_LINE, COL_PALE);
