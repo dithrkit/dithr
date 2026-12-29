@@ -557,7 +557,7 @@ static void test_gfx_relight(void)
     DTR_ASSERT(prv_eval_bool(tc, "at(0, 20) === '3,3'"));
     prv_eval_void(tc,
                   "gfx.shades(table, 3, 1, false);"
-                  "gfx.relight([{ x: 20, y: 20, r: 10 }, { x: 4, y: 20, r: 4 }], [1, 0.5])");
+                  "gfx.relight([{ x: 20, y: 20, r: 10 }, { x: 5, y: 20, r: 4 }], [1, 0.5])");
     DTR_ASSERT(prv_eval_bool(tc, "at(0, 4, 11, 16, 20, 23, 27, 31) === '10,12,11,12,12,12,11,10'"));
     // One ring to the lights' reach unless given, and as far up as `ry` says
     prv_eval_void(tc, "gfx.relight([{ x: 20, y: 20, r: 10, ry: 5 }])");

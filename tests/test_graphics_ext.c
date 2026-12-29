@@ -1727,11 +1727,11 @@ static bool prv_in_ring(const dtr_lamp_t *lamp, double ring, int32_t step, int32
 {
     int32_t col    = (int32_t)floor((x - floor(lamp->x)) / step);
     int32_t row    = (int32_t)floor((y - floor(lamp->y)) / step);
-    double  far_x  = (col < 0 ? -col : col + 1) * step;
+    double  away_x = (col + 0.5) * step;
     double  away_y = (row + 0.5) * step * (lamp->reach_x / lamp->reach_y);
     double  radius = lamp->reach_x * ring;
 
-    return (far_x * far_x) + (away_y * away_y) <= radius * radius;
+    return (away_x * away_x) + (away_y * away_y) <= radius * radius;
 }
 
 /** Lamps that overlap and leave the screen, against pixels worked out one by one */

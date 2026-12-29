@@ -165,7 +165,8 @@ static void prv_light_row(uint8_t          *levels,
     if (!(ring > 0.0) || !(across > 0.0)) {
         return;
     }
-    half = floor(sqrt(across) / size) * size;
+    // A block whose middle is in the ring is lit, along the row as down the rows
+    half = floor((sqrt(across) / size) + 0.5) * size;
     from = prv_column(lamp->x - half, left, right);
     end  = prv_column(lamp->x + half, left, right);
     if (from < end) {

@@ -376,7 +376,7 @@ drawScore(); // what comes after is always bright
 - A light reaches `r` pixels to the sides, and `ry` up and down, which is `r` unless given. Where lights
   overlap, the brighter one counts. One with a number that is `NaN` or infinite, or without a reach, gives
   no light.
-- `step` is the size of the blocks at a light's edge, 1 unless given.
+- `step` is the size of the blocks at a light's edge, 1 unless given. A block is lit if its middle is in reach.
 - The camera and the clip apply, and `pal`, `palt` and `fillp` don't. Only the first tint of the table is used.
   Without a table nothing changes.
 - More than 256 lights or 16 rings throw a `RangeError`.

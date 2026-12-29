@@ -320,11 +320,12 @@ interface DithrGfx {
         dv?: number,
     ): void;
     /**
-     * Turn light on for `tline`, and set the table for `relight`. `table` says which color each color becomes in each level of
-     * light: `table[(tint * levels + level) * 256 + color]`. Level 0 is the darkest, and there are
-     * up to 64. `tints` are whole sets of levels, for light of other colors: up to 8, 1 unless
-     * given. A light between two levels is a pattern of both, or with `dither` `false` the nearer
-     * one. The table is copied. Without arguments light is off, as when a game starts.
+     * Turn light on for `tline`, and set the table for `relight`. `table` says which color each
+     * color becomes in each level of light: `table[(tint * levels + level) * 256 + color]`. Level 0
+     * is the darkest, and there are up to 64. `tints` are whole sets of levels, for light of other
+     * colors: up to 8, 1 unless given. A light between two levels is a pattern of both, or with
+     * `dither` `false` the nearer one. The table is copied. Without arguments light is off, as when
+     * a game starts.
      */
     shades(table?: Uint8Array, levels?: number, tints?: number, dither?: boolean): void;
     /**

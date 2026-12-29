@@ -15,12 +15,12 @@ same frame. Milliseconds a frame in Chromium on an M3 Pro:
 
 | What was timed                      | Today        | With the call | The picture                               |
 | ----------------------------------- | ------------ | ------------- | ----------------------------------------- |
-| Lamplighter, map and its light      | 0.8 to 1.2   | 0.13 to 0.23  | Up to 1% of pixels differ, at light edges |
-| Cinderdeep, floor and its light     | 0.53 to 0.77 | 0.30 to 0.33  | The same, pixel for pixel                 |
+| Lamplighter, map and its light      | 0.8 to 1.2   | 0.13 to 0.23  | About 2% of pixels differ, at light edges |
+| Cinderdeep, floor and its light     | 0.53 to 0.77 | 0.30 to 0.33  | Under 0.1% differ, at light edges         |
 | Gravebell, a dark room (test scene) | 0.27 to 0.30 | 0.03 to 0.07  | Looks much the same, with another pattern |
 | Gravebell, two street lamps         | 0.10 to 0.17 | 0.07 to 0.10  | Smoother edges                            |
 
-![Lamplighter's cavern twice, lit by one lamp in three rings: today on the left, with the call on the right](light/lamplighter.png)
+![Lamplighter's cavern twice, each lamp's light in three rings: its own code on the left, the call on the right](light/lamplighter.png)
 
 **How much that matters.** None of these games is slow on a fast computer, which has 16.7 ms for a
 frame. The gain is for slow phones, where scripts take many times longer, and for new games: light
@@ -50,8 +50,8 @@ drawHud();
 - **`rings`** says how far each step of the light reaches, as a share of `r`, from the outer one in.
   Outside all of them is the table's level 0. The innermost is its last level, and the others are spread
   evenly between.
-- **`step`** is the size of the blocks at a light's edge, 1 unless given. Lamplighter and Cinderdeep
-  use 2, Gravebell's dark rooms 6.
+- **`step`** is the size of the blocks at a light's edge, 1 unless given. A block is lit if its middle is
+  in reach. Lamplighter and Cinderdeep use 2, Gravebell's dark rooms 6.
 - **Where lights overlap,** the brighter one counts.
 - **The camera and the clip apply.** A game that lights only part of the screen sets the clip first.
 - **It uses the table of `gfx.shades`,** which `gfx.tline` has now. There is no second kind of table.
@@ -97,7 +97,7 @@ gets one more sentence:
 1. **The call,** with C tests, a fuzz target, a benchmark, types, the API reference, a section on light in the
    guide and the roadmap's sentence.
 2. **Lamplighter and Cinderdeep** use it, with before and after pictures. Cinderdeep loses its row-by-row
-   drawing. Lamplighter keeps it for the Moth Queen.
+   drawing. Lamplighter keeps it for the Moth Queen and its title.
 3. **Gravebell's dark rooms** use it. Its street lamps stay as they are: they gain next to nothing and would lose
    their uneven edges.
 

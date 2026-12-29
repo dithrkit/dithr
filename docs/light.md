@@ -89,7 +89,7 @@ function drawRoom(): void {
   innermost its last.
 - **Where lights overlap, the brighter one counts.** They don't add up.
 - **`step` is the size of the blocks at a light's edge.** A step of 2 or more often looks better than a smooth circle,
-  as it goes with the pixels of the art.
+  as it goes with the pixels of the art. A block is lit if its middle is in reach.
 - **A light with an `ry`** reaches that far up and down, and `r` to the sides. That is a pool of light on ground
   seen at a slant.
 - **`gfx.clip` limits it.** Set it to the part of the screen that is dark, such as one room of several.
