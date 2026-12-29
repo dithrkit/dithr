@@ -247,6 +247,15 @@ typedef enum {
 /**
  * \brief           Complete graphics subsystem state
  */
+/** A part of the sprite sheet, as dtr_gfx_tex sets it */
+typedef struct dtr_tex {
+    bool    whole; /**< All of the sheet; the four below are not used */
+    int32_t x;
+    int32_t y;
+    int32_t w;
+    int32_t h;
+} dtr_tex_t;
+
 struct dtr_graphics {
     // Palette-indexed framebuffer (dynamically allocated: width * height)
     uint8_t *framebuffer;
@@ -302,6 +311,9 @@ struct dtr_graphics {
 
     // Sprite sheet
     dtr_sprite_sheet_t sheet;
+
+    // The part of the sheet that dtr_gfx_tline draws from
+    dtr_tex_t tex;
 
     // Custom font (loaded from sprite sheet region); while active, it is used
     // in place of the built-in font
@@ -698,6 +710,43 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
                   int32_t         dh,
                   bool            flip_x,
                   bool            flip_y);
+
+/**
+ * \brief           Set the part of the sheet that dtr_gfx_tline draws from
+ *
+ * Pixels of the part that lie outside the sheet are not drawn. Nothing is drawn from one with
+ * no width or height.
+ */
+void dtr_gfx_tex(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t w, int32_t h);
+
+/** \brief          Draw from the whole sheet again, whatever its size */
+void dtr_gfx_tex_reset(dtr_graphics_t *gfx);
+
+/**
+ * \brief           Draw a line of pixels from the texture dtr_gfx_tex set, which repeats
+ *
+ * It has the pixels of dtr_gfx_line. The camera, the clip, the fill pattern, the draw palette
+ * and the transparent colours apply. Nothing is drawn if \p u, \p v, \p du or \p dv is not
+ * finite.
+ *
+ * \param[in]       x0: Where the line starts
+ * \param[in]       y0: Where the line starts
+ * \param[in]       x1: Where it ends, which is drawn too
+ * \param[in]       y1: Where it ends
+ * \param[in]       u: Place in the texture of the first pixel, in pixels from its left edge
+ * \param[in]       v: The same from its top edge
+ * \param[in]       du: How far each pixel after it moves on to the right
+ * \param[in]       dv: How far it moves on down
+ */
+void dtr_gfx_tline(dtr_graphics_t *gfx,
+                   int32_t         x0,
+                   int32_t         y0,
+                   int32_t         x1,
+                   int32_t         y1,
+                   double          u,
+                   double          v,
+                   double          du,
+                   double          dv);
 void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
                         int32_t         sx,
                         int32_t         sy,

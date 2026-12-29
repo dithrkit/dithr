@@ -168,3 +168,17 @@ void dtr_gfx_cursor(dtr_graphics_t *gfx, int32_t x, int32_t y)
     gfx->cursor_x = x;
     gfx->cursor_y = y;
 }
+
+void dtr_gfx_tex(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    gfx->tex.whole = false;
+    gfx->tex.x     = x;
+    gfx->tex.y     = y;
+    gfx->tex.w     = w;
+    gfx->tex.h     = h;
+}
+
+void dtr_gfx_tex_reset(dtr_graphics_t *gfx)
+{
+    gfx->tex.whole = true;
+}

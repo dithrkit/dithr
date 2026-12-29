@@ -377,6 +377,37 @@ export const API_TEXT: Record<string, ApiPart> = {
                         text: '',
                     },
                     {
+                        name: 'tex',
+                        ways: [
+                            {
+                                args: ['x?: number', 'y?: number', 'w?: number', 'h?: number'],
+                                gives: 'void',
+                                text: 'Set the part of the sprite sheet that `tline` draws from, in pixels of the sheet. Each size is 8 unless given. It stays set until the next call. Without arguments it is the whole sheet again, as when a game starts.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'tline',
+                        ways: [
+                            {
+                                args: [
+                                    'x0?: number',
+                                    'y0?: number',
+                                    'x1?: number',
+                                    'y1?: number',
+                                    'u?: number',
+                                    'v?: number',
+                                    'du?: number',
+                                    'dv?: number',
+                                ],
+                                gives: 'void',
+                                text: 'Draw a line from `x0, y0` to `x1, y1` with colors from the texture that `tex` set. Its first pixel is the one at `u, v` in the texture, and each pixel after it moves on by `du, dv`. The texture repeats, and `u, v, du, dv` may have fractions. A row of floor or a column of wall in a first-person view is one such line. If any of the numbers is `NaN` or infinite, nothing is drawn.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
                         name: 'nineSlice',
                         ways: [
                             {

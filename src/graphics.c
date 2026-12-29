@@ -166,6 +166,7 @@ void dtr_gfx_reset(dtr_graphics_t *gfx)
     gfx->font_size    = DTR_FONT_SIZE_XS;
     gfx->font_style   = 0;
     gfx->cart_font    = NULL;
+    gfx->tex.whole    = true;
 
     // Identity palettes
     for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
@@ -1203,15 +1204,39 @@ static void prv_axis_offsets(int64_t  start,
     }
 }
 
-void dtr_gfx_line(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t col)
-{
-    bool     x_major;
-    int64_t  dx_abs;
-    int64_t  dy_abs;
-    uint64_t major;
-    uint64_t minor;
+/** The pixels of a line that are inside the clip rect, as prv_line_run finds them */
+typedef struct prv_line_run {
+    bool     x_major; /**< The line is at least as wide as it is tall */
+    uint64_t major;   /**< Steps along the longer axis, at least 1 */
+    uint64_t minor;   /**< Steps along the other */
     int32_t  step_major;
     int32_t  step_minor;
+    int64_t  first; /**< The first pixel to draw, counted from 0 at x0, y0 */
+    int64_t  last;  /**< The last one */
+} prv_line_run_t;
+
+/**
+ * \brief           Find which pixels of a line are inside the clip rect
+ *
+ * Bresenham's line visits pixel idx = 0..major at major-axis offset idx
+ * and minor-axis offset prv_line_minor_steps(idx). Only the run of idx
+ * whose pixels fall inside the clip rect is walked, so a line from one
+ * end of the int32 range to the other costs no more than a short one.
+ *
+ * \return          false if there are none
+ */
+static bool prv_line_run(const dtr_graphics_t *gfx,
+                         int32_t               x0,
+                         int32_t               y0,
+                         int32_t               x1,
+                         int32_t               y1,
+                         prv_line_run_t       *run)
+{
+    int64_t  dx_abs;
+    int64_t  dy_abs;
+    int64_t  length;
+    uint64_t major;
+    uint64_t minor;
     int64_t  start_major;
     int64_t  start_minor;
     int64_t  vis_x0;
@@ -1220,9 +1245,70 @@ void dtr_gfx_line(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32
     int64_t  last;
     int64_t  k_lo;
     int64_t  k_hi;
-    uint64_t idx;
-    uint64_t rem;
-    uint64_t quot;
+
+    if (gfx->clip_w <= 0 || gfx->clip_h <= 0) {
+        return false;
+    }
+
+    dx_abs          = llabs((int64_t)x1 - (int64_t)x0);
+    dy_abs          = llabs((int64_t)y1 - (int64_t)y0);
+    run->x_major    = dx_abs >= dy_abs;
+    length          = run->x_major ? dx_abs : dy_abs;
+    major           = (length > 0) ? (uint64_t)length : 1u; // A single pixel has no steps
+    minor           = (uint64_t)(run->x_major ? dy_abs : dx_abs);
+    run->step_major = run->x_major ? ((x0 < x1) ? 1 : -1) : ((y0 < y1) ? 1 : -1);
+    run->step_minor = run->x_major ? ((y0 < y1) ? 1 : -1) : ((x0 < x1) ? 1 : -1);
+    start_major     = run->x_major ? x0 : y0;
+    start_minor     = run->x_major ? y0 : x0;
+    vis_x0          = (int64_t)gfx->clip_x + gfx->camera_x;
+    vis_y0          = (int64_t)gfx->clip_y + gfx->camera_y;
+
+    if (run->x_major) {
+        prv_axis_offsets(
+            start_major, run->step_major, vis_x0, vis_x0 + gfx->clip_w - 1, &first, &last);
+        prv_axis_offsets(
+            start_minor, run->step_minor, vis_y0, vis_y0 + gfx->clip_h - 1, &k_lo, &k_hi);
+    } else {
+        prv_axis_offsets(
+            start_major, run->step_major, vis_y0, vis_y0 + gfx->clip_h - 1, &first, &last);
+        prv_axis_offsets(
+            start_minor, run->step_minor, vis_x0, vis_x0 + gfx->clip_w - 1, &k_lo, &k_hi);
+    }
+    if (first < 0) {
+        first = 0;
+    }
+    if (last > length) {
+        last = length;
+    }
+    if (first > last || k_hi < 0 || k_lo > (int64_t)minor) {
+        return false;
+    }
+
+    // Minor steps never decrease along the line: narrow the run to [k_lo, k_hi]
+    if (k_lo > 0) {
+        first = (int64_t)prv_line_first_at_least(
+            (uint64_t)first, (uint64_t)last, (uint64_t)k_lo, minor, major);
+    }
+    if (k_hi < (int64_t)minor) {
+        last = (int64_t)prv_line_first_at_least(
+                   (uint64_t)first, (uint64_t)last, (uint64_t)k_hi + 1u, minor, major) -
+               1;
+    }
+    run->major = major;
+    run->minor = minor;
+    run->first = first;
+    run->last  = last;
+    return first <= last;
+}
+
+void dtr_gfx_line(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t col)
+{
+    prv_line_run_t run;
+    int64_t        start_major;
+    int64_t        start_minor;
+    uint64_t       idx;
+    uint64_t       rem;
+    uint64_t       quot;
 
     // Fast path for axis-aligned lines
     if (y0 == y1) {
@@ -1237,80 +1323,33 @@ void dtr_gfx_line(dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32
         prv_vline(gfx, x0, lo, hi, col);
         return;
     }
-    if (gfx->clip_w <= 0 || gfx->clip_h <= 0) {
-        return;
-    }
-
-    /*
-     * Bresenham's line visits pixel idx = 0..major at major-axis offset idx
-     * and minor-axis offset prv_line_minor_steps(idx). Only the run of idx
-     * whose pixels fall inside the clip rect is walked, so a line from one
-     * end of the int32 range to the other costs no more than a short one.
-     */
-    dx_abs      = llabs((int64_t)x1 - (int64_t)x0);
-    dy_abs      = llabs((int64_t)y1 - (int64_t)y0);
-    x_major     = dx_abs >= dy_abs;
-    major       = (uint64_t)(x_major ? dx_abs : dy_abs);
-    minor       = (uint64_t)(x_major ? dy_abs : dx_abs);
-    step_major  = x_major ? ((x0 < x1) ? 1 : -1) : ((y0 < y1) ? 1 : -1);
-    step_minor  = x_major ? ((y0 < y1) ? 1 : -1) : ((x0 < x1) ? 1 : -1);
-    start_major = x_major ? x0 : y0;
-    start_minor = x_major ? y0 : x0;
-    vis_x0      = (int64_t)gfx->clip_x + gfx->camera_x;
-    vis_y0      = (int64_t)gfx->clip_y + gfx->camera_y;
-
-    if (x_major) {
-        prv_axis_offsets(start_major, step_major, vis_x0, vis_x0 + gfx->clip_w - 1, &first, &last);
-        prv_axis_offsets(start_minor, step_minor, vis_y0, vis_y0 + gfx->clip_h - 1, &k_lo, &k_hi);
-    } else {
-        prv_axis_offsets(start_major, step_major, vis_y0, vis_y0 + gfx->clip_h - 1, &first, &last);
-        prv_axis_offsets(start_minor, step_minor, vis_x0, vis_x0 + gfx->clip_w - 1, &k_lo, &k_hi);
-    }
-    if (first < 0) {
-        first = 0;
-    }
-    if (last > (int64_t)major) {
-        last = (int64_t)major;
-    }
-    if (first > last || k_hi < 0 || k_lo > (int64_t)minor) {
-        return;
-    }
-
-    // Minor steps never decrease along the line: narrow the run to [k_lo, k_hi]
-    if (k_lo > 0) {
-        first = (int64_t)prv_line_first_at_least(
-            (uint64_t)first, (uint64_t)last, (uint64_t)k_lo, minor, major);
-    }
-    if (k_hi < (int64_t)minor) {
-        last = (int64_t)prv_line_first_at_least(
-                   (uint64_t)first, (uint64_t)last, (uint64_t)k_hi + 1u, minor, major) -
-               1;
-    }
-    if (first > last) {
+    if (!prv_line_run(gfx, x0, y0, x1, y1, &run)) {
         return;
     }
 
     // Walk the visible run, keeping idx * minor = quot * major + rem
-    idx  = (uint64_t)first;
-    quot = (idx * minor) / major;
-    rem  = (idx * minor) % major;
+    start_major = run.x_major ? x0 : y0;
+    start_minor = run.x_major ? y0 : x0;
+    idx         = (uint64_t)run.first;
+    quot        = (idx * run.minor) / run.major;
+    rem         = (idx * run.minor) % run.major;
     for (;;) {
-        int64_t steps  = (int64_t)(quot + ((2u * rem >= major) ? 1u : 0u));
-        int64_t off_mj = start_major + (step_major * (int64_t)idx);
-        int64_t off_mn = start_minor + (step_minor * steps);
+        int64_t steps  = (int64_t)(quot + ((2u * rem >= run.major) ? 1u : 0u));
+        int64_t off_mj = start_major + (run.step_major * (int64_t)idx);
+        int64_t off_mn = start_minor + (run.step_minor * steps);
 
-        if (x_major) {
+        if (run.x_major) {
             prv_put_pixel(gfx, off_mj, off_mn, col);
         } else {
             prv_put_pixel(gfx, off_mn, off_mj, col);
         }
-        if (idx == (uint64_t)last) {
+        if (idx == (uint64_t)run.last) {
             break;
         }
         ++idx;
-        rem += minor;
-        if (rem >= major) {
-            rem -= major;
+        rem += run.minor;
+        if (rem >= run.major) {
+            rem -= run.major;
             ++quot;
         }
     }
@@ -3280,6 +3319,152 @@ void dtr_gfx_sspr(dtr_graphics_t *gfx,
                 }
                 x_acc += add_x;
             }
+        }
+    }
+}
+
+/** Fraction bits of a place in a texture: with a size below 2^31, two add up to less than 2^63 */
+#define PRV_TEX_SHIFT 31
+
+/**
+ * Added to where a line starts in its texture. A step of 1/3 is kept a little short, so without
+ * this the third pixel would not reach the next one of the texture. A step is short by 2^-32 at
+ * most, so this is enough for the 4096 pixels of a line that can show
+ */
+#define PRV_TEX_NUDGE (1.0 / 1048576.0)
+
+/**
+ * A place in a texture, or a step through it, that repeats every \p size pixels: 0 up to that,
+ * with PRV_TEX_SHIFT bits of fraction. \p val is finite.
+ */
+static int64_t prv_tex_wrap(double val, int32_t size)
+{
+    int64_t span = (int64_t)size << PRV_TEX_SHIFT;
+    int64_t res  = llround(fmod(val, (double)size) * (double)((int64_t)1 << PRV_TEX_SHIFT));
+
+    if (res < 0) {
+        res += span;
+    }
+    return (res >= span) ? res - span : res;
+}
+
+void dtr_gfx_tline(dtr_graphics_t *gfx,
+                   int32_t         x0,
+                   int32_t         y0,
+                   int32_t         x1,
+                   int32_t         y1,
+                   double          u,
+                   double          v,
+                   double          du,
+                   double          dv)
+{
+    const dtr_sprite_sheet_t *sht;
+    const uint8_t            *sheet;
+    const uint8_t            *dpal;
+    const bool               *transp;
+    prv_line_run_t            run;
+    int32_t                   tex_x;
+    int32_t                   tex_y;
+    int32_t                   tex_w;
+    int32_t                   tex_h;
+    int64_t                   span_u;
+    int64_t                   span_v;
+    int64_t                   pos_u;
+    int64_t                   pos_v;
+    int64_t                   step_u;
+    int64_t                   step_v;
+    int32_t                   scr_x;
+    int32_t                   scr_y;
+    int32_t                   major_x;
+    int32_t                   major_y;
+    int32_t                   minor_x;
+    int32_t                   minor_y;
+    uint64_t                  rem;
+    int64_t                   quot;
+    int64_t                   steps;
+    uint16_t                  pat;
+    bool                      whole;
+
+    sht = &gfx->sheet;
+    if (sht->pixels == NULL) {
+        return;
+    }
+    tex_x = gfx->tex.whole ? 0 : gfx->tex.x;
+    tex_y = gfx->tex.whole ? 0 : gfx->tex.y;
+    tex_w = gfx->tex.whole ? sht->width : gfx->tex.w;
+    tex_h = gfx->tex.whole ? sht->height : gfx->tex.h;
+    if (tex_w <= 0 || tex_h <= 0 || !prv_line_run(gfx, x0, y0, x1, y1, &run)) {
+        return;
+    }
+
+    // The texture at the first pixel that shows. The product of two finite numbers may not be one
+    u += du * (double)run.first;
+    v += dv * (double)run.first;
+    if (!isfinite(u) || !isfinite(v) || !isfinite(du) || !isfinite(dv)) {
+        return;
+    }
+    span_u = (int64_t)tex_w << PRV_TEX_SHIFT;
+    span_v = (int64_t)tex_h << PRV_TEX_SHIFT;
+    pos_u  = prv_tex_wrap(u + PRV_TEX_NUDGE, tex_w);
+    pos_v  = prv_tex_wrap(v + PRV_TEX_NUDGE, tex_h);
+    step_u = prv_tex_wrap(du, tex_w);
+    step_v = prv_tex_wrap(dv, tex_h);
+
+    // Its place on the screen. The steps across are as in dtr_gfx_line
+    quot    = (int64_t)(((uint64_t)run.first * run.minor) / run.major);
+    rem     = ((uint64_t)run.first * run.minor) % run.major;
+    steps   = quot + ((2u * rem >= run.major) ? 1 : 0);
+    major_x = run.x_major ? run.step_major : 0;
+    major_y = run.x_major ? 0 : run.step_major;
+    minor_x = run.x_major ? 0 : run.step_minor;
+    minor_y = run.x_major ? run.step_minor : 0;
+    scr_x   = prv_screen_x(gfx, x0 + (major_x * run.first) + (minor_x * steps));
+    scr_y   = prv_screen_y(gfx, y0 + (major_y * run.first) + (minor_y * steps));
+
+    sheet  = sht->pixels;
+    dpal   = gfx->draw_pal;
+    transp = gfx->transparent;
+    pat    = gfx->fill_pattern;
+    whole = tex_x >= 0 && tex_y >= 0 && tex_x <= sht->width - tex_w && tex_y <= sht->height - tex_h;
+
+    for (int64_t left = run.last - run.first;; --left) {
+        int64_t src_x = tex_x + (pos_u >> PRV_TEX_SHIFT);
+        int64_t src_y = tex_y + (pos_v >> PRV_TEX_SHIFT);
+
+        if ((whole || (src_x >= 0 && src_x < sht->width && src_y >= 0 && src_y < sht->height)) &&
+            (pat == 0 || (prv_row_pattern(pat, scr_y) & (1 << (scr_x & 3))))) {
+            uint8_t col = sheet[(src_y * sht->width) + src_x];
+
+            if (!transp[col]) {
+                gfx->framebuffer[((ptrdiff_t)scr_y * gfx->width) + scr_x] = dpal[col];
+            }
+        }
+        if (left == 0) {
+            break;
+        }
+
+        pos_u += step_u;
+        if (pos_u >= span_u) {
+            pos_u -= span_u;
+        }
+        pos_v += step_v;
+        if (pos_v >= span_v) {
+            pos_v -= span_v;
+        }
+        scr_x += major_x;
+        scr_y += major_y;
+        if (run.minor != 0) {
+            int64_t across;
+
+            rem += run.minor;
+            if (rem >= run.major) {
+                rem -= run.major;
+                ++quot;
+            }
+            across = quot + ((2u * rem >= run.major) ? 1 : 0) - steps;
+            steps += across;
+            scr_x += minor_x * (int32_t)across;
+            scr_y += minor_y * (int32_t)across;
         }
     }
 }

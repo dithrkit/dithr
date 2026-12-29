@@ -6,6 +6,8 @@
 #include "graphics.h"
 #include "test_harness.h"
 
+#include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 // Small framebuffer for fast tests
@@ -1015,12 +1017,288 @@ static void test_nine_slice_dl_dispatch(void)
 // Main
 // ------------------------------------------------------------------
 
+// ------------------------------------------------------------------
+// Lines of texture
+// ------------------------------------------------------------------
+
+/** A screen, and a 32 x 16 sheet whose pixel x, y has colour 1 + (x + 7y) % 250 */
+static dtr_graphics_t *prv_textured(void)
+{
+    dtr_graphics_t *gfx = dtr_gfx_create(TW, TH);
+
+    (void)dtr_gfx_create_sheet(gfx, 32, 16, 8, 8);
+    for (int32_t idx = 0; idx < 32 * 16; ++idx) {
+        gfx->sheet.pixels[idx] = (uint8_t)(1 + (((idx % 32) + (7 * (idx / 32))) % 250));
+    }
+    return gfx;
+}
+
+/** The colour at a place in a part of that sheet, which repeats */
+static int32_t prv_texel(const int32_t part[4], double u, double v)
+{
+    int32_t x = (int32_t)(floor(u) - (floor(floor(u) / part[2]) * part[2])) + part[0];
+    int32_t y = (int32_t)(floor(v) - (floor(floor(v) / part[3]) * part[3])) + part[1];
+
+    return 1 + ((x + (7 * y)) % 250);
+}
+
+/** Rows and columns both ways, that start off the screen or not, against pixels one by one */
+static void test_gfx_tline_matches_pixels(void)
+{
+    static const int32_t PARTS[][4] = {{0, 0, 32, 16}, {8, 0, 16, 8}, {3, 5, 7, 3}, {31, 15, 1, 1}};
+    static const int32_t ENDS[][2]  = {{0, 15}, {15, 0}, {-9, 30}, {30, -9}, {4, 4}, {5, 11}};
+    static const double  STEPS[]    = {0.0, 1.0, -1.0, 0.25, -0.375, 2.5, -40.125, 1000.0};
+    static const double  STARTS[]   = {0.0, 5.5, -0.25, -100.75, 5000.0};
+    dtr_graphics_t      *gfx        = prv_textured();
+    int32_t              wrong      = 0;
+
+    for (size_t prt = 0; prt < 4; ++prt) {
+        dtr_gfx_tex(gfx, PARTS[prt][0], PARTS[prt][1], PARTS[prt][2], PARTS[prt][3]);
+        for (size_t pick = 0; pick < 6 * 8 * 5 * 2; ++pick) {
+            const int32_t *end    = ENDS[pick % 6];
+            double         du     = STEPS[(pick / 6) % 8];
+            double         dv     = STEPS[(pick / 6 + pick) % 8];
+            double         u      = STARTS[(pick / 48) % 5];
+            double         v      = STARTS[(pick / 48 + 2) % 5];
+            bool           column = pick >= 240;
+            int32_t        dir    = end[0] <= end[1] ? 1 : -1;
+            int32_t        length = (end[1] - end[0]) * dir;
+
+            dtr_gfx_cls(gfx, 0);
+            if (column) {
+                dtr_gfx_tline(gfx, 6, end[0], 6, end[1], u, v, du, dv);
+            } else {
+                dtr_gfx_tline(gfx, end[0], 6, end[1], 6, u, v, du, dv);
+            }
+            for (int32_t at = 0; at < TW * TH; ++at) {
+                int32_t along = column ? at / TW : at % TW;
+                int32_t side  = column ? at % TW : at / TW;
+                int32_t idx   = (along - end[0]) * dir;
+                int32_t want  = 0;
+
+                if (side == 6 && idx >= 0 && idx <= length) {
+                    want = prv_texel(PARTS[prt], u + (idx * du), v + (idx * dv));
+                }
+                wrong += gfx->framebuffer[at] != want;
+            }
+        }
+    }
+    DTR_ASSERT_EQ_INT(wrong, 0);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+/** Lines in every direction have the pixels of dtr_gfx_line, each one step on from the last */
+static void test_gfx_tline_covers_line(void)
+{
+    dtr_graphics_t *gfx   = prv_textured();
+    dtr_graphics_t *line  = dtr_gfx_create(TW, TH);
+    int32_t         wrong = 0;
+
+    dtr_gfx_clip(gfx, 2, 1, 11, 13);
+    dtr_gfx_clip(line, 2, 1, 11, 13);
+    dtr_gfx_camera(gfx, 3, -2);
+    dtr_gfx_camera(line, 3, -2);
+    // The texture's pixel is the number of the pixel along the line, so the colour gives that
+    dtr_gfx_tex(gfx, 0, 0, 32, 1);
+    for (int32_t x1 = -20; x1 <= 30; x1 += 3) {
+        for (int32_t y1 = -20; y1 <= 30; y1 += 3) {
+            const int32_t x0   = 9;
+            const int32_t y0   = 4;
+            bool          wide = abs(x1 - x0) >= abs(y1 - y0);
+            int32_t       dir  = wide ? (x1 > x0 ? 1 : -1) : (y1 > y0 ? 1 : -1);
+
+            dtr_gfx_cls(gfx, 0);
+            dtr_gfx_cls(line, 0);
+            dtr_gfx_tline(gfx, x0, y0, x1, y1, 0, 0, 1, 0);
+            dtr_gfx_line(line, x0, y0, x1, y1, 1);
+            for (int32_t at = 0; at < TW * TH; ++at) {
+                int32_t x   = (at % TW) + 3;
+                int32_t y   = (at / TW) - 2;
+                int32_t idx = (wide ? x - x0 : y - y0) * dir;
+
+                wrong += gfx->framebuffer[at] != (line->framebuffer[at] ? 1 + (idx % 32) : 0);
+            }
+        }
+    }
+    DTR_ASSERT_EQ_INT(wrong, 0);
+    dtr_gfx_destroy(line);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+/** A wall right in front of the player: the part on the screen is the middle of a long line */
+static void test_gfx_tline_far_off_screen(void)
+{
+    const int32_t   part[4] = {0, 0, 32, 16};
+    dtr_graphics_t *gfx     = prv_textured();
+
+    dtr_gfx_tline(gfx, 3, -1000000, 3, 1000000, 2.0, 0.0, 0.0, 0.0625);
+    for (int32_t y = 0; y < TH; ++y) {
+        DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 3, y), prv_texel(part, 2.0, (1000000 + y) * 0.0625));
+    }
+    // From one end of what an int32 holds to the other
+    dtr_gfx_tline(gfx, INT32_MIN, 5, INT32_MAX, 5, 0.0, 3.0, 0.5, 0.0);
+    for (int32_t x = 0; x < TW; ++x) {
+        DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, 5), prv_texel(part, x / 2, 3.0));
+    }
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+/** A texture drawn three times its size: a third has no exact fraction, but each pixel is 3 wide */
+static void test_gfx_tline_thirds(void)
+{
+    dtr_graphics_t *gfx = prv_textured();
+
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, 0.0, 0.0, 1.0 / 3.0, 0.0);
+    dtr_gfx_tline(gfx, 15, 1, 0, 1, 5.0, 0.0, -1.0 / 3.0, 0.0);
+    for (int32_t x = 0; x < TW; ++x) {
+        DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, 0), 1 + (x / 3));
+        DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, 1), 1 + (x / 3));
+    }
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+/** A start just short of the next pixel, as a ray gives, stays where it is: mirrored, at the edges
+ */
+static void test_gfx_tline_starts_short(void)
+{
+    dtr_graphics_t *gfx = prv_textured();
+
+    dtr_gfx_tex(gfx, 0, 0, 16, 16);
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, 15.9999, 0.0, -1.0, 0.0);
+    dtr_gfx_tline(gfx, 0, 1, 15, 1, -0.0001, 0.0, -1.0, 0.0);
+    for (int32_t x = 0; x < TW; ++x) {
+        DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, 0), 16 - x);
+        DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, 1), 16 - x);
+    }
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+/** Thirds hold up over the widest screen */
+static void test_gfx_tline_thirds_wide(void)
+{
+    dtr_graphics_t *gfx   = dtr_gfx_create(640, 1);
+    int32_t         wrong = 0;
+
+    (void)dtr_gfx_create_sheet(gfx, 256, 8, 8, 8);
+    for (int32_t idx = 0; idx < 256 * 8; ++idx) {
+        gfx->sheet.pixels[idx] = (uint8_t)(1 + ((idx % 256) % 250));
+    }
+    dtr_gfx_tline(gfx, 0, 0, 639, 0, 0.0, 0.0, 1.0 / 3.0, 0.0);
+    for (int32_t x = 0; x < 640; ++x) {
+        wrong += dtr_gfx_pget(gfx, x, 0) != 1 + ((x / 3) % 250);
+    }
+    DTR_ASSERT_EQ_INT(wrong, 0);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+/** The draw palette, the transparent colours and the fill pattern apply */
+static void test_gfx_tline_state(void)
+{
+    dtr_graphics_t *gfx = prv_textured();
+
+    dtr_gfx_cls(gfx, 200);
+    dtr_gfx_pal(gfx, 2, 99, false);
+    dtr_gfx_palt(gfx, 3, true);
+    dtr_gfx_tline(gfx, 0, 0, 3, 0, 0, 0, 1, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 0), 99);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 2, 0), 200);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 3, 0), 4);
+
+    // The pattern leaves out what it leaves out of a filled rectangle
+    dtr_gfx_pal_reset(gfx);
+    dtr_gfx_palt_reset(gfx);
+    dtr_gfx_cls(gfx, 200);
+    dtr_gfx_fillp(gfx, 0x5A3C);
+    dtr_gfx_rectfill(gfx, 8, 0, 15, 7, 1);
+    for (int32_t y = 0; y < 8; ++y) {
+        dtr_gfx_tline(gfx, 0, y, 7, y, 0, 0, 0, 0);
+    }
+    for (int32_t y = 0; y < 8; ++y) {
+        for (int32_t x = 0; x < 8; ++x) {
+            DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, y), dtr_gfx_pget(gfx, x + 8, y));
+        }
+    }
+
+    // A reset goes back to the whole sheet
+    dtr_gfx_tex(gfx, 4, 0, 2, 2);
+    dtr_gfx_reset(gfx);
+    dtr_gfx_tline(gfx, 0, 0, 7, 0, 0, 0, 1, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 7, 0), 8);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+/** A part that goes past the sheet repeats at its own size, and nothing is drawn outside */
+static void test_gfx_tline_part_past_sheet(void)
+{
+    dtr_graphics_t *gfx = prv_textured();
+
+    dtr_gfx_tex(gfx, 30, 0, 4, 1);
+    dtr_gfx_tline(gfx, 0, 0, 7, 0, 0, 0, 1, 0);
+    dtr_gfx_tex(gfx, -2, 0, 4, 1);
+    dtr_gfx_tline(gfx, 0, 1, 7, 1, 0, 0, 1, 0);
+    for (int32_t x = 0; x < 8; ++x) {
+        DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, 0), x % 4 < 2 ? 31 + (x % 4) : 0);
+        DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, 1), x % 4 < 2 ? 0 : (x % 4) - 1);
+    }
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_gfx_tline_draws_nothing(void)
+{
+    dtr_graphics_t *gfx  = prv_textured();
+    dtr_graphics_t *none = dtr_gfx_create(TW, TH);
+    int32_t         seen = 0;
+
+    // Two finite numbers whose product isn't one, 4 pixels into the line
+    dtr_gfx_tline(gfx, -4, 0, 7, 0, 0.0, 0.0, 1e308, 0.0);
+    dtr_gfx_tline(gfx, 0, 1, 7, 1, NAN, 0.0, 1.0, 0.0);
+    dtr_gfx_tline(gfx, 0, 2, 7, 2, 0.0, 0.0, 1.0, INFINITY);
+    dtr_gfx_tline(gfx, 0, -1, 7, -1, 0.0, 0.0, 1.0, 0.0);
+    dtr_gfx_tline(gfx, 40, 0, 20, 90, 0.0, 0.0, 1.0, 0.0);
+    dtr_gfx_tex(gfx, 0, 0, 0, 8);
+    dtr_gfx_tline(gfx, 0, 3, 7, 3, 0.0, 0.0, 1.0, 0.0);
+    dtr_gfx_tex(gfx, 0, 0, 8, -8);
+    dtr_gfx_tline(gfx, 0, 4, 7, 4, 0.0, 0.0, 1.0, 0.0);
+    dtr_gfx_tex_reset(gfx);
+    dtr_gfx_clip(gfx, 0, 0, 0, 0);
+    dtr_gfx_tline(gfx, 0, 5, 7, 5, 0.0, 0.0, 1.0, 0.0);
+    // No sheet
+    dtr_gfx_tline(none, 0, 0, 7, 0, 0.0, 0.0, 1.0, 0.0);
+    for (int32_t at = 0; at < TW * TH; ++at) {
+        seen += gfx->framebuffer[at] + none->framebuffer[at];
+    }
+    DTR_ASSERT_EQ_INT(seen, 0);
+    dtr_gfx_destroy(none);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc;
     (void)argv;
 
     DTR_TEST_BEGIN("test_graphics_ext");
+
+    // Lines of texture
+    DTR_RUN_TEST(test_gfx_tline_matches_pixels);
+    DTR_RUN_TEST(test_gfx_tline_covers_line);
+    DTR_RUN_TEST(test_gfx_tline_far_off_screen);
+    DTR_RUN_TEST(test_gfx_tline_thirds);
+    DTR_RUN_TEST(test_gfx_tline_starts_short);
+    DTR_RUN_TEST(test_gfx_tline_thirds_wide);
+    DTR_RUN_TEST(test_gfx_tline_state);
+    DTR_RUN_TEST(test_gfx_tline_part_past_sheet);
+    DTR_RUN_TEST(test_gfx_tline_draws_nothing);
 
     DTR_RUN_TEST(test_gfx_flip_to);
     DTR_RUN_TEST(test_gfx_flip_argb_to);

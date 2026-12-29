@@ -80,6 +80,22 @@ int main(void)
 
     DTR_BENCH("line diagonal 200px", 50000, 200, { dtr_gfx_line(gfx, 0, 0, 200, 150, 7); });
 
+    // A first-person view: rows of floor and ceiling, then a column of wall over each of them
+    (void)dtr_gfx_create_sheet(gfx, 256, 256, 8, 8);
+    for (int32_t idx = 0; idx < 256 * 256; ++idx) {
+        gfx->sheet.pixels[idx] = (uint8_t)(1 + (idx % 255));
+    }
+    DTR_BENCH("tline 320x180 rows and columns", 2000, 50, {
+        dtr_gfx_tex(gfx, 128, 0, 128, 128);
+        for (int32_t row = 0; row < FB_H; ++row) {
+            dtr_gfx_tline(gfx, 0, row, FB_W - 1, row, 3.3, 7.7, 0.41, 0.23);
+        }
+        dtr_gfx_tex(gfx, 0, 0, 64, 128);
+        for (int32_t col = 0; col < FB_W; ++col) {
+            dtr_gfx_tline(gfx, col, 45, col, 134, col * 0.3, 0.0, 0.0, 1.42);
+        }
+    });
+
     DTR_BENCH("circ r=20", 50000, 200, { dtr_gfx_circ(gfx, 100, 90, 20, 7); });
 
     DTR_BENCH("circfill r=20", 20000, 100, { dtr_gfx_circfill(gfx, 100, 90, 20, 7); });

@@ -103,6 +103,12 @@ static void prv_draw_sprites(dtr_graphics_t *gfx, int32_t a, int32_t b, int32_t 
     dtr_gfx_spr_rot(gfx, 1, a, b, 0.5f, 4, 4);
     dtr_gfx_spr_affine(gfx, 1, a, b, 4.0f, 4.0f, 0.7f, 0.7f);
     dtr_gfx_map_draw(gfx, tiles, 2, 2, 0, 0, 2, 2, a, b, 8, 8);
+    dtr_gfx_tex(gfx, a, b, c, size);
+    dtr_gfx_tline(gfx, a, b, c, a, a, b, 0.5, -0.5);
+    dtr_gfx_tline(gfx, 0, 0, a, b, 1e300, -1e300, 1e300, c);
+    dtr_gfx_tex_reset(gfx);
+    dtr_gfx_tline(gfx, a, 0, b, 0, c, a, b, c);
+    dtr_gfx_tline(gfx, 0, a, 0, b, a, b, c, a);
 }
 
 static void test_extreme_coordinates_no_camera(void)

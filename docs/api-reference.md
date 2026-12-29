@@ -287,6 +287,8 @@ gfx.font("xs");
 | `spr`       | `idx?, x?, y?, w?, h?, flipX?, flipY?`                   | —       | Draw sprite. `w` and `h` are in tiles (default 1). `flipX`/`flipY` mirror the sprite                                                                                                                                           |
 | `sprBatch`  | `data, count?`                                           | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`. An `Int32Array` rounds what is put in it toward 0, so put in `math.flr(x)` where `x` can be less than 0. Draws what `spr` draws for each |
 | `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?, flipX?, flipY?` | —       | Stretch-blit a region of the spritesheet. Each size defaults to 8. `flipX`/`flipY` mirror it in its place                                                                                                                      |
+| `tex`       | `x?, y?, w?, h?`                                         | —       | Set the part of the sheet that `tline` draws from. Each size defaults to 8. Without arguments it is the whole sheet, as at the start                                                                                           |
+| `tline`     | `x0, y0, x1, y1, u, v, du, dv`                           | —       | Draw a line, both ends included, with colors from that part, which repeats. The first pixel is the one at `u, v` in it, and each pixel after it moves on by `du, dv`                                                           |
 | `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`                | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched                                                                            |
 | `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                         | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`), a point of the sprite. The default is its center                                                                                                           |
 | `sprAffine` | `idx?, x?, y?, originX?, originY?, rotX?, rotY?`         | —       | Draw sprite with 2×2 affine transform. `rotX`/`rotY` = basis vectors (default identity)                                                                                                                                        |
@@ -297,6 +299,29 @@ gfx.spr(8, player.x, player.y, 2, 1, player.facing < 0, false);
 
 // Draw the 96×88 part of the sheet at 0, 736 in its own size, facing the other way
 gfx.sspr(0, 736, 96, 88, boss.x, boss.y, 96, 88, true);
+```
+
+`tline` has the pixels of `gfx.line` in any direction. The camera, the clip, `pal`, `palt` and
+`fillp` apply. `u`, `v`, `du` and `dv` may have fractions, and a line that is mostly off the screen
+costs only the part on it. If any of the numbers is `NaN` or infinite, as after a division by 0,
+nothing is drawn. Rows and columns of texture are what a first-person view or a Mode 7 floor is
+made of:
+
+```js
+// A column of wall, as tall as it is near, from a 64×128 texture
+gfx.tex(0, 0, 64, 128);
+gfx.tline(x, top, x, bottom, wallU, 0, 0, 128 / (bottom - top + 1));
+
+// A floor: every row below the horizon is one line through a 128×128 texture
+gfx.tex(64, 0, 128, 128);
+for (let y = 91; y < 180; y++) {
+    const dist = 4000 / (y - 90); // how far away this row is, in pixels of the texture
+    const stepX = (-Math.sin(angle) * dist) / 160; // one pixel to the right on the screen
+    const stepY = (Math.cos(angle) * dist) / 160;
+    const u = camX + Math.cos(angle) * dist - 160 * stepX; // the left edge of the screen
+    const v = camY + Math.sin(angle) * dist - 160 * stepY;
+    gfx.tline(0, y, 319, y, u, v, stepX, stepY);
+}
 ```
 
 ### Indexed tilemap

@@ -1,6 +1,7 @@
 # Games in perspective: design and order of work
 
-Status: **agreed** on 2026-12-28. Nothing is built yet.
+Status: **agreed** on 2026-12-28. Built: step 1 of [section 6](#6-order-of-work), `gfx.tex` and
+`gfx.tline`.
 
 Two additions to the JS API, so that a cart can draw a scene in perspective fast enough
 for the web, and look round in it with the mouse:
@@ -10,7 +11,7 @@ for the web, and look round in it with the mouse:
   Mode 7 racer, water and warped backgrounds.
 - **Mouse lock** keeps the pointer inside the game and reports only how far the mouse moved.
 
-The cart format doesn't change, and no existing game behaves differently. The roadmap calls
+The cart format doesn't change, and no existing game behaves differently. The roadmap called
 dithr a 2D console, so [section 5](#5-the-roadmap) has a new wording for that.
 
 ## 1. Why
@@ -57,7 +58,7 @@ pixel after it moves on by `du, dv`.
 ```ts
 // A wall: one column of the screen
 gfx.tex(0, 0, 64, 128);
-gfx.tline(x, top, x, bottom, wallU, 0, 0, 128 / (bottom - top));
+gfx.tline(x, top, x, bottom, wallU, 0, 0, 128 / (bottom - top + 1));
 
 // A floor: one row of the screen
 gfx.tex(64, 0, 128, 128);
