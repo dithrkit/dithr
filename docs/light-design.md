@@ -1,6 +1,6 @@
 # Light for 2D games in one call: design
 
-Status: **agreed** on 2026-12-28. The call is built, and the games follow, as [section 5](#5-order-of-work) says.
+Status: **agreed** on 2026-12-28. The call is built, and the three games use it.
 
 One new function, `gfx.relight`, darkens what is already on the screen, except where lights reach.
 Before it, Lamplighter, Cinderdeep and Gravebell each did this in their own code.
@@ -21,6 +21,8 @@ same frame. Milliseconds a frame in Chromium on an M3 Pro:
 | Gravebell, two street lamps         | 0.10 to 0.17 | 0.07 to 0.10  | Smoother edges                            |
 
 ![Lamplighter's cavern twice, each lamp's light in three rings: its own code on the left, the call on the right](light/lamplighter.png)
+
+![A dark room in Gravebell twice: its own code on the left, the call on the right, with a rounder light](light/gravebell.png)
 
 **How much that matters.** None of these games is slow on a fast computer, which has 16.7 ms for a
 frame. The gain is for slow phones, where scripts take many times longer, and for new games: light

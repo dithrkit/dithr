@@ -100,7 +100,7 @@ import { plateSays, startLang, swingKey, swingSign, text, thingSays, villagerSay
 import { initLetters, print } from './letters';
 import { drawLogo } from './logo';
 import { drawIntro, startIntro, updateIntro } from './intro';
-import { drawDarkness, Light, setLights } from './light';
+import { drawDarkness, initShades, Light, setLights } from './light';
 import {
     drawPauseMenu,
     drawTitleMenu,
@@ -364,6 +364,7 @@ let bits: Bit[] = [];
 
 export function _init(): void {
     updateStage();
+    initShades();
     readMaps();
     countFlags();
     initSound();
@@ -1289,7 +1290,7 @@ function drawWorld(): void {
     drawEnemiesOver();
     // The dark of a dark room lies over all of it, and what is of the dark shows in it
     light();
-    for (const room of darkInSight()) drawDarkness(room.x, room.y, room.w, room.h);
+    for (const room of darkInSight()) drawDarkness(room);
     drawEnemiesInDark();
     drawBossInDark();
     if (fallen <= 0 && !sliding() && !saying() && !burial()) {
