@@ -69,7 +69,7 @@ import { drawFx, embers, shakeOffset } from './fx';
 import { L_KNOWN, L_SEEN, lookOf, spritesAt, updateGround } from './ground';
 import { text } from './lang';
 import { heading, headingWidth, LINE, print, printWrapped, wrap, wrapHeight } from './letters';
-import { BRIGHT, DARK, drawLit, Light, lightAt, MIDDLE } from './light';
+import { BRIGHT, DARK, Light, lightAt, lightSeen, MIDDLE } from './light';
 import { beingOf, doused, Monster, monsterAt, seenAs } from './monsters';
 import { hashCell } from './rng';
 import { controlsWidth } from './touch';
@@ -289,7 +289,10 @@ export function drawFloor(
 
     // What is remembered, in the dark, then what the player sees, by the lights
     C.setLight(DARK);
-    drawCells(lay, v, L_KNOWN, lay.map.y, lay.map.h);
+    drawCells(lay, v, L_KNOWN);
+    C.setLight(BRIGHT, math.flr(sys.time() * 2.5));
+    drawCells(lay, v, L_SEEN);
+    lightSeen(lights);
     gfx.pal();
     for (let c = 1; c < C.MEMORY.length; c++) gfx.pal(c, C.MEMORY[c]);
     // Items are remembered where they were seen
@@ -299,9 +302,6 @@ export function drawFloor(
     }
     drawOver(lay, false);
     gfx.pal();
-    drawLit(lights, lay.map, math.flr(sys.time() * 2.5), (y, h) => {
-        drawCells(lay, v, L_SEEN, y, h);
-    });
     // Gas lies on the floor: what stands or lies in it is drawn over it
     eachCell(v, (i, px, py) => {
         const clear = CLEAR_TILES.includes(f.tiles[i]);
@@ -427,21 +427,16 @@ function portrait(m: Monster): number {
     return doused(m) && game.effects.hallucination <= 0 ? S_WARDEN_DOUSED : seenAs(m).sprite;
 }
 
-/** Draw the rows of cells that are at least partly between y and y + h on the screen. */
+/** Draw the cells in view of a layer and of the one over it. */
 function drawCells(
     lay: Layout,
     v: { x0: number; y0: number; x1: number; y1: number },
     layer: number,
-    y: number,
-    h: number,
 ): void {
-    const first = Math.max(v.y0, math.flr((y - lay.oy) / TILE));
-    const last = Math.min(v.y1, math.flr((y + h - 1 - lay.oy) / TILE));
-    if (last < first) return;
     const x = lay.ox + v.x0 * TILE;
+    const y = lay.oy + v.y0 * TILE;
     for (let k = 0; k < 2; k++) {
-        const dy = lay.oy + first * TILE;
-        map.draw(v.x0, first, x, dy, v.x1 - v.x0 + 1, last - first + 1, layer + k);
+        map.draw(v.x0, v.y0, x, y, v.x1 - v.x0 + 1, v.y1 - v.y0 + 1, layer + k);
     }
 }
 
