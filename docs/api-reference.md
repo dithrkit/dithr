@@ -624,17 +624,19 @@ if (key.btnr(key.DOWN)) menu.next();
 
 ## `mouse` — Mouse
 
-| Function | Parameters | Returns | Description                          |
-| -------- | ---------- | ------- | ------------------------------------ |
-| `x`      |            | `int`   | Mouse X in framebuffer coordinates   |
-| `y`      |            | `int`   | Mouse Y in framebuffer coordinates   |
-| `dx`     |            | `int`   | X movement since last frame          |
-| `dy`     |            | `int`   | Y movement since last frame          |
-| `wheel`  |            | `int`   | Scroll wheel delta                   |
-| `btn`    | `button?`  | `bool`  | Is button held? Default `mouse.LEFT` |
-| `btnp`   | `button?`  | `bool`  | Was button just pressed?             |
-| `show`   |            | —       | Show the system cursor               |
-| `hide`   |            | —       | Hide the system cursor               |
+| Function    | Parameters | Returns | Description                                                                |
+| ----------- | ---------- | ------- | -------------------------------------------------------------------------- |
+| `x`         |            | `int`   | Mouse X in framebuffer coordinates                                         |
+| `y`         |            | `int`   | Mouse Y in framebuffer coordinates                                         |
+| `dx`        |            | `int`   | X movement since last frame. While locked, the mouse's own, with fractions |
+| `dy`        |            | `int`   | Y movement since last frame. While locked, the mouse's own, with fractions |
+| `wheel`     |            | `int`   | Scroll wheel delta                                                         |
+| `btn`       | `button?`  | `bool`  | Is button held? Default `mouse.LEFT`                                       |
+| `btnp`      | `button?`  | `bool`  | Was button just pressed?                                                   |
+| `show`      |            | —       | Show the system cursor                                                     |
+| `hide`      |            | —       | Hide the system cursor                                                     |
+| `locked`    |            | `bool`  | Whether the game has the mouse locked                                      |
+| `setLocked` | `on: bool` | —       | Ask for the mouse lock, or let go of it (see below)                        |
 
 ### Constants
 
@@ -653,6 +655,37 @@ if (mouse.btn()) {
     gfx.line(drag.startX, drag.startY, mouse.x(), mouse.y(), 12);
 }
 ```
+
+### Locking the mouse
+
+To look round with the mouse, a game locks it:
+
+```js
+if (mouse.btnp()) mouse.setLocked(true); // "click to look"
+if (mouse.locked()) angle += mouse.dx() * 0.002;
+```
+
+`setLocked(true)` asks for the lock, and `locked()` says whether the game has it: from the next frame on
+the desktop, on the web perhaps a moment later, or never.
+
+While the mouse is locked:
+
+- The pointer is hidden, and `mouse.x()` and `mouse.y()` stay where they were.
+- `mouse.dx()` and `mouse.dy()` never stop at an edge. They count the mouse's own movement, with
+  fractions, however large the window is.
+
+**The lock ends** when the game calls `setLocked(false)`, stops or fails, when its window loses the
+focus, and when the player presses Esc. The game sees that Esc, so it can open its menu. `locked()`
+is then `false` until the game asks again. After Esc, or a lost focus, it gets the lock only once the player
+has pressed a key or a button again, so no game can keep the pointer from the player. Ctrl, Shift, Alt
+and Cmd alone don't count, and `sys.restart()` doesn't change it.
+
+- **On the web** the browser gives the lock only after a press. A game that asks as it starts has
+  it from the first click or key. The browser may keep Esc to itself: watch `locked()`
+  to pause the game. A page that shows the game in an `<iframe>` with `sandbox` has to
+  add `allow-pointer-lock` to it.
+- **In the editor's GAME tab** Esc also gives the keyboard back to the editor, and the game does not see it.
+- **Without a mouse**, as on a phone, `setLocked` does nothing and `locked()` stays `false`.
 
 ---
 

@@ -88,9 +88,19 @@ typedef struct dtr_host {
     int32_t      mouse_capture; /**< Program a held mouse button went to, or -1 */
     int32_t      mouse_window;  /**< Program whose own window the mouse was last in, or -1 */
     uint32_t     mouse_buttons; /**< Mouse buttons held, one bit each */
-    int64_t      finger_ids[DTR_HOST_MAX_FINGERS];      /**< Touch points down */
-    int32_t      finger_programs[DTR_HOST_MAX_FINGERS]; /**< ...the program each went to */
-    int32_t      finger_count;
+    int32_t      mouse_lock;    /**< Program the mouse is locked for (mouse.setLocked), or -1 */
+    SDL_Window  *lock_window;   /**< ...the window that has it */
+    SDL_FPoint   lock_at;       /**< ...and where the pointer was in it */
+    bool         mouse_seen;    /**< A mouse has moved or been pressed: there is one */
+#ifdef __EMSCRIPTEN__
+    uint64_t lock_due_ns;  /**< When to give up on the browser's answer */
+    bool     lock_refused; /**< The browser turned the last request down */
+    bool     lock_late;    /**< Given up on: what the browser gives after all goes back */
+    float    lock_scale;   /**< Page pixels per window pixel */
+#endif
+    int64_t finger_ids[DTR_HOST_MAX_FINGERS];      /**< Touch points down */
+    int32_t finger_programs[DTR_HOST_MAX_FINGERS]; /**< ...the program each went to */
+    int32_t finger_count;
 
     int32_t  game;         /**< The game program the main one plays (dtr_host_play), or -1 */
     uint32_t pushes;       /**< dtr_asset_kind_t flags to copy into the game next frame */

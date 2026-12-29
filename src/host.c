@@ -18,6 +18,10 @@
 
 #include <stdarg.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/html5.h>
+#endif
+
 // Host frames before checking that vsync waits, and how long to use a timer if it does not
 #define PRV_VSYNC_PROBE_FRAMES 30
 #define PRV_VSYNC_RETRY_NS     (5 * SDL_NS_PER_SECOND)
@@ -1350,6 +1354,266 @@ static bool prv_on_display(const SDL_Rect *rect)
 }
 
 /**
+ * \brief           Whether a key is Ctrl, Shift, Alt or Cmd, which may be the start of a
+ *                  shortcut of the system's
+ */
+static bool prv_is_modifier(SDL_Scancode scancode)
+{
+    return scancode >= SDL_SCANCODE_LCTRL && scancode <= SDL_SCANCODE_RGUI;
+}
+
+// ------------------------------------------------------------------
+// Mouse lock
+// ------------------------------------------------------------------
+
+/**
+ * \brief           Whether a program can have the mouse lock now: it runs, and it has the
+ *                  keyboard, in a window that has it as well
+ */
+static bool prv_may_lock(const dtr_host_t *host, int32_t index)
+{
+    const dtr_host_program_t *prog = &host->programs[index];
+
+    if (prog->con == NULL || host->focus != index || !host->mouse_seen ||
+        prog->con->runtime->error_active) {
+        return false;
+    }
+    if ((index == DTR_HOST_MAIN && host->boot_hold) || (index == host->game && host->game_paused)) {
+        return false;
+    }
+    return SDL_GetKeyboardFocus() == (prog->window != NULL ? prog->window : host->window);
+}
+
+/**
+ * \brief           Whether the system, or the browser, gives the lock that was asked for
+ */
+static bool prv_lock_given(const dtr_host_t *host)
+{
+#ifdef __EMSCRIPTEN__
+    EmscriptenPointerlockChangeEvent status;
+
+    (void)host;
+    return emscripten_get_pointerlock_status(&status) == EMSCRIPTEN_RESULT_SUCCESS &&
+           status.isActive;
+#else
+    return SDL_GetWindowRelativeMouseMode(host->lock_window);
+#endif
+}
+
+/**
+ * \brief           End the mouse lock, if there is one
+ * \param[in]       taken: The program did not let go of it itself: it has to ask
+ *                  again, and gets it only once the player has pressed something. So a
+ *                  game that asks in every frame does not keep the pointer
+ */
+static void prv_end_lock(dtr_host_t *host, bool taken)
+{
+    dtr_mouse_state_t *mouse;
+    SDL_Window        *window;
+
+    if (host->mouse_lock < 0) {
+        return;
+    }
+    mouse             = host->programs[host->mouse_lock].con->mouse;
+    window            = host->lock_window;
+    host->mouse_lock  = -1;
+    host->lock_window = NULL;
+    (void)SDL_SetWindowRelativeMouseMode(window, false);
+#ifdef __EMSCRIPTEN__
+    // The browser puts the pointer back itself. This tells SDL, which has moved its own idea of
+    // it: the next movement would be the way back
+    SDL_WarpMouseInWindow(window, host->lock_at.x, host->lock_at.y);
+    host->lock_late = !mouse->locked;
+#else
+    if (SDL_GetKeyboardFocus() == window) {
+        SDL_WarpMouseInWindow(window, host->lock_at.x, host->lock_at.y);
+    }
+#endif
+    // These were not pixels of the game
+    mouse->dx     = 0.0f;
+    mouse->dy     = 0.0f;
+    mouse->locked = false;
+    if (taken) {
+        mouse->lock_wanted = false;
+        mouse->lock_waits  = true;
+    }
+}
+
+/**
+ * \brief           Ask the system for the mouse lock, for the program that has the keyboard
+ */
+static void prv_start_lock(dtr_host_t *host)
+{
+    dtr_host_program_t *prog = &host->programs[host->focus];
+    SDL_Window         *window;
+    int                 win_w;
+    int                 win_h;
+
+    window = prog->window != NULL ? prog->window : host->window;
+    if (SDL_GetMouseFocus() == window) {
+        (void)SDL_GetMouseState(&host->lock_at.x, &host->lock_at.y);
+    } else if (SDL_GetWindowSize(window, &win_w, &win_h)) {
+        // The pointer is over another window: it comes back in the middle of this one
+        host->lock_at = (SDL_FPoint){(float)win_w * 0.5f, (float)win_h * 0.5f};
+    }
+#ifdef __EMSCRIPTEN__
+    host->lock_refused = false;
+#endif
+    if (!SDL_SetWindowRelativeMouseMode(window, true)) {
+        // Not here, or not now: at the next press again
+        prog->con->mouse->lock_waits = true;
+        return;
+    }
+    host->mouse_lock  = host->focus;
+    host->lock_window = window;
+#ifdef __EMSCRIPTEN__
+    host->lock_due_ns = SDL_GetTicksNS() + SDL_NS_PER_SECOND;
+    host->lock_late   = false;
+#endif
+}
+
+#ifdef __EMSCRIPTEN__
+/**
+ * \brief           The browser turned a request for the lock down, as Chrome does for a
+ *                  second after the player's Esc
+ */
+static EM_BOOL prv_web_lock_refused(int type, const void *reserved, void *userdata)
+{
+    dtr_host_t *host = userdata;
+
+    (void)type;
+    (void)reserved;
+    host->lock_refused = true;
+    return EM_FALSE;
+}
+
+/**
+ * \brief           What SDL does not do about the browser's lock
+ *
+ * SDL does not tell when the browser ends the lock or turns it down, and while its mode is
+ * on it asks for the lock again at every press.
+ */
+static void prv_sync_web_lock(dtr_host_t *host)
+{
+    double page_w;
+    double page_h;
+    int    win_w;
+    int    win_h;
+
+    if (host->mouse_lock < 0) {
+        if (host->lock_late && prv_lock_given(host)) {
+            host->lock_late = false;
+            (void)emscripten_exit_pointerlock();
+        }
+        return;
+    }
+    if (!prv_lock_given(host)) {
+        if (host->programs[host->mouse_lock].con->mouse->locked) {
+            prv_end_lock(host, true);
+        } else if (host->lock_refused || SDL_GetTicksNS() >= host->lock_due_ns) {
+            // The program still wants it: at the next press again
+            host->programs[host->mouse_lock].con->mouse->lock_waits = true;
+            prv_end_lock(host, false);
+        }
+        return;
+    }
+    // SDL gives the movement in window pixels, however large the page shows them
+    host->lock_scale = 1.0f;
+    if (SDL_GetWindowSize(host->lock_window, &win_w, &win_h) && win_w > 0 &&
+        emscripten_get_element_css_size("#canvas", &page_w, &page_h) == EMSCRIPTEN_RESULT_SUCCESS &&
+        page_w > 0.0) {
+        host->lock_scale = (float)(page_w / (double)win_w);
+    }
+}
+#endif
+
+/**
+ * \brief           Give the mouse lock to the program that asks for it, or end it
+ */
+static void prv_sync_lock(dtr_host_t *host)
+{
+    dtr_mouse_state_t *mouse;
+
+    if (host->mouse_lock >= 0) {
+        if (!prv_may_lock(host, host->mouse_lock)) {
+            prv_end_lock(host, true);
+        } else if (!host->programs[host->mouse_lock].con->mouse->lock_wanted) {
+            prv_end_lock(host, false);
+        }
+    }
+#ifdef __EMSCRIPTEN__
+    prv_sync_web_lock(host);
+#endif
+    // Not while another program has a button held, which is to hear of its release
+    if (host->mouse_lock < 0 && prv_may_lock(host, host->focus) &&
+        (host->mouse_capture < 0 || host->mouse_capture == host->focus)) {
+        mouse = host->programs[host->focus].con->mouse;
+        if (mouse->lock_wanted && !mouse->lock_waits) {
+            prv_start_lock(host);
+        }
+    }
+    if (host->mouse_lock < 0) {
+        return;
+    }
+    mouse = host->programs[host->mouse_lock].con->mouse;
+    if (!mouse->locked && prv_lock_given(host)) {
+        mouse->locked = true;
+        // What it moved until now was in pixels of the game
+        mouse->dx = 0.0f;
+        mouse->dy = 0.0f;
+    }
+}
+
+/**
+ * \brief           Whether a program has the mouse locked, with the system's leave
+ */
+static bool prv_is_locked(const dtr_host_t *host)
+{
+    return host->mouse_lock >= 0 && host->programs[host->mouse_lock].con->mouse->locked;
+}
+
+/**
+ * \brief           Give a movement of a locked mouse to the program that has it, as the mouse
+ *                  measures it: not scaled to the window, and the pointer stays where it is
+ */
+static bool prv_locked_motion(dtr_host_t *host, const SDL_Event *event)
+{
+    dtr_mouse_state_t *mouse;
+    float              scale = 1.0f;
+
+    if (!prv_is_locked(host)) {
+        return false;
+    }
+#ifdef __EMSCRIPTEN__
+    scale = host->lock_scale;
+#endif
+    mouse = host->programs[host->mouse_lock].con->mouse;
+    mouse->dx += event->motion.xrel * scale;
+    mouse->dy += event->motion.yrel * scale;
+    return true;
+}
+
+/**
+ * \brief           Take note that there is a mouse: a finger's or a pen's events that SDL
+ *                  makes for a mouse are none
+ */
+static void prv_note_mouse(dtr_host_t *host, const SDL_Event *event)
+{
+    SDL_MouseID which;
+
+    if (event->type == SDL_EVENT_MOUSE_MOTION) {
+        which = event->motion.which;
+    } else if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        which = event->button.which;
+    } else {
+        return;
+    }
+    if (which != SDL_TOUCH_MOUSEID && which != SDL_PEN_MOUSEID) {
+        host->mouse_seen = true;
+    }
+}
+
+/**
  * \brief           Let go of the touch points and mouse buttons a program holds
  *
  * For a program moving between windows: the releases would come from a window
@@ -1359,6 +1623,9 @@ static void prv_let_go(dtr_host_t *host, int32_t index)
 {
     dtr_console_t *con = host->programs[index].con;
 
+    if (host->mouse_lock == index) {
+        prv_end_lock(host, true);
+    }
     // Backwards, as each removal moves the last touch point into its place
     for (int32_t idx = host->finger_count - 1; idx >= 0; --idx) {
         if (host->finger_programs[idx] != index) {
@@ -1583,6 +1850,9 @@ static void prv_stop(dtr_host_t *host, int32_t index)
 {
     dtr_host_program_t *prog = &host->programs[index];
 
+    if (host->mouse_lock == index) {
+        prv_end_lock(host, true);
+    }
     dtr_console_destroy(prog->con);
     prog->con        = NULL;
     prog->wants_text = false;
@@ -1636,7 +1906,10 @@ static bool prv_restart(dtr_host_t *host, int32_t index)
     SDL_Renderer       *renderer;
     bool                focused;
     bool                game;
+    bool                lock_waits;
 
+    // The player's Esc holds for the game that starts again too
+    lock_waits = prog->con->mouse->lock_waits;
     SDL_strlcpy(cart_path, prog->con->cart_path, sizeof(cart_path));
     focused = (host->focus == index);
     game    = (host->game == index);
@@ -1668,6 +1941,7 @@ static bool prv_restart(dtr_host_t *host, int32_t index)
         }
         return false;
     }
+    prog->con->mouse->lock_waits = lock_waits;
     // Restarting is playing again: a game that had the keyboard keeps it
     if (focused) {
         dtr_host_set_focus(host, index);
@@ -1860,9 +2134,7 @@ static bool prv_boot_event(dtr_host_t *host, const SDL_Event *event)
             if (event->key.scancode == SDL_SCANCODE_F11) {
                 return false;
             }
-            // Ctrl, Shift, Alt and Cmd may be the start of a shortcut of the system's
-            if (!event->key.repeat && (event->key.scancode < SDL_SCANCODE_LCTRL ||
-                                       event->key.scancode > SDL_SCANCODE_RGUI)) {
+            if (!event->key.repeat && !prv_is_modifier(event->key.scancode)) {
                 prv_skip_boot(host);
             }
             host->boot_key = event->key.scancode;
@@ -1934,9 +2206,14 @@ dtr_host_t *dtr_host_create(const char *cart_path, const dtr_console_options_t *
     }
     host->mouse_capture = -1;
     host->mouse_window  = -1;
-    host->game          = -1;
-    host->rate          = -1; // Not yet set: the first frame sets the hint
-    host->frame_ns      = SDL_NS_PER_SECOND / 60;
+    host->mouse_lock    = -1;
+#ifdef __EMSCRIPTEN__
+    (void)emscripten_set_pointerlockerror_callback(
+        EMSCRIPTEN_EVENT_TARGET_DOCUMENT, host, false, prv_web_lock_refused);
+#endif
+    host->game     = -1;
+    host->rate     = -1; // Not yet set: the first frame sets the hint
+    host->frame_ns = SDL_NS_PER_SECOND / 60;
 #if DEV_BUILD
     host->open_url = SDL_OpenURL;
 #endif
@@ -2056,6 +2333,11 @@ void dtr_host_destroy(dtr_host_t *host)
     if (host->edit_due_ns != 0 && host->edit_settle_ns == 0) {
         prv_take_editor_place(host);
     }
+#endif
+    prv_end_lock(host, true);
+#ifdef __EMSCRIPTEN__
+    (void)emscripten_set_pointerlockerror_callback(
+        EMSCRIPTEN_EVENT_TARGET_DOCUMENT, NULL, false, NULL);
 #endif
     for (int32_t idx = DTR_HOST_MAX_PROGRAMS - 1; idx >= 0; --idx) {
         dtr_host_program_t *prog = &host->programs[idx];
@@ -2442,11 +2724,14 @@ static void prv_to_program_delta(const dtr_host_t *host, int32_t index, float *d
 }
 
 /**
- * \brief           Program a mouse event in the main window goes to: the one
- *                  holding a button, else the one under it
+ * \brief           Program a mouse event in the main window goes to: the one it is
+ *                  locked for or that holds a button, else the one under it
  */
 static int32_t prv_mouse_target(const dtr_host_t *host, const SDL_Event *event)
 {
+    if (prv_is_locked(host)) {
+        return host->mouse_lock;
+    }
     if (host->mouse_capture >= 0 && host->programs[host->mouse_capture].con != NULL &&
         host->programs[host->mouse_capture].window == NULL) {
         return host->mouse_capture;
@@ -2471,6 +2756,9 @@ static int32_t prv_pointer_program(const dtr_host_t *host)
 {
     const dtr_mouse_state_t *mouse;
 
+    if (prv_is_locked(host)) {
+        return host->mouse_lock;
+    }
     if (host->mouse_capture >= 0 && host->programs[host->mouse_capture].con != NULL) {
         return host->mouse_capture;
     }
@@ -2591,6 +2879,8 @@ static void prv_route_mouse(dtr_host_t *host, SDL_Event *event, int32_t own)
             bit                 = (event->button.button < 32u) ? (1u << event->button.button) : 0u;
             host->mouse_capture = target;
             host->mouse_buttons |= bit;
+            // The program may have the mouse lock (again)
+            host->programs[target].con->mouse->lock_waits = false;
             prv_to_program(host, target, &event->button.x, &event->button.y);
             break;
         default: // SDL_EVENT_MOUSE_BUTTON_UP
@@ -2754,6 +3044,9 @@ static bool prv_own_window_event(dtr_host_t *host, int32_t index, SDL_Event *eve
             return true;
 
         case SDL_EVENT_WINDOW_FOCUS_LOST:
+            if (host->mouse_lock == index) {
+                prv_end_lock(host, true);
+            }
             dtr_console_event(prog->con, event);
             return true;
 
@@ -2780,6 +3073,9 @@ static bool prv_own_window_event(dtr_host_t *host, int32_t index, SDL_Event *eve
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
         case SDL_EVENT_MOUSE_WHEEL:
+            if (event->type == SDL_EVENT_MOUSE_MOTION && prv_locked_motion(host, event)) {
+                return true;
+            }
             SDL_ConvertEventToRenderCoordinates(prog->renderer, event);
             prv_route_mouse(host, event, index);
             return true;
@@ -2853,6 +3149,7 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
     if (focused == NULL) {
         focused = con;
     }
+    prv_note_mouse(host, event);
     own = prv_own_window_of(host, event);
     if ((own > DTR_HOST_MAIN && prv_own_window_event(host, own, event)) ||
         prv_from_closed_window(event)) {
@@ -2939,6 +3236,12 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
                 return;
             }
 #endif
+            // Esc ends the mouse lock of any program. Another press lets one have it (again)
+            if (event->key.scancode == SDL_SCANCODE_ESCAPE && host->mouse_lock >= 0) {
+                prv_end_lock(host, true);
+            } else if (!event->key.repeat && !prv_is_modifier(event->key.scancode)) {
+                focused->mouse->lock_waits = false;
+            }
             // Esc takes the keyboard from a game in its panel, which never sees it and goes on.
             // In a window of its own the game has every Esc: the way out is another window
             if (event->key.scancode == SDL_SCANCODE_ESCAPE && host->game > DTR_HOST_MAIN &&
@@ -2948,8 +3251,7 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
             }
             if (focused != con && con->is_editor) {
                 // The editor knows which of these are down, for the keys it keeps
-                if (event->key.scancode >= SDL_SCANCODE_LCTRL &&
-                    event->key.scancode <= SDL_SCANCODE_RGUI) {
+                if (prv_is_modifier(event->key.scancode)) {
                     dtr_key_set(con->keys, dtr_key_from_scancode(event->key.scancode), true);
                 }
                 if (prv_editor_key(host, event->key.scancode)) {
@@ -2987,10 +3289,17 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
             return;
 
         case SDL_EVENT_WINDOW_FOCUS_LOST:
+            if (host->lock_window == host->window) {
+                prv_end_lock(host, true);
+            }
             prv_broadcast(host, event, true);
             return;
 
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            host->programs[prv_gamepad_target(host)].con->mouse->lock_waits = false;
+            dtr_console_event(host->programs[prv_gamepad_target(host)].con, event);
+            return;
+
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
             dtr_console_event(host->programs[prv_gamepad_target(host)].con, event);
@@ -3044,6 +3353,9 @@ void dtr_host_event(dtr_host_t *host, SDL_Event *event)
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
         case SDL_EVENT_MOUSE_WHEEL:
+            if (event->type == SDL_EVENT_MOUSE_MOTION && prv_locked_motion(host, event)) {
+                return;
+            }
             // Pointer positions in the main program's pixels (letterbox, etc.)
             prv_to_main_pixels(host, event);
             prv_route_mouse(host, event, -1);
@@ -3283,6 +3595,7 @@ bool dtr_host_iterate(dtr_host_t *host)
     if (dtr_host_main(host) == NULL) {
         return false;
     }
+    prv_sync_lock(host);
     if (host->expand_due) {
         host->expand_due = false;
         prv_apply_presentation(host);
@@ -3420,6 +3733,9 @@ bool dtr_host_iterate(dtr_host_t *host)
         }
     }
 
+    if (dtr_host_main(host) != NULL) {
+        prv_sync_lock(host);
+    }
     prv_sync_cursor(host);
     return dtr_host_main(host) != NULL && dtr_host_main(host)->running;
 }

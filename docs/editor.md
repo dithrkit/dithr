@@ -137,7 +137,8 @@ These work on every tab that has a use for them:
 **RUN** (F5), beside the GAME tab on every tab, saves everything, your code too,
 and plays the game from the start on the GAME tab, as soon as the code is built. The game then
 has the keyboard: Esc takes it back, and the game goes on. Click the game to give
-it the keyboard again. While the game plays RUN is **STOP**: that, or Shift+F5,
+it the keyboard again. Esc also takes the mouse from a game that has
+[locked it](api-reference.md#locking-the-mouse). While the game plays RUN is **STOP**: that, or Shift+F5,
 stops the game.
 
 The game pauses when you go to another tab, and goes on when you come back.

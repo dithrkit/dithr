@@ -1002,6 +1002,294 @@ static void test_host_pointer_of_each_program(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// Mouse lock
+// ------------------------------------------------------------------
+
+/**
+ * \brief           Move the mouse as it does while locked: SDL gives the distance alone
+ */
+static void prv_move_locked(dtr_host_t *host, SDL_Window *window, float xrel, float yrel)
+{
+    SDL_Event event;
+
+    SDL_zero(event);
+    event.type            = SDL_EVENT_MOUSE_MOTION;
+    event.motion.windowID = SDL_GetWindowID(window);
+    event.motion.xrel     = xrel;
+    event.motion.yrel     = yrel;
+    dtr_host_event(host, &event);
+}
+
+/**
+ * \brief           A key that stays down repeats
+ */
+static void prv_repeat_key(dtr_host_t *host, SDL_Scancode scancode)
+{
+    SDL_Event event;
+
+    SDL_zero(event);
+    event.type         = SDL_EVENT_KEY_DOWN;
+    event.key.scancode = scancode;
+    event.key.repeat   = true;
+    dtr_host_event(host, &event);
+}
+
+/**
+ * \brief           One click of the left button
+ */
+static void prv_click(dtr_host_t *host, float x, float y)
+{
+    prv_mouse(host, SDL_EVENT_MOUSE_BUTTON_DOWN, x, y);
+    prv_mouse(host, SDL_EVENT_MOUSE_BUTTON_UP, x, y);
+}
+
+static void test_host_mouse_lock(void)
+{
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_mouse_state_t          *mouse;
+    float                       at_x;
+    float                       at_y;
+
+    host = dtr_host_create("__nonexistent_cart__.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    mouse = dtr_host_main(host)->mouse;
+
+    // Nothing to lock while there is no mouse, as on a phone; a finger is not one
+    dtr_mouse_set_locked(mouse, true);
+    DTR_ASSERT(dtr_host_iterate(host));
+    {
+        SDL_Event event;
+
+        SDL_zero(event);
+        event.type            = SDL_EVENT_MOUSE_MOTION;
+        event.motion.windowID = SDL_GetWindowID(host->window);
+        event.motion.which    = SDL_TOUCH_MOUSEID;
+        dtr_host_event(host, &event);
+    }
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_mouse_locked(mouse));
+    DTR_ASSERT(!SDL_GetWindowRelativeMouseMode(host->window));
+
+    // It gets it once a mouse moves
+    prv_mouse(host, SDL_EVENT_MOUSE_MOTION, 30.0f, 20.0f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(mouse));
+    DTR_ASSERT(SDL_GetWindowRelativeMouseMode(host->window));
+    at_x = mouse->x;
+    at_y = mouse->y;
+    DTR_ASSERT_NEAR(at_x, 30.0f, 0.5f);
+
+    // The mouse's own distance, whatever the window's size; the pointer stays
+    prv_move_locked(host, host->window, 1.5f, -0.25f);
+    prv_move_locked(host, host->window, 1000.0f, 0.0f);
+    DTR_ASSERT_NEAR(mouse->dx, 1001.5f, 0.001f);
+    DTR_ASSERT_NEAR(mouse->dy, -0.25f, 0.001f);
+    DTR_ASSERT_NEAR(mouse->x, at_x, 0.001f);
+    DTR_ASSERT_NEAR(mouse->y, at_y, 0.001f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_NEAR(mouse->dx, 0.0f, 0.001f);
+
+    // Buttons and the wheel work as ever
+    prv_mouse(host, SDL_EVENT_MOUSE_BUTTON_DOWN, 1.0f, 1.0f);
+    DTR_ASSERT(mouse->btn_current[0]);
+    prv_mouse(host, SDL_EVENT_MOUSE_BUTTON_UP, 1.0f, 1.0f);
+    DTR_ASSERT(!mouse->btn_current[0]);
+
+    // The game lets go: at once for its code, and it may ask again with no press
+    dtr_mouse_set_locked(mouse, false);
+    DTR_ASSERT(!dtr_mouse_locked(mouse));
+    prv_move_locked(host, host->window, 5.0f, 5.0f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!mouse->locked);
+    DTR_ASSERT_NEAR(mouse->dx, 0.0f, 0.001f);
+    DTR_ASSERT(!SDL_GetWindowRelativeMouseMode(host->window));
+    dtr_mouse_set_locked(mouse, true);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(mouse));
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// Esc always gives the pointer back, also from a game that asks again in every frame
+static void test_host_mouse_lock_ends(void)
+{
+    const dtr_console_options_t options = {.mute = true};
+    dtr_host_t                 *host;
+    dtr_console_t              *con;
+    dtr_mouse_state_t          *mouse;
+
+    host = dtr_host_create("__nonexistent_cart__.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    con   = dtr_host_main(host);
+    mouse = con->mouse;
+    prv_mouse(host, SDL_EVENT_MOUSE_MOTION, 30.0f, 20.0f);
+    dtr_mouse_set_locked(mouse, true);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(mouse));
+
+    // The game sees the Esc that ended it
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT(!dtr_mouse_locked(mouse));
+    DTR_ASSERT(!SDL_GetWindowRelativeMouseMode(host->window));
+    DTR_ASSERT(con->keys->current[DTR_KEY_ESCAPE]);
+    for (int32_t idx = 0; idx < 3; ++idx) {
+        dtr_mouse_set_locked(mouse, true);
+        prv_repeat_key(host, SDL_SCANCODE_ESCAPE);
+        DTR_ASSERT(dtr_host_iterate(host));
+        DTR_ASSERT(!dtr_mouse_locked(mouse));
+    }
+
+    // Nor does Alt, which may begin Alt+Tab
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LALT);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_mouse_locked(mouse));
+    // Nor does starting again
+    con->restart = true;
+    DTR_ASSERT(dtr_host_iterate(host));
+    con   = dtr_host_main(host);
+    mouse = con->mouse;
+    dtr_mouse_set_locked(mouse, true);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_mouse_locked(mouse));
+
+    // The player's next press gives it what it asked for: a key, a click or a gamepad's button
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_W);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(mouse));
+
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!mouse->lock_wanted);
+    prv_click(host, 5.0f, 5.0f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_mouse_locked(mouse)); // it did not ask again
+    dtr_mouse_set_locked(mouse, true);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(mouse));
+
+    // The window loses the focus
+    prv_window_event(host, host->window, SDL_EVENT_WINDOW_FOCUS_LOST);
+    DTR_ASSERT(!dtr_mouse_locked(mouse));
+    dtr_mouse_set_locked(mouse, true);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_mouse_locked(mouse));
+    {
+        SDL_Event event;
+
+        SDL_zero(event);
+        event.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+        dtr_host_event(host, &event);
+    }
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(mouse));
+
+    // The game fails
+    con->runtime->error_active = true;
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_mouse_locked(mouse));
+    DTR_ASSERT(!SDL_GetWindowRelativeMouseMode(host->window));
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// In the editor's panel the game has the mouse, wherever the pointer would be
+static void test_host_mouse_lock_in_panel(void)
+{
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_console_t *game;
+    int32_t        index;
+    SDL_FRect      rect;
+
+    host   = prv_host_with_game(&index);
+    editor = dtr_host_main(host);
+    game   = dtr_host_program(host, index);
+    rect   = dtr_host_set_view(host, index, (SDL_FRect){20.0f, 20.0f, 200.0f, 120.0f}, 0);
+
+    // Not while the editor has the keyboard
+    host->game = index;
+    prv_mouse(host, SDL_EVENT_MOUSE_MOTION, 2.0f, 2.0f);
+    dtr_mouse_set_locked(game->mouse, true);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_mouse_locked(game->mouse));
+    prv_click(host, rect.x + 5.0f, rect.y + 5.0f);
+    DTR_ASSERT_EQ_INT(host->focus, index);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(game->mouse));
+
+    // Not while the editor has a button held either, as of a click on RUN: it hears of the release
+    dtr_mouse_set_locked(game->mouse, false);
+    dtr_host_set_focus(host, DTR_HOST_MAIN);
+    DTR_ASSERT(dtr_host_iterate(host));
+    prv_mouse(host, SDL_EVENT_MOUSE_BUTTON_DOWN, 2.0f, 2.0f);
+    dtr_host_set_focus(host, index);
+    dtr_mouse_set_locked(game->mouse, true);
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_W);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_mouse_locked(game->mouse));
+    prv_mouse(host, SDL_EVENT_MOUSE_BUTTON_UP, 2.0f, 2.0f);
+    DTR_ASSERT(!editor->mouse->btn_current[0]);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(game->mouse));
+
+    // A click beside the panel, and what the pointer is, are still the game's
+    prv_move_locked(host, host->window, 0.5f, 0.0f);
+    DTR_ASSERT_NEAR(game->mouse->dx, 0.5f, 0.001f);
+    DTR_ASSERT_NEAR(editor->mouse->dx, 0.0f, 0.001f);
+    editor->mouse->cursor = DTR_CURSOR_TEXT;
+    prv_mouse(host, SDL_EVENT_MOUSE_BUTTON_DOWN, 2.0f, 2.0f);
+    DTR_ASSERT(game->mouse->btn_current[0]);
+    DTR_ASSERT(!editor->mouse->btn_current[0]);
+    prv_mouse(host, SDL_EVENT_MOUSE_BUTTON_UP, 2.0f, 2.0f);
+    DTR_ASSERT_EQ_INT(host->focus, index);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT_EQ_INT(host->cursor, DTR_CURSOR_ARROW);
+
+    // Esc gives the keyboard and the mouse back, and the game does not see it
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT(!dtr_mouse_locked(game->mouse));
+    DTR_ASSERT(!game->keys->current[DTR_KEY_ESCAPE]);
+    DTR_ASSERT_EQ_INT(host->focus, DTR_HOST_MAIN);
+    dtr_mouse_set_locked(game->mouse, true);
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_W);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_mouse_locked(game->mouse));
+
+    // So does pausing the game, showing another tab, and stopping it
+    prv_click(host, rect.x + 5.0f, rect.y + 5.0f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(game->mouse));
+    dtr_host_pause_game(host, true);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_mouse_locked(game->mouse));
+    dtr_host_pause_game(host, false);
+
+    dtr_mouse_set_locked(game->mouse, true);
+    prv_click(host, rect.x + 5.0f, rect.y + 5.0f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(game->mouse));
+    (void)dtr_host_set_view(host, index, (SDL_FRect){0.0f, 0.0f, 0.0f, 0.0f}, 0);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(!dtr_mouse_locked(game->mouse));
+
+    (void)dtr_host_set_view(host, index, (SDL_FRect){20.0f, 20.0f, 200.0f, 120.0f}, 0);
+    dtr_mouse_set_locked(game->mouse, true);
+    prv_click(host, rect.x + 5.0f, rect.y + 5.0f);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(game->mouse));
+    dtr_host_remove_program(host, index);
+    DTR_ASSERT(!SDL_GetWindowRelativeMouseMode(host->window));
+    DTR_ASSERT_EQ_INT(host->mouse_lock, -1);
+    DTR_ASSERT(dtr_host_iterate(host));
+
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 static void test_host_routes_keys_touch_and_text(void)
 {
     dtr_host_t    *host;
@@ -1666,6 +1954,27 @@ static void test_host_game_window(void)
     DTR_ASSERT(game->keys->current[DTR_KEY_B]);
     DTR_ASSERT(!main_con->keys->current[DTR_KEY_B]);
     prv_key(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_B);
+
+    // The mouse is locked in its window. There the game sees the Esc that ends the lock
+    dtr_mouse_set_locked(game->mouse, true);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(game->mouse));
+    DTR_ASSERT(SDL_GetWindowRelativeMouseMode(prog->window));
+    DTR_ASSERT(!SDL_GetWindowRelativeMouseMode(host->window));
+    prv_move_locked(host, prog->window, 0.25f, 0.0f);
+    DTR_ASSERT_NEAR(game->mouse->dx, 0.25f, 0.001f);
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT(!dtr_mouse_locked(game->mouse));
+    DTR_ASSERT(game->keys->current[DTR_KEY_ESCAPE]);
+    DTR_ASSERT_EQ_INT(host->focus, index);
+    prv_key(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_ESCAPE);
+    dtr_mouse_set_locked(game->mouse, true);
+    prv_key(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_B);
+    prv_key(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_B);
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(dtr_mouse_locked(game->mouse));
+    prv_window_event(host, prog->window, SDL_EVENT_WINDOW_FOCUS_LOST);
+    DTR_ASSERT(!dtr_mouse_locked(game->mouse));
 
     // Text input is turned on in the window of the program that wants it
     dtr_host_text_input(host, game, true);
@@ -2911,6 +3220,9 @@ int main(void)
     DTR_RUN_TEST(test_host_adds_and_removes_programs);
     DTR_RUN_TEST(test_host_view_draws_and_maps_mouse);
     DTR_RUN_TEST(test_host_pointer_of_each_program);
+    DTR_RUN_TEST(test_host_mouse_lock);
+    DTR_RUN_TEST(test_host_mouse_lock_ends);
+    DTR_RUN_TEST(test_host_mouse_lock_in_panel);
     DTR_RUN_TEST(test_host_routes_keys_touch_and_text);
     DTR_RUN_TEST(test_host_game_window_calls_and_lifecycle);
     DTR_RUN_TEST(test_host_vsync);

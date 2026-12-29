@@ -25,6 +25,10 @@ open one. Update everyone who works on the project with
   and in up to 8 tints. `gfx.light` lights a whole line, and `gfx.lightMap` with `gfx.lightFrom` lights it from a
   picture of the light, smoothly. Between two levels it draws a 4×4 pattern of both. The same view lit
   takes 0.45 ms.
+- **`mouse.setLocked` locks the mouse to the game**, to look round with it. The pointer is hidden, and
+  `mouse.dx` and `mouse.dy` count the mouse's own movement, with fractions and without an edge to stop at.
+  `mouse.locked` says whether the game has it. Esc always ends the lock, on the web after the browser's
+  own rules.
 - **A guide to [first-person and Mode 7 views](docs/perspective.md)**, with a small lit room to copy.
 - **Letters past ASCII in a cart's fonts**, so a game can print French, Russian or Japanese. Each is
   one more line in the font's file, such as `"é": { "width": 4, "rows": "20 40 00 60 90 f0 80 70 00" }`, up to

@@ -762,7 +762,7 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/ms-playwright
-                  key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/wasm-browser/package-lock.json') }}
+                  key: playwright-whole-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/wasm-browser/package-lock.json') }}
 
             - name: Install Playwright system dependencies
               working-directory: tests/wasm-browser
@@ -776,7 +776,8 @@ jobs:
               env:
                   DEBUG: pw:install
                   PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: 120000
-              run: npx playwright install --only-shell chromium
+              # With the whole browser: the shell alone never gives the mouse lock
+              run: npx playwright install chromium
 
             - name: Run browser smoke test
               working-directory: tests/wasm-browser

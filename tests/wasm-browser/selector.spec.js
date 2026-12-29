@@ -81,6 +81,27 @@ test.beforeAll(async () => {
         ),
     );
     fs.writeFileSync(
+        path.join(siteDir, "carts", "look.dithr"),
+        cartFile(
+            { title: "Look", code: "main.js", cartFormat: 1 },
+            `let had = false;
+            let turned = 0;
+            export function _init() { mouse.setLocked(true); }
+            export function _update() {
+                if (mouse.locked() !== had) {
+                    had = !had;
+                    sys.log(had ? "locked" : "free");
+                }
+                if (had) turned += mouse.dx();
+                else if (Math.abs(mouse.dx()) > 20) sys.log("jumped " + mouse.dx());
+                if (mouse.btnp(mouse.LEFT)) mouse.setLocked(true);
+                if (key.btnp(key.U)) mouse.setLocked(false);
+                if (key.btnp(key.T)) sys.log("turned " + turned + " at " + mouse.x());
+            }
+            export function _draw() { gfx.cls(5); }`,
+        ),
+    );
+    fs.writeFileSync(
         path.join(siteDir, "carts", "expand.dithr"),
         cartFile(
             { title: "Expand", code: "main.js", cartFormat: 1, display: { scaleMode: "expand" } },
@@ -150,7 +171,7 @@ test("the list links each cart to its own page, which plays it", async ({ page }
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
 
     const cards = page.locator(".dithr-cart-title");
-    await expect(cards).toHaveText(["Clipboard", "Expand", "Languages", "Same", "Same"]);
+    await expect(cards).toHaveText(["Clipboard", "Expand", "Languages", "Look", "Same", "Same"]);
     // Only the cart with a picture beside it has a cover, whose shape stays the picture's
     const cover = page.locator(".dithr-cart img");
     await expect(cover).toHaveCount(1);
@@ -189,7 +210,7 @@ test("a page whose carts have no pages starts the one chosen itself", async ({ p
     await page.goto(`${BASE_URL}/own.html`, { waitUntil: "domcontentloaded" });
 
     const cards = page.locator(".dithr-cart-title");
-    await expect(cards).toHaveText(["Clipboard", "Expand", "Languages", "Same", "Same"]);
+    await expect(cards).toHaveText(["Clipboard", "Expand", "Languages", "Look", "Same", "Same"]);
     await expect(page.locator("#dithr-selector")).toBeVisible();
     // Nothing runs until a cart is chosen
     await page.waitForTimeout(500);
@@ -627,6 +648,116 @@ test("sys.locales gives the browser's languages", async ({ page }) => {
     await expect
         .poll(() => logs.find((line) => line.includes("languages:")))
         .toContain("languages: fr-CA ja zh-CN");
+});
+
+test("mouse.setLocked has the browser's lock after a press, and knows when it is gone", async ({
+    playwright,
+}) => {
+    // Playwright's own headless browser never gives the lock, and the whole Chromium does
+    const browser = await playwright.chromium.launch({ channel: "chromium" });
+    const page = await browser.newPage();
+    await page.addInitScript(noBoot);
+    const logs = watchLogs(page);
+    const count = (text) => logs.filter((line) => line.endsWith(text)).length;
+    const holds = () => page.evaluate(() => document.pointerLockElement?.id ?? "");
+    const cursor = () => page.evaluate(() => document.getElementById("canvas").style.cursor);
+    await page.addInitScript(() => {
+        const ask = Element.prototype.requestPointerLock;
+        window.lockAsks = 0;
+        Element.prototype.requestPointerLock = function (...args) {
+            window.lockAsks++;
+            if (window.lockRefused) document.dispatchEvent(new Event("pointerlockerror"));
+            return window.lockSilent || window.lockRefused ? undefined : ask.apply(this, args);
+        };
+    });
+    await page.goto(`${BASE_URL}/look/`, { waitUntil: "domcontentloaded" });
+    await start(page);
+
+    // The cart asks as it starts, and gets it at the first press
+    const box = await page.locator("#canvas").boundingBox();
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.lockAsks)).toBe(0);
+    await page.keyboard.press("w");
+    await expect.poll(() => count("locked")).toBe(1);
+    expect(await holds()).toBe("canvas");
+
+    // The mouse's own movement, in the page's pixels however large the game is shown
+    await page.keyboard.press("t");
+    await expect.poll(() => logs.some((line) => line.includes("turned"))).toBe(true);
+    const before = logs.find((line) => line.includes("turned")).match(/turned (\S+) at (\S+)/);
+    logs.length = 0;
+    await page.mouse.move(at.x + 60, at.y, { steps: 3 });
+    await page.waitForTimeout(100);
+    await page.keyboard.press("t");
+    await expect.poll(() => logs.some((line) => line.includes("turned"))).toBe(true);
+    const after = logs.find((line) => line.includes("turned")).match(/turned (\S+) at (\S+)/);
+    expect(Number(after[1]) - Number(before[1])).toBeCloseTo(60, 1);
+    expect(after[2]).toBe(before[2]);
+
+    // The browser ends it, as at Esc. While locked, clientX stands still, which page.mouse doesn't
+    // show: the first movement after must not be the way back from where SDL thinks the pointer is
+    const moved = (x, movementX) =>
+        page.evaluate(
+            ([clientX, clientY, movementX]) => {
+                const init = { clientX, clientY, movementX, pointerType: "mouse", button: -1 };
+                const event = new PointerEvent("pointermove", { ...init, bubbles: true });
+                document.getElementById("canvas").dispatchEvent(event);
+            },
+            [x, at.y, movementX],
+        );
+    for (let i = 0; i < 10; i++) await moved(at.x, 30);
+    await page.evaluate(() => document.exitPointerLock());
+    await expect.poll(() => count("free")).toBe(1);
+    await moved(at.x + 1, 1);
+    await page.waitForTimeout(100);
+    expect(logs.filter((line) => line.includes("jumped"))).toEqual([]);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await page.waitForTimeout(200);
+    expect(await holds()).toBe("");
+    expect(await cursor()).not.toBe("none");
+
+    // Asked for again on a click; the game lets go of it itself
+    logs.length = 0;
+    await page.mouse.click(at.x, at.y);
+    await expect.poll(() => count("locked")).toBe(1);
+    await page.keyboard.press("u");
+    await expect.poll(() => count("free")).toBe(1);
+    await expect.poll(holds).toBe("");
+
+    // A browser that does not answer: the pointer is back after a while, and the next press asks again
+    await page.evaluate(() => (window.lockSilent = true));
+    await page.mouse.click(at.x, at.y);
+    await expect.poll(cursor).toBe("none");
+    await expect.poll(cursor).not.toBe("none");
+    expect(count("locked")).toBe(1);
+    await page.evaluate(() => (window.lockSilent = false));
+    await page.keyboard.press("w");
+    await expect.poll(() => count("locked")).toBe(2);
+    expect(await holds()).toBe("canvas");
+    await page.keyboard.press("u");
+    await expect.poll(() => count("free")).toBe(2);
+
+    // One that says no, as Chrome does right after Esc: the next press counts, however soon
+    await page.evaluate(() => (window.lockRefused = true));
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(150);
+    await page.evaluate(() => (window.lockRefused = false));
+    await page.keyboard.press("w");
+    await expect.poll(() => count("locked")).toBe(3);
+    await browser.close();
+});
+
+test("a finger does not lock the mouse", async ({ page }) => {
+    const logs = watchLogs(page);
+    await page.goto(`${BASE_URL}/look/`, { waitUntil: "domcontentloaded" });
+    await start(page);
+    await page.locator("#canvas").tap();
+    await page.locator("#canvas").tap();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => document.pointerLockElement)).toBeNull();
+    expect(logs.some((line) => line.endsWith("locked"))).toBe(false);
 });
 
 test("an expanding cart fills a phone's screen whichever way it is held", async ({ browser }) => {

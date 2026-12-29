@@ -49,6 +49,11 @@ struct dtr_mouse_state {
     bool         visible;
     dtr_cursor_t cursor;
 
+    // The mouse lock (mouse.setLocked): the host gives and ends it (prv_sync_lock)
+    bool lock_wanted; /**< The program asks for it */
+    bool lock_waits;  /**< ...but the player has to press something first */
+    bool locked;      /**< It has it: x and y stand still, dx and dy are the mouse's own */
+
     // Window → framebuffer mapping
     float scale_x;
     float scale_y;
@@ -79,6 +84,16 @@ void dtr_mouse_consume_presses(dtr_mouse_state_t *mouse);
 
 void dtr_mouse_show(dtr_mouse_state_t *mouse);
 void dtr_mouse_hide(dtr_mouse_state_t *mouse);
+
+/**
+ * \brief           Ask for the mouse lock, or let go of it: the host sees to it each frame
+ */
+void dtr_mouse_set_locked(dtr_mouse_state_t *mouse, bool wanted);
+
+/**
+ * \brief           Whether the program has the mouse lock, and has not let go of it since
+ */
+bool dtr_mouse_locked(const dtr_mouse_state_t *mouse);
 
 #ifdef __cplusplus
 }

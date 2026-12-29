@@ -1494,7 +1494,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: [],
                                 gives: 'number',
-                                text: 'How far the pointer moved to the right since the last frame.',
+                                text: 'How far the pointer moved to the right since the last frame, in whole pixels. While the mouse is locked, how far the mouse itself moved, with fractions.',
                             },
                         ],
                         text: '',
@@ -1505,7 +1505,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: [],
                                 gives: 'number',
-                                text: 'How far the pointer moved down since the last frame.',
+                                text: 'How far the pointer moved down since the last frame, in whole pixels. While the mouse is locked, how far the mouse itself moved, with fractions.',
                             },
                         ],
                         text: '',
@@ -1561,6 +1561,28 @@ export const API_TEXT: Record<string, ApiPart> = {
                                 args: [],
                                 gives: 'void',
                                 text: "Hide the system's pointer over the game, to draw one of your own.",
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'locked',
+                        ways: [
+                            {
+                                args: [],
+                                gives: 'boolean',
+                                text: 'Whether the game has the mouse locked: `mouse.setLocked` asks for it.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'setLocked',
+                        ways: [
+                            {
+                                args: ['on: boolean'],
+                                gives: 'void',
+                                text: 'Ask for the mouse to be locked to the game, to look round with it, or let go of it. While it is locked the pointer is hidden and stays where it is, and `mouse.dx` and `mouse.dy` never stop at an edge. Esc ends the lock, and so does another window: ask again, best on a click.',
                             },
                         ],
                         text: '',

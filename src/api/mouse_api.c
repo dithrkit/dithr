@@ -24,12 +24,24 @@ static JSValue js_mouse_y(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     return JS_NewInt32(ctx, dtr_gfx_pixel((double)MOUSE(ctx)->y));
 }
 
+/**
+ * \brief           How far the mouse went: whole pixels of the game, or while it is
+ *                  locked the mouse's own movement, which has fractions
+ */
+static JSValue prv_moved(JSContext *ctx, float moved)
+{
+    if (MOUSE(ctx)->locked) {
+        return JS_NewFloat64(ctx, (double)moved);
+    }
+    return JS_NewInt32(ctx, (int32_t)moved);
+}
+
 static JSValue js_mouse_dx(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     (void)this_val;
     (void)argc;
     (void)argv;
-    return JS_NewInt32(ctx, (int32_t)MOUSE(ctx)->dx);
+    return prv_moved(ctx, MOUSE(ctx)->dx);
 }
 
 static JSValue js_mouse_dy(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -37,7 +49,7 @@ static JSValue js_mouse_dy(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     (void)this_val;
     (void)argc;
     (void)argv;
-    return JS_NewInt32(ctx, (int32_t)MOUSE(ctx)->dy);
+    return prv_moved(ctx, MOUSE(ctx)->dy);
 }
 
 static JSValue js_mouse_wheel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -80,6 +92,23 @@ static JSValue js_mouse_hide(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_UNDEFINED;
 }
 
+static JSValue js_mouse_locked(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    return JS_NewBool(ctx, dtr_mouse_locked(MOUSE(ctx)));
+}
+
+static JSValue
+js_mouse_set_locked(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    (void)argc;
+    dtr_mouse_set_locked(MOUSE(ctx), JS_ToBool(ctx, argv[0]) > 0);
+    return JS_UNDEFINED;
+}
+
 static const JSCFunctionListEntry js_mouse_funcs[] = {
     JS_CFUNC_DEF("x", 0, js_mouse_x),
     JS_CFUNC_DEF("y", 0, js_mouse_y),
@@ -90,6 +119,8 @@ static const JSCFunctionListEntry js_mouse_funcs[] = {
     JS_CFUNC_DEF("btnp", 1, js_mouse_btnp),
     JS_CFUNC_DEF("show", 0, js_mouse_show),
     JS_CFUNC_DEF("hide", 0, js_mouse_hide),
+    JS_CFUNC_DEF("locked", 0, js_mouse_locked),
+    JS_CFUNC_DEF("setLocked", 1, js_mouse_set_locked),
 };
 
 void dtr_mouse_api_register(JSContext *ctx, JSValue global)

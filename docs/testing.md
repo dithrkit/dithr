@@ -143,7 +143,8 @@ draws. `selector.spec.js` tests the Pages list of carts and their pages, with in
 `offline.spec.js` a game's page without a connection, and `boot.spec.js` the boot screen, which
 the others leave out (`no-boot.js`). Those three run only when
 `DTR_WASM_PLAYER_DIR` names a cart-free player build. All need
-`npx playwright install chromium` once.
+`npx playwright install chromium` once. The test of the mouse lock uses the whole Chromium that this
+installs, as the smaller headless one never gives the lock.
 
 ## Editor UI Tests
 

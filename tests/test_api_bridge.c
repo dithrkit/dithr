@@ -1516,6 +1516,31 @@ static void test_mouse_show_hide(void)
     DTR_PASS();
 }
 
+static void test_mouse_locked(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_mouse_api_register);
+    DTR_ASSERT(!prv_eval_bool(tc, "mouse.locked()"));
+    prv_eval_void(tc, "mouse.setLocked(true)");
+    DTR_ASSERT(tc->con.mouse->lock_wanted);
+    // Asking is not having: the host gives it
+    DTR_ASSERT(!prv_eval_bool(tc, "mouse.locked()"));
+    tc->con.mouse->dx = 1.75f;
+    tc->con.mouse->dy = -0.25f;
+    DTR_ASSERT(prv_eval_bool(tc, "mouse.dx() === 1 && mouse.dy() === 0"));
+    tc->con.mouse->locked = true;
+    DTR_ASSERT(prv_eval_bool(tc, "mouse.locked()"));
+    DTR_ASSERT(prv_eval_bool(tc, "mouse.dx() === 1.75 && mouse.dy() === -0.25"));
+    // Letting go counts at once
+    prv_eval_void(tc, "mouse.setLocked(false)");
+    DTR_ASSERT(!prv_eval_bool(tc, "mouse.locked()"));
+    prv_eval_void(tc, "mouse.setLocked(true); mouse.setLocked()");
+    DTR_ASSERT(!tc->con.mouse->lock_wanted);
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_mouse_pos_set(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -4885,6 +4910,7 @@ int main(void)
     DTR_RUN_TEST(test_mouse_btn_default);
     DTR_RUN_TEST(test_mouse_btn_press);
     DTR_RUN_TEST(test_mouse_show_hide);
+    DTR_RUN_TEST(test_mouse_locked);
     DTR_RUN_TEST(test_mouse_pos_set);
 
     // Touch API — 5 tests
