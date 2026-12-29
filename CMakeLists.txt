@@ -173,8 +173,7 @@ endfunction()
 
 if (EMSCRIPTEN)
     # Size-optimise every target, including fetched dependencies (CMake's
-    # Release default is -O3). Under WebAssembly smaller code is also faster:
-    # QuickJS at -Os/-Oz outperforms -O3 in V8.
+    # Release default is -O3). QuickJS and the renderer have levels of their own.
     set(CMAKE_C_FLAGS_RELEASE "-Oz -DNDEBUG")
 endif()
 
@@ -252,9 +251,10 @@ else()
     target_compile_options(quickjs PRIVATE -w)
 endif()
 if (EMSCRIPTEN AND CMAKE_BUILD_TYPE STREQUAL "Release")
-    # -Os is the fastest QuickJS interpreter build in V8 (~25% faster than
-    # -O3, ~13% faster than -Oz) at a modest size cost over -Oz.
-    target_compile_options(quickjs PRIVATE -Os)
+    # Most of a frame in the browser is the interpreter's. With Emscripten 5.0.6 scripts run
+    # about 15% faster in V8 at -O2 than at -Os, for 76 KB of gzipped code; -O3 is larger and
+    # no faster.
+    target_compile_options(quickjs PRIVATE -O2)
 endif()
 
 # --- Compile definitions shared with engine libraries ---
