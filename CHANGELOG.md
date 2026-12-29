@@ -1,12 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.18.0
 
 ### Migrating from 0.17
 
 The cart format is 4. The editor saves a project as format 4, and dithr 0.17 and earlier refuse to
 open one. Update everyone who works on the project with
 `npm install --save-dev @dithrkit/sdk@latest`. Older projects and carts open as before.
+
+Two things about your game may need a look:
+
+- **It opens with dithr's boot screen**, for about four seconds or until a press. To leave it out, turn off
+  "Boot screen" on the CART page, or set `"bootScreen": false` in `display` in `cart.json`.
+- **Letters past ASCII take up room.** A letter that a font does not have, such as an `é` in dithr's own, was a
+  gap and is now a box with an X in it, and text with such letters has another width. Draw them in a font of
+  your own on the FONT tab, or use other letters.
 
 ### Added
 
