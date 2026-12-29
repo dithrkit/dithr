@@ -22847,6 +22847,40 @@ static void test_font_letters_used(void)
 }
 
 // What goes for the whole font: mono, its numbers, bold, italic, and the code to paste
+/** The steps that can be taken back in a font of thousands of letters don't fill the memory */
+static void test_font_large(void)
+{
+    dtr_console_t *con = prv_open_fonts();
+
+    (void)prv_js(con,
+                 "fontData.editFont((font) => ({ ...font, letters: new Map([...font.letters,"
+                 "  ...Array.from({ length: 2000 }, (_, i) => [String.fromCharCode(0x4e00 + i),"
+                 "    font.letters.get('n')])]) })); 0");
+    prv_frames(con, 1);
+    // One letter at a time leaves the rest as they were: those steps are small
+    (void)prv_js(con,
+                 "for (let i = 0; i < 12; i++) fontData.editFont((font) =>"
+                 "  fonts.withLetter(font, 0, 'n', fonts.setPixel(font.letters.get('n'), 0, 0,"
+                 "    i % 2 === 0))); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.fontUndoStack.length"), "13");
+    (void)prv_js(con,
+                 "for (let i = 0; i < 30; i++)"
+                 "  fontData.editFont((font) => fonts.shifted(font, i % 2 ? -1 : 1)); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.fontUndoStack.length > 5, st.fontUndoStack.length < 20,"
+                             " st.fontUndoStack.reduce((sum, { bytes }) => sum + bytes, 0) <"
+                             " 13e6].join()"),
+                      "true,true,true");
+    // The last are still there
+    (void)prv_js(con, "globalThis.wasFont = st.fontUndoStack.at(-1).font; 0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "fontData.chosenFont() === wasFont"), "true");
+    prv_close_fonts(con);
+    DTR_PASS();
+}
+
 static void test_font_whole(void)
 {
     dtr_console_t *con = prv_open_fonts();
@@ -23965,6 +23999,7 @@ int main(void)
     DTR_RUN_TEST(test_font_past_ascii);
     DTR_RUN_TEST(test_font_letters_used);
     DTR_RUN_TEST(test_font_whole);
+    DTR_RUN_TEST(test_font_large);
     DTR_RUN_TEST(test_font_list);
     DTR_RUN_TEST(test_font_files);
     DTR_RUN_TEST(test_font_shown);

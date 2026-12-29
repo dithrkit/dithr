@@ -21,6 +21,7 @@ import {
     fontNameError,
     fontOf,
     fontText,
+    keptBytes,
     newFont,
     readFont,
     withBold,
@@ -126,17 +127,24 @@ export interface FontStep {
     font: Font;
     char: string;
     style: Style;
+    bytes: number; // about what it takes to keep
 }
 
 /** How many steps can be taken back. */
 const STEPS_MAX = 100;
+
+/**
+ * ... and about how much they take together, of the editor's 64 MB: with thousands of letters in a
+ * font there are fewer steps. The newest is kept even if it alone is over.
+ */
+const STEPS_MAX_BYTES = 12 * 1024 * 1024;
 
 /** The font as it was before the change that goes on: a drag, or a name being typed. */
 let before: FontStep | null = null;
 
 /** The font chosen as a step has it. */
 function stepOf(font: Font): FontStep {
-    return { path: st.fontPath, font, char: st.fontChar, style: st.fontStyle };
+    return { path: st.fontPath, font, char: st.fontChar, style: st.fontStyle, bytes: 0 };
 }
 
 /** The font that the change that goes on began with, or the one chosen. */
@@ -161,8 +169,14 @@ export function settleFont(): void {
 
     before = null;
     if (!step || !now || now === step.font || fontText(now) === fontText(step.font)) return;
-    st.fontUndoStack.push(step);
-    if (st.fontUndoStack.length > STEPS_MAX) st.fontUndoStack.shift();
+    st.fontUndoStack.push({ ...step, bytes: keptBytes(step.font, now) });
+    let bytes = st.fontUndoStack.reduce((sum, kept) => sum + kept.bytes, 0);
+    while (
+        st.fontUndoStack.length > STEPS_MAX ||
+        (bytes > STEPS_MAX_BYTES && st.fontUndoStack.length > 1)
+    ) {
+        bytes -= st.fontUndoStack.shift()!.bytes;
+    }
     st.fontRedoStack = [];
 }
 
