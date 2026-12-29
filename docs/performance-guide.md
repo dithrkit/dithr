@@ -227,8 +227,8 @@ ctest --test-dir build/scalar --output-on-failure
 
 ## WASM-Specific Notes
 
-- The WASM build uses `-Oz -flto` for minimal binary size, except for the
-  renderer (`src/graphics.c`), which is built at `-O3`.
+- The WASM build uses `-Oz -flto` for minimal binary size, except for QuickJS,
+  which is built at `-O2`, and the renderer (`src/graphics.c`), at `-O3`.
 - Initial memory is 64 MB with `ALLOW_MEMORY_GROWTH`, capped at **512 MB**
   via `-sMAXIMUM_MEMORY` to prevent runaway allocations from crashing the
   browser tab.

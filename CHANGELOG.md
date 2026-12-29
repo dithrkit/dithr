@@ -153,6 +153,13 @@ open one. Update everyone who works on the project with
   17 ms where it took 306 ms. A seed still makes the same dungeon.
 - The first game of Cinderdeep after it is loaded is no longer always in the same dungeon.
 
+### Performance
+
+- **Games on the web need less time for each frame.** The web player's JavaScript engine is compiled for
+  speed instead of size. A first-person test scene that is mostly script takes 8.1 ms a frame instead of 9.2 in
+  Chromium, and 4.3 instead of 5.2 in Firefox, on an M3 Pro. The player is 76 KB larger to download, 654 KB
+  gzipped.
+
 ## 0.17.0
 
 ### Migrating from 0.16

@@ -219,9 +219,9 @@ cmake --preset wasm -DDTR_WASM_CART_DIR=
 Release WASM builds are tuned for size. Keep these in mind when changing
 dependencies:
 
-- Every target, including SDL, is compiled with `-Oz`; QuickJS
-  uses `-Os`, which runs faster than `-O3` under WebAssembly. The one
-  exception is the software renderer, `src/graphics.c`, at `-O3`: it draws
+- Every target, including SDL, is compiled with `-Oz`, with two exceptions.
+  QuickJS is at `-O2`: scripts run about 15% faster than at `-Os`, for 76 KB
+  gzipped. The software renderer, `src/graphics.c`, is at `-O3`: it draws
   20 to 40% faster for about 18 KB.
 - SDL is built without libc `iconv` (which adds about 120 KB of codepage
   tables) and with `SDL_LEAN_AND_MEAN`, keeping only its software renderer as
