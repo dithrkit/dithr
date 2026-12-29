@@ -368,7 +368,12 @@ test("export --web writes a player page that lists the one cart file beside it",
     ]);
     assert.equal(JSON.parse(config[1]).offline, "dithr-sw.js");
     // The helper loads before the runtime, so its hook is in place in time
-    assert.ok(html.indexOf("dithr-web.js") < html.indexOf('src="dithr.js"'));
+    assert.ok(html.indexOf('src="dithr-web.js?') < html.indexOf('src="dithr.js?'));
+    // Their addresses have the version of the three together, and the helper gives it the player
+    const { version } = JSON.parse(config[1]);
+    assert.match(version, /^[0-9a-f]{10}$/);
+    for (const file of ["dithr-web.js", "dithr.js"])
+        assert.ok(html.includes(`${file}?v=${version}"`));
     const cart = readCart(dir, path.join("web", "web-script-game.dithr"));
     assert.deepEqual(Object.keys(cart), ["cart.json", "dist/main.js"]);
     assert.match(cart["dist/main.js"], /answer=42/);

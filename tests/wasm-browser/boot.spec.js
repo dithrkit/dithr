@@ -320,6 +320,42 @@ test("skipped while the game still loads, it shows the logo and the dots", async
     expect(has(logs, "first update")).toBe(true);
 });
 
+for (const [what, file, answer, says] of [
+    ["that isn't there", "dithr.js", { status: 404 }, "dithr.js can't be loaded"],
+    ["whose code isn't there", "dithr.wasm", { status: 404 }, "The player can't start"],
+    // As some hosts answer for a file they don't have
+    ["given no cart", "carts/plain.dithr", { body: "<html></html>" }, "can't be played here"],
+]) {
+    test(`a player ${what} ends it, and the page says so`, async ({ page }) => {
+        await page.addInitScript(() => {
+            window.failures = [];
+            window.addEventListener("dithr:error", ({ detail }) =>
+                window.failures.push(detail.message),
+            );
+        });
+        await page.route(`**/${file}*`, (route) => route.fulfill(answer));
+        await page.goto(`${BASE_URL}/plain/`);
+        await expect(page.locator("#splash-status")).toContainText(says, { timeout: 15000 });
+        await expect(boot(page)).toHaveCount(0);
+        const failures = await page.evaluate(() => window.failures);
+        expect(failures).toHaveLength(1);
+        expect(failures[0]).toContain(says);
+    });
+}
+
+test("a page that says where the player is still gets its version", async ({ page }) => {
+    await page.route(`${BASE_URL}/plain/`, async (route) => {
+        const response = await route.fetch();
+        const own = "locateFile: (name, folder) => folder + name,";
+        const html = (await response.text()).replace(/var Module = \{/, `$& ${own}`);
+        expect(html).toContain(own);
+        await route.fulfill({ response, body: html });
+    });
+    const player = page.waitForRequest(/dithr\.wasm/);
+    await page.goto(`${BASE_URL}/plain/`, { waitUntil: "domcontentloaded" });
+    expect((await player).url()).toMatch(/\/dithr\.wasm\?v=[0-9a-f]{10}$/);
+});
+
 test("an error does not wait for it", async ({ page }) => {
     const logs = await watch(page);
     await page.goto(`${BASE_URL}/broken/`, { waitUntil: "domcontentloaded" });

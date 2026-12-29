@@ -667,7 +667,8 @@
         add('link[rel="stylesheet"], link[rel="manifest"], link[rel~="icon"]', "href");
         // The player's other file is beside its script
         files.slice().forEach(function (file) {
-            if (/\/dithr\.js$/.test(file)) files.push(file.replace(/js$/, "wasm"));
+            var script = /\/dithr\.js(\?|$)/;
+            if (script.test(file)) files.push(file.replace(script, "/dithr.wasm$1"));
         });
         carts().forEach(function (cart) {
             files.push(new URL(cart.url, document.baseURI).href);
@@ -1085,6 +1086,8 @@
         var game = document.getElementById("canvas");
         var choice = (cart || {}).bootScreen;
         if (!game || !game.hasAttribute("data-dithr-boot") || choice === false) return;
+        // The player can fail before the page has asked for a cart
+        if (failed) return;
         if ((root.__dithrWebConfig || {}).bootScreen === false) return;
 
         var screen = document.createElement("canvas");
@@ -1263,7 +1266,35 @@
             if (typeof previous === "function") previous.apply(this, arguments);
             resolve(mod);
         };
+
+        // The player's own file has its version in its address, as the page's scripts have
+        var locate = mod.locateFile;
+        mod.locateFile = function (name, folder) {
+            // A page of its own may say where the file is, but not which version it has
+            var address =
+                typeof locate === "function" ? locate.apply(this, arguments) : folder + name;
+            var version = (root.__dithrWebConfig || {}).version;
+            return version && /(^|\/)dithr\.wasm$/.test(address)
+                ? address + "?v=" + version
+                : address;
+        };
+
+        // It can't be fetched, or doesn't work in this browser
+        var aborted = mod.onAbort;
+        mod.onAbort = function (what) {
+            if (typeof aborted === "function") aborted.apply(this, arguments);
+            if (!root.__dithrReady) fail("The player can't start: " + what);
+        };
     });
+    root.addEventListener(
+        "error",
+        function (event) {
+            if (event.target && /\/dithr\.js(\?|$)/.test(event.target.src || "")) {
+                fail("The player can't start: dithr.js can't be loaded");
+            }
+        },
+        true,
+    );
     var opened = false;
 
     /** The carts the page lists, from the config the exporter wrote into it */
@@ -1277,6 +1308,21 @@
 
     function emit(name, detail) {
         root.dispatchEvent(new CustomEvent(name, { detail: detail }));
+    }
+
+    /** Whether the page has said that its game won't start */
+    var failed = false;
+
+    /** Say on the page that the game won't start, and why */
+    function fail(message) {
+        console.error(message);
+        // The first reason is the one to see
+        if (failed) return;
+        failed = true;
+        if (root.Module && typeof root.Module.setStatus === "function") {
+            root.Module.setStatus(message);
+        }
+        emit("dithr:error", { message: message });
     }
 
     /**
@@ -1380,12 +1426,7 @@
                 }
             })
             .catch(function (error) {
-                var message = "Cannot load " + cart.url + ": " + error.message;
-                console.error(message);
-                if (root.Module && typeof root.Module.setStatus === "function") {
-                    root.Module.setStatus(message);
-                }
-                emit("dithr:error", { message: message });
+                fail("Cannot load " + cart.url + ": " + error.message);
                 throw error;
             });
     }
