@@ -58,14 +58,7 @@ import { darkInSight, textOf } from './things';
 import { feetBlocked, outdoors, solidAt, world } from './world';
 
 type Kind =
-    | 'risen'
-    | 'pallbearer'
-    | 'bat'
-    | 'shade'
-    | 'grotesque'
-    | 'grasper'
-    | 'bellhead'
-    | 'gloom';
+    'risen' | 'pallbearer' | 'bat' | 'shade' | 'grotesque' | 'grasper' | 'bellhead' | 'gloom';
 type State = 'wait' | 'rise' | 'hunt' | 'warn' | 'lunge' | 'hold' | 'back' | 'gone';
 
 /**
