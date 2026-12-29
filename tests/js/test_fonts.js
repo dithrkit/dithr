@@ -377,3 +377,17 @@ assertEq(
     assertEq(drawn.split('"é"').length - 1, 2, "but not beside a good one");
     assertEq(read(drawn).bold.get("é").width, 3, "which is there when it is read again");
 }
+
+// What a step back takes: the letters that changed, and a list of all of them
+{
+    const font = file({
+        height: 2,
+        letters: { a: { width: 1, rows: "80 00" }, b: { width: 1, rows: "80 00" } },
+    });
+    const one = F.withLetter(font, F.REGULAR, "a", F.emptyLetter(1, 2));
+    const list = F.keptBytes(font, font);
+    const letterBytes = F.keptBytes(font, one) - list;
+    assertEq(list > 0 && letterBytes > 0, true, "both count");
+    assertEq(F.keptBytes(font, F.shifted(font, 1)), list + 2 * letterBytes, "every letter");
+    assertEq(F.keptBytes(F.withBold(font), font) > 2 * list, true, "bold too");
+}

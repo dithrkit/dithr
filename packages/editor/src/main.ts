@@ -208,10 +208,14 @@ function initEditor(): void {
     evt.on('sys:quit', () => {
         // A text being typed on the settings' CART page is cart.json's
         settleCartPage();
-        saveAssets(true);
-        // Code is not written over the file without being asked: it is kept for next time
-        keepUnsavedCode();
-        savePrefs();
+        try {
+            saveAssets(true);
+        } finally {
+            // Code is not written over the file without being asked: it is kept for next time,
+            // whatever became of the rest
+            keepUnsavedCode();
+            savePrefs();
+        }
     });
 
     // Create a default spritesheet if none was loaded from cart

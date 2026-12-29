@@ -146,6 +146,8 @@ open one. Update everyone who works on the project with
   game exported with 0.17.
 - When the web player can't start, because one of its files is missing or it can't run the cart, the page
   says so instead of loading forever, and emits `dithr:error`.
+- The FONT tab keeps fewer steps to undo for a font with thousands of letters. A hundred of them could use up
+  the editor's memory and stop it. If saving fails as the editor closes, unsaved code is still kept.
 - A game that hides the pointer with `mouse.hide()` no longer hides it over the editor around the game.
 - Cinderdeep's vaults have their keys. None was ever placed, so no vault could be opened.
 - The boxes at the end of a game of Cinderdeep are as wide as their text.

@@ -613,6 +613,22 @@ export function withLetter(font: Font, style: Style, char: string, letter: Lette
     return style === BOLD ? { ...from, bold: letters } : { ...from, letters };
 }
 
+/**
+ * About how many bytes keeping a font takes beside the one it was changed into. They share the
+ * letters that are the same in both, but each has lists of its own of all it has.
+ */
+export function keptBytes(font: Font, changed: Font): number {
+    let bytes = 0;
+    for (const style of [REGULAR, BOLD] as const) {
+        const now = lettersOf(changed, style);
+        for (const [char, letter] of lettersOf(font, style)) {
+            bytes += 160;
+            if (now.get(char) !== letter) bytes += 200 + letter.rows.length * 40;
+        }
+    }
+    return bytes;
+}
+
 /** Whether a character is as wide as it is high: those of Chinese, Japanese and Korean. */
 function isSquare(char: string): boolean {
     return /^[\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff01-\uff60\u{20000}-\u{3ffff}]$/u.test(
