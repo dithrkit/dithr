@@ -348,6 +348,9 @@ static void test_gfx_places_round_down(void)
         "gfx.sspr(x, y, 16, 8, 0, 0, 16, 8)",
         "gfx.nineSlice(x, y, 16, 8, 0, 0, 20, 12, 2)",
         "gfx.sprRot(1, x, y, 0.5)",
+        "gfx.tex(8, 0, 8, 8); gfx.tline(x, y, x + 9, y, 0, 3, 1, 0)",
+        "gfx.tex(8, 0, 8, 8); gfx.tline(x, y, x + 4, y + 9, 3, 0, 0, 1)",
+        "gfx.tex(x + 8, y + 1, 8, 7); gfx.tline(0, 0, 9, 0, 0, 0, 1, 0)",
         "gfx.sprRot(1, 0, 0, 0, x, y)",
         "gfx.sprAffine(1, x, y, 4, 4, 1, 0)",
         "gfx.dlBegin(); gfx.dlSpr(0, 1, x, y); gfx.dlEnd()",
@@ -407,6 +410,45 @@ static void test_gfx_places_round_down(void)
     DTR_ASSERT(prv_eval_bool(tc, "cam.get().x === 2147483647 && cam.get().y === -2147483648"));
     prv_eval_void(tc, "gfx.camera('-2.5', { valueOf() { throw new Error('no'); } })");
     DTR_ASSERT(prv_eval_bool(tc, "cam.get().x === -3 && cam.get().y === 0"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
+/** tex and tline as a cart calls them */
+static void test_gfx_tline(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_gfx_api_register);
+    // Color 1 + x + 16 * y of the sheet at x, y
+    prv_eval_void(tc,
+                  "gfx.sheetCreate(16, 8, 8, 8);"
+                  "for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++)"
+                  "  gfx.sset(x, y, 1 + x + 16 * y);"
+                  "function row(...args) {"
+                  "  gfx.cls(0); gfx.tline(...args);"
+                  "  return [0, 1, 2, 3, 4, 5].map((x) => gfx.pget(x, 2)).join();"
+                  "}");
+    // The whole sheet until tex says otherwise, and again after tex()
+    DTR_ASSERT(prv_eval_bool(tc, "row(0, 2, 4, 2, 14, 1, 1, 0) === '31,32,17,18,19,0'"));
+    prv_eval_void(tc, "gfx.tex(8, 0, 2, 8)");
+    DTR_ASSERT(prv_eval_bool(tc, "row(0, 2, 4, 2, 0, 1, 1, 0) === '25,26,25,26,25,0'"));
+    DTR_ASSERT(prv_eval_bool(tc, "row(0, 2, 4, 2, 0, 0, 0, 0.5) === '9,9,25,25,41,0'"));
+    prv_eval_void(tc, "gfx.tex(undefined)");
+    DTR_ASSERT(prv_eval_bool(tc, "row(0, 2, 4, 2, 14, 1, 1, 0) === '31,32,17,18,19,0'"));
+
+    // A wall at distance 0 divides by it: whichever number that spoils, there is no line
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "[0, 1, 2, 3, 4, 5, 6, 7].every((at) =>"
+                             "  [NaN, Infinity, -Infinity].every((bad) => {"
+                             "    const args = [0, 2, 4, 2, 0, 0, 1, 0];"
+                             "    args[at] = bad;"
+                             "    return row(...args) === '0,0,0,0,0,0';"
+                             "  }))"));
+    // What is left out is 0
+    DTR_ASSERT(prv_eval_bool(tc, "row(0, 2, 2, 2) === '1,1,1,0,0,0'"));
+    prv_eval_void(tc, "gfx.tex(0, 0, 0, 8)");
+    DTR_ASSERT(prv_eval_bool(tc, "row(0, 2, 4, 2, 0, 0, 1, 0) === '0,0,0,0,0,0'"));
     prv_teardown(tc);
     DTR_PASS();
 }
@@ -2500,6 +2542,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_print);
     DTR_RUN_TEST(test_gfx_print_place);
     DTR_RUN_TEST(test_gfx_sspr_flips_like_spr);
+    DTR_RUN_TEST(test_gfx_tline);
     DTR_RUN_TEST(test_gfx_places_round_down);
     DTR_RUN_TEST(test_spr_rot_points_along_its_angle);
     DTR_RUN_TEST(test_gfx_spr_rot_pivot);

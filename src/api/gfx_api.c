@@ -9,6 +9,8 @@
 #include "../host.h"
 #include "api_common.h"
 
+#include <math.h>
+
 #define GFX(ctx)  (dtr_api_get_console(ctx)->graphics)
 #define DRAW(ctx) dtr_api_draw_target(ctx)
 
@@ -637,6 +639,45 @@ static JSValue js_gfx_sspr(JSContext *ctx, JSValueConst this_val, int argc, JSVa
                  dtr_api_opt_int(ctx, argc, argv, 7, 8),
                  dtr_api_opt_int(ctx, argc, argv, 8, 0) != 0,
                  dtr_api_opt_int(ctx, argc, argv, 9, 0) != 0);
+    return JS_UNDEFINED;
+}
+
+static JSValue js_gfx_tex(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    if (dtr_api_arg_count(argc, argv) == 0) {
+        dtr_gfx_tex_reset(GFX(ctx));
+        return JS_UNDEFINED;
+    }
+    dtr_gfx_tex(GFX(ctx),
+                dtr_api_opt_pixel(ctx, argc, argv, 0, 0),
+                dtr_api_opt_pixel(ctx, argc, argv, 1, 0),
+                dtr_api_opt_int(ctx, argc, argv, 2, 8),
+                dtr_api_opt_int(ctx, argc, argv, 3, 8));
+    return JS_UNDEFINED;
+}
+
+static JSValue js_gfx_tline(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    double arg[8];
+
+    (void)this_val;
+    for (int32_t idx = 0; idx < 8; ++idx) {
+        arg[idx] = dtr_api_opt_float(ctx, argc, argv, idx, 0.0);
+        // A game divides by a distance, which may be 0: there is no such line
+        if (!isfinite(arg[idx])) {
+            return JS_UNDEFINED;
+        }
+    }
+    dtr_gfx_tline(GFX(ctx),
+                  dtr_gfx_pixel(arg[0]),
+                  dtr_gfx_pixel(arg[1]),
+                  dtr_gfx_pixel(arg[2]),
+                  dtr_gfx_pixel(arg[3]),
+                  arg[4],
+                  arg[5],
+                  arg[6],
+                  arg[7]);
     return JS_UNDEFINED;
 }
 
@@ -1474,6 +1515,8 @@ static const JSCFunctionListEntry js_gfx_funcs[] = {
     JS_CFUNC_DEF("spr", 7, js_gfx_spr),
     JS_CFUNC_DEF("sprBatch", 2, js_gfx_spr_batch),
     JS_CFUNC_DEF("sspr", 10, js_gfx_sspr),
+    JS_CFUNC_DEF("tex", 4, js_gfx_tex),
+    JS_CFUNC_DEF("tline", 8, js_gfx_tline),
     JS_CFUNC_DEF("nineSlice", 9, js_gfx_nine_slice),
     JS_CFUNC_DEF("sprRot", 6, js_gfx_spr_rot),
     JS_CFUNC_DEF("sprAffine", 7, js_gfx_spr_affine),

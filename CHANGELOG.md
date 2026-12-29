@@ -16,6 +16,11 @@ open one. Update everyone who works on the project with
   `sys.restart()`. On a web page it plays while the game loads, and dots show when that takes over four seconds.
   "Boot screen" on the CART page, or `"bootScreen": false` in `display` in `cart.json`, leaves it out. A web
   shell of your own keeps its loading screen, unless you give its canvas `data-dithr-boot`.
+- **`gfx.tline` draws a line of texture**, for first-person views, Mode 7 floors, water and warped
+  backgrounds. `gfx.tex(x, y, w, h)` picks the part of the sprite sheet, which repeats, and
+  `gfx.tline(x0, y0, x1, y1, u, v, du, dv)` draws a line from it that starts at `u, v` and moves on by
+  `du, dv` a pixel. The rows and columns of a first-person view at 320×180 take 0.12 ms on an M3 Pro,
+  without the cart's own work.
 - **Letters past ASCII in a cart's fonts**, so a game can print French, Russian or Japanese. Each is
   one more line in the font's file, such as `"é": { "width": 4, "rows": "20 40 00 60 90 f0 80 70 00" }`, up to
   4096 in a font. A small letter that is missing uses its capital, as in ASCII. `sys.limit("maxFontLetters")` gives the most there can be.

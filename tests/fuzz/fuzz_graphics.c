@@ -355,6 +355,41 @@ static void prv_sprite(dtr_graphics_t *gfx, prv_input_t *in, bool queued)
     }
 }
 
+/** Any double at times, and at others one near the sheet's size */
+static double prv_place(prv_input_t *in)
+{
+    return prv_flag(in) ? (double)prv_f32(in) * (double)prv_f32(in) : (double)prv_coord(in) / 16.0;
+}
+
+static void prv_texture_line(dtr_graphics_t *gfx, prv_input_t *in)
+{
+    int32_t arg[4];
+    double  tex[4];
+    uint8_t part = prv_u8(in);
+
+    if ((part & 3) == 0) {
+        dtr_gfx_tex_reset(gfx);
+    } else if ((part & 3) == 1) {
+        for (int32_t idx = 0; idx < 4; ++idx) {
+            arg[idx] = prv_coord(in);
+        }
+        dtr_gfx_tex(gfx, arg[0], arg[1], arg[2], arg[3]);
+    }
+    for (int32_t idx = 0; idx < 4; ++idx) {
+        arg[idx] = prv_coord(in);
+    }
+    for (int32_t idx = 0; idx < 4; ++idx) {
+        tex[idx] = prv_place(in);
+    }
+    // A row or a column, as games draw them, or any line
+    if ((part & 0x30) == 0x10) {
+        arg[3] = arg[1];
+    } else if ((part & 0x30) == 0x20) {
+        arg[2] = arg[0];
+    }
+    dtr_gfx_tline(gfx, arg[0], arg[1], arg[2], arg[3], tex[0], tex[1], tex[2], tex[3]);
+}
+
 static void prv_sprite_batch(dtr_graphics_t *gfx, prv_input_t *in)
 {
     int32_t  count = prv_size(in, 24);
@@ -570,7 +605,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     prv_new_sheet(gfx, &in);
 
     for (int32_t calls = 0; calls < PRV_MAX_CALLS && in.ptr < in.end; ++calls) {
-        switch (prv_u8(&in) % 12) {
+        switch (prv_u8(&in) % 13) {
             case 0:
             case 1:
                 prv_state(gfx, &in);
@@ -601,6 +636,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                 break;
             case 10:
                 prv_overlay(gfx, &in);
+                break;
+            case 11:
+                prv_texture_line(gfx, &in);
                 break;
             default:
                 if (prv_flag(&in)) {

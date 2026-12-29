@@ -223,7 +223,8 @@ All rendering is **software**. The graphics subsystem owns:
   pixel buffer.
 - 16 flags for each sprite, as a `uint16_t`.
 - Draw state: current colour, camera offset, clip rectangle, cursor position,
-  draw palette (colour remapping), transparency mask, and 4×4 fill pattern.
+  draw palette (colour remapping), transparency mask, 4×4 fill pattern, and the
+  part of the sheet that `gfx.tline` draws from.
 
 The `gfx` JS namespace maps directly to `dtr_gfx_*` C functions. The API
 resolves a colour argument of `-1` to the current draw colour, so omitting a

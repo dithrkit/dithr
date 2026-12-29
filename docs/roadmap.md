@@ -10,8 +10,10 @@ shipped.
 
 ## Goal
 
-dithr is a 2D pixel-art game console in the spirit of Pico-8, without Pico-8's
-limits, with games written in TypeScript instead of Lua.
+dithr is a pixel-art game console in the spirit of Pico-8, without Pico-8's
+limits, with games written in TypeScript instead of Lua. It draws in 2D: sprites,
+maps, shapes and lines of texture. A game may use those lines to draw a scene in
+perspective.
 
 Everything needed to make a game ships in one package: editors for code,
 sprites, tilemaps, sound effects and music. Finished games ("carts") are easy to
@@ -45,8 +47,9 @@ This is not a schedule. One item is agreed at a time, before it is begun.
   fonts and `sys.locales()` are built. So are those letters in the FONT tab. Not agreed yet:
   accented letters in dithr's own fonts, and line breaks for Japanese and Chinese.
   [The design](localization-design.md#7-what-could-follow) has the list.
-- **Games in perspective.** Lit lines of texture (`gfx.tline`), for first-person and Mode 7 views, and a
-  mouse lock. [The design](first-person-design.md) is agreed. It is not a 3D engine.
+- **More for games in perspective.** Lines of texture (`gfx.tline`), for first-person and Mode 7
+  views, are built. Agreed and not built: light on them, a mouse lock, and lines from a map.
+  [The design](first-person-design.md) has the order of work.
 - **A cart format that has settled, and then 1.0.** `1.0` comes once the cart
   file format has settled through real use. From then on a cart made for one
   version must open in the next. [Settling the cart format](cart-format-design.md)
@@ -97,6 +100,9 @@ Each was weighed and turned down, for a reason that still holds.
   player could not safely accept it.
 - **TrueType fonts.** Smooth edges do not fit a fixed colour palette. A cart's
   own fonts are pixel fonts ([Fonts in a cart](fonts-design.md)).
+- **A 3D engine.** No models, textured triangles, depth buffer or camera in space.
+  `gfx.tline` draws the lines, and the game does the maths. Anything more would need
+  its own editors, and would make dithr a different tool.
 - **Games larger than 640×480.** That is the limit either way up
   (`docs/cart-format.md`).
 
