@@ -4,27 +4,13 @@
 // they type-check, pass lint, build, and draw a lit room and a race track.
 
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
-const ts = require("typescript");
-const { ESLint } = require("eslint");
-const config = require("../configs/eslint.config.js");
-const { buildSync } = require("../lib/build-helper.js");
-const { scaffoldProject } = require("../lib/scaffold.js");
+const { guideFiles, bundle, check } = require("./guide-games.js");
 
-const SDK = path.resolve(__dirname, "..");
-const GUIDE = path.join(SDK, "..", "..", "docs", "perspective.md");
-
-/** The files of the two games in the guide: each begins with a comment that names it */
-function guideFiles() {
-    const guide = fs.readFileSync(GUIDE, "utf8").replaceAll("\r\n", "\n");
-    const files = [...guide.matchAll(/```ts\n\/\/ (src\/\S+)\n([^]*?)```/g)].map((m) => [
-        m[1],
-        m[2],
-    ]);
+/** The files of the two games in the guide */
+function games() {
+    const files = guideFiles("perspective.md");
     assert.deepEqual(
         files.map(([name]) => name),
         ["src/light.ts", "src/main.ts", "src/main.ts"],
@@ -32,52 +18,8 @@ function guideFiles() {
     return { room: files.slice(0, 2), track: files.slice(2) };
 }
 
-/** A new project with one of the games. */
-function project(t, files) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dithr-perspective-"));
-    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-    const dir = path.join(root, "game");
-    fs.mkdirSync(path.join(dir, "src"), { recursive: true });
-    scaffoldProject({ dir, name: "Game", safeName: "game", template: "blank" });
-    const installed = path.join(dir, "node_modules", "@dithrkit", "sdk");
-    for (const part of ["package.json", "configs", "types"]) {
-        fs.cpSync(path.join(SDK, part), path.join(installed, part), { recursive: true });
-    }
-    for (const [name, text] of files) fs.writeFileSync(path.join(dir, name), text);
-    return dir;
-}
-
-/** What it builds to, to run as a script: its functions are global then */
-function bundle(t, files) {
-    const dir = project(t, files);
-    assert.equal(buildSync(dir, { quiet: true }), true);
-    const text = fs.readFileSync(path.join(dir, "dist", "main.js"), "utf8");
-    // Without the list of exports at the end
-    return text.replace(/^export \{[^}]*\};?/m, "");
-}
-
-for (const [game, files] of Object.entries(guideFiles())) {
-    test(`the guide's ${game} type-checks and passes lint`, async (t) => {
-        const file = path.join(project(t, files), "tsconfig.json");
-        const parsed = ts.getParsedCommandLineOfConfigFile(file, {}, ts.sys);
-        const errors = ts.getPreEmitDiagnostics(ts.createProgram(parsed.fileNames, parsed.options));
-        assert.deepEqual(
-            errors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n")),
-            [],
-        );
-        const eslint = new ESLint({
-            cwd: SDK,
-            overrideConfigFile: true,
-            overrideConfig: config.ts,
-        });
-        for (const [name, text] of files) {
-            const [result] = await eslint.lintText(text, { filePath: path.join(SDK, name) });
-            assert.deepEqual(
-                result.messages.map((m) => `${name}:${m.line}: ${m.message}`),
-                [],
-            );
-        }
-    });
+for (const [game, files] of Object.entries(games())) {
+    test(`the guide's ${game} type-checks and passes lint`, (t) => check(t, files));
 }
 
 test("the guide's room covers the screen, lit, wherever the player goes", (t) => {
@@ -100,7 +42,7 @@ test("the guide's room covers the screen, lit, wherever the player goes", (t) =>
         },
         key: { LEFT: 1, RIGHT: 2, UP: 3, DOWN: 4, btn: (code) => pressed.has(code) },
     });
-    vm.runInContext(bundle(t, guideFiles().room), world);
+    vm.runInContext(bundle(t, games().room), world);
     vm.runInContext("_init()", world);
 
     // The table: black at level 0, each color itself at the brightest, and never past the palette
@@ -159,7 +101,7 @@ test("the guide's track is a closed road that the car drives and is slow beside"
         },
         key: { LEFT: 1, RIGHT: 2, UP: 3, DOWN: 4, btn: (code) => pressed.has(code) },
     });
-    vm.runInContext(bundle(t, guideFiles().track), world);
+    vm.runInContext(bundle(t, games().track), world);
     vm.runInContext("_init()", world);
     assert.equal(cells.size, size * size);
 

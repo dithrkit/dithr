@@ -407,6 +407,26 @@ static void prv_texture_line(dtr_graphics_t *gfx, prv_input_t *in)
     dtr_gfx_tline(gfx, arg[0], arg[1], arg[2], arg[3], tex[0], tex[1], tex[2], tex[3]);
 }
 
+/** Lamps anywhere, of any reach, on what is drawn already */
+static void prv_relight(dtr_graphics_t *gfx, prv_input_t *in)
+{
+    dtr_lamp_t lamps[8];
+    double     rings[DTR_MAX_LAMP_RINGS];
+    int32_t    count      = prv_size(in, 8);
+    int32_t    ring_count = prv_size(in, DTR_MAX_LAMP_RINGS);
+
+    for (int32_t idx = 0; idx < count; ++idx) {
+        lamps[idx].x       = prv_place(in);
+        lamps[idx].y       = prv_place(in);
+        lamps[idx].reach_x = prv_place(in);
+        lamps[idx].reach_y = prv_flag(in) ? prv_place(in) : lamps[idx].reach_x;
+    }
+    for (int32_t idx = 0; idx < ring_count; ++idx) {
+        rings[idx] = prv_flag(in) ? prv_place(in) : (double)prv_u8(in) / 255.0;
+    }
+    (void)dtr_gfx_relight(gfx, lamps, count, rings, ring_count, prv_coord(in));
+}
+
 /** Tables and light maps of any size, read from anywhere, and lines through them */
 static void prv_texture_light(dtr_graphics_t *gfx, prv_input_t *in)
 {
@@ -440,6 +460,9 @@ static void prv_texture_light(dtr_graphics_t *gfx, prv_input_t *in)
         dtr_gfx_light_from(gfx, place[0], place[1], place[2]);
     } else {
         dtr_gfx_light(gfx, place[0], place[1]);
+    }
+    if ((part & 0x40) != 0) {
+        prv_relight(gfx, in);
     }
     prv_texture_line(gfx, in);
 }

@@ -16,6 +16,19 @@ extern "C" {
 #endif // __cplusplus
 
 /**
+ * \brief           What to add to a light in sixteenths of a level before its last four bits go
+ *
+ * With \p dither the pixels of each 4x4 block turn to the next level one after the other as the
+ * light grows, and without it the nearer level is taken.
+ */
+static inline uint32_t dtr_light_order(bool dither, int32_t scr_x, int32_t scr_y)
+{
+    static const uint8_t PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+
+    return dither ? PATTERN[((scr_y & 3) << 2) | (scr_x & 3)] : 8u;
+}
+
+/**
  * \brief           Convert a hex ASCII character to its 0–15 nibble value.
  * \return          true on success, false if \p chr is not a hex digit.
  */

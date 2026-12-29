@@ -236,6 +236,7 @@ are for what is on this branch, which can be ahead of it.
 | [The Editor](docs/editor.md)                            | What is on each tab, and how to use it                     |
 | [API Reference](docs/api-reference.md)                  | All 19 JS namespaces with every function and constant      |
 | [Menus and Controls](docs/uikit.md)                     | Buttons, lists and pop-ups for a game's menus: `uikit`     |
+| [Light for 2D Games](docs/light.md)                     | Dark rooms with lamps and torches: `gfx.relight`           |
 | [First-Person and Mode 7 Views](docs/perspective.md)    | Walls, floors and light from lines of texture: `gfx.tline` |
 | [Games in More Than One Language](docs/localization.md) | Text, letters and the player's language                    |
 | [CLI Reference](docs/cli.md)                            | SDK CLI commands and workflows                             |

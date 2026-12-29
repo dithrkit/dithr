@@ -3357,9 +3357,6 @@ static int64_t prv_tex_wrap(double val, int32_t size)
 /** Fraction bits of prv_light_scale: the most that keep a light times a scale in 32 bits */
 #define PRV_SCALE_SHIFT 22
 
-/** The order in which the pixels of a 4x4 block turn to the next level as the light grows */
-static const uint8_t PRV_LIGHT_PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
-
 /** The light along a line of texture, as prv_light_start sets it up */
 typedef struct prv_light {
     const uint8_t *table;
@@ -3472,7 +3469,7 @@ prv_light_color(const prv_light_t *light, uint8_t col, int32_t scr_x, int32_t sc
 {
     uint32_t level = light->level;
     uint32_t tint  = light->tint;
-    uint32_t order = 8;
+    uint32_t order = dtr_light_order(light->dither, scr_x, scr_y);
 
     if (light->level_map != NULL) {
         int64_t  pos_x  = light->pos_x < 0 ? 0 : light->pos_x;
@@ -3492,9 +3489,6 @@ prv_light_color(const prv_light_t *light, uint8_t col, int32_t scr_x, int32_t sc
             tint = prv_light_blend(light->tint_map + offset, light->stride, part_x, part_y);
             tint = (tint * light->tint_scale) >> PRV_SCALE_SHIFT;
         }
-    }
-    if (light->dither) {
-        order = PRV_LIGHT_PATTERN[((scr_y & 3) << 2) | (scr_x & 3)];
     }
     // The tint takes the pattern the other way round, so that the two do not change together
     level = (level + order) >> 4;

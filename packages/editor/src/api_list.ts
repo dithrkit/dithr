@@ -40,6 +40,7 @@ export const API: Record<string, string[]> = {
         'light(level?, tint?)',
         'lightMap(w?, h?, levels?, tints?)',
         'lightFrom(x?, y?, step?)',
+        'relight(lights, rings?, step?)',
         'nineSlice(sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?, border?)',
         'sprRot(idx?, x?, y?, angle?, cx?, cy?)',
         'sprAffine(idx?, x?, y?, originX?, originY?, rotX?, rotY?)',

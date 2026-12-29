@@ -849,6 +849,101 @@ js_gfx_light_from(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     return JS_UNDEFINED;
 }
 
+/**
+ * Read a number of an object. A property that is not there leaves \p out alone.
+ * \return false with the exception pending if reading or converting it throws
+ */
+static bool prv_read_number(JSContext *ctx, JSValueConst obj, const char *key, double *out)
+{
+    JSValue val = JS_GetPropertyStr(ctx, obj, key);
+    bool    okay;
+
+    okay = !JS_IsException(val) && (JS_IsUndefined(val) || JS_ToFloat64(ctx, out, val) == 0);
+    JS_FreeValue(ctx, val);
+    return okay;
+}
+
+/** The length of a list that gfx.relight reads, or -1 with the exception pending */
+static int32_t prv_list_length(JSContext *ctx, JSValueConst list, const char *what, int32_t most)
+{
+    int64_t len;
+
+    if (!JS_IsArray(list)) {
+        (void)JS_ThrowTypeError(ctx, "gfx.relight: %s must be an array", what);
+        return -1;
+    }
+    if (JS_GetLength(ctx, list, &len) != 0) {
+        return -1;
+    }
+    if (len > most) {
+        (void)JS_ThrowRangeError(ctx, "gfx.relight: there can be at most %d %s", (int)most, what);
+        return -1;
+    }
+    return (int32_t)len;
+}
+
+static JSValue js_gfx_relight(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_lamp_t lamps[DTR_MAX_LAMPS];
+    double     rings[DTR_MAX_LAMP_RINGS] = {1.0};
+    int32_t    count;
+    int32_t    ring_count = 1;
+    int32_t    step;
+
+    (void)this_val;
+    count = prv_list_length(ctx, argc > 0 ? argv[0] : JS_UNDEFINED, "lights", DTR_MAX_LAMPS);
+    if (count < 0) {
+        return JS_EXCEPTION;
+    }
+    for (int32_t idx = 0; idx < count; ++idx) {
+        JSValue one   = JS_GetPropertyUint32(ctx, argv[0], (uint32_t)idx);
+        double  reach = 0.0;
+        double  tall  = 0.0;
+        bool    okay  = !JS_IsException(one);
+        lamps[idx].x  = 0.0;
+        lamps[idx].y  = 0.0;
+        if (okay && !JS_IsObject(one)) {
+            (void)JS_ThrowTypeError(ctx, "gfx.relight: each light must be an object");
+            okay = false;
+        }
+        okay = okay && prv_read_number(ctx, one, "x", &lamps[idx].x) &&
+               prv_read_number(ctx, one, "y", &lamps[idx].y) &&
+               prv_read_number(ctx, one, "r", &reach);
+        // As far up and down as to the side, unless the light says otherwise
+        tall = reach;
+        okay = okay && prv_read_number(ctx, one, "ry", &tall);
+        JS_FreeValue(ctx, one);
+        if (!okay) {
+            return JS_EXCEPTION;
+        }
+        lamps[idx].reach_x = reach;
+        lamps[idx].reach_y = tall;
+    }
+    if (dtr_api_has_arg(argc, argv, 1)) {
+        ring_count = prv_list_length(ctx, argv[1], "rings", DTR_MAX_LAMP_RINGS);
+        if (ring_count < 0) {
+            return JS_EXCEPTION;
+        }
+        for (int32_t idx = 0; idx < ring_count; ++idx) {
+            JSValue one  = JS_GetPropertyUint32(ctx, argv[1], (uint32_t)idx);
+            bool    okay = !JS_IsException(one) && JS_ToFloat64(ctx, &rings[idx], one) == 0;
+
+            JS_FreeValue(ctx, one);
+            if (!okay) {
+                return JS_EXCEPTION;
+            }
+        }
+    }
+    if (!dtr_api_arg_int(ctx, argc, argv, 2, 1, &step)) {
+        return JS_EXCEPTION;
+    }
+    // Only now the table, as reading the arguments may have changed it
+    if (!dtr_gfx_relight(GFX(ctx), lamps, count, rings, ring_count, step)) {
+        return JS_ThrowOutOfMemory(ctx);
+    }
+    return JS_UNDEFINED;
+}
+
 static JSValue
 js_gfx_nine_slice(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -1690,6 +1785,7 @@ static const JSCFunctionListEntry js_gfx_funcs[] = {
     JS_CFUNC_DEF("light", 2, js_gfx_light),
     JS_CFUNC_DEF("lightMap", 4, js_gfx_light_map),
     JS_CFUNC_DEF("lightFrom", 3, js_gfx_light_from),
+    JS_CFUNC_DEF("relight", 3, js_gfx_relight),
     JS_CFUNC_DEF("nineSlice", 9, js_gfx_nine_slice),
     JS_CFUNC_DEF("sprRot", 6, js_gfx_spr_rot),
     JS_CFUNC_DEF("sprAffine", 7, js_gfx_spr_affine),

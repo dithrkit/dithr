@@ -80,16 +80,17 @@ Results appear in `sys.perf().markers` as `{ physics: 0.42, ai: 0.15 }`.
 
 ### Sprite drawing — `gfx.spr`
 
-| Scenario                                          | Approximate cost                                      |
-| ------------------------------------------------- | ----------------------------------------------------- |
-| 1×1 tile, no fill pattern, default palette state  | fastest: rows copied 16 or 8 pixels at once           |
-| 1×1 tile, no fill pattern, `pal` or `palt` in use | one 8-wide unrolled loop per row, two lookups a pixel |
-| Several tiles, or a fill pattern active           | scalar per-pixel                                      |
-| Rotated (`sprRot`) or affine                      | scalar per-pixel                                      |
-| Large `sspr` region                               | proportional to pixel count                           |
-| `tline`                                           | proportional to its pixels on the screen              |
-| `tline` from a map (`texMap`)                     | about 2 times that                                    |
-| `tline` with light from a light map               | about 3.5 times that                                  |
+| Scenario                                          | Approximate cost                                        |
+| ------------------------------------------------- | ------------------------------------------------------- |
+| 1×1 tile, no fill pattern, default palette state  | fastest: rows copied 16 or 8 pixels at once             |
+| 1×1 tile, no fill pattern, `pal` or `palt` in use | one 8-wide unrolled loop per row, two lookups a pixel   |
+| Several tiles, or a fill pattern active           | scalar per-pixel                                        |
+| Rotated (`sprRot`) or affine                      | scalar per-pixel                                        |
+| Large `sspr` region                               | proportional to pixel count                             |
+| `tline`                                           | proportional to its pixels on the screen                |
+| `tline` from a map (`texMap`)                     | about 2 times that                                      |
+| `tline` with light from a light map               | about 3.5 times that                                    |
+| `relight`                                         | proportional to the pixels in the clip, about 1 ns each |
 
 The default palette state is the one a cart starts in and `gfx.pal()` and
 `gfx.palt()` with no arguments return to: no colour remapped in the draw

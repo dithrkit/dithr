@@ -1269,7 +1269,7 @@ src/
 ├── graphics.c/h        Software framebuffer renderer (includes console_defs.h, not console.h)
 ├── graphics_internal.h Helpers shared by the graphics_*.c files
 ├── graphics_font.c     The cart's own fonts: storage and drawing
-├── graphics_light.c    The light on lines of texture: its table and its map
+├── graphics_light.c    Light: its table, its map for lines of texture, and the light of lamps on what is drawn
 ├── graphics_sheet.c    Sprite sheet loading and quantising
 ├── graphics_sprite_meta.c  Sprite flags and sheet pixel access
 ├── graphics_state.c    Palette, camera, clip, fill pattern, colour and cursor state

@@ -25,6 +25,10 @@ open one. Update everyone who works on the project with
   and in up to 8 tints. `gfx.light` lights a whole line, and `gfx.lightMap` with `gfx.lightFrom` lights it from a
   picture of the light, smoothly. Between two levels it draws a 4×4 pattern of both. The same view lit
   takes 0.45 ms.
+- **`gfx.relight(lights, rings?, step?)` lights a 2D scene** that is drawn already: dark but for what the
+  lights reach, by the table of `gfx.shades`. The light grows in rings, as bands of color or as a pattern
+  that fades to black. A screen of 320×180 with 8 lights takes 0.05 ms on an M3 Pro.
+- **A guide to [light for 2D games](docs/light.md)**, with a small dark room to copy.
 - **`mouse.setLocked` locks the mouse to the game**, to look round with it. The pointer is hidden, and
   `mouse.dx` and `mouse.dy` count the mouse's own movement, with fractions and without an edge to stop at.
   `mouse.locked` says whether the game has it. Esc always ends the lock, on the web after the browser's

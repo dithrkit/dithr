@@ -305,6 +305,18 @@ typedef struct dtr_light {
     double   step;
 } dtr_light_t;
 
+/** Most lamps, and rings of light round them, in a call of dtr_gfx_relight */
+#define DTR_MAX_LAMPS      256
+#define DTR_MAX_LAMP_RINGS 16
+
+/** Something that gives light: its middle, and how far it reaches to the side and up and down */
+typedef struct dtr_lamp {
+    double x;
+    double y;
+    double reach_x;
+    double reach_y;
+} dtr_lamp_t;
+
 struct dtr_graphics {
     // Palette-indexed framebuffer (dynamically allocated: width * height)
     uint8_t *framebuffer;
@@ -880,6 +892,30 @@ void dtr_gfx_light(dtr_graphics_t *gfx, double level, double tint);
  * Without a map the light is full.
  */
 void dtr_gfx_light_from(dtr_graphics_t *gfx, double x, double y, double step);
+
+/**
+ * \brief           Light what is drawn already, inside the clip, with the table of dtr_gfx_shades
+ *
+ * A pixel that no lamp reaches gets the table's first level. Each ring goes over the one before,
+ * and the light grows evenly from there to the last ring, which has the last level. The first
+ * tint of the table is used. Without a table nothing changes.
+ *
+ * \param[in]       lamps: In pixels, with the camera taken off here. One with a number that is
+ *                      not finite, or that reaches nowhere, gives no light
+ * \param[in]       count: Lamps, up to DTR_MAX_LAMPS
+ * \param[in]       rings: How far each ring reaches, as a share of a lamp's reach, from the
+ *                      outer one in
+ * \param[in]       ring_count: Rings, up to DTR_MAX_LAMP_RINGS
+ * \param[in]       step: Size in pixels of the blocks at a ring's edge, at least 1
+ * \return          false, with nothing changed, for counts out of range or without memory
+ */
+bool dtr_gfx_relight(dtr_graphics_t   *gfx,
+                     const dtr_lamp_t *lamps,
+                     int32_t           count,
+                     const double     *rings,
+                     int32_t           ring_count,
+                     int32_t           step);
+
 void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
                         int32_t         sx,
                         int32_t         sy,

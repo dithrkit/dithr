@@ -242,7 +242,8 @@ upright, which looks right for small angles.
 
 Light is a table and a number. `gfx.shades(table, levels)` says which color each color becomes in
 each level of light, and `gfx.light(level)` how much light there is, from 0 to 255. Only
-`tline` is lit.
+`tline` is lit by it: for a scene of sprites and maps there is `gfx.relight`, in
+[Light for 2D Games](light.md).
 
 - **`makeShades` picks the nearest color in the palette.** So the palette needs dark shades of the
   colors you use. Call it once, when the game starts. For a palette of 256 colors and 12 levels it takes
