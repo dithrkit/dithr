@@ -109,6 +109,12 @@ static void prv_draw_sprites(dtr_graphics_t *gfx, int32_t a, int32_t b, int32_t 
     dtr_gfx_tex_reset(gfx);
     dtr_gfx_tline(gfx, a, 0, b, 0, c, a, b, c);
     dtr_gfx_tline(gfx, 0, a, 0, b, a, b, c, a);
+    // Lit from a map of a single point, from as far away as the line is
+    (void)dtr_gfx_shades(gfx, gfx->sheet.pixels, 1, 1, true);
+    (void)dtr_gfx_light_map(gfx, 1, 1, gfx->sheet.pixels, NULL);
+    dtr_gfx_light_from(gfx, a, b, c);
+    dtr_gfx_tline(gfx, 0, a, b, 0, a, b, c, a);
+    dtr_gfx_shades_reset(gfx);
 }
 
 static void test_extreme_coordinates_no_camera(void)

@@ -1,0 +1,295 @@
+# First-Person and Mode 7 Views
+
+dithr draws in 2D, but `gfx.tline` draws a line of pixels from a texture, and rows and
+columns of such lines make a floor, a ceiling and walls. This page has a small lit room to copy,
+and what to know about light, sprites and speed.
+
+- [A lit room](#a-lit-room)
+- [How the picture is made](#how-the-picture-is-made)
+- [Light](#light)
+- [Sprites](#sprites)
+- [Water](#water)
+- [A Mode 7 floor](#a-mode-7-floor)
+- [Speed](#speed)
+
+## A lit room
+
+![A brick room with pillars in first person. The tiles of the floor are bright near a lamp and dark in the shadow of a pillar](first-person/room.png)
+
+The arrow keys walk and turn. The game has two files and no assets: it draws its textures when it
+starts. The first file has a function to keep. It makes the table of colors that light needs, from
+any palette:
+
+```ts
+// src/light.ts
+/** For each of 2 or more levels of light, the palette color nearest to each color in that light */
+export function makeShades(palette: number[], levels: number, tints: number[]): Uint8Array {
+    const table = new Uint8Array(tints.length * levels * 256);
+    const parts = (rgb: number) => [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255];
+    const colors = palette.map(parts);
+    tints.map(parts).forEach((light, tint) => {
+        for (let level = 0; level < levels; level++) {
+            const power = level / (levels - 1);
+            colors.forEach((color, index) => {
+                let best = Infinity;
+                colors.forEach((other, i) => {
+                    let far = 0;
+                    for (let k = 0; k < 3; k++)
+                        far += (other[k] - (color[k] * light[k] * power) / 255) ** 2;
+                    if (far < best) {
+                        best = far;
+                        table[(tint * levels + level) * 256 + index] = i;
+                    }
+                });
+            });
+        }
+    });
+    return table;
+}
+```
+
+The second is the game:
+
+```ts
+// src/main.ts
+import { makeShades } from "./light";
+
+const ROOM = [
+    "############",
+    "#..........#",
+    "#..#....#..#",
+    "#..........#",
+    "#..........#",
+    "#..#....#..#",
+    "#..........#",
+    "############",
+];
+const SIZE = 12; // cells along a side of the light map
+const TORCHES = [
+    { x: 5.5, y: 4, power: 1.5 },
+    { x: 1.6, y: 1.6, power: 0.7 },
+];
+const wall = (x: number, y: number) => ROOM[Math.floor(y)]?.[Math.floor(x)] !== ".";
+
+// Black, then 15 shades each of stone and of brick
+const palette = [0];
+for (const rgb of [0xffd2a0, 0xe0683c]) {
+    for (let shade = 1; shade <= 15; shade++) {
+        const part = (up: number) => Math.round((((rgb >> up) & 255) * shade) / 15) << up;
+        palette.push(part(16) | part(8) | part(0));
+    }
+}
+const STONE = 0;
+const BRICK = 15;
+
+const player = { x: 1.4, y: 3.2, angle: 0.35 };
+const POINTS = 8; // points of light along a cell
+const lightMap = new Uint8Array(SIZE * POINTS * SIZE * POINTS);
+
+/** Can light go straight from one place to the other? */
+function clear(x0: number, y0: number, x1: number, y1: number) {
+    const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 16);
+    for (let i = 1; i < steps; i++) {
+        if (wall(x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps)) return false;
+    }
+    return true;
+}
+
+export function _init(): void {
+    palette.forEach((rgb, i) => gfx.palSet(i, rgb));
+
+    // Two textures of 64×64, side by side: bricks and floor tiles
+    gfx.sheetCreate(128, 64, 8, 8);
+    for (let y = 0; y < 64; y++) {
+        for (let x = 0; x < 64; x++) {
+            const grain = (x * 7 + y * 13) % 5 === 0 ? 1 : 0;
+            const along = (x + (y & 16 ? 16 : 0)) % 32;
+            const gap = y % 16 === 15 || along === 31;
+            const edge = y % 16 === 0 || along === 0 ? 3 : 0;
+            gfx.sset(x, y, gap ? STONE + 3 : BRICK + 12 + edge - grain);
+            const seam = x % 32 === 0 || y % 32 === 0;
+            const tile = (x & 32) === (y & 32) ? 13 : 10;
+            gfx.sset(64 + x, y, STONE + (seam ? 4 : tile));
+        }
+    }
+
+    gfx.shades(makeShades(palette, 12, [0xffffff]), 12);
+
+    // The light on the floor, 8 points a cell, with the shadows of the walls
+    for (let j = 0; j < SIZE * POINTS; j++) {
+        for (let i = 0; i < SIZE * POINTS; i++) {
+            const x = (i + 0.5) / POINTS;
+            const y = (j + 0.5) / POINTS;
+            let light = 0.12;
+            for (const torch of TORCHES) {
+                const far = Math.hypot(torch.x - x, torch.y - y);
+                if (!wall(x, y) && clear(x, y, torch.x, torch.y))
+                    light += torch.power / (1 + 0.5 * far * far);
+            }
+            lightMap[j * SIZE * POINTS + i] = Math.min(255, light * 255);
+        }
+    }
+    gfx.lightMap(SIZE * POINTS, SIZE * POINTS, lightMap);
+}
+
+export function _update(dt: number): void {
+    const turn = (key.btn(key.RIGHT) ? 1 : 0) - (key.btn(key.LEFT) ? 1 : 0);
+    const walk = (key.btn(key.UP) ? 1 : 0) - (key.btn(key.DOWN) ? 1 : 0);
+    player.angle += turn * dt * 2.5;
+    const x = player.x + Math.cos(player.angle) * walk * dt * 2;
+    const y = player.y + Math.sin(player.angle) * walk * dt * 2;
+    if (!wall(x + Math.sign(x - player.x) * 0.2, player.y)) player.x = x;
+    if (!wall(player.x, y + Math.sign(y - player.y) * 0.2)) player.y = y;
+}
+
+export function _draw(): void {
+    const cos = Math.cos(player.angle);
+    const sin = Math.sin(player.angle);
+
+    // The floor below the horizon and the ceiling above it, one row at a time
+    gfx.tex(64, 0, 64, 64);
+    gfx.lightFrom(-0.5, -0.5, POINTS / 64);
+    for (let y = 90; y < 180; y++) {
+        const far = 80 / (y - 89.5); // cells
+        const right = far / 160; // cells from one pixel of the row to the next
+        const u = (player.x + cos * far + sin * right * 159.5) * 64; // the left end of the row
+        const v = (player.y + sin * far - cos * right * 159.5) * 64;
+        gfx.tline(0, y, 319, y, u, v, -sin * right * 64, cos * right * 64);
+        gfx.tline(0, 179 - y, 319, 179 - y, u, v, -sin * right * 64, cos * right * 64);
+    }
+
+    // The walls over both, one column at a time
+    gfx.tex(0, 0, 64, 64);
+    for (let x = 0; x < 320; x++) {
+        const across = (x - 159.5) / 160;
+        const wallHit = cast(player.x, player.y, cos - sin * across, sin + cos * across);
+        const half = 80 / wallHit.far;
+        const top = Math.round(90 - half);
+        const bottom = Math.round(90 + half) - 1;
+        gfx.light(lightAt(wallHit.x, wallHit.y));
+        gfx.tline(x, top, x, bottom, wallHit.u * 64, 0, 0, 64 / (bottom - top + 1));
+    }
+}
+
+/** Follow a ray from cell to cell until it meets a wall */
+function cast(x: number, y: number, dx: number, dy: number) {
+    let cellX = Math.floor(x);
+    let cellY = Math.floor(y);
+    let nextX = (dx > 0 ? cellX + 1 - x : x - cellX) / Math.abs(dx);
+    let nextY = (dy > 0 ? cellY + 1 - y : y - cellY) / Math.abs(dy);
+    let far = 0;
+    let side = false;
+    while (!wall(cellX, cellY)) {
+        side = nextX < nextY;
+        if (side) {
+            far = nextX;
+            nextX += 1 / Math.abs(dx);
+            cellX += Math.sign(dx);
+        } else {
+            far = nextY;
+            nextY += 1 / Math.abs(dy);
+            cellY += Math.sign(dy);
+        }
+    }
+    // Just in front of the wall, where the floor's light is
+    const hitX = x + dx * (far - 0.05);
+    const hitY = y + dy * (far - 0.05);
+    const u = side ? y + dy * far : x + dx * far;
+    return { far, x: hitX, y: hitY, u: u - Math.floor(u) };
+}
+const lightAt = (x: number, y: number) =>
+    lightMap[Math.floor(y * POINTS) * SIZE * POINTS + Math.floor(x * POINTS)];
+```
+
+## How the picture is made
+
+- **A floor is made of rows.** Every pixel in a row of the screen is equally far away, so the floor's
+  texture moves by the same step from one pixel to the next. That is what `du, dv` are. The
+  ceiling is the same rows, upside down.
+- **A wall is made of columns.** A ray for each column of the screen finds the wall, and the nearer it
+  is, the taller the column. It may be taller than the screen: what is off the screen costs
+  nothing.
+- **The rows go first and the columns over them.** Then no pixel has to be tested. A frame of this
+  room is about 800 calls.
+- **Draw a texture smaller for what is far away.** One of 64×64 seen from afar shows one pixel in ten and
+  flickers. Put halves and quarters of it on the sheet too, and pick one by the
+  distance. For a half, halve `u, v, du, dv`, and double the `step` of `gfx.lightFrom`, as its light
+  is counted in pixels of the texture.
+
+## Light
+
+Light is a table and a number. `gfx.shades(table, levels)` says which color each color becomes in
+each level of light, and `gfx.light(level)` how much light there is, from 0 to 255. Only
+`tline` is lit.
+
+- **`makeShades` picks the nearest color in the palette.** So the palette needs dark shades of the
+  colors you use. Call it once, when the game starts. For a palette of 256 colors and 12 levels it takes
+  about 0.2 seconds on an M3 Pro, and as long again for each further tint. A phone may take several
+  times that, and a game that works for more than 5 seconds without a pause is stopped.
+- **A light between two levels is a pattern of both.** With 10 to 16 levels the pattern shows, and the
+  light looks smooth. With 64 you hardly see it, and the light falls off in bands.
+  `gfx.shades(table, levels, 1, false)` turns it off.
+- **`gfx.light` is one light for the whole line.** That is enough for a column of wall.
+- **`gfx.lightMap` is a picture of the light**, for lines that cross light and shadow, as a row of floor
+  does. `gfx.lightFrom(x, y, step)` places it: here the texture has 64 pixels a cell and
+  the map 8 points, so `step` is 8 / 64.
+- **One map holds the whole game's light.** Put the ceiling next to the floor, and the walls below, and
+  call `gfx.lightFrom` with another place for each. Light is blended from one point to the next, so
+  give each part a border of one point that repeats its own edge. Otherwise the light of its
+  neighbor shows along it.
+- **For a fire that flickers**, change the array and call `gfx.lightMap` again. That may be each frame.
+- **Light of another color is a tint.** Give `makeShades` several, such as `[0xffd0a0, 0xffffff, 0xa0c0ff]`
+  for warm, plain and cold, and `gfx.shades` their number. `gfx.light(level, 255)` is then cold.
+
+A game may look at its own array to know how light a place is, as `lightAt` does here for the
+walls, or as an enemy may that sees you only in the light.
+
+## Sprites
+
+A creature or a pillar is a picture that always faces the player. Draw it a column at a time, and
+leave out the columns behind a wall. For that, keep how far the wall is in each column when you
+draw the walls: `walls[x] = wallHit.far`.
+
+This goes after them, for a picture of 32×32 on the sheet:
+
+```ts
+const dx = thing.x - player.x;
+const dy = thing.y - player.y;
+const far = dx * cos + dy * sin; // straight ahead, as cast measures it
+if (far > 0.1) {
+    const size = 160 / far; // pixels a cell is wide and tall
+    const left = Math.round(160 + ((dy * cos - dx * sin) * 160) / far - size / 2);
+    const top = Math.round(90 - size / 2);
+    const bottom = Math.round(90 + size / 2) - 1;
+    gfx.tex(128, 0, 32, 32); // where its picture is on the sheet
+    gfx.light(lightAt(thing.x, thing.y));
+    for (let x = Math.max(0, left); x < Math.min(320, left + size); x++) {
+        if (walls[x] < far) continue;
+        gfx.tline(x, top, x, bottom, ((x - left) * 32) / size, 0, 0, 32 / (bottom - top + 1));
+    }
+}
+```
+
+Draw the farthest first. Color 0 is transparent, as in `gfx.spr`.
+
+## Water
+
+A puddle is a color of the floor that is transparent (`gfx.palt`). Before the floor, draw what it shows:
+the walls again, upside down below their lower edge, with a darker table in `gfx.shades`. The
+floor then covers all of it but the puddles.
+
+## A Mode 7 floor
+
+A racing track seen from above and behind is the floor of the room without the walls: one large
+texture for the track, and the horizon higher up. The
+[API reference](api-reference.md#sprites) has one to copy, with `gfx.tline`.
+
+## Speed
+
+- **Count calls, not pixels.** A view of 320×180 is about 0.5 ms of drawing, lit, on an M3 Pro. The
+  cart's own work for each row, column and point of light is more.
+- **Never look at single pixels.** A loop in the cart over every pixel of the screen, with `gfx.pset`
+  or `gfx.poke`, costs over 10 ms in a browser.
+- **Work out light that moves only where it moves**, and light that doesn't once.
+- `gfx.tex`, `gfx.light` and `gfx.lightFrom` are cheap, and may be called for each line. `gfx.shades`
+  and `gfx.lightMap` copy their arrays: call them a few times a frame at most.

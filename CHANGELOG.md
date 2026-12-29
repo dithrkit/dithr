@@ -21,6 +21,11 @@ open one. Update everyone who works on the project with
   `gfx.tline(x0, y0, x1, y1, u, v, du, dv)` draws a line from it that starts at `u, v` and moves on by
   `du, dv` a pixel. The rows and columns of a first-person view at 320×180 take 0.12 ms on an M3 Pro,
   without the cart's own work.
+- **Light for `gfx.tline`.** `gfx.shades` takes a table of what each color becomes in each level of light,
+  and in up to 8 tints. `gfx.light` lights a whole line, and `gfx.lightMap` with `gfx.lightFrom` lights it from a
+  picture of the light, smoothly. Between two levels it draws a 4×4 pattern of both. The same view lit
+  takes 0.45 ms.
+- **A guide to [first-person and Mode 7 views](docs/perspective.md)**, with a small lit room to copy.
 - **Letters past ASCII in a cart's fonts**, so a game can print French, Russian or Japanese. Each is
   one more line in the font's file, such as `"é": { "width": 4, "rows": "20 40 00 60 90 f0 80 70 00" }`, up to
   4096 in a font. A small letter that is missing uses its capital, as in ASCII. `sys.limit("maxFontLetters")` gives the most there can be.

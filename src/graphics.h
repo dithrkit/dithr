@@ -256,6 +256,40 @@ typedef struct dtr_tex {
     int32_t h;
 } dtr_tex_t;
 
+/** Most levels of light in a table, tints in it, and points along a side of a light map */
+#define DTR_MAX_LIGHT_LEVELS 64
+#define DTR_MAX_LIGHT_TINTS  8
+#define DTR_MAX_LIGHT_MAP    512
+
+/** The brightest light, and the last tint: 255, in steps of 1/256 */
+#define DTR_LIGHT_FULL 65280u
+
+/** The colour each colour becomes in a light, as dtr_gfx_shades sets it */
+typedef struct dtr_shades {
+    uint8_t *table;  /**< [(tint * levels + level) * 256 + colour], or NULL: no light */
+    int32_t  levels; /**< The first is the darkest */
+    int32_t  tints;
+    bool     dither; /**< A light between two levels is a pattern of both */
+} dtr_shades_t;
+
+/** Light at points of a scene. Each plane has one more column and row, a copy of the last */
+typedef struct dtr_light_map {
+    int32_t  width;
+    int32_t  height;
+    uint8_t *levels; /**< Owned, with the tints after it. NULL: there is no map */
+    uint8_t *tints;  /**< NULL: the first tint everywhere */
+} dtr_light_map_t;
+
+/** Where the light on a line comes from. It owns nothing, so a reload can keep it */
+typedef struct dtr_light {
+    bool     from_map; /**< From the map, at u * step + x, v * step + y */
+    uint16_t level;    /**< Without a map: the light of the whole line, up to DTR_LIGHT_FULL */
+    uint16_t tint;
+    double   x;
+    double   y;
+    double   step;
+} dtr_light_t;
+
 struct dtr_graphics {
     // Palette-indexed framebuffer (dynamically allocated: width * height)
     uint8_t *framebuffer;
@@ -312,8 +346,11 @@ struct dtr_graphics {
     // Sprite sheet
     dtr_sprite_sheet_t sheet;
 
-    // The part of the sheet that dtr_gfx_tline draws from
-    dtr_tex_t tex;
+    // The light on the lines of dtr_gfx_tline, and the part of the sheet it draws from
+    dtr_shades_t    shades;
+    dtr_light_map_t light_map;
+    dtr_light_t     light;
+    dtr_tex_t       tex;
 
     // Custom font (loaded from sprite sheet region); while active, it is used
     // in place of the built-in font
@@ -726,8 +763,8 @@ void dtr_gfx_tex_reset(dtr_graphics_t *gfx);
  * \brief           Draw a line of pixels from the texture dtr_gfx_tex set, which repeats
  *
  * It has the pixels of dtr_gfx_line. The camera, the clip, the fill pattern, the draw palette
- * and the transparent colours apply. Nothing is drawn if \p u, \p v, \p du or \p dv is not
- * finite.
+ * and the transparent colours apply, and then the light. Nothing is drawn if \p u, \p v, \p du
+ * or \p dv is not finite, or a number of dtr_gfx_light_from that applies.
  *
  * \param[in]       x0: Where the line starts
  * \param[in]       y0: Where the line starts
@@ -747,6 +784,56 @@ void dtr_gfx_tline(dtr_graphics_t *gfx,
                    double          v,
                    double          du,
                    double          dv);
+
+/**
+ * \brief           Turn light on for lines of texture, with the colour each colour becomes in it
+ *
+ * \param[in]       table: levels * tints * 256 colours, which are copied: the one at
+ *                      (tint * levels + level) * 256 + colour
+ * \param[in]       levels: Levels of light, up to DTR_MAX_LIGHT_LEVELS. The first is the darkest
+ * \param[in]       tints: Sets of levels, up to DTR_MAX_LIGHT_TINTS
+ * \param[in]       dither: Draw a light between two levels as a pattern of both, and not as
+ *                      the nearer one. The same for tints
+ * \return          false, with nothing changed, for sizes out of range or without memory
+ */
+bool dtr_gfx_shades(dtr_graphics_t *gfx,
+                    const uint8_t  *table,
+                    int32_t         levels,
+                    int32_t         tints,
+                    bool            dither);
+
+/** \brief          Turn light off, as it is at the start */
+void dtr_gfx_shades_reset(dtr_graphics_t *gfx);
+
+/**
+ * \brief           Set the light at points of the scene, which dtr_gfx_light_from reads
+ *
+ * \param[in]       width: Points along a row, up to DTR_MAX_LIGHT_MAP
+ * \param[in]       height: Rows, up to DTR_MAX_LIGHT_MAP
+ * \param[in]       levels: width * height levels, from 0, the darkest, to 255. Copied
+ * \param[in]       tints: The same for tints, from the first to the last, or NULL for the first
+ * \return          false, with nothing changed, for sizes out of range or without memory
+ */
+bool dtr_gfx_light_map(dtr_graphics_t *gfx,
+                       int32_t         width,
+                       int32_t         height,
+                       const uint8_t  *levels,
+                       const uint8_t  *tints);
+
+/** \brief          Drop the light map */
+void dtr_gfx_light_map_reset(dtr_graphics_t *gfx);
+
+/** \brief          Light the lines from here on evenly, from 0 to 255. At the start it is 255, 0 */
+void dtr_gfx_light(dtr_graphics_t *gfx, double level, double tint);
+
+/**
+ * \brief           Light the lines from here on from the light map
+ *
+ * A pixel at \p u, \p v of its texture, before that repeats, has the light at u * step + x,
+ * v * step + y, blended from the four points around it. Past the map's edge that edge counts.
+ * Without a map the light is full.
+ */
+void dtr_gfx_light_from(dtr_graphics_t *gfx, double x, double y, double step);
 void dtr_gfx_nine_slice(dtr_graphics_t *gfx,
                         int32_t         sx,
                         int32_t         sy,

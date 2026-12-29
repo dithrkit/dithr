@@ -68,6 +68,8 @@ static void prv_use_cart_font(dtr_graphics_t *gfx)
 
 int main(void)
 {
+    static uint8_t  light[256 * 256];
+    static uint8_t  colors[256 * 256];
     dtr_graphics_t *gfx = dtr_gfx_create(FB_W, FB_H);
     uint32_t       *out = (uint32_t *)malloc((size_t)FB_W * (size_t)FB_H * sizeof(uint32_t));
     DTR_PERF_BEGIN("primitives");
@@ -95,6 +97,26 @@ int main(void)
             dtr_gfx_tline(gfx, col, 45, col, 134, col * 0.3, 0.0, 0.0, 1.42);
         }
     });
+
+    // The same, lit from a map with 3 tints
+    for (int32_t idx = 0; idx < 256 * 256; ++idx) {
+        light[idx]  = (uint8_t)((idx * 7) % 256);
+        colors[idx] = (uint8_t)idx;
+    }
+    (void)dtr_gfx_shades(gfx, colors, 64, 3, true);
+    (void)dtr_gfx_light_map(gfx, 160, 160, light, light + 7);
+    dtr_gfx_light_from(gfx, 0.0, 0.0, 0.125);
+    DTR_BENCH("tline 320x180 the same, lit", 1000, 50, {
+        dtr_gfx_tex(gfx, 128, 0, 128, 128);
+        for (int32_t row = 0; row < FB_H; ++row) {
+            dtr_gfx_tline(gfx, 0, row, FB_W - 1, row, 3.3, 7.7, 0.41, 0.23);
+        }
+        dtr_gfx_tex(gfx, 0, 0, 64, 128);
+        for (int32_t col = 0; col < FB_W; ++col) {
+            dtr_gfx_tline(gfx, col, 45, col, 134, col * 0.3, 0.0, 0.0, 1.42);
+        }
+    });
+    dtr_gfx_shades_reset(gfx);
 
     DTR_BENCH("circ r=20", 50000, 200, { dtr_gfx_circ(gfx, 100, 90, 20, 7); });
 

@@ -681,6 +681,124 @@ static JSValue js_gfx_tline(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return JS_UNDEFINED;
 }
 
+/**
+ * The bytes of an argument of gfx.shades or gfx.lightMap, which must be a Uint8Array of \p size.
+ * NULL with the exception pending if it is not. Nothing may run cart JS while they are in use.
+ */
+static const uint8_t *
+prv_light_bytes(JSContext *ctx, JSValueConst val, const char *what, int32_t size)
+{
+    size_t         len;
+    const uint8_t *bytes = prv_u8_view(ctx, val, &len);
+
+    if (bytes == NULL && len == 0 && JS_GetTypedArrayType(val) != JS_TYPED_ARRAY_UINT8 &&
+        JS_GetTypedArrayType(val) != JS_TYPED_ARRAY_UINT8C) {
+        (void)JS_ThrowTypeError(ctx, "%s must be a Uint8Array", what);
+        return NULL;
+    }
+    if (bytes == NULL || len != (size_t)size) {
+        (void)JS_ThrowRangeError(
+            ctx, "%s must have %d elements, not %u", what, (int)size, (unsigned)len);
+        return NULL;
+    }
+    return bytes;
+}
+
+static JSValue js_gfx_shades(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const uint8_t *table;
+    int32_t        levels;
+    int32_t        tints;
+    bool           dither;
+
+    (void)this_val;
+    if (dtr_api_arg_count(argc, argv) == 0) {
+        dtr_gfx_shades_reset(GFX(ctx));
+        return JS_UNDEFINED;
+    }
+    // A throwing valueOf on a size is the caller's to catch
+    if (!dtr_api_arg_int(ctx, argc, argv, 1, 0, &levels) ||
+        !dtr_api_arg_int(ctx, argc, argv, 2, 1, &tints)) {
+        return JS_EXCEPTION;
+    }
+    dither = dtr_api_opt_int(ctx, argc, argv, 3, 1) != 0;
+    if (levels < 1 || levels > DTR_MAX_LIGHT_LEVELS) {
+        return JS_ThrowRangeError(
+            ctx, "gfx.shades: levels must be from 1 to %d", DTR_MAX_LIGHT_LEVELS);
+    }
+    if (tints < 1 || tints > DTR_MAX_LIGHT_TINTS) {
+        return JS_ThrowRangeError(
+            ctx, "gfx.shades: tints must be from 1 to %d", DTR_MAX_LIGHT_TINTS);
+    }
+    table = prv_light_bytes(
+        ctx, argv[0], "gfx.shades: the table", levels * tints * CONSOLE_PALETTE_SIZE);
+    if (table == NULL) {
+        return JS_EXCEPTION;
+    }
+    if (!dtr_gfx_shades(GFX(ctx), table, levels, tints, dither)) {
+        return JS_ThrowOutOfMemory(ctx);
+    }
+    return JS_UNDEFINED;
+}
+
+static JSValue js_gfx_light_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const uint8_t *levels;
+    const uint8_t *tints;
+    int32_t        width;
+    int32_t        height;
+
+    (void)this_val;
+    if (dtr_api_arg_count(argc, argv) == 0) {
+        dtr_gfx_light_map_reset(GFX(ctx));
+        return JS_UNDEFINED;
+    }
+    if (!dtr_api_arg_int(ctx, argc, argv, 0, 0, &width) ||
+        !dtr_api_arg_int(ctx, argc, argv, 1, 0, &height)) {
+        return JS_EXCEPTION;
+    }
+    if (width < 1 || width > DTR_MAX_LIGHT_MAP || height < 1 || height > DTR_MAX_LIGHT_MAP) {
+        return JS_ThrowRangeError(
+            ctx, "gfx.lightMap: width and height must be from 1 to %d", DTR_MAX_LIGHT_MAP);
+    }
+    levels = prv_light_bytes(
+        ctx, argc > 2 ? argv[2] : JS_UNDEFINED, "gfx.lightMap: levels", width * height);
+    if (levels == NULL) {
+        return JS_EXCEPTION;
+    }
+    tints = NULL;
+    if (dtr_api_has_arg(argc, argv, 3)) {
+        tints = prv_light_bytes(ctx, argv[3], "gfx.lightMap: tints", width * height);
+        if (tints == NULL) {
+            return JS_EXCEPTION;
+        }
+    }
+    if (!dtr_gfx_light_map(GFX(ctx), width, height, levels, tints)) {
+        return JS_ThrowOutOfMemory(ctx);
+    }
+    return JS_UNDEFINED;
+}
+
+static JSValue js_gfx_light(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    dtr_gfx_light(GFX(ctx),
+                  dtr_api_opt_float(ctx, argc, argv, 0, 255.0),
+                  dtr_api_opt_float(ctx, argc, argv, 1, 0.0));
+    return JS_UNDEFINED;
+}
+
+static JSValue
+js_gfx_light_from(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    (void)this_val;
+    dtr_gfx_light_from(GFX(ctx),
+                       dtr_api_opt_float(ctx, argc, argv, 0, 0.0),
+                       dtr_api_opt_float(ctx, argc, argv, 1, 0.0),
+                       dtr_api_opt_float(ctx, argc, argv, 2, 1.0));
+    return JS_UNDEFINED;
+}
+
 static JSValue
 js_gfx_nine_slice(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -1517,6 +1635,10 @@ static const JSCFunctionListEntry js_gfx_funcs[] = {
     JS_CFUNC_DEF("sspr", 10, js_gfx_sspr),
     JS_CFUNC_DEF("tex", 4, js_gfx_tex),
     JS_CFUNC_DEF("tline", 8, js_gfx_tline),
+    JS_CFUNC_DEF("shades", 4, js_gfx_shades),
+    JS_CFUNC_DEF("light", 2, js_gfx_light),
+    JS_CFUNC_DEF("lightMap", 4, js_gfx_light_map),
+    JS_CFUNC_DEF("lightFrom", 3, js_gfx_light_from),
     JS_CFUNC_DEF("nineSlice", 9, js_gfx_nine_slice),
     JS_CFUNC_DEF("sprRot", 6, js_gfx_spr_rot),
     JS_CFUNC_DEF("sprAffine", 7, js_gfx_spr_affine),

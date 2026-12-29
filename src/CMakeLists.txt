@@ -11,6 +11,7 @@ set(DITHR_CORE_SOURCES
     graphics.c
     graphics_state.c
     graphics_font.c
+    graphics_light.c
     graphics_sprite_meta.c
     graphics_sheet.c
     audio.c

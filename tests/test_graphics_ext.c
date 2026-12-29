@@ -1282,6 +1282,299 @@ static void test_gfx_tline_draws_nothing(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// Light on them
+// ------------------------------------------------------------------
+
+#define PRV_LEVELS 5
+#define PRV_TINTS  3
+
+/** A table whose colours tell the level and the tint: 100 + 10 * tint + level for any colour */
+static void prv_light_table(dtr_graphics_t *gfx, bool dither)
+{
+    static uint8_t table[PRV_TINTS * PRV_LEVELS * 256];
+
+    for (int32_t idx = 0; idx < PRV_TINTS * PRV_LEVELS * 256; ++idx) {
+        int32_t row = idx / 256;
+
+        table[idx] = (uint8_t)(100 + (10 * (row / PRV_LEVELS)) + (row % PRV_LEVELS));
+    }
+    DTR_ASSERT(dtr_gfx_shades(gfx, table, PRV_LEVELS, PRV_TINTS, dither));
+    // The table is the engine's own copy
+    memset(table, 0, sizeof(table));
+}
+
+/** Read a map of 5 x 4 points as the design says: blended from the four round a place */
+static double prv_blend(const uint8_t *map, double x, double y)
+{
+    double  col = fmin(fmax(x, 0.0), 4.0);
+    double  row = fmin(fmax(y, 0.0), 3.0);
+    int32_t left;
+    int32_t top;
+    int32_t right;
+    int32_t below;
+    double  part_x;
+    double  part_y;
+
+    left   = (int32_t)col;
+    top    = (int32_t)row;
+    right  = left < 4 ? left + 1 : 4;
+    below  = top < 3 ? top + 1 : 3;
+    part_x = col - left;
+    part_y = row - top;
+    return ((((map[(top * 5) + left] * (1 - part_x)) + (map[(top * 5) + right] * part_x)) *
+             (1 - part_y)) +
+            (((map[(below * 5) + left] * (1 - part_x)) + (map[(below * 5) + right] * part_x)) *
+             part_y));
+}
+
+/** Rows and columns through a light map, past all its edges, against pixels one by one */
+static void test_gfx_light_map_matches_pixels(void)
+{
+    static const uint8_t ORDER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    static const double  STEPS[]   = {0.125, 0.5, -0.25, 0.0, 1.0};
+    uint8_t              levels[20];
+    uint8_t              tints[20];
+    dtr_graphics_t      *gfx   = prv_textured();
+    int32_t              wrong = 0;
+
+    for (int32_t idx = 0; idx < 20; ++idx) {
+        // Steps that sixteenths of a level hold exactly, so that no rounding is in question
+        levels[idx] = (uint8_t)(((idx * 7) % 6) * 51);
+        tints[idx]  = (uint8_t)(((idx * 5) % 4) * 85);
+    }
+    DTR_ASSERT(dtr_gfx_light_map(gfx, 5, 4, levels, tints));
+    for (int32_t pick = 0; pick < 5 * 2 * 2 * 3; ++pick) {
+        double step   = STEPS[pick % 5];
+        bool   column = (pick / 5) % 2 != 0;
+        bool   dither = (pick / 10) % 2 != 0;
+        double x      = ((pick / 20) * 2.0) - 1.5;
+        double y      = 1.0 - (pick / 20);
+
+        prv_light_table(gfx, dither);
+        dtr_gfx_light_from(gfx, x, y, step);
+        dtr_gfx_cls(gfx, 0);
+        for (int32_t line = 0; line < 16; ++line) {
+            if (column) {
+                dtr_gfx_tline(gfx, line, 0, line, 15, line, -4.0, 0.25, 1.5);
+            } else {
+                dtr_gfx_tline(gfx, 0, line, 15, line, -4.0, line, 1.5, 0.25);
+            }
+        }
+        for (int32_t at = 0; at < TW * TH; ++at) {
+            int32_t along = column ? at / TW : at % TW;
+            int32_t line  = column ? at % TW : at / TW;
+            double  u     = column ? line + (along * 0.25) : -4.0 + (along * 1.5);
+            double  v     = column ? -4.0 + (along * 1.5) : line + (along * 0.25);
+            double  level = prv_blend(levels, (u * step) + x, (v * step) + y) * 4 / 255;
+            double  tint  = prv_blend(tints, (u * step) + x, (v * step) + y) * 2 / 255;
+            int32_t order = dither ? ORDER[((at / TW % 4) * 4) + (at % 4)] : 8;
+            int32_t got   = gfx->framebuffer[at] - 100;
+            double  low   = floor(((level * 16) - 0.2 + order) / 16);
+            double  high  = floor(((level * 16) + 0.2 + order) / 16);
+            double  first = floor(((tint * 16) - 0.2 + 15 - order) / 16);
+            double  last  = floor(((tint * 16) + 0.2 + 15 - order) / 16);
+
+            // A light just between two sixteenths may go either way
+            wrong += (got % 10) < (int32_t)low;
+            wrong += (got % 10) > (int32_t)high;
+            wrong += (got / 10) < (int32_t)first;
+            wrong += (got / 10) > (int32_t)last;
+        }
+    }
+    DTR_ASSERT_EQ_INT(wrong, 0);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+/** One light for the line: how many pixels of a 4 x 4 block have the next level */
+static void test_gfx_light_even(void)
+{
+    dtr_graphics_t *gfx = prv_textured();
+    int32_t         sum;
+
+    // At the start light is off, and once on it is full
+    dtr_gfx_tline(gfx, 0, 0, 7, 0, 0, 0, 0, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 1);
+    prv_light_table(gfx, true);
+    for (int32_t y = 0; y < 4; ++y) {
+        dtr_gfx_tline(gfx, 0, y, 3, y, 0, 0, 0, 0);
+        for (int32_t x = 0; x < 4; ++x) {
+            DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, y), 104);
+        }
+    }
+    // Every sixteenth of the way from level 1 to level 2 turns one more pixel
+    for (int32_t part = 0; part <= 16; ++part) {
+        dtr_gfx_light(gfx, (1.0 + (part / 16.0) + 0.001) * 255.0 / 4.0, 0.0);
+        sum = 0;
+        for (int32_t y = 0; y < 4; ++y) {
+            dtr_gfx_tline(gfx, 0, y, 3, y, 0, 0, 0, 0);
+            for (int32_t x = 0; x < 4; ++x) {
+                sum += dtr_gfx_pget(gfx, x, y) - 101;
+            }
+        }
+        DTR_ASSERT_EQ_INT(sum, part);
+    }
+    // Both ends hold, and so does what is past them
+    static const double  VALUES[] = {0.0, -9.0, 255.0, 1e300, INFINITY, -INFINITY, NAN};
+    static const int32_t WANT[]   = {100, 100, 124, 124, 124, 100, 100};
+    for (int32_t idx = 0; idx < 7; ++idx) {
+        dtr_gfx_light(gfx, VALUES[idx], VALUES[idx]);
+        for (int32_t y = 0; y < 4; ++y) {
+            dtr_gfx_tline(gfx, 0, y, 3, y, 0, 0, 0, 0);
+            for (int32_t x = 0; x < 4; ++x) {
+                DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, y), WANT[idx]);
+            }
+        }
+    }
+    dtr_gfx_shades_reset(gfx);
+    dtr_gfx_tline(gfx, 0, 0, 7, 0, 0, 0, 0, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 1);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+/** A colour is tested for being transparent, then goes through pal, and then through the table */
+static void test_gfx_light_state(void)
+{
+    static uint8_t  table[2 * 256];
+    dtr_graphics_t *gfx = prv_textured();
+
+    for (int32_t idx = 0; idx < 256; ++idx) {
+        table[idx]       = 0;
+        table[256 + idx] = (uint8_t)(idx + 50);
+    }
+    DTR_ASSERT(dtr_gfx_shades(gfx, table, 2, 1, true));
+    dtr_gfx_cls(gfx, 200);
+    dtr_gfx_pal(gfx, 2, 99, false);
+    dtr_gfx_palt(gfx, 3, true);
+    dtr_gfx_palt(gfx, 99, true);
+    dtr_gfx_tline(gfx, 0, 0, 3, 0, 0, 0, 1, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 51);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 1, 0), 149);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 2, 0), 200);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 3, 0), 54);
+    // In the dark a colour may become 0, which is drawn
+    dtr_gfx_light(gfx, 0, 0);
+    dtr_gfx_tline(gfx, 0, 0, 0, 0, 0, 0, 0, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 0);
+    // Only lines of texture are lit
+    dtr_gfx_line(gfx, 0, 1, 3, 1, 7);
+    dtr_gfx_sspr(gfx, 0, 0, 1, 1, 0, 2, 1, 1, false, false);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 1), 7);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 2), 1);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+/** Maps of a single point, row or column; no map; no tints; a map that changes */
+static void test_gfx_light_map_edges(void)
+{
+    uint8_t         bytes[512];
+    dtr_graphics_t *gfx = prv_textured();
+
+    prv_light_table(gfx, true);
+    dtr_gfx_light_from(gfx, 0, 0, 1);
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, -8, 0, 1, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 3, 0), 104); // full light without a map
+
+    memset(bytes, 0, sizeof(bytes));
+    bytes[0] = 255;
+    bytes[1] = 255;
+    DTR_ASSERT(dtr_gfx_light_map(gfx, 1, 1, bytes, bytes));
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, -8, 0, 1, 0);
+    for (int32_t x = 0; x < TW; ++x) {
+        DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, x, 0), 124);
+    }
+    DTR_ASSERT(dtr_gfx_light_map(gfx, 3, 1, bytes, NULL));
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, -8, 5, 1, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 104);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 9, 0), 104);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 10, 0), 100);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 15, 0), 100);
+    // The same size again goes in the same memory, with tints or without
+    DTR_ASSERT(dtr_gfx_light_map(gfx, 3, 1, bytes, bytes));
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, -8, 5, 1, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 9, 0), 124);
+    DTR_ASSERT(dtr_gfx_light_map(gfx, 3, 1, bytes, NULL));
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, -8, 5, 1, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 9, 0), 104);
+    // A column with as many points as that row
+    DTR_ASSERT(dtr_gfx_light_map(gfx, 1, 3, bytes, bytes));
+    dtr_gfx_tline(gfx, 0, 0, 0, 15, 5, -8, 1, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 9), 124);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 10), 100);
+    // The most points there can be
+    {
+        uint8_t *large = calloc(DTR_MAX_LIGHT_MAP * DTR_MAX_LIGHT_MAP, 1);
+
+        DTR_ASSERT_NOT_NULL(large);
+        large[(DTR_MAX_LIGHT_MAP * DTR_MAX_LIGHT_MAP) - 1] = 255;
+        DTR_ASSERT(dtr_gfx_light_map(gfx, DTR_MAX_LIGHT_MAP, DTR_MAX_LIGHT_MAP, large, large));
+        free(large);
+    }
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, 511, 511, 1, 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 124);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 15, 0), 124);
+    dtr_gfx_light_map_reset(gfx);
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, -8, 0, 1, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 3, 0), 104);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_gfx_light_not_finite(void)
+{
+    uint8_t         bytes[4] = {0, 0, 0, 255};
+    dtr_graphics_t *gfx      = prv_textured();
+    int32_t         seen     = 0;
+
+    prv_light_table(gfx, true);
+    DTR_ASSERT(dtr_gfx_light_map(gfx, 2, 2, bytes, NULL));
+    dtr_gfx_light_from(gfx, NAN, 0, 1);
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, 0, 0, 1, 0);
+    dtr_gfx_light_from(gfx, 0, INFINITY, 1);
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, 0, 0, 1, 0);
+    dtr_gfx_light_from(gfx, 0, 0, -INFINITY);
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, 0, 0, 1, 0);
+    for (int32_t at = 0; at < TW * TH; ++at) {
+        seen += gfx->framebuffer[at];
+    }
+    DTR_ASSERT_EQ_INT(seen, 0);
+    // Finite, but far past the map, or not once multiplied: the edges count
+    dtr_gfx_light_from(gfx, 1e300, 1e300, 1);
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, 0, 0, 1, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 9, 0), 104);
+    dtr_gfx_light_from(gfx, 0, 0, 1e200);
+    dtr_gfx_tline(gfx, 0, 0, 15, 0, -1e200, -1e200, 0, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 9, 0), 100);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
+static void test_gfx_light_sizes(void)
+{
+    static uint8_t  bytes[256];
+    dtr_graphics_t *gfx = prv_textured();
+
+    DTR_ASSERT(!dtr_gfx_shades(gfx, bytes, 0, 1, true));
+    DTR_ASSERT(!dtr_gfx_shades(gfx, bytes, DTR_MAX_LIGHT_LEVELS + 1, 1, true));
+    DTR_ASSERT(!dtr_gfx_shades(gfx, bytes, 1, 0, true));
+    DTR_ASSERT(!dtr_gfx_shades(gfx, bytes, 1, DTR_MAX_LIGHT_TINTS + 1, true));
+    DTR_ASSERT(gfx->shades.table == NULL);
+    DTR_ASSERT(!dtr_gfx_light_map(gfx, 0, 1, bytes, NULL));
+    DTR_ASSERT(!dtr_gfx_light_map(gfx, 1, DTR_MAX_LIGHT_MAP + 1, bytes, NULL));
+    DTR_ASSERT(gfx->light_map.levels == NULL);
+    // A single level and tint is a table that only swaps colours
+    bytes[1] = 77;
+    DTR_ASSERT(dtr_gfx_shades(gfx, bytes, 1, 1, true));
+    dtr_gfx_light(gfx, 40, 200);
+    dtr_gfx_tline(gfx, 0, 0, 3, 0, 0, 0, 0, 0);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 2, 0), 77);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc;
@@ -1299,6 +1592,12 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_tline_state);
     DTR_RUN_TEST(test_gfx_tline_part_past_sheet);
     DTR_RUN_TEST(test_gfx_tline_draws_nothing);
+    DTR_RUN_TEST(test_gfx_light_map_matches_pixels);
+    DTR_RUN_TEST(test_gfx_light_even);
+    DTR_RUN_TEST(test_gfx_light_state);
+    DTR_RUN_TEST(test_gfx_light_map_edges);
+    DTR_RUN_TEST(test_gfx_light_not_finite);
+    DTR_RUN_TEST(test_gfx_light_sizes);
 
     DTR_RUN_TEST(test_gfx_flip_to);
     DTR_RUN_TEST(test_gfx_flip_argb_to);

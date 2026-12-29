@@ -88,6 +88,8 @@ void dtr_gfx_destroy(dtr_graphics_t *gfx)
         DTR_FREE(gfx->pal_lut);
     }
     prv_tile_cache_free(&gfx->tile_cache);
+    dtr_gfx_shades_reset(gfx);
+    dtr_gfx_light_map_reset(gfx);
     dtr_gfx_free_fonts(gfx);
     // The overlay only ever owns its framebuffer: nothing loads sheets into it
     if (gfx->overlay != NULL) {
@@ -167,6 +169,7 @@ void dtr_gfx_reset(dtr_graphics_t *gfx)
     gfx->font_style   = 0;
     gfx->cart_font    = NULL;
     gfx->tex.whole    = true;
+    dtr_gfx_light(gfx, 255.0, 0.0);
 
     // Identity palettes
     for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
@@ -3348,6 +3351,157 @@ static int64_t prv_tex_wrap(double val, int32_t size)
     return (res >= span) ? res - span : res;
 }
 
+/** Fraction bits of a place in a light map */
+#define PRV_LIGHT_SHIFT 16
+
+/** Fraction bits of prv_light_scale: the most that keep a light times a scale in 32 bits */
+#define PRV_SCALE_SHIFT 22
+
+/** The order in which the pixels of a 4x4 block turn to the next level as the light grows */
+static const uint8_t PRV_LIGHT_PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+
+/** The light along a line of texture, as prv_light_start sets it up */
+typedef struct prv_light {
+    const uint8_t *table;
+    int32_t        levels;      /**< Levels in a tint of the table */
+    uint32_t       level_scale; /**< From a light to sixteenths of a level: prv_light_scale */
+    uint32_t       tint_scale;
+    bool           dither;
+
+    const uint8_t *level_map; /**< NULL: the light is the same all along the line */
+    const uint8_t *tint_map;  /**< NULL: so is the tint */
+    int32_t        stride;
+    int64_t        max_x;
+    int64_t        max_y;
+    int64_t        pos_x;
+    int64_t        pos_y;
+    int64_t        step_x;
+    int64_t        step_y;
+
+    uint32_t level; /**< The light of the line, in sixteenths of a level */
+    uint32_t tint;
+} prv_light_t;
+
+/**
+ * What takes a light of 0 to DTR_LIGHT_FULL to sixteenths of a level, so that the most is just
+ * the last of \p count levels
+ */
+static uint32_t prv_light_scale(int32_t count)
+{
+    uint32_t most = (uint32_t)(count - 1) * 16u;
+
+    return (uint32_t)((((uint64_t)most << PRV_SCALE_SHIFT) + DTR_LIGHT_FULL - 1u) / DTR_LIGHT_FULL);
+}
+
+/**
+ * A place in a light map or a step through it. Past \p most, which is far outside any map, it
+ * stays there, so that the steps along the widest screen cannot overflow
+ */
+static int64_t prv_light_place(double val, double most)
+{
+    if (val > most) {
+        val = most;
+    } else if (val < -most) {
+        val = -most;
+    }
+    return llround(val * (double)(1 << PRV_LIGHT_SHIFT));
+}
+
+/**
+ * \brief           Set up the light of a line whose first pixel is at \p u, \p v of the texture
+ * \return          false if where it comes from is not finite
+ */
+static bool prv_light_start(const dtr_graphics_t *gfx,
+                            double                u,
+                            double                v,
+                            double                du,
+                            double                dv,
+                            prv_light_t          *light)
+{
+    const dtr_light_map_t *map  = &gfx->light_map;
+    const dtr_light_t     *from = &gfx->light;
+    uint32_t               level;
+    uint32_t               tint;
+
+    light->table       = gfx->shades.table;
+    light->levels      = gfx->shades.levels;
+    light->level_scale = prv_light_scale(gfx->shades.levels);
+    light->tint_scale  = prv_light_scale(gfx->shades.tints);
+    light->dither      = gfx->shades.dither;
+    light->level_map   = NULL;
+    light->tint_map    = NULL;
+
+    level = from->level;
+    tint  = from->tint;
+    if (from->from_map) {
+        if (!isfinite(from->x) || !isfinite(from->y) || !isfinite(from->step)) {
+            return false;
+        }
+        level = DTR_LIGHT_FULL;
+        tint  = 0;
+        if (map->levels != NULL) {
+            light->level_map = map->levels;
+            light->tint_map  = (gfx->shades.tints > 1) ? map->tints : NULL;
+            light->stride    = map->width + 1;
+            light->max_x     = (int64_t)(map->width - 1) << PRV_LIGHT_SHIFT;
+            light->max_y     = (int64_t)(map->height - 1) << PRV_LIGHT_SHIFT;
+            light->pos_x     = prv_light_place((u * from->step) + from->x, 0x1p45);
+            light->pos_y     = prv_light_place((v * from->step) + from->y, 0x1p45);
+            light->step_x    = prv_light_place(du * from->step, 0x1p30);
+            light->step_y    = prv_light_place(dv * from->step, 0x1p30);
+        }
+    }
+    light->level = (level * light->level_scale) >> PRV_SCALE_SHIFT;
+    light->tint  = (tint * light->tint_scale) >> PRV_SCALE_SHIFT;
+    return true;
+}
+
+/** Read a plane of a light map between its points: 0 to DTR_LIGHT_FULL */
+static inline uint32_t
+prv_light_blend(const uint8_t *point, int32_t stride, uint32_t part_x, uint32_t part_y)
+{
+    uint32_t above = (point[0] * (256u - part_x)) + (point[1] * part_x);
+    uint32_t below = (point[stride] * (256u - part_x)) + (point[stride + 1] * part_x);
+
+    return ((above * (256u - part_y)) + (below * part_y)) >> 8;
+}
+
+/** The colour \p col has at a place on the screen, in the light of this pixel of the line */
+static inline uint8_t
+prv_light_color(const prv_light_t *light, uint8_t col, int32_t scr_x, int32_t scr_y)
+{
+    uint32_t level = light->level;
+    uint32_t tint  = light->tint;
+    uint32_t order = 8;
+
+    if (light->level_map != NULL) {
+        int64_t  pos_x  = light->pos_x < 0 ? 0 : light->pos_x;
+        int64_t  pos_y  = light->pos_y < 0 ? 0 : light->pos_y;
+        int64_t  offset = 0;
+        uint32_t part_x = 0;
+        uint32_t part_y = 0;
+
+        pos_x  = (pos_x > light->max_x) ? light->max_x : pos_x;
+        pos_y  = (pos_y > light->max_y) ? light->max_y : pos_y;
+        offset = ((pos_y >> PRV_LIGHT_SHIFT) * light->stride) + (pos_x >> PRV_LIGHT_SHIFT);
+        part_x = (uint32_t)(pos_x >> (PRV_LIGHT_SHIFT - 8)) & 255u;
+        part_y = (uint32_t)(pos_y >> (PRV_LIGHT_SHIFT - 8)) & 255u;
+        level  = prv_light_blend(light->level_map + offset, light->stride, part_x, part_y);
+        level  = (level * light->level_scale) >> PRV_SCALE_SHIFT;
+        if (light->tint_map != NULL) {
+            tint = prv_light_blend(light->tint_map + offset, light->stride, part_x, part_y);
+            tint = (tint * light->tint_scale) >> PRV_SCALE_SHIFT;
+        }
+    }
+    if (light->dither) {
+        order = PRV_LIGHT_PATTERN[((scr_y & 3) << 2) | (scr_x & 3)];
+    }
+    // The tint takes the pattern the other way round, so that the two do not change together
+    level = (level + order) >> 4;
+    tint  = (tint + 15u - order) >> 4;
+    return light->table[(((tint * (uint32_t)light->levels) + level) * CONSOLE_PALETTE_SIZE) + col];
+}
+
 void dtr_gfx_tline(dtr_graphics_t *gfx,
                    int32_t         x0,
                    int32_t         y0,
@@ -3384,6 +3538,8 @@ void dtr_gfx_tline(dtr_graphics_t *gfx,
     int64_t                   steps;
     uint16_t                  pat;
     bool                      whole;
+    bool                      lit;
+    prv_light_t               light = {0};
 
     sht = &gfx->sheet;
     if (sht->pixels == NULL) {
@@ -3401,6 +3557,10 @@ void dtr_gfx_tline(dtr_graphics_t *gfx,
     u += du * (double)run.first;
     v += dv * (double)run.first;
     if (!isfinite(u) || !isfinite(v) || !isfinite(du) || !isfinite(dv)) {
+        return;
+    }
+    lit = gfx->shades.table != NULL;
+    if (lit && !prv_light_start(gfx, u, v, du, dv, &light)) {
         return;
     }
     span_u = (int64_t)tex_w << PRV_TEX_SHIFT;
@@ -3436,7 +3596,11 @@ void dtr_gfx_tline(dtr_graphics_t *gfx,
             uint8_t col = sheet[(src_y * sht->width) + src_x];
 
             if (!transp[col]) {
-                gfx->framebuffer[((ptrdiff_t)scr_y * gfx->width) + scr_x] = dpal[col];
+                col = dpal[col];
+                if (lit) {
+                    col = prv_light_color(&light, col, scr_x, scr_y);
+                }
+                gfx->framebuffer[((ptrdiff_t)scr_y * gfx->width) + scr_x] = col;
             }
         }
         if (left == 0) {
@@ -3465,6 +3629,10 @@ void dtr_gfx_tline(dtr_graphics_t *gfx,
             steps += across;
             scr_x += minor_x * (int32_t)across;
             scr_y += minor_y * (int32_t)across;
+        }
+        if (lit && light.level_map != NULL) {
+            light.pos_x += light.step_x;
+            light.pos_y += light.step_y;
         }
     }
 }
