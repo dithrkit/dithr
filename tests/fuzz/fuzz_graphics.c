@@ -387,6 +387,23 @@ static void prv_texture_line(dtr_graphics_t *gfx, prv_input_t *in)
     } else if ((part & 0x30) == 0x20) {
         arg[2] = arg[0];
     }
+    if ((part & 0xC0) == 0xC0) {
+        int32_t         tiles[7 * 5];
+        dtr_map_cells_t cells;
+        int32_t         first = (int32_t)prv_u8(in) - 8;
+
+        for (int32_t idx = 0; idx < 7 * 5; ++idx) {
+            tiles[idx] = first + (idx * 3);
+        }
+        cells.tiles  = tiles;
+        cells.map_w  = (int32_t)prv_u8(in) % 8;
+        cells.map_h  = (int32_t)prv_u8(in) % 6;
+        cells.cell_w = (int32_t)prv_u8(in) % 65;
+        cells.cell_h = (int32_t)prv_u8(in) % 65;
+        dtr_gfx_tline_map(
+            gfx, &cells, arg[0], arg[1], arg[2], arg[3], tex[0], tex[1], tex[2], tex[3]);
+        return;
+    }
     dtr_gfx_tline(gfx, arg[0], arg[1], arg[2], arg[3], tex[0], tex[1], tex[2], tex[3]);
 }
 

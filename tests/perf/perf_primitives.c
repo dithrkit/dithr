@@ -70,8 +70,10 @@ int main(void)
 {
     static uint8_t  light[256 * 256];
     static uint8_t  colors[256 * 256];
-    dtr_graphics_t *gfx = dtr_gfx_create(FB_W, FB_H);
-    uint32_t       *out = (uint32_t *)malloc((size_t)FB_W * (size_t)FB_H * sizeof(uint32_t));
+    static int32_t  tiles[128 * 128];
+    dtr_map_cells_t cells = {tiles, 128, 128, 8, 8};
+    dtr_graphics_t *gfx   = dtr_gfx_create(FB_W, FB_H);
+    uint32_t       *out   = (uint32_t *)malloc((size_t)FB_W * (size_t)FB_H * sizeof(uint32_t));
     DTR_PERF_BEGIN("primitives");
 
     DTR_BENCH("cls", 50000, 200, { dtr_gfx_cls(gfx, 0); });
@@ -98,7 +100,18 @@ int main(void)
         }
     });
 
-    // The same, lit from a map with 3 tints
+    // Rows of floor from a map of 128 x 128 cells, near and far
+    for (int32_t idx = 0; idx < 128 * 128; ++idx) {
+        tiles[idx] = 1 + ((idx * 7) % 1024);
+    }
+    DTR_BENCH("tline 320x180 rows from a map", 2000, 50, {
+        for (int32_t row = 0; row < FB_H; ++row) {
+            dtr_gfx_tline_map(
+                gfx, &cells, 0, row, FB_W - 1, row, 3.3, 7.7, 0.2 + (row * 0.015), 0.23);
+        }
+    });
+
+    // The first view, lit from a map with 3 tints
     for (int32_t idx = 0; idx < 256 * 256; ++idx) {
         light[idx]  = (uint8_t)((idx * 7) % 256);
         colors[idx] = (uint8_t)idx;
@@ -106,7 +119,7 @@ int main(void)
     (void)dtr_gfx_shades(gfx, colors, 64, 3, true);
     (void)dtr_gfx_light_map(gfx, 160, 160, light, light + 7);
     dtr_gfx_light_from(gfx, 0.0, 0.0, 0.125);
-    DTR_BENCH("tline 320x180 the same, lit", 1000, 50, {
+    DTR_BENCH("tline 320x180 rows and columns, lit", 1000, 50, {
         dtr_gfx_tex(gfx, 128, 0, 128, 128);
         for (int32_t row = 0; row < FB_H; ++row) {
             dtr_gfx_tline(gfx, 0, row, FB_W - 1, row, 3.3, 7.7, 0.41, 0.23);

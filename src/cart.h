@@ -73,6 +73,13 @@ typedef struct dtr_map_level {
  */
 bool dtr_map_level_set_rooms(dtr_map_level_t *level, int32_t room_w, int32_t room_h);
 
+/**
+ * \brief           A tile layer of a map
+ * \param[in]       level: The map, or NULL
+ * \return          NULL when there is no layer \p idx, or it is one of objects
+ */
+const dtr_map_layer_t *dtr_map_level_tile_layer(const dtr_map_level_t *level, int32_t idx);
+
 // ------------------------------------------------------------------------
 // Cart display config
 // ------------------------------------------------------------------------

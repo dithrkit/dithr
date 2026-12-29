@@ -171,6 +171,7 @@ void dtr_gfx_cursor(dtr_graphics_t *gfx, int32_t x, int32_t y)
 
 void dtr_gfx_tex(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t w, int32_t h)
 {
+    gfx->tex.map   = false;
     gfx->tex.whole = false;
     gfx->tex.x     = x;
     gfx->tex.y     = y;
@@ -180,5 +181,14 @@ void dtr_gfx_tex(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t w, int32_t h
 
 void dtr_gfx_tex_reset(dtr_graphics_t *gfx)
 {
+    gfx->tex.map   = false;
     gfx->tex.whole = true;
+}
+
+void dtr_gfx_tex_map(dtr_graphics_t *gfx, int32_t layer, int32_t slot, bool current)
+{
+    gfx->tex.map         = true;
+    gfx->tex.map_current = current;
+    gfx->tex.map_layer   = layer;
+    gfx->tex.map_slot    = slot;
 }

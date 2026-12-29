@@ -232,7 +232,9 @@ All rendering is **software**. The graphics subsystem owns:
 - 16 flags for each sprite, as a `uint16_t`.
 - Draw state: current colour, camera offset, clip rectangle, cursor position,
   draw palette (colour remapping), transparency mask, 4×4 fill pattern, and the
-  part of the sheet that `gfx.tline` draws from, and where the light on it comes from.
+  part of the sheet or the map layer that `gfx.tline` draws from, and where the light on
+  it comes from. A map layer is kept as its numbers only and looked up for each line, as a
+  cart can remove a map at any time.
 - The light's table (`gfx.shades`) and light map, which are copies of the cart's arrays. A hot
   reload leaves them as the new code set them, as it does the sheet.
 

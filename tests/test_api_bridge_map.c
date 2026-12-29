@@ -1434,6 +1434,68 @@ static void test_map_objects_without_a_map(void)
     DTR_PASS();
 }
 
+/** gfx.texMap: which map and layer a line is drawn from, looked up for each line */
+static void test_map_lines_of_texture(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    prv_register(tc, dtr_map_api_register);
+    prv_register(tc, dtr_gfx_api_register);
+    // Sprite n has colour n + 1 all over. A cell of a map has the sprite's number and one more
+    prv_eval_void(tc,
+                  "gfx.sheetCreate(32, 8, 8, 8);"
+                  "for (let x = 0; x < 32; x++) for (let y = 0; y < 8; y++)"
+                  "  gfx.sset(x, y, 1 + (x >> 3));"
+                  "map.create(3, 1, 'one'); map.create(2, 1, 'two');"
+                  "[2, 0, 3].forEach((tile, x) => map.set(x, 0, tile, 0, 0));"
+                  "map.addLayer('top', 0); map.set(1, 0, 4, 1, 0);"
+                  "map.set(0, 0, 1, 0, 1); map.set(1, 0, 1, 0, 1);"
+                  "function row(u = 0) {"
+                  "  gfx.cls(0); gfx.tline(0, 2, 5, 2, u, 3, 8, 0);"
+                  "  return [0, 1, 2, 3, 4, 5].map((x) => gfx.pget(x, 2)).join('');"
+                  "}");
+    // The sheet until told otherwise; then the first layer of the current map
+    prv_eval_void(tc, "map.load('one')");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '123412'"));
+    prv_eval_void(tc, "gfx.texMap()");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '203000'"));
+    DTR_ASSERT(prv_eval_bool(tc, "row(-8) === '020300'"));
+    prv_eval_void(tc, "gfx.texMap(1)");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '040000'"));
+
+    // The current map is the one there is when the line is drawn, and a named one stays
+    prv_eval_void(tc, "gfx.texMap(0); map.load('two')");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '110000'"));
+    prv_eval_void(tc, "gfx.texMap(0, 0)");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '203000'"));
+    prv_eval_void(tc, "map.set(1, 0, 1, 0, 0)");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '213000'"));
+
+    // No such layer or map, or one that is gone: nothing
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "[[9], [-1], [0, 9], [0, -1], [NaN, 5]].every((args) => {"
+                             "  gfx.texMap(...args); return row() === '000000'; })"));
+    prv_eval_void(tc, "gfx.texMap(1, 0); map.removeLayer(1, 0)");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '000000'"));
+    // A number that removes the map as it is read
+    prv_eval_void(
+        tc,
+        "gfx.texMap(1, 0); map.addLayer('top', 0); map.set(0, 0, 4, 1, 0);"
+        "gfx.cls(0);"
+        "gfx.tline(0, 2, 5, 2, 0, 3, 8, { valueOf() { map.removeLayer(1, 0); return 0; } })");
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.pget(0, 2) === 0"));
+
+    // Numbers that are not finite, and back to the sheet
+    prv_eval_void(tc, "gfx.texMap(0, 0)");
+    DTR_ASSERT(prv_eval_bool(tc, "row(NaN) === '000000' && row() === '213000'"));
+    prv_eval_void(tc, "gfx.tex(8, 0, 8, 8)");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '222222'"));
+    prv_eval_void(tc, "gfx.texMap(); gfx.tex()");
+    DTR_ASSERT(prv_eval_bool(tc, "row() === '123412'"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 // ==================================================================
 // Runner
 // ==================================================================
@@ -1522,6 +1584,7 @@ int main(void)
     DTR_RUN_TEST(test_map_no_map_fallback);
     DTR_RUN_TEST(test_map_objects_with_value);
     DTR_RUN_TEST(test_map_objects_without_a_map);
+    DTR_RUN_TEST(test_map_lines_of_texture);
 
     DTR_TEST_END();
 }

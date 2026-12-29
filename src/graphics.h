@@ -247,14 +247,29 @@ typedef enum {
 /**
  * \brief           Complete graphics subsystem state
  */
-/** A part of the sprite sheet, as dtr_gfx_tex sets it */
+/** What lines of texture are drawn from: a part of the sprite sheet, or a layer of a map */
 typedef struct dtr_tex {
     bool    whole; /**< All of the sheet; the four below are not used */
     int32_t x;
     int32_t y;
     int32_t w;
     int32_t h;
+    // The maps are not the graphics' own: whoever draws looks this one up for each line, and gives
+    // it to dtr_gfx_tline_map
+    bool    map;         /**< A layer of a map, and nothing of the above */
+    bool    map_current; /**< ...of the map that is current when the line is drawn */
+    int32_t map_layer;
+    int32_t map_slot;
 } dtr_tex_t;
+
+/** The cells of a map layer for dtr_gfx_tline_map, as dtr_gfx_map_draw takes them */
+typedef struct dtr_map_cells {
+    const int32_t *tiles; /**< One more than the sprite in each cell; 0 is an empty one */
+    int32_t        map_w; /**< In cells */
+    int32_t        map_h;
+    int32_t        cell_w; /**< In pixels */
+    int32_t        cell_h;
+} dtr_map_cells_t;
 
 /** Most levels of light in a table, tints in it, and points along a side of a light map */
 #define DTR_MAX_LIGHT_LEVELS 64
@@ -760,6 +775,17 @@ void dtr_gfx_tex(dtr_graphics_t *gfx, int32_t x, int32_t y, int32_t w, int32_t h
 void dtr_gfx_tex_reset(dtr_graphics_t *gfx);
 
 /**
+ * \brief           Draw from a layer of a map, until one of the two above is called
+ *
+ * It is only noted here, in dtr_graphics_t.tex: lines are then drawn with dtr_gfx_tline_map.
+ *
+ * \param[in]       layer: Index of the layer
+ * \param[in]       slot: Which map; not used with \p current
+ * \param[in]       current: The map that is current when a line is drawn
+ */
+void dtr_gfx_tex_map(dtr_graphics_t *gfx, int32_t layer, int32_t slot, bool current);
+
+/**
  * \brief           Draw a line of pixels from the texture dtr_gfx_tex set, which repeats
  *
  * It has the pixels of dtr_gfx_line. The camera, the clip, the fill pattern, the draw palette
@@ -784,6 +810,26 @@ void dtr_gfx_tline(dtr_graphics_t *gfx,
                    double          v,
                    double          du,
                    double          dv);
+
+/**
+ * \brief           Draw a line of pixels as dtr_gfx_tline does, from the tiles of a map layer
+ *
+ * \p u, \p v, \p du and \p dv are in pixels from the map's corner, and the map does not repeat:
+ * an empty cell, and what is outside the map, draws nothing. Neither does a line that goes further
+ * than 2^30 pixels from the map's corner.
+ *
+ * \param[in]       map: The cells, which are read during the call only
+ */
+void dtr_gfx_tline_map(dtr_graphics_t        *gfx,
+                       const dtr_map_cells_t *map,
+                       int32_t                x0,
+                       int32_t                y0,
+                       int32_t                x1,
+                       int32_t                y1,
+                       double                 u,
+                       double                 v,
+                       double                 du,
+                       double                 dv);
 
 /**
  * \brief           Turn light on for lines of texture, with the colour each colour becomes in it

@@ -146,16 +146,6 @@ static dtr_map_level_t *prv_get_level(JSContext *ctx, int argc, JSValueConst *ar
     return con->cart->maps[slot];
 }
 
-/** Layer \p idx of a level, or NULL when it has none, or one of objects */
-static const dtr_map_layer_t *prv_tile_layer(const dtr_map_level_t *level, int32_t idx)
-{
-    if (level == NULL || idx < 0 || idx >= level->layer_count ||
-        !level->layers[idx].is_tile_layer || level->layers[idx].tiles == NULL) {
-        return NULL;
-    }
-    return &level->layers[idx];
-}
-
 /** Whether the sprite in a cell of the layer has a flag; an empty cell has none */
 static bool prv_cell_flag(dtr_graphics_t        *gfx,
                           const dtr_map_layer_t *layer,
@@ -269,7 +259,7 @@ static JSValue js_map_flag(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     flag      = prv_arg_int(ctx, argc, argv, 2, 0);
     layer_idx = prv_arg_int(ctx, argc, argv, 3, 0);
 
-    layer = prv_tile_layer(prv_get_level(ctx, argc, argv, 4), layer_idx);
+    layer = dtr_map_level_tile_layer(prv_get_level(ctx, argc, argv, 4), layer_idx);
     if (layer == NULL || cx < 0 || cx >= layer->width || cy < 0 || cy >= layer->height) {
         return JS_FALSE;
     }
@@ -309,7 +299,7 @@ static JSValue js_map_hits(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     layer_idx = prv_arg_int(ctx, argc, argv, 5, 0);
 
     con    = dtr_api_get_console(ctx);
-    layer  = prv_tile_layer(prv_get_level(ctx, argc, argv, 6), layer_idx);
+    layer  = dtr_map_level_tile_layer(prv_get_level(ctx, argc, argv, 6), layer_idx);
     tile_w = con->cart->sprites.tile_w;
     tile_h = con->cart->sprites.tile_h;
     if (layer == NULL || width <= 0 || height <= 0 || tile_w <= 0 || tile_h <= 0) {

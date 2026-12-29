@@ -288,6 +288,7 @@ gfx.font("xs");
 | `sprBatch`  | `data, count?`                                           | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`. An `Int32Array` rounds what is put in it toward 0, so put in `math.flr(x)` where `x` can be less than 0. Draws what `spr` draws for each |
 | `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?, flipX?, flipY?` | —       | Stretch-blit a region of the spritesheet. Each size defaults to 8. `flipX`/`flipY` mirror it in its place                                                                                                                      |
 | `tex`       | `x?, y?, w?, h?`                                         | —       | Set the part of the sheet that `tline` draws from. Each size defaults to 8. Without arguments it is the whole sheet, as at the start                                                                                           |
+| `texMap`    | `layer?, slot?`                                          | —       | Make `tline` draw from a layer of a map, until the next `tex`. `layer` defaults to 0, and `slot` to the map in use when a line is drawn                                                                                        |
 | `tline`     | `x0, y0, x1, y1, u, v, du, dv`                           | —       | Draw a line, both ends included, with colors from that part, which repeats. The first pixel is the one at `u, v` in it, and each pixel after it moves on by `du, dv`                                                           |
 | `shades`    | `table?, levels?, tints?, dither?`                       | —       | Turn light on for `tline`: `table[(tint * levels + level) * 256 + color]` is the color each color becomes. Without arguments light is off, as at the start                                                                     |
 | `light`     | `level?, tint?`                                          | —       | Light the lines from here on evenly. `level` is 0 to 255 (default 255), and so is `tint` (default 0)                                                                                                                           |
@@ -328,6 +329,21 @@ for (let y = 91; y < 180; y++) {
 }
 ```
 
+After `gfx.texMap()` a line is drawn from a map, such as a track painted on the MAP tab:
+
+- `u` and `v` are pixels of the map from its top left. The map does not repeat, and an empty cell or a
+  place outside the map draws nothing, so what was drawn there before stays.
+- `gfx.texMap()` follows `map.load`. With a `slot`, lines stay with that map.
+- A layer or a map that does not exist, and a layer of objects, draw nothing. A line that goes further
+  than 2^30 pixels from the map's corner draws nothing either.
+- Light, the camera, the clip, `pal`, `palt` and `fillp` apply as for a line from the sheet.
+
+```js
+// The floor above, from the first layer of the map in use
+gfx.texMap();
+gfx.tline(0, y, 319, y, u, v, stepX, stepY);
+```
+
 Light works on `tline` only. A pixel's color goes through `palt`, then `pal`, then the table.
 
 - `levels` is 1 to 64, and level 0 is the darkest. `tints` is 1 to 8 whole sets of levels, 1 unless given.
@@ -342,7 +358,7 @@ Light works on `tline` only. A pixel's color goes through `palt`, then `pal`, th
 - If a number of `lightFrom` is `NaN` or infinite, `tline` draws nothing.
 
 [First-Person and Mode 7 Views](perspective.md) has a lit room to copy, with a function that makes the
-table from a palette.
+table from a palette, and a race track drawn from a map.
 
 ### Indexed tilemap
 

@@ -1,8 +1,8 @@
 # First-Person and Mode 7 Views
 
 dithr draws in 2D, but `gfx.tline` draws a line of pixels from a texture, and rows and
-columns of such lines make a floor, a ceiling and walls. This page has a small lit room to copy,
-and what to know about light, sprites and speed.
+columns of such lines make a floor, a ceiling and walls. This page has a small lit room and a race
+track to copy, and what to know about light, sprites and speed.
 
 - [A lit room](#a-lit-room)
 - [How the picture is made](#how-the-picture-is-made)
@@ -18,8 +18,9 @@ and what to know about light, sprites and speed.
 ![A brick room with pillars in first person. The tiles of the floor are bright near a lamp and dark in the shadow of a pillar](first-person/room.png)
 
 The arrow keys walk and turn. The game has two files and no assets: it draws its textures when it
-starts. The first file has a function to keep. It makes the table of colors that light needs, from
-any palette:
+starts. It fills 320×180 pixels, so set `"scaleMode": "letterbox"` in `cart.json`: a new project's
+`"expand"` makes the screen larger in a window of another shape. The first file has a function to
+keep. It makes the table of colors that light needs, from any palette:
 
 ```ts
 // src/light.ts
@@ -301,9 +302,130 @@ floor then covers all of it but the puddles.
 
 ## A Mode 7 floor
 
-A racing track seen from above and behind is the floor of the room without the walls: one large
-texture for the track, and the horizon higher up. The
-[API reference](api-reference.md#sprites) has one to copy, with `gfx.tline`.
+![A red car behind the starting line of a gray road with red and white edges, which bends to the right through green fields to the horizon](first-person/mode7.png)
+
+A race track seen from above and behind is the floor of the room without the walls, with the horizon
+higher up. After `gfx.texMap()`, `gfx.tline` draws from a map, so the track can be as large as a map.
+The arrow keys drive the car. Copy this over `src/main.ts` of a new project, and set
+`"scaleMode": "letterbox"` as for the room:
+
+```ts
+// src/main.ts
+const CELLS = 80; // the track's map is this many tiles along each side
+const HORIZON = 64; // the row of the screen where the ground ends
+const EYE = 26; // how high the camera is, in pixels of the map
+const BEHIND = 44; // how far it is behind the car
+const GRASS = 1; // the tiles, as map.set takes them: sprite 0 is tile 1
+const KERB = 3;
+const ROAD = 5;
+const LINE = 6;
+
+const car = { x: 0, y: 0, angle: Math.PI / 2, speed: 0, steer: 0 };
+
+/** The middle of the road at a part of the way round, in tiles */
+function road(part: number): { x: number; y: number } {
+    const angle = part * Math.PI * 2;
+    const far = 27 + 7 * Math.sin(angle * 3);
+    return { x: CELLS / 2 + Math.cos(angle) * far, y: CELLS / 2 + Math.sin(angle) * far };
+}
+
+/** Put a tile in the cells less than `size` from the middle of the road, all the way round */
+function pave(size: number, tile: (x: number, y: number) => number): void {
+    for (let part = 0; part < 1; part += 1 / 400) {
+        const at = road(part);
+        for (let y = Math.ceil(at.y - size); y < at.y + size; y++) {
+            for (let x = Math.ceil(at.x - size); x < at.x + size; x++) {
+                if (Math.hypot(x - at.x, y - at.y) < size) map.set(x, y, tile(x, y));
+            }
+        }
+    }
+}
+
+export function _init(): void {
+    // Six tiles of one color each, with a few specks, and the checks of the starting line
+    gfx.sheetCreate(48, 8, 8, 8);
+    const colors = [11, 3, 8, 7, 5, 7];
+    for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 48; x++) {
+            const tile = x >> 3;
+            const check = tile === LINE - 1 && ((x >> 2) + (y >> 2)) % 2 === 0;
+            const speck = tile === ROAD - 1 && (x * 5 + y * 3) % 23 === 0;
+            gfx.sset(x, y, check ? 1 : speck ? 13 : colors[tile]);
+        }
+    }
+
+    map.create(CELLS, CELLS, "track");
+    for (let y = 0; y < CELLS; y++) {
+        for (let x = 0; x < CELLS; x++) map.set(x, y, GRASS + (((x >> 2) + (y >> 2)) % 2));
+    }
+    pave(5, (x, y) => KERB + (((x >> 1) + (y >> 1)) % 2));
+    pave(4, () => ROAD);
+    const start = road(0);
+    for (let x = Math.ceil(start.x - 4); x < start.x + 4; x++)
+        map.set(x, Math.floor(start.y), LINE);
+    car.x = start.x * 8;
+    car.y = start.y * 8 - 12;
+}
+
+export function _update(dt: number): void {
+    const gas = (key.btn(key.UP) ? 1 : 0) - (key.btn(key.DOWN) ? 1 : 0);
+    const turn = (key.btn(key.RIGHT) ? 1 : 0) - (key.btn(key.LEFT) ? 1 : 0);
+    // Off the road the car is slow
+    const tile = map.get(Math.floor(car.x / 8), Math.floor(car.y / 8)) ?? 0;
+    const most = tile >= KERB ? 170 : 50;
+    const wish = gas > 0 ? most : gas < 0 ? -30 : 0;
+    car.speed += (wish - car.speed) * Math.min(1, dt * (gas === 0 ? 0.8 : 1.5));
+    car.steer += (turn - car.steer) * Math.min(1, dt * 8);
+    car.angle += car.steer * dt * Math.min(1.7, car.speed / 40);
+    const x = car.x + Math.cos(car.angle) * car.speed * dt;
+    const y = car.y + Math.sin(car.angle) * car.speed * dt;
+    car.x = Math.max(0, Math.min(CELLS * 8 - 1, x));
+    car.y = Math.max(0, Math.min(CELLS * 8 - 1, y));
+}
+
+export function _draw(): void {
+    const cos = Math.cos(car.angle);
+    const sin = Math.sin(car.angle);
+
+    // Sky, and plain grass, which stays where the map has no tile
+    gfx.rectfill(0, 0, 319, HORIZON - 1, 12);
+    gfx.rectfill(0, HORIZON, 319, 179, 3);
+
+    // The ground: every row below the horizon is one line through the map
+    gfx.texMap();
+    for (let y = HORIZON + 3; y < 180; y++) {
+        const far = (EYE * 160) / (y + 0.5 - HORIZON); // how far this row is from the camera
+        const step = far / 160; // one pixel to the right on the screen, in the map
+        const u = car.x + cos * (far - BEHIND) + sin * step * 159.5; // the left end of the row
+        const v = car.y + sin * (far - BEHIND) - cos * step * 159.5;
+        gfx.tline(0, y, 319, y, u, v, -sin * step, cos * step);
+    }
+
+    // The car stands BEHIND away from the camera
+    const y = Math.round(HORIZON + (EYE * 160) / BEHIND);
+    const lean = Math.round(car.steer * 3);
+    gfx.rectfill(142, y - 9, 149, y, 0);
+    gfx.rectfill(170, y - 9, 177, y, 0);
+    gfx.rectfill(144 + lean, y - 15, 175 + lean, y - 4, 8);
+    gfx.rectfill(149 + lean * 2, y - 23, 170 + lean * 2, y - 16, 2);
+    gfx.rectfill(151 + lean * 2, y - 21, 168 + lean * 2, y - 17, 12);
+    gfx.rectfill(146 + lean, y - 12, 150 + lean, y - 10, 10);
+    gfx.rectfill(169 + lean, y - 12, 173 + lean, y - 10, 10);
+}
+```
+
+- **Paint your own track on the MAP tab.** This game makes its tiles and its map when it starts, so
+  that it needs no assets. With a map in the project, `_init` only has to put the car on the road:
+  `gfx.texMap()` draws the map in use. Give the sprites of the road a flag, and ask
+  `map.flag` in place of `map.get`.
+- **`u` and `v` are pixels of the map,** and so is the car's place: divided by the size of a tile, it
+  is the cell that `map.get` and `map.flag` take. That is how the car knows it is off the road.
+- **The map does not repeat.** An empty cell and what is outside the map draw nothing. This is why
+  the game fills the screen with sky and grass first.
+- **Rows close to the horizon skip most of the map** and flicker as the car moves. The game leaves out
+  the first three. With `gfx.shades`, `gfx.light` can also fade the rows near the horizon into haze.
+- **Trees, signs and other cars** are sprites, placed as [Sprites](#sprites) shows. Without walls there
+  is nothing to hide them, so draw them from the far ones to the near ones.
 
 ## Speed
 
@@ -312,5 +434,5 @@ texture for the track, and the horizon higher up. The
 - **Never look at single pixels.** A loop in the cart over every pixel of the screen, with `gfx.pset`
   or `gfx.poke`, costs over 10 ms in a browser.
 - **Work out light that moves only where it moves**, and light that doesn't once.
-- `gfx.tex`, `gfx.light` and `gfx.lightFrom` are cheap, and may be called for each line. `gfx.shades`
+- `gfx.tex`, `gfx.texMap`, `gfx.light` and `gfx.lightFrom` are cheap, and may be called for each line. `gfx.shades`
   and `gfx.lightMap` copy their arrays: call them a few times a frame at most.
