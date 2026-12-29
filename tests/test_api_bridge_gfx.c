@@ -538,6 +538,70 @@ static void test_gfx_light(void)
     DTR_PASS();
 }
 
+static void test_gfx_relight(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    DTR_ASSERT_NOT_NULL(tc);
+    prv_register(tc, dtr_gfx_api_register);
+    prv_eval_void(tc,
+                  "const table = new Uint8Array(3 * 256);"
+                  "for (let i = 0; i < 768; i++) table[i] = 10 + (i >> 8);"
+                  "const at = (...xs) => xs.map((x) => gfx.pget(x, 20)).join();"
+                  "function error(fn) {"
+                  "  try { fn(); } catch (err) { return err.name + ': ' + err.message; }"
+                  "  return 'none';"
+                  "}"
+                  "gfx.cls(3); gfx.relight([{ x: 20, y: 20, r: 10 }]);");
+    // Without a table it does nothing
+    DTR_ASSERT(prv_eval_bool(tc, "at(0, 20) === '3,3'"));
+    prv_eval_void(tc,
+                  "gfx.shades(table, 3, 1, false);"
+                  "gfx.relight([{ x: 20, y: 20, r: 10 }, { x: 5, y: 20, r: 4 }], [1, 0.5])");
+    DTR_ASSERT(prv_eval_bool(tc, "at(0, 4, 11, 16, 20, 23, 27, 31) === '10,12,11,12,12,12,11,10'"));
+    // One ring to the lights' reach unless given, and as far up as `ry` says
+    prv_eval_void(tc, "gfx.relight([{ x: 20, y: 20, r: 10, ry: 5 }])");
+    DTR_ASSERT(prv_eval_bool(tc, "at(0, 11, 28, 31) === '10,12,12,10'"));
+    DTR_ASSERT(prv_eval_bool(tc, "gfx.pget(20, 23) === 12 && gfx.pget(20, 26) === 10"));
+    // The camera, and blocks at the edge
+    prv_eval_void(tc,
+                  "gfx.camera(100, 0); gfx.relight([{ x: 120, y: 20, r: 10 }], [1], 4);"
+                  "gfx.camera(0, 0)");
+    DTR_ASSERT(prv_eval_bool(tc, "at(11, 12, 27, 28) === '10,12,12,10'"));
+    // No lights are the dark, and what has no reach gives none
+    prv_eval_void(tc, "gfx.relight([{ x: 20, y: 20 }, {}])");
+    DTR_ASSERT(prv_eval_bool(tc, "at(0, 20) === '10,10'"));
+
+    // What is wrong is said, and changes nothing
+    prv_eval_void(tc, "gfx.cls(3)");
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "error(() => gfx.relight()) ==="
+                             " 'TypeError: gfx.relight: lights must be an array'"
+                             " && error(() => gfx.relight([], 3)) ==="
+                             " 'TypeError: gfx.relight: rings must be an array'"
+                             " && error(() => gfx.relight([7])) ==="
+                             " 'TypeError: gfx.relight: each light must be an object'"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "error(() => gfx.relight(new Array(257).fill({}))) ==="
+                             " 'RangeError: gfx.relight: there can be at most 256 lights'"
+                             " && error(() => gfx.relight([], new Array(17).fill(1))) ==="
+                             " 'RangeError: gfx.relight: there can be at most 16 rings'"));
+    DTR_ASSERT(prv_eval_bool(
+        tc,
+        "const bad = { valueOf() { throw new Error('mine'); } };"
+        "const got = { get x() { throw new Error('mine'); } };"
+        "const list = [1]; Object.defineProperty(list, 0, { get() { throw new Error('mine'); } });"
+        "[[[got]], [[{ x: bad }]], [[{ y: bad }]], [[{ r: bad }]], [[{ ry: bad }]], [list],"
+        " [[], [bad]], [[], list], [[], [1], bad]]"
+        ".every((args) => error(() => gfx.relight(...args)) === 'Error: mine')"));
+    DTR_ASSERT(prv_eval_bool(tc, "at(0, 20) === '3,3'"));
+    // A light that takes the table away while it is read
+    prv_eval_void(tc, "gfx.relight([{ get x() { gfx.shades(); return 1; }, y: 1, r: 9 }])");
+    DTR_ASSERT(prv_eval_bool(tc, "at(0, 20) === '3,3'"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 /** A sprite that points right in the sheet points along the angle, so math.angle aims it */
 static void test_spr_rot_points_along_its_angle(void)
 {
@@ -2629,6 +2693,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_sspr_flips_like_spr);
     DTR_RUN_TEST(test_gfx_tline);
     DTR_RUN_TEST(test_gfx_light);
+    DTR_RUN_TEST(test_gfx_relight);
     DTR_RUN_TEST(test_gfx_places_round_down);
     DTR_RUN_TEST(test_spr_rot_points_along_its_angle);
     DTR_RUN_TEST(test_gfx_spr_rot_pivot);

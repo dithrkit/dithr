@@ -403,6 +403,7 @@ Everyone who works on the project should update at the same time.
 - See what each tab of [the editor](editor.md) does
 - Add a pause menu with [Menus and Controls](uikit.md)
 - Write a [game in more than one language](localization.md)
+- Light a dark room with [Light for 2D Games](light.md)
 - Draw a [first-person or Mode 7 view](perspective.md)
 - Browse the [API Reference](api-reference.md) for all drawing, input, audio,
   and system functions

@@ -13,6 +13,17 @@ interface DithrRect {
     h: number;
 }
 
+/** Something that gives light, for `gfx.relight`. */
+interface DithrLight {
+    /** Its middle. */
+    x: number;
+    y: number;
+    /** How far it reaches, in pixels. */
+    r: number;
+    /** How far it reaches up and down, if not as far as to the side. */
+    ry?: number;
+}
+
 interface DithrMapObject {
     /** The name it has on the MAP tab. */
     name: string;
@@ -309,11 +320,12 @@ interface DithrGfx {
         dv?: number,
     ): void;
     /**
-     * Turn light on for `tline`. `table` says which color each color becomes in each level of
-     * light: `table[(tint * levels + level) * 256 + color]`. Level 0 is the darkest, and there are
-     * up to 64. `tints` are whole sets of levels, for light of other colors: up to 8, 1 unless
-     * given. A light between two levels is a pattern of both, or with `dither` `false` the nearer
-     * one. The table is copied. Without arguments light is off, as when a game starts.
+     * Turn light on for `tline`, and set the table for `relight`. `table` says which color each
+     * color becomes in each level of light: `table[(tint * levels + level) * 256 + color]`. Level 0
+     * is the darkest, and there are up to 64. `tints` are whole sets of levels, for light of other
+     * colors: up to 8, 1 unless given. A light between two levels is a pattern of both, or with
+     * `dither` `false` the nearer one. The table is copied. Without arguments light is off, as when
+     * a game starts.
      */
     shades(table?: Uint8Array, levels?: number, tints?: number, dither?: boolean): void;
     /**
@@ -334,6 +346,15 @@ interface DithrGfx {
      * are what `tline` counts, before the texture repeats. Past the map's edge, the edge counts.
      */
     lightFrom(x?: number, y?: number, step?: number): void;
+    /**
+     * Light what is drawn already, by the table of `shades`. Where no light reaches, colors take the
+     * table's darkest level. `rings` says how far each step of the light reaches, as a share of
+     * a light's `r`, from the outer one in: the innermost has the brightest level, and the others are
+     * spread evenly between. `step` is the size of the blocks at a light's edge, 1 unless given. Draw
+     * what is always bright after this. The camera and the clip apply. Up to 256 lights and 16
+     * rings.
+     */
+    relight(lights: readonly DithrLight[], rings?: readonly number[], step?: number): void;
     /** Draw a 9-slice / 9-patch from the sprite sheet into the destination rect. */
     nineSlice(
         sx?: number,

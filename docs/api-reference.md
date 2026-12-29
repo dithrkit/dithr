@@ -290,10 +290,11 @@ gfx.font("xs");
 | `tex`       | `x?, y?, w?, h?`                                         | —       | Set the part of the sheet that `tline` draws from. Each size defaults to 8. Without arguments it is the whole sheet, as at the start                                                                                           |
 | `texMap`    | `layer?, slot?`                                          | —       | Make `tline` draw from a layer of a map, until the next `tex`. `layer` defaults to 0, and `slot` to the map in use when a line is drawn                                                                                        |
 | `tline`     | `x0, y0, x1, y1, u, v, du, dv`                           | —       | Draw a line, both ends included, with colors from that part, which repeats. The first pixel is the one at `u, v` in it, and each pixel after it moves on by `du, dv`                                                           |
-| `shades`    | `table?, levels?, tints?, dither?`                       | —       | Turn light on for `tline`: `table[(tint * levels + level) * 256 + color]` is the color each color becomes. Without arguments light is off, as at the start                                                                     |
+| `shades`    | `table?, levels?, tints?, dither?`                       | —       | Turn light on for `tline`, and set the table for `relight`: `table[(tint * levels + level) * 256 + color]` is the color each color becomes. Without arguments light is off, as at the start                                    |
 | `light`     | `level?, tint?`                                          | —       | Light the lines from here on evenly. `level` is 0 to 255 (default 255), and so is `tint` (default 0)                                                                                                                           |
 | `lightMap`  | `w?, h?, levels?, tints?`                                | —       | Set the light at `w` × `h` points, a `Uint8Array` of 0 to 255 each. Without arguments there is no map                                                                                                                          |
 | `lightFrom` | `x?, y?, step?`                                          | —       | Light the lines from here on from the map: a pixel at `u, v` has the light at `u * step + x, v * step + y`                                                                                                                     |
+| `relight`   | `lights, rings?, step?`                                  | —       | Light what is drawn already, by the table of `shades`: where none of the lights, `{ x, y, r, ry? }`, reaches, colors take its darkest level                                                                                    |
 | `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`                | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched                                                                            |
 | `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                         | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`), a point of the sprite. The default is its center                                                                                                           |
 | `sprAffine` | `idx?, x?, y?, originX?, originY?, rotX?, rotY?`         | —       | Draw sprite with 2×2 affine transform. `rotX`/`rotY` = basis vectors (default identity)                                                                                                                                        |
@@ -344,7 +345,7 @@ gfx.texMap();
 gfx.tline(0, y, 319, y, u, v, stepX, stepY);
 ```
 
-Light works on `tline` only. A pixel's color goes through `palt`, then `pal`, then the table.
+`light`, `lightMap` and `lightFrom` work on `tline` only. A pixel's color goes through `palt`, then `pal`, then the table.
 
 - `levels` is 1 to 64, and level 0 is the darkest. `tints` is 1 to 8 whole sets of levels, 1 unless given.
   A tint of 0 is the first set and 255 the last.
@@ -359,6 +360,28 @@ Light works on `tline` only. A pixel's color goes through `palt`, then `pal`, th
 
 [First-Person and Mode 7 Views](perspective.md) has a lit room to copy, with a function that makes the
 table from a palette, and a race track drawn from a map.
+
+`relight` puts a 2D scene in the dark, but for what its lights reach:
+
+```js
+drawScene();
+// Three steps of light, 95%, 77% and 56% of the way out, with blocks of 2 pixels at the edge
+gfx.relight([{ x: player.x, y: player.y, r: 60 }], [0.95, 0.77, 0.56], 2);
+drawScore(); // what comes after is always bright
+```
+
+- `rings` go from the outer one in, `[1]` unless given. Outside them a color takes level 0 of the table, in
+  the innermost one the last level, and in between the levels are spread evenly. With `dither` a ring
+  between two levels is a pattern of both.
+- A light reaches `r` pixels to the sides, and `ry` up and down, which is `r` unless given. Where lights
+  overlap, the brighter one counts. One with a number that is `NaN` or infinite, or without a reach, gives
+  no light.
+- `step` is the size of the blocks at a light's edge, 1 unless given. A block is lit if its middle is in reach.
+- The camera and the clip apply, and `pal`, `palt` and `fillp` don't. Only the first tint of the table is used.
+  Without a table nothing changes.
+- More than 256 lights or 16 rings throw a `RangeError`.
+
+[Light for 2D Games](light.md) has a dark room to copy, and the tables for different looks.
 
 ### Indexed tilemap
 

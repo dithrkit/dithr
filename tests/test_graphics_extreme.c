@@ -114,6 +114,14 @@ static void prv_draw_sprites(dtr_graphics_t *gfx, int32_t a, int32_t b, int32_t 
     (void)dtr_gfx_light_map(gfx, 1, 1, gfx->sheet.pixels, NULL);
     dtr_gfx_light_from(gfx, a, b, c);
     dtr_gfx_tline(gfx, 0, a, b, 0, a, b, c, a);
+    {
+        const dtr_lamp_t lamps[] = {
+            {a, b, c, size}, {b, a, 1e300, 1e-300}, {0, 0, 1e-300, 1e300}, {1e300, -1e300, c, c}};
+        const double rings[] = {1.0, (double)c, 1e300};
+
+        (void)dtr_gfx_relight(gfx, lamps, 4, rings, 3, c);
+        (void)dtr_gfx_relight(gfx, lamps, 4, rings, 3, size);
+    }
     dtr_gfx_shades_reset(gfx);
 }
 

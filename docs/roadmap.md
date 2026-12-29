@@ -74,7 +74,8 @@ This is not a schedule. One item is agreed at a time, before it is begun.
 These left in `0.10.0` and do not come back.
 
 - **Post-processing and screen transitions** (the `postfx` namespace).
-  `gfx.palSet` fades and cycles colours, which covers part of it.
+  `gfx.palSet` fades and cycles colours, which covers part of it. `gfx.relight`
+  lights a scene, and is not a way back to effects over the whole screen.
 - **Asset importers** for Aseprite, Tiled and LDtk. The built-in editors are how
   maps, sounds and music are made. A sprite sheet may still be a PNG from any
   image tool.

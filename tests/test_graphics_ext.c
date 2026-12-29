@@ -1715,6 +1715,158 @@ static void test_gfx_light_sizes(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// Light on what is drawn already
+// ------------------------------------------------------------------
+
+#define RW 48
+#define RH 40
+
+/** Whether a pixel is in a ring of a lamp, as the block it is in from the lamp's middle says */
+static bool prv_in_ring(const dtr_lamp_t *lamp, double ring, int32_t step, int32_t x, int32_t y)
+{
+    int32_t col    = (int32_t)floor((x - floor(lamp->x)) / step);
+    int32_t row    = (int32_t)floor((y - floor(lamp->y)) / step);
+    double  away_x = (col + 0.5) * step;
+    double  away_y = (row + 0.5) * step * (lamp->reach_x / lamp->reach_y);
+    double  radius = lamp->reach_x * ring;
+
+    return (away_x * away_x) + (away_y * away_y) <= radius * radius;
+}
+
+/** Lamps that overlap and leave the screen, against pixels worked out one by one */
+static void test_gfx_relight_matches_pixels(void)
+{
+    static const uint8_t    ORDER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    static const dtr_lamp_t LAMPS[]   = {
+        {20.7, 15.2, 13.1, 13.1}, {31.0, 18.9, 11.3, 11.3}, {-3.5, 38.5, 15.7, 8.3}};
+    static const double RINGS[] = {0.97, 0.71, 0.43};
+    static uint8_t      table[5 * 2 * 256];
+    int32_t             wrong = 0;
+
+    // What a colour becomes tells the level, and whether the colour was right. The second tint,
+    // which has no part in this, would tell too
+    for (int32_t idx = 0; idx < 5 * 2 * 256; ++idx) {
+        table[idx] = (uint8_t)(((idx / 256) * 20) + (idx % 256));
+    }
+    for (int32_t pick = 0; pick < 4 * 3 * 2 * 2; ++pick) {
+        int32_t         step   = 1 + (pick % 4);
+        int32_t         rings  = 1 + ((pick / 4) % 3);
+        bool            dither = (pick / 12) % 2 != 0;
+        bool            moved  = (pick / 24) % 2 != 0;
+        int32_t         most   = pick % 5 == 0 ? 2 : 5;
+        dtr_graphics_t *gfx    = dtr_gfx_create(RW, RH);
+
+        DTR_ASSERT_NOT_NULL(gfx);
+        DTR_ASSERT(dtr_gfx_shades(gfx, table, most, 2, dither));
+        for (int32_t at = 0; at < RW * RH; ++at) {
+            gfx->framebuffer[at] = (uint8_t)(at % 7);
+        }
+        if (moved) {
+            dtr_gfx_camera(gfx, -5, 9);
+            dtr_gfx_clip(gfx, 3, 2, 37, 31);
+            // Neither has a say in it
+            dtr_gfx_pal(gfx, 1, 9, false);
+            dtr_gfx_fillp(gfx, 0x5a5a);
+        }
+        DTR_ASSERT(dtr_gfx_relight(gfx, LAMPS, 3, RINGS, rings, step));
+        for (int32_t at = 0; at < RW * RH; ++at) {
+            int32_t x     = at % RW;
+            int32_t y     = at / RW;
+            int32_t ring  = 0;
+            int32_t want  = at % 7;
+            int32_t order = dither ? ORDER[((y % 4) * 4) + (x % 4)] : 8;
+
+            for (int32_t one = 0; one < rings; ++one) {
+                for (int32_t idx = 0; idx < 3; ++idx) {
+                    if (prv_in_ring(&LAMPS[idx],
+                                    RINGS[one],
+                                    step,
+                                    x + (moved ? -5 : 0),
+                                    y + (moved ? 9 : 0))) {
+                        ring = one + 1;
+                    }
+                }
+            }
+            if (!moved || (x >= 3 && x < 40 && y >= 2 && y < 33)) {
+                double light = (double)ring * (most - 1) * 16 / rings;
+
+                want += 20 * (((int32_t)floor(light + 0.5) + order) / 16);
+            }
+            wrong += gfx->framebuffer[at] != want;
+        }
+        dtr_gfx_destroy(gfx);
+    }
+    DTR_ASSERT_EQ_INT(wrong, 0);
+    DTR_PASS();
+}
+
+static void test_gfx_relight_edges(void)
+{
+    static uint8_t      table[2 * 256];
+    static const double RINGS[] = {1.0};
+    static const double ODD[]   = {NAN, INFINITY, -1.0, 0.0};
+    static dtr_lamp_t   many[DTR_MAX_LAMPS + 1];
+    dtr_lamp_t          lamp = {8.0, 8.0, 4.0, 4.0};
+    dtr_graphics_t     *gfx  = dtr_gfx_create(16, 16);
+
+    DTR_ASSERT_NOT_NULL(gfx);
+    // Without a table nothing happens
+    dtr_gfx_cls(gfx, 3);
+    DTR_ASSERT(dtr_gfx_relight(gfx, &lamp, 1, RINGS, 1, 1));
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 3);
+
+    memset(table, 1, 256);
+    memset(table + 256, 2, 256);
+    DTR_ASSERT(dtr_gfx_shades(gfx, table, 2, 1, true));
+    DTR_ASSERT(dtr_gfx_relight(gfx, &lamp, 1, RINGS, 1, 1));
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 1);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 2);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 7, 7), 2);
+
+    // No lamps or no rings are the dark
+    DTR_ASSERT(dtr_gfx_relight(gfx, NULL, 0, RINGS, 1, 1));
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 1);
+    dtr_gfx_cls(gfx, 3);
+    DTR_ASSERT(dtr_gfx_relight(gfx, &lamp, 1, NULL, 0, 1));
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 1);
+
+    // A lamp with an odd number gives no light
+    for (int32_t idx = 0; idx < 4; ++idx) {
+        const dtr_lamp_t odd[] = {{8.0, 8.0, ODD[idx], 4.0}, {8.0, 8.0, 4.0, ODD[idx]}};
+
+        DTR_ASSERT(dtr_gfx_relight(gfx, odd, 2, RINGS, 1, 1));
+        DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 1);
+        // And a ring with one is not there
+        if (!(ODD[idx] > 0.0)) {
+            DTR_ASSERT(dtr_gfx_relight(gfx, &lamp, 1, &ODD[idx], 1, 1));
+            DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 1);
+        }
+    }
+    lamp.x = NAN;
+    DTR_ASSERT(dtr_gfx_relight(gfx, &lamp, 1, RINGS, 1, 1));
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 1);
+
+    // A light without end lights all of it, and a step below 1 is 1
+    lamp = (dtr_lamp_t){-1e200, 1e200, 1e300, 1e300};
+    DTR_ASSERT(dtr_gfx_relight(gfx, &lamp, 1, RINGS, 1, INT32_MIN));
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 0, 0), 2);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 15, 15), 2);
+
+    // An empty clip, and too many of either
+    dtr_gfx_clip(gfx, 4, 4, 0, 0);
+    DTR_ASSERT(dtr_gfx_relight(gfx, NULL, 0, RINGS, 1, 1));
+    dtr_gfx_clip_reset(gfx);
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 4, 4), 2);
+    DTR_ASSERT(!dtr_gfx_relight(gfx, many, DTR_MAX_LAMPS + 1, RINGS, 1, 1));
+    DTR_ASSERT(!dtr_gfx_relight(gfx, many, 1, RINGS, DTR_MAX_LAMP_RINGS + 1, 1));
+    DTR_ASSERT(!dtr_gfx_relight(gfx, many, -1, RINGS, 1, 1));
+    DTR_ASSERT(!dtr_gfx_relight(gfx, many, 1, RINGS, -1, 1));
+    DTR_ASSERT_EQ_INT(dtr_gfx_pget(gfx, 8, 8), 2);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc;
@@ -1740,6 +1892,8 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_light_map_edges);
     DTR_RUN_TEST(test_gfx_light_not_finite);
     DTR_RUN_TEST(test_gfx_light_sizes);
+    DTR_RUN_TEST(test_gfx_relight_matches_pixels);
+    DTR_RUN_TEST(test_gfx_relight_edges);
 
     DTR_RUN_TEST(test_gfx_flip_to);
     DTR_RUN_TEST(test_gfx_flip_argb_to);

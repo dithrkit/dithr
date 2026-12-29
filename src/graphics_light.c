@@ -1,10 +1,12 @@
 /**
  * \file            graphics_light.c
- * \brief           The light on lines of texture: the table of colours, the light map and where
- *                  the light comes from. dtr_gfx_tline in graphics.c draws with them.
+ * \brief           Light: the table of colours, and for lines of texture the light map and where
+ *                  the light comes from, which dtr_gfx_tline in graphics.c draws with. And the
+ *                  light of lamps on what is drawn already.
  */
 
 #include "graphics.h"
+#include "graphics_internal.h"
 
 #include <math.h>
 #include <string.h>
@@ -123,4 +125,131 @@ void dtr_gfx_light_from(dtr_graphics_t *gfx, double x, double y, double step)
     gfx->light.x        = x;
     gfx->light.y        = y;
     gfx->light.step     = step;
+}
+
+/** \p val within \p low and \p high as a whole number. \p low if it is not a number */
+static int32_t prv_column(double val, int32_t low, int32_t high)
+{
+    if (!(val > (double)low)) {
+        return low;
+    }
+    return (val < (double)high) ? (int32_t)val : high;
+}
+
+/**
+ * Write \p level over the part of a row that is within \p ring of a lamp's reach. The edge goes
+ * in steps from the lamp's middle, so that it moves with the lamp and not over the screen.
+ * \p levels begins with the column \p left, and ends before \p right.
+ */
+static void prv_light_row(uint8_t          *levels,
+                          int32_t           left,
+                          int32_t           right,
+                          int32_t           row,
+                          const dtr_lamp_t *lamp,
+                          double            ring,
+                          int32_t           step,
+                          uint8_t           level)
+{
+    double  size   = (double)step;
+    double  radius = lamp->reach_x * ring;
+    double  away   = (floor(((double)row - lamp->y) / size) * size) + (size / 2.0);
+    double  across;
+    double  half;
+    int32_t from;
+    int32_t end;
+
+    // As if it were a circle: what is flat is stretched
+    away *= lamp->reach_x / lamp->reach_y;
+    // The difference of their squares, which may each be too large for a double
+    across = (radius - away) * (radius + away);
+    if (!(ring > 0.0) || !(across > 0.0)) {
+        return;
+    }
+    // A block whose middle is in the ring is lit, along the row as down the rows
+    half = floor((sqrt(across) / size) + 0.5) * size;
+    from = prv_column(lamp->x - half, left, right);
+    end  = prv_column(lamp->x + half, left, right);
+    if (from < end) {
+        memset(levels + (from - left), level, (size_t)(end - from));
+    }
+}
+
+bool dtr_gfx_relight(dtr_graphics_t   *gfx,
+                     const dtr_lamp_t *lamps,
+                     int32_t           count,
+                     const double     *rings,
+                     int32_t           ring_count,
+                     int32_t           step)
+{
+    const dtr_shades_t *shades = &gfx->shades;
+    int32_t             left   = gfx->clip_x;
+    int32_t             right  = gfx->clip_x + gfx->clip_w;
+    int32_t             near_count;
+    dtr_lamp_t         *near_lamps;
+    uint8_t            *levels;
+
+    if (count < 0 || count > DTR_MAX_LAMPS || ring_count < 0 || ring_count > DTR_MAX_LAMP_RINGS) {
+        return false;
+    }
+    if (shades->table == NULL || gfx->clip_w <= 0 || gfx->clip_h <= 0) {
+        return true;
+    }
+    // The lamps that give light, as they are on the screen, and then the ring at each column
+    near_lamps = DTR_MALLOC(((size_t)count * sizeof(*near_lamps)) + (size_t)gfx->clip_w);
+    if (near_lamps == NULL) {
+        return false;
+    }
+    near_count = 0;
+    for (int32_t idx = 0; idx < count; ++idx) {
+        dtr_lamp_t lamp = lamps[idx];
+
+        if (isfinite(lamp.x) && isfinite(lamp.y) && isfinite(lamp.reach_x) &&
+            isfinite(lamp.reach_y) && lamp.reach_x > 0.0 && lamp.reach_y > 0.0) {
+            lamp.x                 = floor(lamp.x) - gfx->camera_x;
+            lamp.y                 = floor(lamp.y) - gfx->camera_y;
+            near_lamps[near_count] = lamp;
+            ++near_count;
+        }
+    }
+    levels = (uint8_t *)(near_lamps + count);
+    step   = (step < 1) ? 1 : step;
+
+    for (int32_t row = gfx->clip_y; row < gfx->clip_y + gfx->clip_h; ++row) {
+        const uint8_t *tables[DTR_MAX_LAMP_RINGS + 1][4];
+        uint8_t       *pixels = gfx->framebuffer + ((ptrdiff_t)row * gfx->width);
+
+        // What each ring does to a colour in this row, for the four columns of the pattern
+        for (int32_t ring = 0; ring <= ring_count; ++ring) {
+            uint32_t most  = (uint32_t)(shades->levels - 1) * 16u;
+            uint32_t light = 0;
+
+            if (ring_count > 0) {
+                light =
+                    (((uint32_t)ring * most) + ((uint32_t)ring_count / 2u)) / (uint32_t)ring_count;
+            }
+            for (int32_t col = 0; col < 4; ++col) {
+                uint32_t level = (light + dtr_light_order(shades->dither, col, row)) >> 4;
+
+                tables[ring][col] = shades->table + ((size_t)level * CONSOLE_PALETTE_SIZE);
+            }
+        }
+        memset(levels, 0, (size_t)gfx->clip_w);
+        for (int32_t ring = 0; ring < ring_count; ++ring) {
+            for (int32_t idx = 0; idx < near_count; ++idx) {
+                prv_light_row(levels,
+                              left,
+                              right,
+                              row,
+                              &near_lamps[idx],
+                              rings[ring],
+                              step,
+                              (uint8_t)(ring + 1));
+            }
+        }
+        for (int32_t col = left; col < right; ++col) {
+            pixels[col] = tables[levels[col - left]][col & 3][pixels[col]];
+        }
+    }
+    DTR_FREE(near_lamps);
+    return true;
 }

@@ -68,12 +68,14 @@ static void prv_use_cart_font(dtr_graphics_t *gfx)
 
 int main(void)
 {
-    static uint8_t  light[256 * 256];
-    static uint8_t  colors[256 * 256];
-    static int32_t  tiles[128 * 128];
-    dtr_map_cells_t cells = {tiles, 128, 128, 8, 8};
-    dtr_graphics_t *gfx   = dtr_gfx_create(FB_W, FB_H);
-    uint32_t       *out   = (uint32_t *)malloc((size_t)FB_W * (size_t)FB_H * sizeof(uint32_t));
+    static uint8_t      light[256 * 256];
+    static uint8_t      colors[256 * 256];
+    static const double rings[] = {0.95, 0.77, 0.56};
+    dtr_lamp_t          lamps[8];
+    static int32_t      tiles[128 * 128];
+    dtr_map_cells_t     cells = {tiles, 128, 128, 8, 8};
+    dtr_graphics_t     *gfx   = dtr_gfx_create(FB_W, FB_H);
+    uint32_t           *out   = (uint32_t *)malloc((size_t)FB_W * (size_t)FB_H * sizeof(uint32_t));
     DTR_PERF_BEGIN("primitives");
 
     DTR_BENCH("cls", 50000, 200, { dtr_gfx_cls(gfx, 0); });
@@ -128,6 +130,17 @@ int main(void)
         for (int32_t col = 0; col < FB_W; ++col) {
             dtr_gfx_tline(gfx, col, 45, col, 134, col * 0.3, 0.0, 0.0, 1.42);
         }
+    });
+
+    // A screen in the light of lamps that overlap
+    for (int32_t idx = 0; idx < 8; ++idx) {
+        lamps[idx].x       = (idx * 97) % FB_W;
+        lamps[idx].y       = (idx * 61) % FB_H;
+        lamps[idx].reach_x = 60.0;
+        lamps[idx].reach_y = 60.0;
+    }
+    DTR_BENCH("relight 320x180, 8 lamps in 3 rings", 2000, 50, {
+        (void)dtr_gfx_relight(gfx, lamps, 8, rings, 3, 2);
     });
     dtr_gfx_shades_reset(gfx);
 
