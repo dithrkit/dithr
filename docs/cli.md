@@ -351,6 +351,8 @@ plays only that cart, and starts it as soon as it is loaded. Browsers keep the s
 off until the player taps or presses a key; until then the page shows a crossed-out
 speaker in the game's corner. Serve the folder
 over HTTP: browsers don't fetch files from a page opened from disk.
+The page asks for its scripts and the player as `dithr.js?v=…`, with their version, so that a browser
+that keeps files for a while doesn't put those of two exports together. Upload the whole folder each time.
 
 Every export's `cart.json` leaves out the `editor` section and says the current
 [format](cart-format.md#cart-format), `"cartFormat": 4`.

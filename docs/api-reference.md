@@ -274,7 +274,7 @@ gfx.font("xs");
   `printWrapped`, `textWidth`, `textHeight`, `textWrapHeight` and the text of
   `ui`.
 - It can have letters past ASCII, such as `é`, `Ж` or `か`: up to 4096 of them. The FONT
-  tab keeps them, but does not show them yet, so they are written in the font's file.
+  tab [adds and draws them](editor.md#fonts).
 - A font has the styles that its file has. `"bold italic"` needs both.
 - A box with an X in it is a letter that the font does not have. A small letter
   that is missing uses its capital, if there is one.
@@ -689,6 +689,9 @@ While the mouse is locked:
 - The pointer is hidden, and `mouse.x()` and `mouse.y()` stay where they were.
 - `mouse.dx()` and `mouse.dy()` never stop at an edge. They count the mouse's own movement, with
   fractions, however large the window is.
+
+Read them in `_update`, which has the movement of each frame once. `_fixedUpdate` can run twice in a
+frame, or not at all, so a turn made there jumps or misses some.
 
 **The lock ends** when the game calls `setLocked(false)`, stops or fails, when its window loses the
 focus, and when the player presses Esc. The game sees that Esc, so it can open its menu. `locked()`
@@ -1292,7 +1295,7 @@ one cart at a time:
 when it has loaded, so call it before that: from a script right after
 `{{{ DITHR_SCRIPTS }}}` in a shell of your own. It emits
 `dithr:progress` (`{ loaded, total }`) while the cart downloads and
-`dithr:error` (`{ message }`) if it can't be loaded, and the player emits
+`dithr:error` (`{ message }`) if it can't be loaded or the player can't start, and the player emits
 `dithr:ready` when the cart has started.
 
 Elements with `data-dithr-install` are shown where the game can be

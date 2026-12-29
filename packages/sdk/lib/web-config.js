@@ -1,5 +1,7 @@
 "use strict";
 
+const crypto = require("node:crypto");
+
 const TOOLBAR_VALUES = ["auto", true, false];
 
 /**
@@ -41,6 +43,18 @@ function bootConfig(cart) {
     return {};
 }
 
+/**
+ * What stands for a version of the player in the addresses of its files, `?v=<this>`. A browser
+ * that keeps files for a while then never puts files of two versions together.
+ *
+ * @param {Buffer[]} files  All the files that carry it
+ */
+function playerVersion(files) {
+    const hash = crypto.createHash("sha256");
+    for (const file of files) hash.update(file);
+    return hash.digest("hex").slice(0, 10);
+}
+
 /** Inline script that hands the resolved config to the DithrWeb helper. */
 function webConfigScript(config) {
     const json = JSON.stringify(config).replace(/</g, "\\u003c");
@@ -49,6 +63,7 @@ function webConfigScript(config) {
 
 module.exports = {
     bootConfig,
+    playerVersion,
     resolveWebConfig,
     webConfigScript,
 };

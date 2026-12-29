@@ -48,6 +48,20 @@ async function pageFromSet(page, clientId) {
     return null;
 }
 
+/** The player's files, whose addresses may have their version after a "?" */
+const PLAYER = /\/dithr(-web)?\.(js|wasm)(\?|$)/;
+
+/** A file of a page's set */
+async function fromSet(cache, request) {
+    // By the address alone: a server may name headers that make a page's request for a file
+    // differ from the one it was kept by
+    const kept = await cache.match(request, { ignoreVary: true });
+    if (kept || !PLAYER.test(request.url)) return kept;
+    // A page that came from the browser's own copies had its files kept by their old
+    // addresses, with a newer page: a set has one version of the player, whatever its address
+    return cache.match(request, { ignoreVary: true, ignoreSearch: true });
+}
+
 self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("fetch", (event) => {
@@ -68,12 +82,31 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
         caches
             .open(name)
-            // By the address alone: a server may name headers that make a page's request
-            // for a file differ from the one it was kept by
-            .then((cache) => cache.match(request, { ignoreVary: true }))
+            .then((cache) => fromSet(cache, request))
             .then((kept) => kept || fetch(request)),
     );
 });
+
+/**
+ * A file as the server has it now: the browser's own copies may be of two versions, if a new
+ * one came while the page was open. Those copies are left as they are ("no-store"). A new
+ * player put there would go with the old script of a page that this tab still has.
+ */
+async function newest(address) {
+    // The server need not send again what the browser has, so it is told which that is
+    const own = await fetch(address, { cache: "only-if-cached", mode: "same-origin" }).catch(
+        () => null,
+    );
+    const headers = {};
+    if (own && own.status === 200) {
+        const tag = own.headers.get("ETag");
+        const date = own.headers.get("Last-Modified");
+        if (tag) headers["If-None-Match"] = tag;
+        else if (date) headers["If-Modified-Since"] = date;
+    }
+    const response = await fetch(address, { cache: "no-store", headers });
+    return response.status === 304 ? own : response;
+}
 
 /** Keep a page and the files it is made of, in place of what was kept of it before. */
 async function keep(address, files) {
@@ -86,12 +119,10 @@ async function keep(address, files) {
         wanted.set(page, address);
         await Promise.all(
             [...wanted].map(async ([key, from]) => {
-                // The server is asked about each: the browser's own copies may be of two
-                // versions, if a new one came while the page was open
-                const response = await fetch(from, { cache: "no-cache" });
+                const response = await newest(from);
                 if (response.status !== 200) {
                     // What the page is missing too is no loss, but the game needs its own
-                    const needed = key === page || /\/dithr\.(js|wasm)$|\.dithr$/.test(key);
+                    const needed = key === page || /\/dithr\.(js|wasm)(\?|$)|\.dithr$/.test(key);
                     if (!needed && response.status >= 400 && response.status < 500) return;
                     throw new Error(`${from} answered ${response.status}`);
                 }

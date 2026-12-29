@@ -23,7 +23,7 @@ const path = require("node:path");
 const { readCartFile } = require("../packages/sdk/lib/cart-reader.js");
 const { decodePng, encodePng } = require("../packages/sdk/lib/png.js");
 const { iconPng, iconSvg, logoSvg } = require("../packages/sdk/lib/logo.js");
-const { bootConfig, webConfigScript } = require("../packages/sdk/lib/web-config.js");
+const { bootConfig, playerVersion, webConfigScript } = require("../packages/sdk/lib/web-config.js");
 const {
     appFiles,
     appTags,
@@ -131,8 +131,9 @@ function enlargeCover(png) {
  * @param {ReturnType<typeof readCarts>[number]} item
  * @param {string | null} siteUrl
  * @param {string} back  Where its button back leads, from the page's own address
+ * @param {string} version  The player's
  */
-function writeCartPage(siteDir, { cart, json }, siteUrl, back) {
+function writeCartPage(siteDir, { cart, json }, siteUrl, back, version) {
     const dir = path.join(siteDir, decodeURIComponent(cart.page));
     fs.mkdirSync(dir, { recursive: true });
 
@@ -160,9 +161,10 @@ function writeCartPage(siteDir, { cart, json }, siteUrl, back) {
             back,
             // One for the site, as the games share the player's files
             offline: `../${WEB_WORKER_NAME}`,
+            version,
         }),
-        '<script src="../dithr-web.js"></script>',
-        '<script async src="../dithr.js"></script>',
+        `<script src="../dithr-web.js?v=${version}"></script>`,
+        `<script async src="../dithr.js?v=${version}"></script>`,
     ].join("\n");
     const html = withHeadTags(renderShell(SHELL, title, scripts), [
         ...appTags({ title }),
@@ -197,13 +199,16 @@ function generateSite(
     const base = siteUrl === null ? null : siteUrl.replace(/\/*$/, "/");
     const items = readCarts(siteDir);
     if (items.length === 0) throw new Error(`${siteDir}/carts has no cart files.`);
-    for (const item of items) writeCartPage(siteDir, item, base, back);
+    const player = [path.join(siteDir, "dithr.js"), path.join(siteDir, "dithr.wasm")];
+    const helper = path.join(TEMPLATES, "dithr-web.js");
+    const version = playerVersion([...player, helper].map((file) => fs.readFileSync(file)));
+    for (const item of items) writeCartPage(siteDir, item, base, back, version);
     const carts = items.map(({ cart }) => cart);
 
     // The list plays nothing itself, so it has no player
     const scripts = [
-        webConfigScript({ toolbar: "auto", carts }),
-        '<script src="dithr-web.js"></script>',
+        webConfigScript({ toolbar: "auto", carts, version }),
+        `<script src="dithr-web.js?v=${version}"></script>`,
     ].join("\n");
     // No manifest: the list as an app would hold every game's page, and a browser that has
     // it installed would then not offer to install the games
@@ -213,7 +218,7 @@ function generateSite(
         '<link rel="apple-touch-icon" href="icon-180.png" />',
         ...previewTags({ title, description, url: base ?? undefined }),
         // Every cart's page needs it, so it can come while a visitor chooses
-        '<link rel="prefetch" href="dithr.wasm" />',
+        `<link rel="prefetch" href="dithr.wasm?v=${version}" />`,
     ]);
     fs.writeFileSync(path.join(siteDir, "index.html"), withLogo(html, heading));
     fs.writeFileSync(path.join(siteDir, "logo.svg"), logoSvg({ dark: true }));

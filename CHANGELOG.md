@@ -136,6 +136,12 @@ open one. Update everyone who works on the project with
 
 ### Fixed
 
+- A new version of a web game no longer hangs on "loading…" for somebody who still has the page of the
+  old one open. The browser could put the old player's script together with the new player. The page now asks
+  for both with their version in the address, `dithr.js?v=…`. This also works for the first upload over a
+  game exported with 0.17.
+- When the web player can't start, because one of its files is missing or it can't run the cart, the page
+  says so instead of loading forever, and emits `dithr:error`.
 - A game that hides the pointer with `mouse.hide()` no longer hides it over the editor around the game.
 - Cinderdeep's vaults have their keys. None was ever placed, so no vault could be opened.
 - The boxes at the end of a game of Cinderdeep are as wide as their text.

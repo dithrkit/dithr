@@ -67,8 +67,8 @@ test("the list has every cart file by the title in its cart.json", (t) => {
     assert.equal(html.match(/<\/script>/g).length, html.match(/<script/g).length);
     assert.match(html, /<title>Examples<\/title>/);
     // It plays nothing itself: the carts' pages do
-    assert.ok(html.includes('src="dithr-web.js"'));
-    assert.ok(!html.includes('src="dithr.js"'));
+    assert.match(html, /src="dithr-web\.js\?v=[0-9a-f]{10}"/);
+    assert.doesNotMatch(html, /src="dithr\.js/);
     assert.ok(fs.existsSync(path.join(dir, "dithr-web.js")));
     assert.ok(fs.existsSync(path.join(dir, "dithr-sw.js")));
     // The site holds the player, so the notices of what is in it
@@ -105,7 +105,9 @@ test("each cart has a page that plays only it, and leads back to the list", (t) 
 
     const page = path.join(dir, "my-game");
     // The cart file is the list's own, by an address that comes to the same: saves go by it
-    assert.deepEqual(pageConfig(page), {
+    const { version, ...config } = pageConfig(page);
+    assert.match(version, /^[0-9a-f]{10}$/);
+    assert.deepEqual(config, {
         toolbar: "auto",
         carts: [{ url: "../carts/my-game.dithr", title: 'My "Game"' }],
         back: "../",
@@ -113,9 +115,10 @@ test("each cart has a page that plays only it, and leads back to the list", (t) 
     });
     const html = fs.readFileSync(path.join(page, "index.html"), "utf-8");
     assert.match(html, /<title>My &quot;Game&quot;<\/title>/);
-    assert.ok(html.indexOf('src="../dithr-web.js"') < html.indexOf('src="../dithr.js"'));
+    const at = (file) => html.indexOf(`src="../${file}?v=${version}"`);
+    assert.ok(at("dithr-web.js") > 0 && at("dithr-web.js") < at("dithr.js"));
     // Every file of the site that the page names is where it says
-    for (const [, name] of html.matchAll(/(?:href|src)="(\.\.\/[^"]+)"/g)) {
+    for (const [, name] of html.matchAll(/(?:href|src)="(\.\.\/[^"?]+)[^"]*"/g)) {
         assert.ok(fs.existsSync(path.join(page, name)), name);
     }
     assert.match(html, /<meta name="description" content="Run &amp; &lt;jump&gt;" \/>/);

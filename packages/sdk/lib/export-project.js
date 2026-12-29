@@ -27,7 +27,7 @@ const {
     webHelperPath,
     webWorkerPath,
 } = require("./web-shell.js");
-const { bootConfig, resolveWebConfig, webConfigScript } = require("./web-config.js");
+const { bootConfig, playerVersion, resolveWebConfig, webConfigScript } = require("./web-config.js");
 
 /**
  * Why an export stopped: `message` says what, `hint` (when set) what to do.
@@ -292,14 +292,22 @@ function exportWeb({ root, cart, code, log, warn }, out, shownOut, shellOverride
     }
     const cartName = cartFileName(cart.title);
     const title = typeof cart.title === "string" ? cart.title : "";
+    let version;
+    try {
+        const player = [wasmPkg.jsPath, wasmPkg.wasmPath, webHelperPath];
+        version = playerVersion(player.map((file) => fs.readFileSync(file)));
+    } catch (error) {
+        throw asExportError(error);
+    }
     const scripts = [
         webConfigScript({
             ...webConfig,
             carts: [{ url: cartName, title, ...bootConfig(cart) }],
             offline: WEB_WORKER_NAME,
+            version,
         }),
-        '<script src="dithr-web.js"></script>',
-        '<script async src="dithr.js"></script>',
+        `<script src="dithr-web.js?v=${version}"></script>`,
+        `<script async src="dithr.js?v=${version}"></script>`,
     ].join("\n");
     let html;
     let app;

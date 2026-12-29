@@ -510,6 +510,23 @@ static void prv_tell_page_size(app_state_t *app)
         con->fb_height);
 #pragma clang diagnostic pop
 }
+
+/** Tell the page that the cart is one this player can't run. The log has the reason */
+static void prv_tell_page_refused(void)
+{
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wvariadic-macro-arguments-omitted"
+#pragma clang diagnostic ignored "-Wdollar-in-identifier-extension"
+    EM_ASM({
+        var message = "This game can't be played here: the browser's console says why";
+        if (Module["setStatus"]) {
+            Module["setStatus"](message);
+        }
+        var detail = ({message : message});
+        window.dispatchEvent(new CustomEvent("dithr:error", ({detail : detail})));
+    });
+#pragma clang diagnostic pop
+}
 // LCOV_EXCL_STOP
 #endif
 
@@ -538,6 +555,7 @@ SDL_AppResult SDL_AppIterate(void *appstate)
         app->host = dtr_host_create(app->cart_path, &app->console_options);
         if (app->host == NULL) {
             SDL_Log("Failed to create console");
+            prv_tell_page_refused();
             return SDL_APP_FAILURE;
         }
         prv_tell_page_size(app);
