@@ -171,6 +171,9 @@ open one. Update everyone who works on the project with
   speed instead of size. A first-person test scene that is mostly script takes 8.1 ms a frame instead of 9.2 in
   Chromium, and 4.3 instead of 5.2 in Firefox, on an M3 Pro. The player is 76 KB larger to download, 654 KB
   gzipped.
+- Lamplighter and Cinderdeep light their maps with `gfx.relight`, where they drew them again for every two rows
+  of light. With several lamps lit a frame of Lamplighter is drawn in 0.17 ms where it took 1.5 ms,
+  and one of Cinderdeep in 0.30 ms where it took 0.51 ms. The edges of the lights are a little rounder.
 
 ## 0.17.0
 

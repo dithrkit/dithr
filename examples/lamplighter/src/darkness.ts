@@ -1,7 +1,9 @@
 // Light and dark. The palette is four banks of 64 colours: the cavern as it looks close to a
 // light, further away, at the edge of what one can see, and in the dark, where all is black but
-// the few things that glow. To light the cavern, the map is drawn once for each bank, each time
-// only where the light is that strong: a bank's colours are the first bank's with 64 more added.
+// the few things that glow. A bank's colours are the first bank's with 64 more added. So the
+// cavern is drawn in the first bank's, and gfx.relight moves each pixel on to the bank of the light
+// there. What has its edges in the dark but flies over things that don't, as the Moth Queen does, is
+// drawn once for each bank instead, each time only where the light is that strong.
 
 export interface Light {
     x: number;
@@ -15,11 +17,31 @@ export const LEVEL_DARK = 3;
 const BANK = 64;
 // How far out, as a share of a light's radius, the bright, the middle and the dim light reach
 const REACH = [0.56, 0.77, 0.95];
+// The same, from the dim light in, for gfx.relight
+const RINGS = [...REACH].reverse();
 // Three colours of the water take turns to shine
 const COL_GLITTER = 21;
 const COL_WATER_SHINE = 19;
 // The light's edge steps by this many pixels, as large ones look better than a smooth circle
 const STEP = 2;
+
+/** Say what each colour becomes in the light and the dark. Call it once, when the game starts. */
+export function initShades(): void {
+    const table = new Uint8Array((LEVEL_DARK + 1) * 256);
+    for (let level = 0; level <= LEVEL_DARK; level++) {
+        // The table begins with the dark, and the palette with the light
+        const row = (LEVEL_DARK - level) * 256;
+        for (let col = 0; col < 256; col++) {
+            table[row + col] = col > 0 && col < BANK ? col + level * BANK : col;
+        }
+    }
+    gfx.shades(table, LEVEL_DARK + 1, 1, false);
+}
+
+/** Light all that is drawn so far, which is to be in the colours of `LEVEL_BRIGHT`. */
+export function lightCavern(lights: Light[]): void {
+    gfx.relight(lights, RINGS, STEP);
+}
 
 /** Draw from now on with the colours of a level of light. */
 export function setLevel(level: number): void {
@@ -115,7 +137,8 @@ function findSpans(lights: Light[], reach: number, y: number): void {
         const r = light.r * reach;
         const across = r * r - dy * dy;
         if (across <= 0) continue;
-        const half = math.flr(Math.sqrt(across) / STEP) * STEP;
+        // To the nearest step, as gfx.relight does it
+        const half = math.flr(Math.sqrt(across) / STEP + 0.5) * STEP;
         found.push({ left: math.flr(light.x) - half, right: math.flr(light.x) + half });
     }
     if (found.length > 1) found.sort((a, b) => a.left - b.left);

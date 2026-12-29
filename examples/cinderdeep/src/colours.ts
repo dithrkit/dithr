@@ -94,7 +94,7 @@ const LOOKS: (number[] | null)[] = [
 ];
 
 /** The palette is four banks of 64: close to a light, further off, at its edge, and in the dark. */
-const BANK = 64;
+export const BANK = 64;
 export const LEVELS = 4;
 /** The creatures use any colour of a bank. */
 export const FIGURE_COLOURS = BANK;

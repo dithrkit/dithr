@@ -1,7 +1,7 @@
 // What the ground looks like. The rules know a cell by its tile (level.ts); this picks the sprite
 // that fits its neighbours: a wall's face, its dark top and the rim of it, the shadow a wall
 // throws, a shore. The sprites go into layers of the engine's map, one pair for what the player
-// sees and one for what they remember, so that light.ts can draw them again for each light.
+// sees, in the light, and one for what they remember, in the dark.
 //
 // Only what the player has seen counts: a wall next to the unknown looks like solid rock, and
 // gives nothing away.

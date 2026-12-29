@@ -27,7 +27,18 @@
 
 import { Cavern, Cell, dig, Plan, solidRock } from './cavern';
 import { Tint, tintGround } from './colours';
-import { drawLit, LEVEL_DARK, levelAt, Light, setGlitter, setLevel, View } from './darkness';
+import {
+    drawLit,
+    initShades,
+    LEVEL_BRIGHT,
+    LEVEL_DARK,
+    levelAt,
+    Light,
+    lightCavern,
+    setGlitter,
+    setLevel,
+    View,
+} from './darkness';
 import { startLang, stepLang, text } from './lang';
 import {
     createQueen,
@@ -323,6 +334,7 @@ let touchInput = false;
 // =====================================================================
 
 export function _init(): void {
+    initShades();
     // Keep the lair as it is drawn, to put back whenever one comes there
     map.load(LAIR);
     lairThings = [];
@@ -1043,7 +1055,9 @@ function drawWorld(): void {
 
     setGlitter(math.flr(runTime * 3));
     const view: View = { x: ox, y: oy, w: screen.w, h: screen.h };
-    drawLit(lights, view, view, (y, h) => drawMapRows(view, y, h));
+    setLevel(LEVEL_BRIGHT);
+    drawMap(view);
+    lightCavern(lights);
     for (const jar of jars) drawJar(jar, lights);
     if (queen) drawQueenShadow(queen);
     // From the back to the front: he passes behind a lamp or before it
@@ -1059,12 +1073,12 @@ function drawWorld(): void {
     gfx.camera(0, 0);
 }
 
-/** Draw what the view shows of the map's rows that are at least partly between y and y + h. */
-function drawMapRows(view: View, y: number, h: number): void {
+/** Draw what the view shows of the map. */
+function drawMap(view: View): void {
     const col = math.flr(view.x / TILE);
-    const row = math.flr(y / TILE);
+    const row = math.flr(view.y / TILE);
     const cols = math.flr((view.x + view.w - 1) / TILE) - col + 1;
-    const rows = math.flr((y + h - 1) / TILE) - row + 1;
+    const rows = math.flr((view.y + view.h - 1) / TILE) - row + 1;
     if (col < 0 || row < 0 || col + cols > mapW || row + rows > mapH) {
         map.load(ROCK);
         map.draw(col & 3, 0, col * TILE, row * TILE, cols, rows, L_GROUND);

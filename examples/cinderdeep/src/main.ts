@@ -71,6 +71,7 @@ import { initLetters, largeHeading, largeHeadingWidth, LINE, print, wrap } from 
 import { foe, Monster } from './monsters';
 import { initSound, musicIsOn, setScene, toggleMusic, Tune } from './sound';
 import { drawPack, openPack, Pack, PackAction, updatePack } from './pack';
+import { initShades } from './light';
 import { F_SOLID, F_STAIRS, ground, idx, inside, Point, readTileFlags, TILE } from './level';
 import { distanceMap, downhill, frontier, route, UNREACHED } from './path';
 import { drawTitlePicture, titleHeight } from './title';
@@ -184,6 +185,7 @@ export function _init(): void {
     startLang();
     initLetters();
     readTileFlags();
+    initShades();
     initFx();
     initFigures();
     initSound();
