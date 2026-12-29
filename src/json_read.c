@@ -5,6 +5,8 @@
 
 #include "json_read.h"
 
+#include "runtime.h"
+
 #include <float.h>
 #include <math.h>
 #include <stdint.h>
@@ -23,14 +25,14 @@ bool dtr_json_parse(JSContext *ctx, const char *json, size_t len, const char *wh
         return false;
     }
 
-    // JS_ParseJSON reads up to a NUL terminator, so parse a terminated copy
+    // QuickJS reads up to a NUL terminator, so parse a terminated copy
     text = DTR_MALLOC(len + 1);
     if (text == NULL) {
         return false;
     }
     SDL_memcpy(text, json, len);
     text[len] = '\0';
-    root      = JS_ParseJSON(ctx, text, len, what);
+    root      = dtr_runtime_read_json(ctx, text, len, what);
     DTR_FREE(text);
     if (JS_IsException(root)) {
         JSValue     err;

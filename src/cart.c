@@ -305,7 +305,7 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
 
     dtr_cart_defaults(cart);
 
-    root = JS_ParseJSON(ctx, json, len, "<cart>");
+    root = dtr_runtime_read_json(ctx, json, len, "<cart>");
     if (JS_IsException(root)) {
         JS_FreeValue(ctx, JS_GetException(ctx));
         SDL_Log("Failed to parse cart.json");
@@ -1312,7 +1312,8 @@ bool dtr_cart_persist_parse(dtr_cart_t *cart, const char *json, size_t len)
         return false;
     }
     JS_SetMemoryLimit(jrt, DTR_CART_SAVE_MEM_BYTES);
-    JS_SetMaxStackSize(jrt, (size_t)256 * 1024);
+    // Far more than a save needs, and little enough for a browser (see dtr_runtime_read_json)
+    JS_SetMaxStackSize(jrt, (size_t)64 * 1024);
     ctx = JS_NewContext(jrt);
     if (ctx == NULL) {
         JS_FreeRuntime(jrt);

@@ -97,6 +97,12 @@ if (NOT EMSCRIPTEN)
     dtr_add_test(test_runtime test_runtime.c)
 endif()
 
+# --- The web player's stack limits, with the stack the player has ---
+if (EMSCRIPTEN)
+    dtr_add_test(test_web_stack test_web_stack.c)
+    target_link_options(test_web_stack PRIVATE -sSTACK_SIZE=1048576)
+endif()
+
 # --- Module normalize tests ---
 dtr_add_test(test_module_normalize test_module_normalize.c)
 

@@ -294,7 +294,7 @@ All console defaults can be overridden at configure time:
 | `DTR_MAX_MAP_OBJECTS`         | 2048                                          | Max objects per object layer                                     |
 | `DTR_TARGET_FPS`              | 60                                            | Target framerate                                                 |
 | `DTR_JS_HEAP_MB`              | 64                                            | QuickJS heap limit (MB)                                          |
-| `DTR_JS_STACK_KB`             | 512                                           | QuickJS stack limit (KB)                                         |
+| `DTR_JS_STACK_KB`             | 512, and 256 for WASM                         | QuickJS stack limit (KB)                                         |
 | `DTR_VERSION_STR`             | `""` (project version)                        | Engine version override (see Versions below)                     |
 | `DTR_DEV_BUILD`               | OFF                                           | Enable developer features                                        |
 | `DTR_BUILD_DEV_RUNTIME`       | ON                                            | Also build `dithr-dev` when `DTR_DEV_BUILD` is OFF               |

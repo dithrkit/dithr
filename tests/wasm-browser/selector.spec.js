@@ -636,6 +636,77 @@ test("a text the browser does not take in a frame goes out when the press ends",
     expect(count("taken")).toBe(1);
 });
 
+// A script's calls also use the browser's own stack. If that ends before the limit on the script's,
+// the player is gone; the first calls, not yet optimized, use the most of it.
+const ENDLESS = {
+    "a function": "return f() + 1;",
+    "a generator": "return [...(function* () { yield f(); })()];",
+    "a callback of an array": "return [1].map(() => f());",
+    "a callback of a pattern": "return 'a'.replace(/a/g, () => f());",
+    "a callback of JSON.parse": "return JSON.parse('[1]', () => f());",
+    "a toJSON": "return JSON.stringify({ toJSON: () => f() });",
+    "a valueOf": "return +{ valueOf: () => f() };",
+    "an argument of the API": "gfx.cls({ valueOf: () => f() });",
+    "Reflect.apply": "return Reflect.apply(f, null, []);",
+    "an async function": "(async () => { f(); })();",
+};
+// Data that is nested without end, also from inside calls that go deep themselves
+const NESTED = "let l = null; for (let i = 0; i < 1e5; i++) l = { next: l };";
+ENDLESS["JSON.parse"] = "JSON.parse('['.repeat(1e5));";
+ENDLESS["JSON.stringify"] = `${NESTED} JSON.stringify(l);`;
+ENDLESS["a list that contains itself"] = "const a = []; a.push(a); a.flat(Infinity);";
+ENDLESS["JSON.parse under a generator"] = `const text = "[".repeat(1e5);
+    function g(n) { return n ? [...(function* () { yield g(n - 1); })()] : JSON.parse(text); }
+    let most = "none";
+    for (let n = 0; n < 400; n += 20) {
+        try { g(n); } catch (error) { most = error; }
+    }
+    throw most;`;
+// A call of the API drops an error from its argument, and an async function keeps its own
+const QUIET = ["an argument of the API", "an async function"];
+for (const [kind, body] of Object.entries(ENDLESS)) {
+    test(`endless recursion through ${kind} does not stop the player`, async ({ page }) => {
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        const logs = watchLogs(page);
+        const code = `function f() { ${body} }
+            let frame = 0;
+            export function _draw() {
+                frame++;
+                if (frame === 1) {
+                    try { f(); } catch (error) { sys.log("caught " + error.name); }
+                }
+                if (frame === 5) sys.log("still running");
+            }`;
+        const cart = cartFile({ title: "Languages", code: "main.js", cartFormat: 1 }, code);
+        await page.route("**/carts/languages.dithr*", (route) => route.fulfill({ body: cart }));
+        await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+        await choose(page, "Languages");
+        await expect
+            .poll(() => errors.length > 0 || logs.some((line) => line.includes("still running")))
+            .toBe(true);
+        expect(errors).toEqual([]);
+        const caught = logs.some((line) => line.includes("caught RangeError"));
+        expect(caught).toBe(!QUIET.includes(kind));
+    });
+}
+
+test("a cart.json nested without end does not stop the player", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const logs = watchLogs(page);
+    const cart = writeZip([
+        { name: "cart.json", data: Buffer.from(`{"title": "Deep", "x": ${"[".repeat(1e5)}`) },
+        { name: "main.js", data: Buffer.from("export function _draw() {}") },
+    ]);
+    await page.route("**/carts/languages.dithr*", (route) => route.fulfill({ body: cart }));
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await page.locator(".dithr-cart", { hasText: "Languages" }).click();
+    const refused = () => logs.some((line) => line.includes("Failed to parse cart.json"));
+    await expect.poll(() => errors.length > 0 || refused()).toBe(true);
+    expect(errors).toEqual([]);
+});
+
 test("sys.locales gives the browser's languages", async ({ page }) => {
     await page.addInitScript(() => {
         const languages = ["fr-CA", "ja", "zh-Hans-CN"];

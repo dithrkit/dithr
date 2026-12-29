@@ -270,7 +270,7 @@
         },
         "stackLimitKB": {
           "type": "integer",
-          "description": "JS stack limit in KB. Default 512",
+          "description": "JS stack limit in KB. Default 512, and 256 in a browser",
           "minimum": 1
         }
       }
