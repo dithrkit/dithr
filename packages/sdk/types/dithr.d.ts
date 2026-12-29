@@ -792,9 +792,15 @@ interface DithrMouse {
     x(): number;
     /** Where the pointer is, from the top of the screen. */
     y(): number;
-    /** How far the pointer moved to the right since the last frame. */
+    /**
+     * How far the pointer moved to the right since the last frame, in whole pixels. While the
+     * mouse is locked, how far the mouse itself moved, with fractions.
+     */
     dx(): number;
-    /** How far the pointer moved down since the last frame. */
+    /**
+     * How far the pointer moved down since the last frame, in whole pixels. While the mouse is
+     * locked, how far the mouse itself moved, with fractions.
+     */
     dy(): number;
     /** How far the wheel turned in this frame: above 0 away from you, below 0 toward you. */
     wheel(): number;
@@ -808,6 +814,14 @@ interface DithrMouse {
     show(): void;
     /** Hide the system's pointer over the game, to draw one of your own. */
     hide(): void;
+    /** Whether the game has the mouse locked: `mouse.setLocked` asks for it. */
+    locked(): boolean;
+    /**
+     * Ask for the mouse to be locked to the game, to look round with it, or let go of it. While it is
+     * locked the pointer is hidden and stays where it is, and `mouse.dx` and `mouse.dy` never stop at an
+     * edge. Esc ends the lock, and so does another window: ask again, best on a click.
+     */
+    setLocked(on: boolean): void;
 
     /** The left button. */
     readonly LEFT: number;

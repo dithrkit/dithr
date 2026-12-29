@@ -17,6 +17,10 @@ dtr_mouse_state_t *dtr_mouse_create(void)
     mouse->visible = true;
     mouse->scale_x = 1.0f;
     mouse->scale_y = 1.0f;
+#ifdef __EMSCRIPTEN__
+    // A browser gives the lock only after a press
+    mouse->lock_waits = true;
+#endif
 
     return mouse;
 }
@@ -83,4 +87,14 @@ void dtr_mouse_show(dtr_mouse_state_t *mouse)
 void dtr_mouse_hide(dtr_mouse_state_t *mouse)
 {
     mouse->visible = false;
+}
+
+void dtr_mouse_set_locked(dtr_mouse_state_t *mouse, bool wanted)
+{
+    mouse->lock_wanted = wanted;
+}
+
+bool dtr_mouse_locked(const dtr_mouse_state_t *mouse)
+{
+    return mouse->locked && mouse->lock_wanted;
 }

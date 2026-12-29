@@ -99,6 +99,14 @@ a console with its own texture.
   focus when its window does; the main window taking focus gives it back.
   Gamepad input goes to the newest program, which is the game while it runs,
   and each new program is handed the pads already connected.
+- **Mouse lock:** a program asks for it (`lock_wanted` in `mouse.h`), and the host
+  gives it at the start or end of a frame (`prv_sync_lock`) while that program has the
+  keyboard, in a window that has it as well. SDL's relative mode does the rest. A locked
+  mouse's events go to that program wherever the pointer would be, and its movement is
+  not scaled to the window. When Esc, another window, the pause of the game or an error ends the lock,
+  the program gets it back only after the next press (`lock_waits`). In a browser
+  the host asks each frame whether the page still has the lock (`prv_sync_web_lock`): SDL
+  doesn't tell when the browser ends it, and would take it again at the next click.
 - **Pacing:** each program steps when its frame is due, by its own
   `timing.fps` (`sys.setTargetFps`), so a 30 FPS game steps every other frame of
   a 60 FPS editor. On the desktop one window waits for the display

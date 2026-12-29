@@ -1,7 +1,7 @@
 # Games in perspective: design and order of work
 
-Status: **agreed** on 2026-12-28. Built: steps 1 and 2 of [section 6](#6-order-of-work),
-`gfx.tline` and its light. Undercroft is measured again in [section 1](#1-why).
+Status: **agreed** on 2026-12-28. Built: steps 1 to 3 of [section 6](#6-order-of-work),
+`gfx.tline`, its light and the mouse lock. Undercroft is measured again in [section 1](#1-why).
 
 Two additions to the JS API, so that a cart can draw a scene in perspective fast enough
 for the web, and look round in it with the mouse:
@@ -46,7 +46,8 @@ cart's own work on its light.
 
 What it doesn't show:
 
-- **Phones.** None was tried.
+- **Other phones.** On an iPhone 17 Pro it mostly runs at 60 frames a second, and falls into the 50s
+  with several lights moving at once. No other phone was tried.
 - **Larger screens.** At 640×360 the drawing takes 2.0 ms native and 2.3 ms in wasm. The rest
   of the frame was not measured at that size.
 
@@ -172,7 +173,9 @@ moment later, or never. The names follow `sys.setFullscreen` and `sys.fullscreen
 
 **The lock ends** when the game says so, stops or fails, when its window loses focus, and when
 the player presses Esc. Then `locked()` is `false` until the game asks again. Best is to ask on
-a click: "click to look". Esc always works, so no game can trap the pointer.
+a click: "click to look". Esc always works, so no game can trap the pointer: after Esc or a lost
+focus, a game that asks gets the lock only once the player has pressed something again. In the
+editor, pausing the game ends the lock too.
 
 | Where                    | What is different                                                                            |
 | ------------------------ | -------------------------------------------------------------------------------------------- |

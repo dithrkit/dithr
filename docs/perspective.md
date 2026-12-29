@@ -6,6 +6,7 @@ and what to know about light, sprites and speed.
 
 - [A lit room](#a-lit-room)
 - [How the picture is made](#how-the-picture-is-made)
+- [Looking round with the mouse](#looking-round-with-the-mouse)
 - [Light](#light)
 - [Sprites](#sprites)
 - [Water](#water)
@@ -215,6 +216,26 @@ const lightAt = (x: number, y: number) =>
   flickers. Put halves and quarters of it on the sheet too, and pick one by the
   distance. For a half, halve `u, v, du, dv`, and double the `step` of `gfx.lightFrom`, as its light
   is counted in pixels of the texture.
+
+## Looking round with the mouse
+
+`mouse.setLocked` hides the pointer and gives the game all of the mouse's movement. Ask for it on a
+click, and turn while the game has it. In `_update` of the room:
+
+```ts
+if (mouse.btnp()) mouse.setLocked(true);
+if (mouse.locked()) player.angle += mouse.dx() * 0.002;
+```
+
+Don't multiply by `dt`: `mouse.dx` is how far the mouse went in this frame, not a speed. Let the player choose
+the 0.002, as mice differ.
+
+Esc ends the lock, and the player may also go to another window. So show "click to look", or your pause
+menu, while `mouse.locked()` is `false`. On a phone it always is: keep a way to turn by touch
+or keys. [The API reference](api-reference.md#locking-the-mouse) has the rest.
+
+To look up and down, move the horizon: draw the picture around another row than 90. The walls stay
+upright, which looks right for small angles.
 
 ## Light
 

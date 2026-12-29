@@ -1500,7 +1500,8 @@
     document.addEventListener(
         "pointermove",
         function (event) {
-            if (event.pointerType === "mouse") revealExit();
+            // While a game has the mouse locked there is no pointer to press the button with
+            if (event.pointerType === "mouse" && !document.pointerLockElement) revealExit();
         },
         true,
     );

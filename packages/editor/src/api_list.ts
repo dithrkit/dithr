@@ -201,6 +201,8 @@ export const API: Record<string, string[]> = {
         'btnp(button?)',
         'show()',
         'hide()',
+        'locked()',
+        'setLocked(on)',
         'LEFT',
         'MIDDLE',
         'RIGHT',
