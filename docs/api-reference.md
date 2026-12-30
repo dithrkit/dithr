@@ -2142,8 +2142,8 @@ supported. The channels are the same ones `sfx` and `mus` play on.
 | Function   | Parameters                                                                                             | Returns | Description                                                                                                                                                                                        |
 | ---------- | ------------------------------------------------------------------------------------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `play`     | `idx, channel?, sampleOffset?`                                                                         | —       | Play SFX `idx` on `channel` (0–3, default 0). If `sampleOffset` > 0 and the same SFX is already playing on that channel, the call is ignored (useful for live-editing without restarting playback) |
-| `playNote` | `pitch, waveform, volume?, effect?, speed?, channel?, envAttack?, envDecay?, envSustain?, envRelease?` | —       | Preview a single note. `volume` default 5, `speed` default 8. The envelope is as in `set`                                                                                                          |
-| `stop`     | `channel?`                                                                                             | —       | Stop playback. Omit `channel` to stop all channels and note preview                                                                                                                                |
+| `playNote` | `pitch, waveform, volume?, effect?, speed?, channel?, envAttack?, envDecay?, envSustain?, envRelease?` | —       | Play a single note on `channel` (0–3, default 0), where it cuts off the note before it. `volume` default 5, `speed` default 8. The envelope is as in `set`                                         |
+| `stop`     | `channel?`                                                                                             | —       | Stop a channel and the note `playNote` plays on it. Omit `channel` to stop all of them                                                                                                             |
 | `playing`  | `channel?`                                                                                             | `bool`  | Is the given channel playing? (default channel 0)                                                                                                                                                  |
 | `noteIdx`  | `channel?`                                                                                             | `int`   | Current note index (0–31) or −1 if not playing                                                                                                                                                     |
 
@@ -2173,7 +2173,7 @@ supported. The channels are the same ones `sfx` and `mus` play on.
 | 3     | square                                                                             |
 | 4     | pulse                                                                              |
 | 5     | organ                                                                              |
-| 6     | noise                                                                              |
+| 6     | noise: a low note rumbles, a high one hisses                                       |
 | 7     | phaser                                                                             |
 | 8–15  | the cart's own: drawn in the editor, or set with `setWave`. An empty one is silent |
 

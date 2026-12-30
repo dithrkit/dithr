@@ -252,7 +252,7 @@ void dtr_boot_draw(uint32_t *pixels, int32_t width, int32_t height, float time_s
 static void prv_add_voice(float *mix, const uint8_t notes[PRV_CHIME_NOTES][3])
 {
     int32_t  per_note = dtr_synth_samples_per_note(PRV_CHIME_SPEED);
-    uint32_t noise    = 0x12345678;
+    uint32_t noise    = DTR_SYNTH_NOISE_SEED;
     float    volume   = 0.0f;
     float    phase    = 0.0f;
 
@@ -271,7 +271,7 @@ static void prv_add_voice(float *mix, const uint8_t notes[PRV_CHIME_NOTES][3])
             volume += (want - volume) * 0.005f;
             phase += step;
             phase -= SDL_floorf(phase);
-            value = wave == DTR_WAVE_NOISE ? dtr_synth_noise(&noise) * 0.5f :
+            value = wave == DTR_WAVE_NOISE ? dtr_synth_random(&noise) * 0.5f :
                                              dtr_synth_waveform(wave, phase);
             mix[(idx * per_note) + sid] += value * volume;
         }

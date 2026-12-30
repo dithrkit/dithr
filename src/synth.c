@@ -185,7 +185,8 @@ static float prv_polyblep(float ttt, float dtp)
     return 0.0f;
 }
 
-static float prv_waveform_ns(uint8_t wave, float phase, uint32_t *noise_state)
+/** The naive waveforms, all but noise: that has no phase, but a frequency */
+static float prv_waveform(uint8_t wave, float phase)
 {
     float val;
     float ret;
@@ -220,9 +221,6 @@ static float prv_waveform_ns(uint8_t wave, float phase, uint32_t *noise_state)
                                  1.0f - SDL_fabsf(16.0f * phase - 12.0f);
             return ret / 9.0f;
 
-        case DTR_WAVE_NOISE:
-            return dtr_synth_noise(noise_state) * 0.5f;
-
         case DTR_WAVE_PHASER:
             // Two detuned triangles, peak ±0.50
             ret = 2.0f - SDL_fabsf(8.0f * phase - 4.0f);
@@ -236,8 +234,12 @@ static float prv_waveform_ns(uint8_t wave, float phase, uint32_t *noise_state)
 
 float dtr_synth_waveform(uint8_t wave, float phase)
 {
-    static uint32_t pub_noise_state = 0x12345678;
-    return prv_waveform_ns(wave, phase, &pub_noise_state);
+    static uint32_t pub_noise_state = DTR_SYNTH_NOISE_SEED;
+
+    if (wave == DTR_WAVE_NOISE) {
+        return dtr_synth_random(&pub_noise_state) * 0.5f;
+    }
+    return prv_waveform(wave, phase);
 }
 
 /**
@@ -246,9 +248,9 @@ float dtr_synth_waveform(uint8_t wave, float phase)
  * \param wave        DTR_WAVE_* type
  * \param phase       0..1 oscillator phase
  * \param dtp         Phase increment per sample (freq / sample_rate)
- * \param noise_state Noise PRNG state (passed through for noise waveform)
+ * \param noise       Where the noise is, for the noise waveform
  */
-static float prv_waveform_bl_ns(uint8_t wave, float phase, float dtp, uint32_t *noise_state)
+static float prv_waveform_bl(uint8_t wave, float phase, float dtp, dtr_synth_noise_t *noise)
 {
     float val;
     float blp;
@@ -282,16 +284,20 @@ static float prv_waveform_bl_ns(uint8_t wave, float phase, float dtp, uint32_t *
             val -= prv_polyblep(phase, dtp) * 0.327f;
             return val;
 
+        case DTR_WAVE_NOISE:
+            return dtr_synth_noise(noise, dtp * (float)DTR_SYNTH_SAMPLE_RATE) * 0.5f;
+
         default:
-            // Triangle, tilted_saw, organ, noise, phaser — no discontinuity
-            return prv_waveform_ns(wave, phase, noise_state);
+            // Triangle, tilted_saw, organ, phaser — no discontinuity
+            return prv_waveform(wave, phase);
     }
 }
 
 float dtr_synth_waveform_bl(uint8_t wave, float phase, float dtp)
 {
-    static uint32_t pub_noise_state = 0x12345678;
-    return prv_waveform_bl_ns(wave, phase, dtp, &pub_noise_state);
+    static dtr_synth_noise_t pub_noise = {.state = DTR_SYNTH_NOISE_SEED};
+
+    return prv_waveform_bl(wave, phase, dtp, &pub_noise);
 }
 
 float dtr_synth_own_wave(const dtr_synth_waves_t *waves, uint8_t wave, float phase, float dtp)
@@ -385,14 +391,14 @@ float dtr_synth_envelope(const dtr_synth_sfx_t *sfx, int32_t pos, int32_t spn)
 int16_t *
 dtr_synth_render(const dtr_synth_sfx_t *sfx, const dtr_synth_waves_t *waves, size_t *out_len)
 {
-    int32_t  spn;        // samples per note
-    int32_t  total;      // total samples
-    int32_t  note_count; // how many notes to render
-    int16_t *buf;
-    int32_t  idx;
-    float    phase;
-    float    freq;
-    uint32_t noise_state;
+    int32_t           spn;        // samples per note
+    int32_t           total;      // total samples
+    int32_t           note_count; // how many notes to render
+    int16_t          *buf;
+    int32_t           idx;
+    float             phase;
+    float             freq;
+    dtr_synth_noise_t noise;
 
     if (sfx == NULL || out_len == NULL) {
         return NULL;
@@ -425,8 +431,8 @@ dtr_synth_render(const dtr_synth_sfx_t *sfx, const dtr_synth_waves_t *waves, siz
     idx   = 0;
     phase = 0.0f;
 
-    // Reset noise state for deterministic output
-    noise_state = 0x12345678;
+    // The same noise each time
+    dtr_synth_noise_reset(&noise);
 
     {
         uint8_t prev_key = 49; // C-4 (261.6 Hz)
@@ -570,8 +576,8 @@ dtr_synth_render(const dtr_synth_sfx_t *sfx, const dtr_synth_waves_t *waves, siz
                     sample = dtr_synth_own_wave(
                         waves, wave, cur_phase, freq / (float)DTR_SYNTH_SAMPLE_RATE);
                 } else {
-                    sample = prv_waveform_bl_ns(
-                        wave, cur_phase, freq / (float)DTR_SYNTH_SAMPLE_RATE, &noise_state);
+                    sample = prv_waveform_bl(
+                        wave, cur_phase, freq / (float)DTR_SYNTH_SAMPLE_RATE, &noise);
                 }
 
                 // Apply volume and clamp

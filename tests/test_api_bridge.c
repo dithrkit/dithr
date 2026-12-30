@@ -4825,6 +4825,65 @@ static void test_synth_effects_played(void)
     DTR_PASS();
 }
 
+/** Each channel has a note of synth.playNote, and the noise of a sound follows its pitch */
+static void test_synth_notes_on_channels(void)
+{
+    enum { NOTE = 32 * (DTR_SYNTH_SAMPLE_RATE / 128), LOUD = 8000 };
+    static int16_t s_pcm[NOTE];
+    test_ctx_t    *tc;
+    int32_t        crossings[2];
+
+    tc            = prv_setup();
+    tc->con.audio = dtr_audio_create();
+    if (tc->con.audio == NULL) {
+        printf("  SKIP (no audio device)\n");
+        prv_teardown(tc);
+        DTR_PASS();
+        return;
+    }
+    prv_register(tc, dtr_synth_api_register);
+    prv_register(tc, dtr_sfx_api_register);
+    SDL_PauseAudioDevice(tc->con.audio->synth_device); // the test reads the voices itself
+
+    // Notes on two channels are both heard
+    prv_eval_void(tc, "synth.playNote(49, 0, 7, 0, 32, 2); synth.playNote(49, 0, 7, 0, 32, 3)");
+    for (int32_t channel = 2; channel < DTR_SYNTH_CHANNELS; ++channel) {
+        dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS + channel, s_pcm, NOTE / 4);
+        DTR_ASSERT(prv_peak(s_pcm, NOTE / 4) > LOUD);
+    }
+
+    // Stopping a channel stops its note and no other. A note that fades out gets no louder, so one
+    // that began silent stays so
+    prv_eval_void(tc,
+                  "sfx.setVolume(0); synth.playNote(49, 0, 7, 0, 32, 0); "
+                  "synth.playNote(49, 0, 7, 0, 32, 1); synth.stop(0); sfx.setVolume(1)");
+    dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS, s_pcm, NOTE / 4);
+    DTR_ASSERT_EQ_INT(prv_peak(s_pcm, NOTE / 4), 0);
+    dtr_synth_voice_read(tc->con.synth, DTR_SYNTH_CHANNELS + 1, s_pcm, NOTE / 4);
+    DTR_ASSERT(prv_peak(s_pcm, NOTE / 4) > LOUD);
+
+    // Noise of an SFX: a high note goes through zero far more often than a low one
+    for (int32_t high = 0; high < 2; ++high) {
+        prv_eval_void(tc,
+                      high ? "synth.set(0, [{ pitch: 73, waveform: 6, volume: 7 }], 32)" :
+                             "synth.set(0, [{ pitch: 25, waveform: 6, volume: 7 }], 32)");
+        prv_eval_void(tc, "synth.play(0, 0)");
+        dtr_synth_voice_read(tc->con.synth, 0, s_pcm, NOTE);
+        crossings[high] = 0;
+        for (int32_t idx = 1; idx < NOTE; ++idx) {
+            crossings[high] += (s_pcm[idx] > 0) != (s_pcm[idx - 1] > 0) ? 1 : 0;
+        }
+    }
+    DTR_ASSERT(crossings[0] > 0);
+    DTR_ASSERT(crossings[1] > crossings[0] * 8);
+
+    prv_release_synth(tc);
+    dtr_audio_destroy(tc->con.audio);
+    tc->con.audio = NULL;
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("test_api_bridge");
@@ -4956,6 +5015,7 @@ int main(void)
     DTR_RUN_TEST(test_synth_music_plays_voices);
     DTR_RUN_TEST(test_synth_env_set_get);
     DTR_RUN_TEST(test_synth_env_played);
+    DTR_RUN_TEST(test_synth_notes_on_channels);
     DTR_RUN_TEST(test_synth_own_waves);
     DTR_RUN_TEST(test_synth_env_zero_default);
 
