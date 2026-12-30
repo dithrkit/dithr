@@ -40,7 +40,7 @@ typedef struct dtr_synth_voice {
     bool                     fade_out;
     bool                     ended; // past the last note, which holds its end while it fades out
     int32_t                  fade_rem;
-    uint32_t                 noise_state; // per-voice noise PRNG
+    dtr_synth_noise_t        noise; // where its noise is
     // Parameter crossfade — smooths edits during playback
     uint8_t latch_pitch; // latched pitch for current note
     uint8_t latch_wave;  // latched waveform for current note
@@ -81,8 +81,8 @@ typedef struct dtr_synth_voice {
 } dtr_synth_voice_t;
 
 /**
- * State for single-note preview (uses pre-rendered buffer — edits
- * don't happen during note preview, so the old approach is fine).
+ * State for the single note of synth.playNote on a channel (uses a pre-rendered
+ * buffer: nothing edits a note while it plays).
  */
 typedef struct dtr_synth_note_voice {
     SDL_AudioStream *stream; // bound to the synth device while it exists
@@ -108,8 +108,8 @@ typedef struct dtr_synth_note_voice {
 struct dtr_synth_store {
     dtr_synth_sfx_t        defs[DTR_SYNTH_MAX_SFX];
     dtr_synth_waves_t      waves;
-    dtr_synth_voice_t      play[4]; // 4 pattern playback voices
-    dtr_synth_note_voice_t note;    // single-note preview (pre-rendered)
+    dtr_synth_voice_t      play[4];                   // 4 pattern playback voices
+    dtr_synth_note_voice_t notes[DTR_SYNTH_CHANNELS]; // each channel's synth.playNote
     int32_t                count;
 
     // Music player: patterns drive the 4 pattern voices
@@ -144,13 +144,13 @@ dtr_synth_store_t *dtr_synth_store_create(void)
         SDL_memset(store->patterns[idx].sfx, -1, sizeof(store->patterns[idx].sfx));
     }
     for (int32_t idx = 0; idx < (int32_t)countof(store->play); ++idx) {
-        store->play[idx].waves   = &store->waves;
-        store->play[idx].volumes = store->volumes;
+        store->play[idx].waves    = &store->waves;
+        store->play[idx].volumes  = store->volumes;
+        store->notes[idx].volumes = store->volumes;
     }
-    store->note.volumes = store->volumes;
-    store->volumes[0]   = 1.0f;
-    store->volumes[1]   = 1.0f;
-    store->mus_pattern  = -1;
+    store->volumes[0]  = 1.0f;
+    store->volumes[1]  = 1.0f;
+    store->mus_pattern = -1;
     return store;
 }
 
@@ -382,7 +382,7 @@ static int16_t prv_voice_sample(dtr_synth_voice_t *v)
 
         // Generate waveform (band-limited to reduce aliasing)
         if (note->waveform == DTR_WAVE_NOISE) {
-            sample = dtr_synth_noise(&v->noise_state);
+            sample = dtr_synth_noise(&v->noise, cur_freq);
         } else if (note->waveform >= DTR_WAVE_OWN) {
             sample = dtr_synth_own_wave(
                 v->waves, note->waveform, v->phase, cur_freq / (float)DTR_SYNTH_SAMPLE_RATE);
@@ -834,9 +834,9 @@ void dtr_synth_store_destroy(dtr_synth_store_t *store)
     }
     for (int32_t idx = 0; idx < (int32_t)countof(store->play); ++idx) {
         prv_release_stream(&store->play[idx].stream);
+        prv_release_stream(&store->notes[idx].stream);
+        DTR_FREE(store->notes[idx].buf);
     }
-    prv_release_stream(&store->note.stream);
-    DTR_FREE(store->note.buf);
     DTR_FREE(store);
 }
 
@@ -871,7 +871,6 @@ prv_voice_reset(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bool is_music,
     v->fade_out    = false;
     v->ended       = false;
     v->fade_rem    = 0;
-    v->noise_state = 0x12345678;
     v->latch_pitch = def->notes[0].pitch;
     v->latch_wave  = def->notes[0].waveform;
     v->latch_fx    = def->notes[0].effect;
@@ -886,6 +885,7 @@ prv_voice_reset(dtr_synth_voice_t *v, const dtr_synth_sfx_t *def, bool is_music,
     v->is_music    = is_music;
     v->gain        = prv_voice_volume(v);
     v->env_off     = 0.0f;
+    dtr_synth_noise_reset(&v->noise);
 }
 
 /** Start \p def on a voice, as a sound */
@@ -1328,18 +1328,19 @@ static JSValue js_synth_play(JSContext *ctx, JSValueConst this_val, int argc, JS
 // synth.playNote(pitch, waveform, volume, effect, speed, channel?, envAttack?, envDecay?,
 //                envSustain?, envRelease?)
 //
-// Renders and plays a single note for preview.
+// Renders a single note and plays it on a channel, where it cuts off the note before it.
 // ------------------------------------------------------------------
 
 static JSValue
 js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    dtr_synth_store_t *store;
-    dtr_audio_t       *aud;
-    dtr_synth_sfx_t    tmp;
-    int32_t            channel;
-    int16_t           *pcm;
-    size_t             pcm_len;
+    dtr_synth_store_t      *store;
+    dtr_audio_t            *aud;
+    dtr_synth_sfx_t         tmp;
+    dtr_synth_note_voice_t *note;
+    int32_t                 channel;
+    int16_t                *pcm;
+    size_t                  pcm_len;
 
     (void)this_val;
     if (argc < 2) {
@@ -1404,9 +1405,10 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
         }
     }
 
-    // Free previous note preview PCM safely under the stream lock
-    prv_ensure_note_voice(&store->note, aud);
-    if (store->note.stream == NULL) {
+    // Free the channel's previous note safely under the stream lock
+    note = &store->notes[channel];
+    prv_ensure_note_voice(note, aud);
+    if (note->stream == NULL) {
         DTR_FREE(pcm); // no synth device: nothing would ever play it
         return JS_UNDEFINED;
     }
@@ -1414,22 +1416,22 @@ js_synth_play_note(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
     {
         int16_t *old_buf;
 
-        SDL_LockAudioStream(store->note.stream);
-        SDL_ClearAudioStream(store->note.stream); // flush stale data
+        SDL_LockAudioStream(note->stream);
+        SDL_ClearAudioStream(note->stream); // flush stale data
         // Capture previous amplitude for crossfade
-        store->note.xfade_base = store->note.last_out;
-        store->note.xfade_rem  = store->note.playing ? NOTE_XFADE : 0;
-        if (!store->note.playing) {
-            store->note.gain = store->volumes[0];
+        note->xfade_base = note->last_out;
+        note->xfade_rem  = note->playing ? NOTE_XFADE : 0;
+        if (!note->playing) {
+            note->gain = store->volumes[0];
         }
-        old_buf              = store->note.buf;
-        store->note.buf      = pcm;
-        store->note.buf_len  = pcm_len;
-        store->note.pos      = 0;
-        store->note.playing  = true;
-        store->note.fade_out = false;
-        store->note.fade_rem = 0;
-        SDL_UnlockAudioStream(store->note.stream);
+        old_buf        = note->buf;
+        note->buf      = pcm;
+        note->buf_len  = pcm_len;
+        note->pos      = 0;
+        note->playing  = true;
+        note->fade_out = false;
+        note->fade_rem = 0;
+        SDL_UnlockAudioStream(note->stream);
 
         // Now safe to free — callback can no longer access old_buf
         if (old_buf != NULL && old_buf != pcm) {
@@ -1454,14 +1456,13 @@ static JSValue js_synth_stop(JSContext *ctx, JSValueConst this_val, int argc, JS
     channel = dtr_api_opt_int(ctx, argc, argv, 0, -1);
 
     if (channel >= 0 && channel < 4) {
-        // Stop a specific pattern voice
         prv_voice_stop(&store->play[channel]);
+        prv_note_voice_stop(&store->notes[channel]);
     } else {
-        // No channel specified: stop all pattern voices + note preview
         for (int32_t vi = 0; vi < 4; ++vi) {
             prv_voice_stop(&store->play[vi]);
+            prv_note_voice_stop(&store->notes[vi]);
         }
-        prv_note_voice_stop(&store->note);
     }
     return JS_UNDEFINED;
 }
@@ -2342,12 +2343,16 @@ void dtr_synth_set_volume(dtr_synth_store_t *store, bool music, float vol)
         vol = 1.0f;
     }
     prv_lock_voices(store);
-    if (store->note.stream != NULL) {
-        SDL_LockAudioStream(store->note.stream);
+    for (int32_t ci = 0; ci < DTR_SYNTH_CHANNELS; ++ci) {
+        if (store->notes[ci].stream != NULL) {
+            SDL_LockAudioStream(store->notes[ci].stream);
+        }
     }
     store->volumes[music ? 1 : 0] = vol;
-    if (store->note.stream != NULL) {
-        SDL_UnlockAudioStream(store->note.stream);
+    for (int32_t ci = DTR_SYNTH_CHANNELS - 1; ci >= 0; --ci) {
+        if (store->notes[ci].stream != NULL) {
+            SDL_UnlockAudioStream(store->notes[ci].stream);
+        }
     }
     prv_unlock_voices(store);
 }
@@ -2450,21 +2455,23 @@ void dtr_synth_music_pump(dtr_synth_store_t *store, int32_t channel, int32_t sam
 
 void dtr_synth_voice_read(dtr_synth_store_t *store, int32_t channel, int16_t *out, int32_t samples)
 {
-    SDL_AudioStream *stream;
+    SDL_AudioStream        *stream;
+    dtr_synth_note_voice_t *note;
 
-    if (store == NULL || channel < 0 || channel > DTR_SYNTH_CHANNELS) {
+    if (store == NULL || channel < 0 || channel >= 2 * DTR_SYNTH_CHANNELS) {
         return;
     }
-    stream = channel < DTR_SYNTH_CHANNELS ? store->play[channel].stream : store->note.stream;
+    note   = channel < DTR_SYNTH_CHANNELS ? NULL : &store->notes[channel - DTR_SYNTH_CHANNELS];
+    stream = note != NULL ? note->stream : store->play[channel].stream;
     SDL_LockAudioStream(stream);
     for (int32_t idx = 0; idx < samples; ++idx) {
         out[idx] = 0;
-        if (channel < DTR_SYNTH_CHANNELS) {
+        if (note == NULL) {
             if (store->play[channel].playing) {
                 out[idx] = prv_voice_out(&store->play[channel]);
             }
-        } else if (store->note.playing && store->note.pos < store->note.buf_len) {
-            out[idx] = prv_note_out(&store->note, store->note.buf[store->note.pos++]);
+        } else if (note->playing && note->pos < note->buf_len) {
+            out[idx] = prv_note_out(note, note->buf[note->pos++]);
         }
     }
     SDL_UnlockAudioStream(stream);

@@ -1064,8 +1064,8 @@ static void test_opens_the_flagship_example(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "gfx.fget(64)"), "1");
     DTR_ASSERT_EQ_STR(prv_js(con, "[map.get(7, 7, 1), map.get(7, 6, 2)].join()"), "65,33");
     DTR_ASSERT_EQ_STR(prv_js(con, "gfx.sget(23, 28)"), "56");
-    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(8).speed"), "16");
-    DTR_ASSERT_EQ_STR(prv_js(con, "mus.get(0).sfx.join()"), "8,9,-1,-1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "synth.get(8).speed"), "18");
+    DTR_ASSERT_EQ_STR(prv_js(con, "mus.get(0).sfx.join()"), "21,31,-1,-1");
 
     // Every tab draws it
     for (tab = 0; tab < 6; ++tab) {

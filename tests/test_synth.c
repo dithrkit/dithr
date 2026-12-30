@@ -169,6 +169,57 @@ static void test_wave_noise_bounded(void)
     DTR_PASS();
 }
 
+/** How often a second an SFX of 32 notes of noise at a pitch goes through zero, or -1 */
+static int32_t prv_noise_crossings(uint8_t pitch, uint8_t effect)
+{
+    dtr_synth_sfx_t sfx;
+    int16_t        *pcm;
+    size_t          len;
+    int64_t         count;
+
+    SDL_memset(&sfx, 0, sizeof(sfx));
+    sfx.speed = 8;
+    for (int32_t idx = 0; idx < DTR_SYNTH_NOTES; ++idx) {
+        sfx.notes[idx].pitch    = pitch;
+        sfx.notes[idx].waveform = DTR_WAVE_NOISE;
+        sfx.notes[idx].volume   = 7;
+        sfx.notes[idx].effect   = effect;
+    }
+    pcm = dtr_synth_render(&sfx, NULL, &len);
+    if (pcm == NULL) {
+        return -1;
+    }
+    count = 0;
+    for (size_t idx = 1; idx < len; ++idx) {
+        count += (pcm[idx] > 0) != (pcm[idx - 1] > 0) ? 1 : 0;
+    }
+    DTR_FREE(pcm);
+    return (int32_t)(count * DTR_SYNTH_SAMPLE_RATE / (int64_t)len);
+}
+
+static void test_noise_follows_pitch(void)
+{
+    int32_t low;
+    int32_t middle;
+    int32_t high;
+    int32_t drop;
+
+    low    = prv_noise_crossings(25, DTR_FX_NONE);
+    middle = prv_noise_crossings(49, DTR_FX_NONE);
+    high   = prv_noise_crossings(96, DTR_FX_NONE);
+
+    // Two octaves up is about four times as fast, and the highest is white: half of its samples
+    DTR_ASSERT(low > 0);
+    DTR_ASSERT(middle > low * 3 && middle < low * 5);
+    DTR_ASSERT_NEAR((float)high, (float)DTR_SYNTH_SAMPLE_RATE / 2.0f, 1000.0f);
+
+    // The effects that change a pitch change it too, and the lowest is still noise
+    drop = prv_noise_crossings(49, DTR_FX_DROP);
+    DTR_ASSERT(drop > 0 && drop < middle * 3 / 4);
+    DTR_ASSERT(prv_noise_crossings(1, DTR_FX_NONE) > 100);
+    DTR_PASS();
+}
+
 static void test_wave_organ_range(void)
 {
     // Organ peak ±0.333
@@ -1424,6 +1475,7 @@ int main(void)
     DTR_RUN_TEST(test_wave_pulse_duty);
     DTR_RUN_TEST(test_wave_saw_range);
     DTR_RUN_TEST(test_wave_noise_bounded);
+    DTR_RUN_TEST(test_noise_follows_pitch);
     DTR_RUN_TEST(test_wave_organ_range);
     DTR_RUN_TEST(test_wave_phaser_range);
     DTR_RUN_TEST(test_wave_invalid);

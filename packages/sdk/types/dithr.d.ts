@@ -2003,7 +2003,8 @@ interface DithrSynth {
      */
     play(idx: number, channel?: number, sampleOffset?: number): void;
     /**
-     * Play one note. `pitch` is 0 to 96, with 49 the C of octave 4 and 0 silence, and `volume` 0 to
+     * Play one note on a channel, 0 unless given. It cuts off the note before it on that channel,
+     * and no other. `pitch` is 0 to 96, with 49 the C of octave 4 and 0 silence, and `volume` 0 to
      * 7, 5 unless given. `speed` is 8 unless given.
      */
     playNote(
@@ -2018,7 +2019,7 @@ interface DithrSynth {
         envSustain?: number,
         envRelease?: number,
     ): void;
-    /** Stop a channel, or all of them and the note of `playNote` with no argument. */
+    /** Stop a channel, with the note that `playNote` plays on it, or all of them with no argument. */
     stop(channel?: number): void;
     /** Whether a channel is playing, 0 unless given. */
     playing(channel?: number): boolean;

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Noise follows its note's pitch.** A low note rumbles and a high one hisses, and slide, vibrato, drop and
+  the arpeggios are heard in it. Every noise note was the same white hiss before, whatever its pitch.
+  **Your game's noise will sound different:** softer and lower, most of all in low notes. For the old hiss,
+  set the note to B-7, the highest, and take off a slide, a drop or an arpeggio.
+- Lamplighter's caverns have a longer tune, and ten of its sounds are new.
+
+### Fixed
+
+- **`synth.playNote` plays on the channel it is given.** All channels shared one note, so each note cut off the
+  one before it. In Keybreaker, an explosion no longer cuts off the note of a key, nor a key an explosion.
+  `synth.stop(channel)` also stops the note on that channel.
+
 ## 0.18.0
 
 ### Migrating from 0.17

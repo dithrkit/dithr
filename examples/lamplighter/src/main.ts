@@ -494,7 +494,7 @@ export function _update(dt: number): void {
             if (modeTime > CARD_TIME || (modeTime > 0.5 && startPressed())) {
                 setMode('play');
                 if (queen) mus.stop();
-                else if (stage === 0 || !mus.playing()) mus.play('a');
+                else if (stage === 0 || !mus.playing()) mus.play('caverns');
             }
             break;
         case 'play':

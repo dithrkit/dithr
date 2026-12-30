@@ -3871,7 +3871,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                                     'envRelease?: number',
                                 ],
                                 gives: 'void',
-                                text: 'Play one note. `pitch` is 0 to 96, with 49 the C of octave 4 and 0 silence, and `volume` 0 to 7, 5 unless given. `speed` is 8 unless given.',
+                                text: 'Play one note on a channel, 0 unless given. It cuts off the note before it on that channel, and no other. `pitch` is 0 to 96, with 49 the C of octave 4 and 0 silence, and `volume` 0 to 7, 5 unless given. `speed` is 8 unless given.',
                             },
                         ],
                         text: '',
@@ -3882,7 +3882,7 @@ export const API_TEXT: Record<string, ApiPart> = {
                             {
                                 args: ['channel?: number'],
                                 gives: 'void',
-                                text: 'Stop a channel, or all of them and the note of `playNote` with no argument.',
+                                text: 'Stop a channel, with the note that `playNote` plays on it, or all of them with no argument.',
                             },
                         ],
                         text: '',

@@ -32,7 +32,7 @@ extern "C" {
 #define DTR_WAVE_SQUARE   3 /**< Square 50% duty */
 #define DTR_WAVE_PULSE    4 /**< Pulse ~31.6% duty */
 #define DTR_WAVE_ORGAN    5 /**< Dual triangle / organ */
-#define DTR_WAVE_NOISE    6 /**< Filtered noise */
+#define DTR_WAVE_NOISE    6 /**< Noise: a low note rumbles, a high one hisses */
 #define DTR_WAVE_PHASER   7 /**< Detuned dual triangle */
 #define DTR_WAVE_COUNT    8
 
@@ -212,12 +212,62 @@ float dtr_synth_own_wave(const dtr_synth_waves_t *waves, uint8_t wave, float pha
 /**
  * \brief           Xorshift PRNG for noise waveform (returns -1 .. 1)
  */
-static inline float dtr_synth_noise(uint32_t *state)
+static inline float dtr_synth_random(uint32_t *state)
 {
     *state ^= *state << 13;
     *state ^= *state >> 17;
     *state ^= *state << 5;
     return (float)(int32_t)*state / (float)INT32_MAX;
+}
+
+#define DTR_SYNTH_NOISE_SEED  0x12345678U
+#define DTR_SYNTH_NOISE_STEPS 32.0f  /**< Random levels a noise note takes in a turn */
+#define DTR_SYNTH_NOISE_LEAST 500.0f /**< The fewest a second: fewer would be a thump */
+#define DTR_SYNTH_NOISE_GAIN  1.22f  /**< Makes up for what the lines between them take */
+
+/**
+ * \brief           What a noise note is at: on its way from one random level to the next
+ */
+typedef struct dtr_synth_noise {
+    uint32_t state; /**< PRNG */
+    float    at;    /**< How far it is, 0 to 1 */
+    float    from;
+    float    to;
+} dtr_synth_noise_t;
+
+/**
+ * \brief           Set noise to its start, silent, from which it always goes the same way
+ */
+static inline void dtr_synth_noise_reset(dtr_synth_noise_t *noise)
+{
+    noise->state = DTR_SYNTH_NOISE_SEED;
+    noise->at    = 0.0f;
+    noise->from  = 0.0f;
+    noise->to    = 0.0f;
+}
+
+/**
+ * \brief           The next sample of noise at a pitch: random levels with lines between them, more
+ *                  of them the higher it is, up to one a sample, which is white noise
+ * \param[in,out]   noise: Where the noise is
+ * \param[in]       freq: The note's frequency in Hz
+ * \return          -DTR_SYNTH_NOISE_GAIN .. DTR_SYNTH_NOISE_GAIN
+ */
+static inline float dtr_synth_noise(dtr_synth_noise_t *noise, float freq)
+{
+    float rate;
+
+    rate = SDL_max(freq * DTR_SYNTH_NOISE_STEPS, DTR_SYNTH_NOISE_LEAST);
+    noise->at += rate / (float)DTR_SYNTH_SAMPLE_RATE;
+    if (noise->at >= 1.0f) {
+        noise->at -= SDL_floorf(noise->at);
+        noise->from = noise->to;
+        noise->to   = dtr_synth_random(&noise->state);
+        if (rate >= (float)DTR_SYNTH_SAMPLE_RATE) {
+            return noise->to;
+        }
+    }
+    return (noise->from + (noise->to - noise->from) * noise->at) * DTR_SYNTH_NOISE_GAIN;
 }
 
 /**

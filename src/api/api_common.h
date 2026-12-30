@@ -492,7 +492,7 @@ void dtr_synth_music_pump(dtr_synth_store_t *store, int32_t channel, int32_t sam
  * \brief           Give the next samples a voice plays, which the device then does not. For the
  *                  tests, with the synth device paused
  * \param[in]       store: Synth store
- * \param[in]       channel: 0-3, or DTR_SYNTH_CHANNELS for the note of synth.playNote
+ * \param[in]       channel: 0-3, or DTR_SYNTH_CHANNELS more for the note synth.playNote plays on it
  * \param[out]      out: Gets \p samples samples, 0 after the sound has ended
  * \param[in]       samples: How many
  */
