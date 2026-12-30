@@ -696,7 +696,8 @@ function lightLamps(): void {
         burst(lx, ly - TILE, 8, 40, [COL_ORANGE, COL_YELLOW]);
         if (!queen && litCount === lamps.length) {
             setDoor(S_DOOR_OPEN);
-            sfx.play('door');
+            // The caverns' gates take turns
+            sfx.play(stage % 2 === 0 ? 'gate latch' : 'gate horn');
             showHint(text.gateOpen);
         } else {
             sfx.play('lamp');
