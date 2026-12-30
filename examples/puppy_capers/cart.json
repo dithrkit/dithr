@@ -1,0 +1,52 @@
+{
+  "title": "Puppy Capers",
+  "author": "dithr",
+  "version": "0.1.0",
+  "description": "A famous French museum. Six gems to steal. Three minutes. Can they pull it off?",
+  "label": "cover.png",
+  "display": {
+    "palette": "palette.hex",
+    "width": 480,
+    "height": 270,
+    "windowWidth": 960,
+    "windowHeight": 540,
+    "scaleMode": "letterbox"
+  },
+  "timing": {
+    "fps": 60
+  },
+  "sprites": {
+    "sheet": "sprites.hex",
+    "tileW": 16,
+    "tileH": 16
+  },
+  "web": {
+    "icon": "icon.png"
+  },
+  "input": {
+    "mappings": {
+      "left": ["KEY_LEFT", "KEY_A", "PAD_LEFT"],
+      "right": ["KEY_RIGHT", "KEY_D", "PAD_RIGHT"],
+      "up": ["KEY_UP", "KEY_W", "PAD_UP"],
+      "down": ["KEY_DOWN", "KEY_S", "PAD_DOWN"],
+      "movex": ["PAD_AXIS_LX"],
+      "movey": ["PAD_AXIS_LY"],
+      "run": ["KEY_LSHIFT", "KEY_RSHIFT", "PAD_B", "PAD_R2"],
+      "act": ["KEY_E", "KEY_SPACE", "KEY_Z", "PAD_A"],
+      "bread": ["KEY_Q", "KEY_X", "PAD_X"],
+      "plan": ["KEY_TAB", "KEY_C", "PAD_Y", "PAD_SELECT"],
+      "duck": ["KEY_R", "KEY_F", "PAD_L1"],
+      "go": ["KEY_ENTER", "KEY_SPACE", "KEY_E", "KEY_Z", "PAD_A", "PAD_START"],
+      "pause": ["KEY_P", "KEY_ESCAPE", "PAD_START"],
+      "mute": ["KEY_M"]
+    }
+  },
+  "audio": {
+    "enabled": true,
+    "sfx": "sfx.json",
+    "music": "music.json"
+  },
+  "maps": [],
+  "code": "dist/main.js",
+  "cartFormat": 4
+}
