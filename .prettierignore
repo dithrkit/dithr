@@ -32,6 +32,8 @@ examples/knavefall/fonts/
 examples/knavefall/music.json
 examples/keybreaker/sfx.json
 examples/knavefall/sfx.json
+examples/puppy_capers/music.json
+examples/puppy_capers/sfx.json
 # The editor bundle, written by dithrkit dev and the Run Editor task in a checkout
 packages/sdk/editor/
 # The fixed projects of each cart format, in the forms of their time: never changed
