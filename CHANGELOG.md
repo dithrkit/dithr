@@ -8,7 +8,7 @@
   the arpeggios are heard in it. Every noise note was the same white hiss before, whatever its pitch.
   **Your game's noise will sound different:** softer and lower, most of all in low notes. For the old hiss,
   set the note to B-7, the highest, and take off a slide, a drop or an arpeggio.
-- Lamplighter's caverns have a longer tune, and ten of its sounds are new.
+- Lamplighter's caverns have a longer tune, eleven of its sounds are new, and its gates take turns between two.
 
 ### Fixed
 
