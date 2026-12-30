@@ -9,6 +9,8 @@
   **Your game's noise will sound different:** softer and lower, most of all in low notes. For the old hiss,
   set the note to B-7, the highest, and take off a slide, a drop or an arpeggio.
 - Lamplighter's caverns have a longer tune, eleven of its sounds are new, and its gates take turns between two.
+- Lamplighter's Moth Queen has a new tune, slower, lower and quieter than the old one, and four of the sounds
+  in her fight are quieter.
 
 ### Fixed
 
