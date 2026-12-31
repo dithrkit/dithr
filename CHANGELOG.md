@@ -14,6 +14,7 @@
 - Cinderdeep's escape has a new tune that repeats after 55 seconds, not 9, and its hits, kills, fire bolts and
   blasts are quieter, so they no longer distort over the music.
 - The snare in Ritekeeper's night tunes is a little brighter.
+- The mothership's tune in Keybreaker no longer has a drum on the beat; its bass and cymbals stay.
 
 ### Fixed
 
