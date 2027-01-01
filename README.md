@@ -259,22 +259,21 @@ docs/          Documentation
 
 ## Examples
 
-The `examples/` directory contains playable demo carts. Each link plays one in your browser, except for
-`puppy_capers`, which is not on the web:
+The `examples/` directory contains playable demo carts. Each link plays one in your browser:
 
-| Example                                                  | Description                                           |
-| -------------------------------------------------------- | ----------------------------------------------------- |
-| [`lamplighter`](https://dithrkit.com/dithr/lamplighter/) | Flagship game: caverns dug anew each time, and a boss |
-| [`hello_world`](https://dithrkit.com/dithr/hello-world/) | Minimal starter — prints text on screen               |
-| [`cinderdeep`](https://dithrkit.com/dithr/cinderdeep/)   | Brogue-style roguelike: monsters, items, sight        |
-| [`gravebell`](https://dithrkit.com/dithr/gravebell/)     | Top-down adventure on a map of rooms, each a screen   |
-| [`ritekeeper`](https://dithrkit.com/dithr/ritekeeper/)   | Survivors-like: hold a seal for ten minutes           |
-| [`keybreaker`](https://dithrkit.com/dithr/keybreaker/)   | Space shooter that teaches touch typing               |
-| [`knavefall`](https://dithrkit.com/dithr/knavefall/)     | Solo card game: a dungeon in a deck of cards          |
-| [`puppy_capers`](examples/puppy_capers)                  | Stealth: a museum heist by two dogs, in three minutes |
-| [`spritemark`](https://dithrkit.com/dithr/spritemark/)   | Bunnymark-style sprite benchmark (SOA data layout)    |
-| [`synth_demo`](https://dithrkit.com/dithr/synth-demo/)   | Procedural sound synthesis with the synth API         |
-| [`touch_demo`](https://dithrkit.com/dithr/touch-demo/)   | Multi-touch input — finger trails and taps            |
+| Example                                                    | Description                                           |
+| ---------------------------------------------------------- | ----------------------------------------------------- |
+| [`lamplighter`](https://dithrkit.com/dithr/lamplighter/)   | Flagship game: caverns dug anew each time, and a boss |
+| [`hello_world`](https://dithrkit.com/dithr/hello-world/)   | Minimal starter — prints text on screen               |
+| [`cinderdeep`](https://dithrkit.com/dithr/cinderdeep/)     | Brogue-style roguelike: monsters, items, sight        |
+| [`gravebell`](https://dithrkit.com/dithr/gravebell/)       | Top-down adventure on a map of rooms, each a screen   |
+| [`ritekeeper`](https://dithrkit.com/dithr/ritekeeper/)     | Survivors-like: hold a seal for ten minutes           |
+| [`keybreaker`](https://dithrkit.com/dithr/keybreaker/)     | Space shooter that teaches touch typing               |
+| [`knavefall`](https://dithrkit.com/dithr/knavefall/)       | Solo card game: a dungeon in a deck of cards          |
+| [`puppy_capers`](https://dithrkit.com/dithr/puppy-capers/) | Stealth: a museum heist by two dogs, in three minutes |
+| [`spritemark`](https://dithrkit.com/dithr/spritemark/)     | Bunnymark-style sprite benchmark (SOA data layout)    |
+| [`synth_demo`](https://dithrkit.com/dithr/synth-demo/)     | Procedural sound synthesis with the synth API         |
+| [`touch_demo`](https://dithrkit.com/dithr/touch-demo/)     | Multi-touch input — finger trails and taps            |
 
 Run any example after building:
 

@@ -13,7 +13,6 @@ an SDK template. The rules for every task are in [AGENTS.md](../../AGENTS.md).
 - New examples must also be listed in `examples/CMakeLists.txt` (install list),
   the Pages export loop in `.github/workflows/pages.yml`, and the README table. They need
   a 16:9 cover for the list on that site, named as `label` in `cart.json`.
-  `puppy_capers` is left out of the Pages loop on purpose: it is not on the web.
 - `examples/lamplighter` is the flagship. Its `sprites.hex`, `flags.hex`,
   `map.json`, `sfx.json` and `music.json` are the editor's own files, and
   `test_editor_ui` checks that the editor saves them back unchanged: change
