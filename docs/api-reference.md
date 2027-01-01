@@ -629,14 +629,38 @@ Scenes are made of blocks and flat tiles with sprites on them. Their files are l
 `cart.json` ([Scenes](cart-format.md#scenes)). A cell of a scene is 1 wide, high and deep: `x` goes
 right, `y` up, and `z` towards a camera that is not turned.
 
-| Function  | Parameters                             | Returns    | Description                                                                                                                                                                                                                                                                                              |
-| --------- | -------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `load`    | `name`                                 | `bool`     | Use the scene with this name from now on. It works out the light first, which takes some milliseconds in a large scene, so call it between rooms. `false` if none has the name                                                                                                                           |
-| `list`    | —                                      | `string[]` | The names of the cart's scenes, in the order of `scenes`. A file that could not be read is left out                                                                                                                                                                                                      |
-| `current` | —                                      | `string`   | The name of the scene in use: the first, until `load`. `""` if there is none                                                                                                                                                                                                                             |
-| `look`    | `x, y, z, yaw?, pitch?, zoom?`         | —          | Put the camera at a point, and start a new picture: what is drawn from now on is not hidden by what was drawn before. `yaw` turns it to the left and `pitch` up, in radians. At 0 it looks along `-z`. With `zoom` 1, the default, something 1 high fills the screen from 1 away, and with 2 from 2 away |
-| `draw`    | —                                      | —          | Draw the scene in use, and the pictures of its objects                                                                                                                                                                                                                                                   |
-| `spr`     | `idx, x, y, z, w?, h?, flipX?, flipY?` | —          | Draw a sprite that stands in the scene and turns to the camera. `x, y, z` is the middle of its foot, and `w` and `h` its size in tiles (default 1), each as large as a cell                                                                                                                              |
+| Function      | Parameters                             | Returns    | Description                                                                                                                                                                                                                                                                                              |
+| ------------- | -------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `load`        | `name`                                 | `bool`     | Use the scene with this name from now on. It works out the light first, which takes some milliseconds in a large scene, so call it between rooms. `false` if none has the name                                                                                                                           |
+| `list`        | —                                      | `string[]` | The names of the cart's scenes, in the order of `scenes`. A file that could not be read is left out                                                                                                                                                                                                      |
+| `current`     | —                                      | `string`   | The name of the scene in use: the first, until `load`. `""` if there is none                                                                                                                                                                                                                             |
+| `look`        | `x, y, z, yaw?, pitch?, zoom?`         | —          | Put the camera at a point, and start a new picture: what is drawn from now on is not hidden by what was drawn before. `yaw` turns it to the left and `pitch` up, in radians. At 0 it looks along `-z`. With `zoom` 1, the default, something 1 high fills the screen from 1 away, and with 2 from 2 away |
+| `draw`        | —                                      | —          | Draw the scene in use, and the pictures of its objects                                                                                                                                                                                                                                                   |
+| `spr`         | `idx, x, y, z, w?, h?, flipX?, flipY?` | —          | Draw a sprite that stands in the scene and turns to the camera. `x, y, z` is the middle of its foot, and `w` and `h` its size in tiles (default 1), each as large as a cell                                                                                                                              |
+| `move`        | `part, x, y, z, turn?`                 | `bool`     | Move a part by so many cells from where the file has it, and turn it to the left about its pivot by `turn` radians, until the next `move`. `false` if none has the name                                                                                                                                  |
+| `show`        | `part, on?`                            | `bool`     | Show a part (the default), or hide it with `false`: it is not drawn, throws no shadow and stops nothing                                                                                                                                                                                                  |
+| `get`         | `x, y, z, part?`                       | `number`   | The block at a point: its number in `blocks` of the file, from 1 on, or 0 for none                                                                                                                                                                                                                       |
+| `set`         | `x, y, z, block, part?`                | `bool`     | Put a block in the cell at a point, or 0 for none. `false`, with nothing changed, if no part reaches there or there is no such block                                                                                                                                                                     |
+| `tile`        | `x, y, z, side, part?`                 | `number`   | The tile on a side of the block at a point, or 0. It is one more than its sprite, as on a map                                                                                                                                                                                                            |
+| `setTile`     | `x, y, z, side, tile, part?`           | `bool`     | Change that tile, or take it away with 0. `false` if there is no block there, or there are 16,384 kinds of block already                                                                                                                                                                                 |
+| `flag`        | `x, y, z, side, f, part?`              | `bool`     | Whether that tile has flag `f`                                                                                                                                                                                                                                                                           |
+| `hits`        | `x, y, z, w?, h?, d?, f?`              | `bool`     | Whether a box touches a block or a loose face with flag `f` (default 0) on one of its tiles. `x, y, z` is the middle of its foot, and `w, h, d` its width, height and depth, in cells (default 0: a point)                                                                                               |
+| `ray`         | `x, y, z, dx, dy, dz, far?, f?`        | `object`   | The first face that a line from a point meets, or `undefined`. `far` is how long the line is, in cells. With `f`, only tiles with that flag stop it                                                                                                                                                      |
+| `pick`        | `sx, sy`                               | `object`   | The face that is drawn at a pixel of the screen, or `undefined`: for a click or a tap                                                                                                                                                                                                                    |
+| `project`     | `x, y, z`                              | `object`   | `{x, y, scale}`: where a point is on the screen, and how many pixels a cell is there. `undefined` behind the camera                                                                                                                                                                                      |
+| `objects`     | `name?`                                | `object[]` | The scene's objects, or those with a name: `{name, type, x, y, z, tile, w, h, light, tint, reach, lightY, props}`                                                                                                                                                                                        |
+| `object`      | `name`                                 | `object`   | The first object with a name, or `undefined`                                                                                                                                                                                                                                                             |
+| `objectsWith` | `prop, value?`                         | `object[]` | The objects of a type, or with a property named `prop`. With `value`, only those whose property is that                                                                                                                                                                                                  |
+
+`ray` and `pick` return `{x, y, z, dist, nx, ny, nz, cx, cy, cz, side, tile, part}`:
+
+| Member            | Description                                                                                                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `x, y, z`, `dist` | The point, and how far it is from the start of the line, or from the camera                                                                                                               |
+| `nx, ny, nz`      | What the face is turned to, 1 long: `ny` is 1 on a floor                                                                                                                                  |
+| `cx, cy, cz`      | The middle of its block. `scene.set(hit.cx, hit.cy, hit.cz, 0, hit.part)` takes it away, and with `cx + nx` and so on a block goes in front of a cube. For a loose face, the point itself |
+| `side`            | `scene.RIGHT` (`+x`), `LEFT`, `TOP` (`+y`), `BOTTOM`, `FRONT` (`+z`) or `BACK`, as it is in the scene. -1 for a loose face                                                                |
+| `tile`, `part`    | Its tile, and the name of its part                                                                                                                                                        |
 
 - **Order.** Call `look` once a frame, then `draw` and `spr` in any order: what is nearer hides what is
   behind it. What `gfx` draws before `draw` is the sky, and what it draws after is in front of
@@ -645,7 +669,21 @@ right, `y` up, and `z` towards a camera that is not turned.
   [`gfx.tline`](#gfx--drawing-palette-sprites). Without one, everything has its own colors. Sprites drawn with `spr`
   have the light of the place they stand at.
 - **What applies.** `gfx.clip`, `gfx.pal` and `gfx.palt`. Not `gfx.camera` or `gfx.fillp`.
-- If a number of `look` is `NaN` or infinite, the camera stays as it was.
+- **Walls.** Nothing stops a player by itself. Give the tiles of walls and floors a flag, such as 0, and
+  ask `hits` before each step. What only stands against the box does not touch it, so a player can stand
+  on a floor at `y` 1 and walk along a wall.
+- **Parts.** What a game can move, turn or hide has to be a part of its own in the file. `hits`, `ray`,
+  `pick`, `get` and the shadows take it where it is now. Its light and its shadow go by the nearest whole
+  cells and quarter turns. A part that stands in many places moves, and changes, in all of them.
+- **What a change costs.** Only the light near it is worked out again, in the next `draw`: about a
+  millisecond for a block in a scene with few lamps. A large part that moves, a hundred blocks at once,
+  or many lamps that reach far can take as long as `load`. `move` itself costs next to nothing until the part is on other cells.
+- **Half-size cubes.** `get`, `tile` and `setTile` take the one at the point, and `set` puts a whole
+  block in place of all eight.
+- **How long it lasts.** What `move`, `show`, `set` and `setTile` change stays so, also after `load`,
+  until the cart is loaded again (`sys.restart`, `cart.reloadAssets`).
+- If a number of `look` is `NaN` or infinite, the camera stays as it was. `move`, `set` and `setTile`
+  change nothing then, and the others find nothing.
 
 ```js
 // Look at the scene from behind the player, as they turn
@@ -659,6 +697,24 @@ export function _draw() {
     scene.spr(HERO, player.x, player.y, player.z, 1, 2);
     for (const bat of bats) scene.spr(BAT, bat.x, bat.y, bat.z);
     gfx.print(`${coins}`, 4, 4, WHITE);
+}
+```
+
+```js
+export function _update() {
+    // Walk, one way at a time, so that the player slides along a wall
+    if (!scene.hits(player.x + dx, player.y, player.z, 0.6, 1.8, 0.6, SOLID)) player.x += dx;
+    if (!scene.hits(player.x, player.y, player.z + dz, 0.6, 1.8, 0.6, SOLID)) player.z += dz;
+
+    // The gate goes up
+    if (opening && gateUp < 3) gateUp += 0.05;
+    scene.move("gate", 0, gateUp, 0);
+
+    // Dig away the block that is clicked
+    if (mouse.btnp(mouse.LEFT)) {
+        const hit = scene.pick(mouse.x(), mouse.y());
+        if (hit && hit.dist < 4) scene.set(hit.cx, hit.cy, hit.cz, 0, hit.part);
+    }
 }
 ```
 

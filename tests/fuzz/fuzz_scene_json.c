@@ -1,9 +1,10 @@
 /**
  * \file            fuzz_scene_json.c
- * \brief           Fuzz harness for the scene file loader, the light and the drawing
+ * \brief           Fuzz harness for the scene file loader, the light, the drawing, and changes
  *
  * A scene that loads is built and drawn from a few places: from outside, from inside, and from a
- * point that its first object gives. The screen is small to keep runs fast.
+ * point that its first object gives. The screen is small to keep runs fast. Then the bytes of the
+ * file choose cells to change and parts to move, and questions to ask, and it is drawn again.
  */
 
 #include "console_defs.h"
@@ -70,6 +71,57 @@ static void prv_draw(const dtr_scene_t *scene)
     dtr_gfx_destroy(gfx);
 }
 
+/** Bytes of the input, over and over */
+typedef struct prv_bytes {
+    const uint8_t *data;
+    size_t         size;
+    size_t         pos;
+} prv_bytes_t;
+
+static float prv_next(prv_bytes_t *bytes, float top)
+{
+    bytes->pos = (bytes->pos + 1) % bytes->size;
+    return (float)bytes->data[bytes->pos] / 256.0f * top;
+}
+
+static void prv_play(dtr_scene_t *scene, const uint8_t *data, size_t size)
+{
+    static const uint16_t flags[CONSOLE_MAX_SPRITES] = {1, 0, 1, 2, 1};
+    prv_bytes_t           bytes                      = {data, size, size / 2};
+
+    for (int32_t idx = 0; idx < 24; ++idx) {
+        const float            pos[3]  = {prv_next(&bytes, 20.0f) - 1.0f,
+                                          prv_next(&bytes, 12.0f) - 1.0f,
+                                          prv_next(&bytes, 20.0f) - 1.0f};
+        const float            way[3]  = {prv_next(&bytes, 4.0f) - 2.0f,
+                                          prv_next(&bytes, 4.0f) - 2.0f,
+                                          prv_next(&bytes, 4.0f) - 2.0f};
+        const int32_t          what    = (int32_t)prv_next(&bytes, 8.0f);
+        const float            val     = prv_next(&bytes, 8.0f);
+        const dtr_scene_cell_t cell    = dtr_scene_cell_at(scene, pos, -1);
+        dtr_scene_through_t    through = {0};
+        dtr_scene_hit_t        hit;
+
+        if (what < 3) {
+            (void)dtr_scene_set_cell(scene, &cell, (int32_t)val);
+        } else if (what == 3) {
+            (void)dtr_scene_set_cell_tile(scene, &cell, (uint8_t)val, (uint16_t)idx);
+        } else if (what < 6 && scene->part_count > 0) {
+            dtr_scene_move(
+                scene, idx % scene->part_count, (what == 4) ? pos : way, (what == 4) ? val : 0.0f);
+        } else if (what == 6 && scene->part_count > 0) {
+            dtr_scene_show(scene, idx % scene->part_count, val < 5.0f);
+        }
+        (void)dtr_scene_hits(scene, pos, way, flags, 1);
+        through.flags = (val < 4.0f) ? flags : NULL;
+        through.mask  = 1;
+        (void)dtr_scene_ray(scene, pos, way, 0.0f, 50.0f, &through, &hit);
+        if (idx % 8 == 7) {
+            dtr_scene_refresh(scene);
+        }
+    }
+}
+
 // libFuzzer entry point
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
@@ -89,6 +141,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     scene = NULL;
     if (dtr_scene_json_parse(runtime->ctx, (const char *)data, size, &scene)) {
         if (prv_work(scene) <= MAX_WORK && dtr_scene_build(scene, 8, 8)) {
+            prv_draw(scene);
+            prv_play(scene, data, size);
             prv_draw(scene);
         }
         dtr_scene_destroy(scene, runtime->ctx);

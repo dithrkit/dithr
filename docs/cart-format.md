@@ -633,17 +633,19 @@ A tile is upright on the sides. On a slope its top edge is on the high side.
 
 **Parts.**
 
-| Member of a part | Description                                                                                                                                                                                                                                    |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`           | What it is called, up to 63 bytes                                                                                                                                                                                                              |
-| `size`           | Needed: its width, height and depth in cells, at most 64, 32 and 64                                                                                                                                                                            |
-| `at`             | The places it stands at: `[x, y, z]` of its lowest corner, and after them how many quarter turns to the left, 0 to 3. Without it, once at 0, 0, 0                                                                                              |
-| `cells`          | The number of a block for each cell, 0 for an empty one: along `x` first, then `z`, then `y`, so it goes floor by floor. Without it they are all empty                                                                                         |
-| `halves`         | Cells of eight half-size cubes: `[x, y, z, ...]` and eight numbers of blocks that are cubes, in the order of `cells`. They replace what `cells` has there                                                                                      |
-| `faces`          | Flat tiles at any place. Each is 22 numbers: a tile, 1 or 2 for the sides it shows from, and for each of its 4 corners, clockwise from the front, `x, y, z` in sixteenths of a cell and the pixel of the tile that is there, from its top left |
+| Member of a part   | Description                                                                                                                                                                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`             | What it is called, up to 63 bytes. No two parts have the same name. One without a name is called `part_0`, `part_1` and so on, by its place in the list                                                                                        |
+| `size`             | Needed: its width, height and depth in cells, at most 64, 32 and 64                                                                                                                                                                            |
+| `at`               | The places it stands at: `[x, y, z]` of its lowest corner, and after them how many quarter turns to the left, 0 to 3. Without it, once at 0, 0, 0                                                                                              |
+| `pivotX`, `pivotZ` | What `scene.move` turns it about, in cells from its corner, with fractions. Its middle unless given; a door has it at its hinge                                                                                                                |
+| `cells`            | The number of a block for each cell, 0 for an empty one: along `x` first, then `z`, then `y`, so it goes floor by floor. Without it they are all empty                                                                                         |
+| `halves`           | Cells of eight half-size cubes: `[x, y, z, ...]` and eight numbers of blocks that are cubes, in the order of `cells`. They replace what `cells` has there                                                                                      |
+| `faces`            | Flat tiles at any place. Each is 22 numbers: a tile, 1 or 2 for the sides it shows from, and for each of its 4 corners, clockwise from the front, `x, y, z` in sixteenths of a cell and the pixel of the tile that is there, from its top left |
 
 Sides that touch in one part are left out. So are the sides with tile 0, and what is behind such a
-side shows. Two parts that touch keep the sides between them.
+side shows. Two parts that touch keep the sides between them. A loose face may
+lie flat on a block, as a banner on a wall: it is in front of the block.
 
 **Objects.**
 
@@ -661,7 +663,7 @@ side shows. Two parts that touch keep the sides between them.
 - **Limits.** A scene is 64 cells wide, 32 high and 64 deep, and its parts stand inside that. It
   has at most 16,384 kinds of block, 256 parts in 1024 places, 1024 objects, and 128 objects that
   give light. Its parts have at most 262,144 cells, and 1,048,576 counting each place.
-- **Faces.** At most 16,384 show. The rest are left out, with a log message.
+- **Faces.** There can be at most 16,384, with those of hidden parts. The rest are left out, with a log message.
 - **Lamps.** At most 16 light one face: those that are strongest there.
 - A file that breaks a rule is skipped, with a log message that says which.
 

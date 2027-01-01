@@ -1301,6 +1301,7 @@ src/
 ├── scene.c/h           3D scenes: from their blocks to the faces that show
 ├── scene_light.c       The light on those faces, with shadows
 ├── scene_draw.c        The camera, and drawing faces and sprites with a depth for each pixel
+├── scene_play.c        What a game asks of a scene, and the cells it changes
 ├── scene_json.c/h      Reading scene files
 ├── json_read.c/h       Shared helpers for reading those JSON files
 ├── font.h              Built-in bitmap font data, written by tools/build-font.js

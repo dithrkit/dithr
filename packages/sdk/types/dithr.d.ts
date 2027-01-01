@@ -41,6 +41,55 @@ interface DithrMapObject {
     props: Record<string, unknown>;
 }
 
+/** An object of a 3D scene: a point with a name, and maybe a picture or a light. */
+interface DithrSceneObject {
+    name: string;
+    /** What sort of thing it is, as you named it. */
+    type: string;
+    /** Where it is, in cells. */
+    x: number;
+    y: number;
+    z: number;
+    /** The tile of its picture, or 0 for none. It is one more than the sprite's number. */
+    tile: number;
+    /** The size of the picture, in tiles. */
+    w: number;
+    h: number;
+    /** The light it gives, 0 for none, and the tint of that. */
+    light: number;
+    tint: number;
+    /** How far its light shines, in cells. */
+    reach: number;
+    /** How far above its point the light is. */
+    lightY: number;
+    /** What else is set on it, by name. */
+    props: Record<string, unknown>;
+}
+
+/** What a line meets in a 3D scene. */
+interface DithrSceneHit {
+    /** Where, in cells. */
+    x: number;
+    y: number;
+    z: number;
+    /** How far from the start of the line that is. */
+    dist: number;
+    /** What the face is turned to: 1 long, so `ny` is 1 on a floor. */
+    nx: number;
+    ny: number;
+    nz: number;
+    /** The middle of the block, to use with `scene.get` and `scene.set`. Of a loose face, the point. */
+    cx: number;
+    cy: number;
+    cz: number;
+    /** The side of the block, such as `scene.TOP`, or -1 for a loose face. */
+    side: number;
+    /** The tile on it: one more than its sprite. */
+    tile: number;
+    /** The name of the part it belongs to. */
+    part: string;
+}
+
 interface DithrMapLayer {
     name: string;
     type: string;
@@ -754,6 +803,85 @@ interface DithrScene {
         flipX?: boolean,
         flipY?: boolean,
     ): void;
+
+    /**
+     * Move a part away from where the file has it, by so many cells, and turn it to the left about
+     * its pivot by `turn`, in radians. It stays like that until the next `move`; `move(part, 0, 0,
+     * 0)` puts it back. What it stops and where its shadow falls move along. A part that stands in
+     * many places moves in all of them. Returns false if none has the name.
+     */
+    move(part: string, x: number, y: number, z: number, turn?: number): boolean;
+    /**
+     * Show a part, or hide it with false: then it is not drawn, throws no shadow and stops nothing.
+     * Returns false if none has the name.
+     */
+    show(part: string, on?: boolean): boolean;
+    /**
+     * The block at a point: its number in `blocks` of the file, from 1 on, or 0 for none. Without
+     * `part` it is looked for in all parts that show, in the order of the file.
+     */
+    get(x: number, y: number, z: number, part?: string): number;
+    /**
+     * Put a block in the cell at a point, or 0 for none. It changes the part that has a block there,
+     * or else the first that reaches there, in all places it stands at. In place of half-size cubes it
+     * puts the whole block. Returns false if no part does, or there is no such block. It lasts until the cart is loaded again.
+     */
+    set(x: number, y: number, z: number, block: number, part?: string): boolean;
+    /** The tile on a side of the block at a point, or 0. `side` is one such as `scene.TOP`. */
+    tile(x: number, y: number, z: number, side: number, part?: string): number;
+    /**
+     * Change the tile on one side of the block at a point, or take it away with 0. Returns false if
+     * there is no block.
+     */
+    setTile(x: number, y: number, z: number, side: number, tile: number, part?: string): boolean;
+    /** Whether the tile on a side of the block at a point has a flag, 0 to 15. */
+    flag(x: number, y: number, z: number, side: number, f: number, part?: string): boolean;
+    /**
+     * Whether a box touches a block or a loose face that has a flag on one of its tiles. `x, y, z`
+     * is the middle of the box's foot, and `w`, `h` and `d` are its width, height and depth, in
+     * cells. What only stands against it does not touch it. `f` is 0 unless given.
+     */
+    hits(x: number, y: number, z: number, w?: number, h?: number, d?: number, f?: number): boolean;
+    /**
+     * The first face that a line from a point in the direction `dx, dy, dz` meets, or undefined.
+     * `far` is how long the line is, in cells. With `f`, only tiles that have this flag stop it.
+     */
+    ray(
+        x: number,
+        y: number,
+        z: number,
+        dx: number,
+        dy: number,
+        dz: number,
+        far?: number,
+        f?: number,
+    ): DithrSceneHit | undefined;
+    /**
+     * The face that is drawn at a pixel of the screen, as the camera is now, or undefined: for a
+     * click or a tap. Pictures of objects and sprites are not looked at.
+     */
+    pick(sx: number, sy: number): DithrSceneHit | undefined;
+    /**
+     * Where a point of the scene is on the screen, in pixels, and how many pixels a cell is there.
+     * Undefined if it is behind the camera. It can be past the edge of the screen, or hidden.
+     */
+    project(x: number, y: number, z: number): { x: number; y: number; scale: number } | undefined;
+    /** Every object of the scene, or only those with a name. */
+    objects(name?: string): DithrSceneObject[];
+    /** The first object with a name, or undefined. */
+    object(name: string): DithrSceneObject | undefined;
+    /**
+     * The objects of a type, or with a property named `prop`. With `value`, only those whose
+     * property is that.
+     */
+    objectsWith(prop: string, value?: string): DithrSceneObject[];
+    /** The sides of a block, as they are in the scene: `RIGHT` is `+x`, `TOP` `+y`, `FRONT` `+z`. */
+    readonly RIGHT: number;
+    readonly LEFT: number;
+    readonly TOP: number;
+    readonly BOTTOM: number;
+    readonly FRONT: number;
+    readonly BACK: number;
 }
 
 // ---------------------------------------------------------------------------

@@ -14,8 +14,6 @@
 #include <math.h>
 #include <string.h>
 
-/** Nearer than this to the camera nothing is drawn */
-#define PRV_NEAR 0.08f
 /** Pixels from one place in the tile that is exact to the next */
 #define PRV_RUN 8
 /** What a colour that is not drawn is in prv_skin_t.pal */
@@ -64,8 +62,9 @@ typedef struct prv_skin {
     int32_t        last_v;
     float          lit_u; /**< Points of light to a pixel of the tile */
     float          lit_v;
-    bool           even; /**< The light is the same everywhere */
-    bool           both; /**< It shows from behind too */
+    bool           even;   /**< The light is the same everywhere */
+    bool           both;   /**< It shows from behind too */
+    float          nearer; /**< 1, or a little more to be in front of what is as far away */
 } prv_skin_t;
 
 /** A value that changes evenly over the screen */
@@ -343,16 +342,16 @@ static int32_t prv_cut_near(const prv_corner_t *from, int32_t count, prv_corner_
         const prv_corner_t *one = &from[idx];
         const prv_corner_t *two = &from[(idx + 1 < count) ? idx + 1 : 0];
 
-        if (one->z >= PRV_NEAR) {
+        if (one->z >= DTR_SCENE_NEAR) {
             out[kept] = *one;
             ++kept;
         }
-        if ((one->z >= PRV_NEAR) != (two->z >= PRV_NEAR)) {
-            const float part = (PRV_NEAR - one->z) / (two->z - one->z);
+        if ((one->z >= DTR_SCENE_NEAR) != (two->z >= DTR_SCENE_NEAR)) {
+            const float part = (DTR_SCENE_NEAR - one->z) / (two->z - one->z);
 
             out[kept].x = one->x + ((two->x - one->x) * part);
             out[kept].y = one->y + ((two->y - one->y) * part);
-            out[kept].z = PRV_NEAR;
+            out[kept].z = DTR_SCENE_NEAR;
             out[kept].u = one->u + ((two->u - one->u) * part);
             out[kept].v = one->v + ((two->v - one->v) * part);
             ++kept;
@@ -437,9 +436,9 @@ prv_draw_face(prv_target_t *target, const prv_skin_t *skin, const prv_corner_t *
 
         pos[idx][0]  = target->mid_x + (corners[idx].x * target->scale * near);
         pos[idx][1]  = target->mid_y - (corners[idx].y * target->scale * near);
-        vals[0][idx] = near;
-        vals[1][idx] = corners[idx].u * near;
-        vals[2][idx] = corners[idx].v * near;
+        vals[0][idx] = near * skin->nearer;
+        vals[1][idx] = corners[idx].u * vals[0][idx];
+        vals[2][idx] = corners[idx].v * vals[0][idx];
     }
 
     // The widest of the triangles it is made of says how those change from pixel to pixel
@@ -612,6 +611,7 @@ prv_face_skin(const prv_target_t *target, const dtr_scene_face_t *face, prv_skin
     skin->lit    = &face->lit[0][0];
     skin->even   = face->even;
     skin->both   = face->both;
+    skin->nearer = (face->side == DTR_SIDE_COUNT) ? 1.0f + DTR_SCENE_LOOSE_NEARER : 1.0f;
     skin->stride = sheet->width;
     skin->pixels = prv_sprite_pixels(sheet, face->tile - 1, last);
     return skin->pixels != NULL;
@@ -650,6 +650,7 @@ static void prv_draw_sprite(prv_target_t *target, const dtr_scene_spr_t *spr)
     skin.lit_v  = 0.0f;
     skin.even   = true;
     skin.both   = true;
+    skin.nearer = 1.0f;
     for (int32_t idx = 0; idx < 4; ++idx) {
         const bool  right  = idx == 1 || idx == 2;
         const bool  top    = idx < 2;
@@ -674,15 +675,13 @@ void dtr_scene_spr(const dtr_scene_spr_t *spr, const dtr_scene_view_t *view, dtr
     }
 }
 
-void dtr_scene_draw(const dtr_scene_t *scene, const dtr_scene_view_t *view, dtr_graphics_t *gfx)
+/** Draw the faces of a part that stands somewhere. The view of \p target is from before it moved */
+static void prv_draw_stand(prv_target_t *target, const dtr_scene_stand_t *stand)
 {
-    prv_target_t target;
+    const dtr_scene_view_t *view = target->view;
 
-    if (!prv_target_start(&target, view, gfx)) {
-        return;
-    }
-    for (int32_t idx = 0; idx < scene->face_count; ++idx) {
-        const dtr_scene_face_t *face = &scene->faces[idx];
+    for (int32_t idx = 0; idx < stand->face_count; ++idx) {
+        const dtr_scene_face_t *face = &stand->faces[idx];
         prv_corner_t            corners[4];
         prv_skin_t              skin;
         float                   front = 0.0f;
@@ -698,9 +697,38 @@ void dtr_scene_draw(const dtr_scene_t *scene, const dtr_scene_view_t *view, dtr_
             corners[at].u = face->tex[at][0];
             corners[at].v = face->tex[at][1];
         }
-        if (prv_face_skin(&target, face, &skin)) {
-            prv_draw_face(&target, &skin, corners, face->count);
+        if (prv_face_skin(target, face, &skin)) {
+            prv_draw_face(target, &skin, corners, face->count);
         }
+    }
+}
+
+void dtr_scene_draw(const dtr_scene_t *scene, const dtr_scene_view_t *view, dtr_graphics_t *gfx)
+{
+    prv_target_t target;
+
+    if (!prv_target_start(&target, view, gfx)) {
+        return;
+    }
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        const dtr_scene_stand_t *stand = &scene->stands[idx];
+        const dtr_scene_pose_t  *pose  = &stand->pose;
+        dtr_scene_view_t         from;
+
+        if (scene->parts[stand->part].hidden) {
+            continue;
+        }
+        if (!pose->still) {
+            // The camera moves the other way, in place of all of its faces
+            from = *view;
+            dtr_scene_pose_from(pose, view->eye, from.eye);
+            dtr_scene_pose_unturn(pose, view->right, from.right);
+            dtr_scene_pose_unturn(pose, view->up, from.up);
+            dtr_scene_pose_unturn(pose, view->ahead, from.ahead);
+            target.view = &from;
+        }
+        prv_draw_stand(&target, stand);
+        target.view = view;
     }
     for (int32_t idx = 0; idx < scene->object_count; ++idx) {
         const dtr_scene_object_t *obj = &scene->objects[idx];
@@ -716,4 +744,46 @@ void dtr_scene_draw(const dtr_scene_t *scene, const dtr_scene_view_t *view, dtr_
             prv_draw_sprite(&target, &spr);
         }
     }
+}
+
+// ------------------------------------------------------------------
+// Between the screen and the scene
+// ------------------------------------------------------------------
+
+bool dtr_scene_project(const dtr_scene_view_t *view, const float pos[3], float out[3])
+{
+    const float  scale = view->zoom * (float)view->height;
+    prv_corner_t corner;
+
+    prv_see(view, pos, &corner);
+    if (!(corner.z >= DTR_SCENE_NEAR)) {
+        return false;
+    }
+    out[2] = scale / corner.z;
+    out[0] = ((float)view->width * 0.5f) + (corner.x * out[2]);
+    out[1] = ((float)view->height * 0.5f) - (corner.y * out[2]);
+    return true;
+}
+
+bool dtr_scene_pick(const dtr_scene_t      *scene,
+                    const dtr_scene_view_t *view,
+                    const dtr_graphics_t   *gfx,
+                    int32_t                 x,
+                    int32_t                 y,
+                    dtr_scene_hit_t        *hit)
+{
+    const float         scale   = view->zoom * (float)view->height;
+    const float         aside   = ((float)x + 0.5f - ((float)view->width * 0.5f)) / scale;
+    const float         above   = (((float)view->height * 0.5f) - (float)y - 0.5f) / scale;
+    dtr_scene_through_t through = {0};
+    float               way[3];
+
+    if (x < 0 || y < 0 || x >= view->width || y >= view->height) {
+        return false;
+    }
+    through.gfx = gfx;
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        way[axis] = view->ahead[axis] + (view->right[axis] * aside) + (view->up[axis] * above);
+    }
+    return dtr_scene_ray(scene, view->eye, way, DTR_SCENE_NEAR, 1e6f, &through, hit);
 }

@@ -48,6 +48,13 @@ static const uint8_t TURNED[DTR_SHAPE_COUNT] = {DTR_SHAPE_CUBE,
                                                 DTR_SHAPE_CUT_LEFT_BACK,
                                                 DTR_SHAPE_CUT_LEFT_FRONT};
 
+/** ...and each side */
+static const uint8_t TURNED_SIDE[DTR_SIDE_COUNT] =
+    {DTR_SIDE_BACK, DTR_SIDE_FRONT, DTR_SIDE_TOP, DTR_SIDE_BOTTOM, DTR_SIDE_RIGHT, DTR_SIDE_LEFT};
+
+/** Most faces of one cell: eight cubes of half the size */
+#define PRV_CELL_FACES (8 * DTR_SIDE_COUNT)
+
 /** Where the faces of a part that stands somewhere go */
 typedef struct prv_maker {
     dtr_scene_t            *scene;
@@ -55,7 +62,12 @@ typedef struct prv_maker {
     dtr_scene_place_t       place;
     float                   tile_w;
     float                   tile_h;
-    int32_t                 room;   /**< For faces, in the scene's list */
+    dtr_scene_face_t       *faces;
+    int32_t                 count;
+    int32_t                 room;    /**< For faces */
+    bool                    grows;   /**< There can be more room, as faces is from DTR_MALLOC */
+    int32_t                 cell[3]; /**< What the faces belong to */
+    int32_t                 side;
     int32_t                 missed; /**< Faces over the limit */
     bool                    full;   /**< Out of memory */
 } prv_maker_t;
@@ -69,12 +81,19 @@ void dtr_scene_unbuild(dtr_scene_t *scene)
     if (scene == NULL) {
         return;
     }
-    DTR_FREE(scene->faces);
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        DTR_FREE(scene->stands[idx].faces);
+    }
+    DTR_FREE(scene->stands);
     DTR_FREE(scene->solid);
-    scene->faces      = NULL;
-    scene->solid      = NULL;
-    scene->face_count = 0;
-    scene->built      = false;
+    scene->stands       = NULL;
+    scene->solid        = NULL;
+    scene->stand_count  = 0;
+    scene->face_count   = 0;
+    scene->change_count = 0;
+    scene->missed       = false;
+    scene->stale        = false;
+    scene->built        = false;
 }
 
 void dtr_scene_destroy(dtr_scene_t *scene, JSContext *ctx)
@@ -104,50 +123,81 @@ void dtr_scene_destroy(dtr_scene_t *scene, JSContext *ctx)
 // Faces
 // ------------------------------------------------------------------
 
-/** The size of a part along x or z once it is turned */
-static int32_t prv_side(const dtr_scene_part_t *part, uint8_t turn, int32_t axis)
+void dtr_scene_place_to(const dtr_scene_part_t  *part,
+                        const dtr_scene_place_t *place,
+                        const float              pos[3],
+                        float                    out[3])
 {
-    return part->size[((turn & 1u) != 0u && axis != 1) ? 2 - axis : axis];
-}
+    float x = pos[0];
+    float z = pos[2];
 
-/** A point of a part, in the scene */
-static void prv_to_scene(const prv_maker_t *maker, const float pos[3], float out[3])
-{
-    const dtr_scene_part_t *part = maker->part;
-    float                   x    = pos[0];
-    float                   z    = pos[2];
-
-    for (uint8_t turn = 0; turn < maker->place.turn; ++turn) {
-        float was = x;
+    for (uint32_t turn = 0; turn < place->turn; ++turn) {
+        const float was = x;
 
         x = z;
-        z = (float)prv_side(part, turn, 0) - was;
+        z = (float)dtr_scene_part_side(part, turn, 0) - was;
     }
-    out[0] = x + (float)maker->place.pos[0];
-    out[1] = pos[1] + (float)maker->place.pos[1];
-    out[2] = z + (float)maker->place.pos[2];
+    out[0] = x + (float)place->pos[0];
+    out[1] = pos[1] + (float)place->pos[1];
+    out[2] = z + (float)place->pos[2];
+}
+
+void dtr_scene_place_from(const dtr_scene_part_t  *part,
+                          const dtr_scene_place_t *place,
+                          const float              pos[3],
+                          float                    out[3])
+{
+    float x = pos[0] - (float)place->pos[0];
+    float z = pos[2] - (float)place->pos[2];
+
+    for (uint32_t turn = place->turn; turn > 0; --turn) {
+        const float was = z;
+
+        z = x;
+        x = (float)dtr_scene_part_side(part, turn - 1, 0) - was;
+    }
+    out[0] = x;
+    out[1] = pos[1] - (float)place->pos[1];
+    out[2] = z;
+}
+
+uint8_t dtr_scene_turn_shape(uint8_t shape, uint32_t turns)
+{
+    for (uint32_t turn = 0; turn < (turns & 3u); ++turn) {
+        shape = TURNED[shape];
+    }
+    return shape;
+}
+
+uint8_t dtr_scene_turn_side(uint8_t side, uint32_t turns)
+{
+    for (uint32_t turn = 0; turn < (turns & 3u); ++turn) {
+        side = TURNED_SIDE[side];
+    }
+    return side;
 }
 
 /** Room for another face, or NULL */
 static dtr_scene_face_t *prv_face(prv_maker_t *maker)
 {
-    dtr_scene_t *scene = maker->scene;
-
-    if (scene->face_count == CONSOLE_MAX_SCENE_FACES) {
+    if (maker->scene->face_count >= CONSOLE_MAX_SCENE_FACES) {
         ++maker->missed;
         return NULL;
     }
-    if (scene->face_count == maker->room && !maker->full) {
-        int32_t           room  = SDL_max(256, maker->room * 2);
-        dtr_scene_face_t *faces = DTR_REALLOC(scene->faces, (size_t)room * sizeof(*faces));
+    if (maker->count == maker->room && !maker->full) {
+        int32_t           room  = SDL_max(16, maker->room * 2);
+        dtr_scene_face_t *faces = NULL;
 
+        if (maker->grows) {
+            faces = DTR_REALLOC(maker->faces, (size_t)room * sizeof(*faces));
+        }
         maker->full = faces == NULL;
         if (faces != NULL) {
-            scene->faces = faces;
+            maker->faces = faces;
             maker->room  = room;
         }
     }
-    return maker->full ? NULL : &scene->faces[scene->face_count];
+    return maker->full ? NULL : &maker->faces[maker->count];
 }
 
 /**
@@ -165,7 +215,7 @@ prv_add(prv_maker_t *maker, const float corners[][5], uint8_t count, uint16_t ti
     }
     SDL_zerop(face);
     for (uint8_t idx = 0; idx < count; ++idx) {
-        prv_to_scene(maker, corners[idx], face->pos[idx]);
+        dtr_scene_place_to(maker->part, &maker->place, corners[idx], face->pos[idx]);
         face->tex[idx][0] = corners[idx][3];
         face->tex[idx][1] = corners[idx][4];
     }
@@ -181,6 +231,12 @@ prv_add(prv_maker_t *maker, const float corners[][5], uint8_t count, uint16_t ti
     face->tile  = tile;
     face->count = count;
     face->both  = both;
+    face->stale = true;
+    face->side  = (uint8_t)maker->side;
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        face->cell[axis] = (int16_t)maker->cell[axis];
+    }
+    ++maker->count;
     ++maker->scene->face_count;
 }
 
@@ -230,15 +286,6 @@ static bool prv_alike(uint8_t shape, uint8_t near, int32_t side)
     return !level && side / 2 != HIGH[shape] / 2;
 }
 
-/** What is in a cell of a part: 0 outside it */
-static uint16_t prv_cell(const dtr_scene_part_t *part, int32_t x, int32_t y, int32_t z)
-{
-    if (x < 0 || y < 0 || z < 0 || x >= part->size[0] || y >= part->size[1] || z >= part->size[2]) {
-        return 0;
-    }
-    return part->cells[(((y * part->size[2]) + z) * part->size[0]) + x];
-}
-
 /** The block of a half-size cube, by its place in the part in half cells: 0 is none */
 static uint16_t prv_half(const dtr_scene_part_t *part, int32_t x, int32_t y, int32_t z)
 {
@@ -247,7 +294,7 @@ static uint16_t prv_half(const dtr_scene_part_t *part, int32_t x, int32_t y, int
     if (x < 0 || y < 0 || z < 0) {
         return 0;
     }
-    cell = prv_cell(part, x / 2, y / 2, z / 2);
+    cell = dtr_scene_part_cell(part, x / 2, y / 2, z / 2);
     if ((cell & DTR_SCENE_HALVES) == 0) {
         return cell;
     }
@@ -262,7 +309,7 @@ static bool prv_shows(const prv_maker_t *maker, const int32_t pos[3], uint8_t sh
     const dtr_scene_block_t *near;
     uint16_t                 cell;
 
-    cell = prv_cell(maker->part, pos[0] + way[0], pos[1] + way[1], pos[2] + way[2]);
+    cell = dtr_scene_part_cell(maker->part, pos[0] + way[0], pos[1] + way[1], pos[2] + way[2]);
     if (cell == 0) {
         return true;
     }
@@ -378,6 +425,7 @@ static void prv_add_block(prv_maker_t *maker, const int32_t pos[3], const dtr_sc
     const bool wall = block->shape >= DTR_SHAPE_CUT_RIGHT_FRONT;
 
     for (int32_t side = 0; side < DTR_SIDE_COUNT; ++side) {
+        maker->side = side;
         if (slope && side == DTR_SIDE_TOP) {
             prv_add_slope(maker, pos, block);
             continue;
@@ -418,6 +466,7 @@ static void prv_add_halves(prv_maker_t *maker, const int32_t pos[3], const uint1
             if (!prv_half_shows(maker, at, side)) {
                 continue;
             }
+            maker->side = side;
             for (int32_t idx = 0; idx < 4; ++idx) {
                 const uint8_t *corner = CORNERS[side][idx];
                 float          in_cell[3];
@@ -483,7 +532,7 @@ static void prv_add_quad(prv_maker_t *maker, const dtr_scene_quad_t *quad)
 // ------------------------------------------------------------------
 
 /** The half-size cubes of a cell there are, a bit each, after some quarter turns to the left */
-static uint32_t prv_half_bits(const uint16_t halves[8], uint8_t turn)
+static uint32_t prv_half_bits(const uint16_t halves[8], uint32_t turns)
 {
     uint32_t bits = 0;
 
@@ -491,7 +540,7 @@ static uint32_t prv_half_bits(const uint16_t halves[8], uint8_t turn)
         uint32_t x = half & 1u;
         uint32_t z = (half >> 1) & 1u;
 
-        for (uint8_t idx = 0; idx < turn; ++idx) {
+        for (uint32_t idx = 0; idx < turns; ++idx) {
             uint32_t was = x;
 
             x = z;
@@ -504,22 +553,17 @@ static uint32_t prv_half_bits(const uint16_t halves[8], uint8_t turn)
     return bits;
 }
 
-/** Put a cell of a part in the scene's grid. Where there is something already, the larger stays */
-static void prv_fill(const prv_maker_t *maker, const int32_t pos[3], uint16_t cell)
+/** Put a cell in the scene's grid. Where there is something already, the larger stays */
+static void prv_fill(const dtr_scene_t      *scene,
+                     const dtr_scene_part_t *part,
+                     uint32_t                turns,
+                     uint16_t                cell,
+                     uint16_t               *to)
 {
-    dtr_scene_t *scene  = maker->scene;
-    const float  mid[3] = {(float)pos[0] + 0.5f, (float)pos[1] + 0.5f, (float)pos[2] + 0.5f};
-    float        out[3];
-    uint8_t      shape = 0;
-    uint16_t     what;
-    uint16_t    *to;
+    uint16_t what;
 
-    prv_to_scene(maker, mid, out);
-    to = &scene->solid[((((int32_t)out[1] * scene->size[2]) + (int32_t)out[2]) * scene->size[0]) +
-                       (int32_t)out[0]];
     if ((cell & DTR_SCENE_HALVES) != 0) {
-        uint32_t bits =
-            prv_half_bits(maker->part->halves[cell & (DTR_SCENE_HALVES - 1u)], maker->place.turn);
+        uint32_t bits = prv_half_bits(part->halves[cell & (DTR_SCENE_HALVES - 1u)], turns);
 
         what = (bits == 0xffu) ? 1u : (uint16_t)(bits << 8);
         // Two parts can each have some of a cell's
@@ -527,15 +571,142 @@ static void prv_fill(const prv_maker_t *maker, const int32_t pos[3], uint16_t ce
             what |= *to;
         }
     } else {
-        shape = scene->blocks[cell].shape;
-        for (uint8_t turn = 0; turn < maker->place.turn; ++turn) {
-            shape = TURNED[shape];
-        }
-        what = (uint16_t)(shape + 1u);
+        what = (uint16_t)(dtr_scene_turn_shape(scene->blocks[cell].shape, turns) + 1u);
     }
     if (*to == 0 || what == 1 || (*to & 0xffu) == 0) {
         *to = what;
     }
+}
+
+/** Where a part is in the grid, by the nearest cells. Some of that can be outside it */
+static dtr_scene_box_t prv_stand_box(const dtr_scene_t *scene, const dtr_scene_stand_t *stand)
+{
+    const dtr_scene_part_t *part = &scene->parts[stand->part];
+    dtr_scene_box_t         box;
+    float                   low[3];
+    float                   high[3];
+
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        low[axis]  = (float)stand->place.pos[axis];
+        high[axis] = low[axis] + (float)dtr_scene_part_side(part, stand->place.turn, axis);
+    }
+    dtr_scene_pose_to(&stand->snap, low, low);
+    dtr_scene_pose_to(&stand->snap, high, high);
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        box.low[axis]  = (int32_t)lroundf(fminf(low[axis], high[axis]));
+        box.high[axis] = (int32_t)lroundf(fmaxf(low[axis], high[axis]));
+    }
+    return box;
+}
+
+/** Keep what is in both boxes. false if nothing is */
+static bool prv_box_cut(dtr_scene_box_t *box, const dtr_scene_box_t *other)
+{
+    bool some = true;
+
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        box->low[axis]  = SDL_max(box->low[axis], other->low[axis]);
+        box->high[axis] = SDL_min(box->high[axis], other->high[axis]);
+        some            = some && box->low[axis] < box->high[axis];
+    }
+    return some;
+}
+
+/** Work out a box of the grid from the parts that are not hidden */
+static void prv_stamp(dtr_scene_t *scene, const dtr_scene_box_t *box)
+{
+    for (int32_t y = box->low[1]; y < box->high[1]; ++y) {
+        for (int32_t z = box->low[2]; z < box->high[2]; ++z) {
+            SDL_memset(&scene->solid[(((y * scene->size[2]) + z) * scene->size[0]) + box->low[0]],
+                       0,
+                       (size_t)(box->high[0] - box->low[0]) * sizeof(*scene->solid));
+        }
+    }
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        const dtr_scene_stand_t *stand = &scene->stands[idx];
+        const dtr_scene_part_t  *part  = &scene->parts[stand->part];
+        const uint32_t           turns = dtr_scene_stand_turns(stand);
+        dtr_scene_box_t          both  = prv_stand_box(scene, stand);
+
+        if (part->hidden || !prv_box_cut(&both, box)) {
+            continue;
+        }
+        for (int32_t y = both.low[1]; y < both.high[1]; ++y) {
+            for (int32_t z = both.low[2]; z < both.high[2]; ++z) {
+                uint16_t *to =
+                    &scene->solid[(ptrdiff_t)((y * scene->size[2]) + z) * scene->size[0]];
+
+                for (int32_t x = both.low[0]; x < both.high[0]; ++x) {
+                    float    pos[3] = {(float)x + 0.5f, (float)y + 0.5f, (float)z + 0.5f};
+                    uint16_t cell;
+
+                    if (!stand->snap.still) {
+                        dtr_scene_pose_from(&stand->snap, pos, pos);
+                    }
+                    dtr_scene_place_from(part, &stand->place, pos, pos);
+                    cell = dtr_scene_part_cell(
+                        part, (int32_t)pos[0], (int32_t)pos[1], (int32_t)pos[2]);
+                    if (cell != 0) {
+                        prv_fill(scene, part, turns, cell, &to[x]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Work out a box of the grid again, and keep the part of it that is not as it was in \p box */
+static bool prv_stamp_again(dtr_scene_t *scene, dtr_scene_box_t *box)
+{
+    const dtr_scene_box_t all  = {{0, 0, 0}, {scene->size[0], scene->size[1], scene->size[2]}};
+    dtr_scene_box_t       less = {{0, 0, 0}, {0, 0, 0}};
+    bool                  some = false;
+    uint16_t             *old;
+    size_t                used = 0;
+    size_t                wide;
+
+    if (!prv_box_cut(box, &all)) {
+        return false;
+    }
+    wide = (size_t)(box->high[0] - box->low[0]);
+    old  = DTR_MALLOC(wide * (size_t)(box->high[1] - box->low[1]) *
+                      (size_t)(box->high[2] - box->low[2]) * sizeof(*old));
+    for (int32_t pass = 0; pass < 2; ++pass) {
+        used = 0;
+        for (int32_t y = box->low[1]; y < box->high[1] && old != NULL; ++y) {
+            for (int32_t z = box->low[2]; z < box->high[2]; ++z) {
+                const uint16_t *row =
+                    &scene->solid[(((y * scene->size[2]) + z) * scene->size[0]) + box->low[0]];
+
+                if (pass == 0) {
+                    SDL_memcpy(&old[used], row, wide * sizeof(*old));
+                }
+                for (int32_t x = 0; x < (int32_t)wide && pass == 1; ++x) {
+                    const int32_t pos[3] = {box->low[0] + x, y, z};
+
+                    if (row[x] == old[used + (size_t)x]) {
+                        continue;
+                    }
+                    for (int32_t axis = 0; axis < 3; ++axis) {
+                        less.low[axis] = some ? SDL_min(less.low[axis], pos[axis]) : pos[axis];
+                        less.high[axis] =
+                            some ? SDL_max(less.high[axis], pos[axis] + 1) : pos[axis] + 1;
+                    }
+                    some = true;
+                }
+                used += wide;
+            }
+        }
+        if (pass == 0) {
+            prv_stamp(scene, box);
+        }
+    }
+    if (old == NULL) {
+        return true; // With no memory to compare them, all of it may have changed
+    }
+    DTR_FREE(old);
+    *box = less;
+    return some;
 }
 
 /** Make the grid, as large as the parts reach */
@@ -551,7 +722,7 @@ static bool prv_make_grid(dtr_scene_t *scene)
             const dtr_scene_place_t *place = &part->places[at];
 
             for (int32_t axis = 0; axis < 3; ++axis) {
-                int32_t end = place->pos[axis] + prv_side(part, place->turn, axis);
+                int32_t end = place->pos[axis] + dtr_scene_part_side(part, place->turn, axis);
 
                 scene->size[axis] = SDL_max(scene->size[axis], end);
             }
@@ -567,67 +738,382 @@ static bool prv_make_grid(dtr_scene_t *scene)
 // Building
 // ------------------------------------------------------------------
 
-static void prv_place_part(prv_maker_t *maker)
+/** The faces of a cell of the part */
+static void prv_add_cell(prv_maker_t *maker, const int32_t pos[3])
+{
+    const uint16_t cell = dtr_scene_part_cell(maker->part, pos[0], pos[1], pos[2]);
+
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        maker->cell[axis] = pos[axis];
+    }
+    if ((cell & DTR_SCENE_HALVES) != 0) {
+        prv_add_halves(maker, pos, maker->part->halves[cell & (DTR_SCENE_HALVES - 1u)]);
+    } else if (cell != 0) {
+        prv_add_block(maker, pos, &maker->scene->blocks[cell]);
+    }
+}
+
+/** Make the faces of a part at one of its places */
+static void prv_make_stand(prv_maker_t *maker, dtr_scene_stand_t *stand)
 {
     const dtr_scene_part_t *part = maker->part;
     int32_t                 pos[3];
 
+    maker->faces = NULL;
+    maker->count = 0;
+    maker->room  = 0;
     for (pos[1] = 0; pos[1] < part->size[1]; ++pos[1]) {
         for (pos[2] = 0; pos[2] < part->size[2]; ++pos[2]) {
             for (pos[0] = 0; pos[0] < part->size[0]; ++pos[0]) {
-                const uint16_t cell = prv_cell(part, pos[0], pos[1], pos[2]);
-
-                if (cell == 0) {
-                    continue;
-                }
-                prv_fill(maker, pos, cell);
-                if ((cell & DTR_SCENE_HALVES) != 0) {
-                    prv_add_halves(maker, pos, part->halves[cell & (DTR_SCENE_HALVES - 1u)]);
-                } else {
-                    prv_add_block(maker, pos, &maker->scene->blocks[cell]);
-                }
+                prv_add_cell(maker, pos);
             }
         }
     }
+    stand->block_faces = maker->count;
+    maker->side        = DTR_SIDE_COUNT;
     for (int32_t idx = 0; idx < part->quad_count; ++idx) {
         prv_add_quad(maker, &part->quads[idx]);
+    }
+    stand->faces      = maker->faces;
+    stand->face_count = maker->count;
+    stand->room       = maker->room;
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        stand->low[axis] = (float)stand->place.pos[axis];
+        stand->high[axis] =
+            stand->low[axis] + (float)dtr_scene_part_side(part, stand->place.turn, axis);
+        for (int32_t idx = stand->block_faces; idx < stand->face_count; ++idx) {
+            const dtr_scene_face_t *face = &stand->faces[idx];
+
+            for (int32_t at = 0; at < face->count; ++at) {
+                stand->low[axis]  = fminf(stand->low[axis], face->pos[at][axis]);
+                stand->high[axis] = fmaxf(stand->high[axis], face->pos[at][axis]);
+            }
+        }
+    }
+}
+
+/** Work out where a part that is moved is now */
+static void prv_pose(const dtr_scene_part_t *part, dtr_scene_stand_t *stand)
+{
+    static const float ACROSS[4] = {1.0f, 0.0f, -1.0f, 0.0f};
+    dtr_scene_pose_t  *pose      = &stand->pose;
+    const int32_t      turns     = (int32_t)lroundf(part->turn / 1.57079633f) & 3;
+    const float        pivot[3]  = {part->pivot[0], 0.0f, part->pivot[1]};
+    const float        corner[3] = {
+        (float)stand->place.pos[0], (float)stand->place.pos[1], (float)stand->place.pos[2]};
+    float at[3];
+
+    dtr_scene_place_to(part, &stand->place, pivot, at);
+    pose->mid[0] = at[0];
+    pose->mid[1] = at[2];
+    pose->cosine = cosf(part->turn);
+    pose->sine   = sinf(part->turn);
+    pose->still  = part->turn == 0.0f && part->move[0] == 0.0f && part->move[1] == 0.0f &&
+                   part->move[2] == 0.0f;
+    SDL_memcpy(pose->move, part->move, sizeof(pose->move));
+
+    // The corner of a cell has to be on one
+    stand->snap        = *pose;
+    stand->snap.cosine = ACROSS[turns];
+    stand->snap.sine   = ACROSS[(turns + 3) & 3];
+    dtr_scene_pose_to(&stand->snap, corner, at);
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        stand->snap.move[axis] += roundf(at[axis]) - at[axis];
+    }
+}
+
+uint32_t dtr_scene_stand_turns(const dtr_scene_stand_t *stand)
+{
+    const dtr_scene_pose_t *snap  = &stand->snap;
+    uint32_t                turns = (snap->cosine < -0.5f) ? 2u : 0u;
+
+    if (fabsf(snap->sine) > 0.5f) {
+        turns = (snap->sine > 0.0f) ? 1u : 3u;
+    }
+    return (turns + stand->place.turn) & 3u;
+}
+
+static void prv_maker_start(prv_maker_t *maker, dtr_scene_t *scene)
+{
+    SDL_zerop(maker);
+    maker->scene  = scene;
+    maker->tile_w = (float)scene->tile_w;
+    maker->tile_h = (float)scene->tile_h;
+}
+
+/** Make a stand for each place of each part, with its faces */
+static bool prv_make_stands(dtr_scene_t *scene, prv_maker_t *maker)
+{
+    int32_t count = 0;
+
+    for (int32_t idx = 0; idx < scene->part_count; ++idx) {
+        count += scene->parts[idx].place_count;
+    }
+    if (count == 0) {
+        return true;
+    }
+    scene->stands = DTR_CALLOC((size_t)count, sizeof(*scene->stands));
+    if (scene->stands == NULL) {
+        return false;
+    }
+    maker->grows = true;
+    for (int32_t idx = 0; idx < scene->part_count; ++idx) {
+        maker->part = &scene->parts[idx];
+        for (int32_t at = 0; at < maker->part->place_count; ++at) {
+            dtr_scene_stand_t *stand = &scene->stands[scene->stand_count];
+
+            stand->part  = idx;
+            stand->place = maker->part->places[at];
+            stand->stale = true;
+            maker->place = stand->place;
+            prv_make_stand(maker, stand);
+            prv_pose(maker->part, stand);
+            ++scene->stand_count;
+        }
+    }
+    return !maker->full;
+}
+
+/** Keep that faces are left out, with a log message the first time */
+static void prv_tell_missed(const prv_maker_t *maker)
+{
+    if (maker->missed > 0 && !maker->scene->missed) {
+        maker->scene->missed = true;
+        SDL_Log("scene '%s': %d faces are left out, as there can be at most %d",
+                maker->scene->name,
+                (int)maker->missed,
+                CONSOLE_MAX_SCENE_FACES);
     }
 }
 
 bool dtr_scene_build(dtr_scene_t *scene, int32_t tile_w, int32_t tile_h)
 {
-    prv_maker_t maker = {0};
+    prv_maker_t     maker;
+    dtr_scene_box_t all = {0};
 
     dtr_scene_unbuild(scene);
-    maker.scene   = scene;
-    maker.tile_w  = (float)tile_w;
-    maker.tile_h  = (float)tile_h;
     scene->tile_w = tile_w;
     scene->tile_h = tile_h;
-    // Once, also when it fails: a game asks for it in every frame
-    scene->built = true;
-    if (!prv_make_grid(scene)) {
-        return false;
-    }
-    for (int32_t idx = 0; idx < scene->part_count; ++idx) {
-        maker.part = &scene->parts[idx];
-        for (int32_t at = 0; at < maker.part->place_count; ++at) {
-            maker.place = maker.part->places[at];
-            prv_place_part(&maker);
-        }
-    }
-    if (maker.missed > 0) {
-        SDL_Log("scene '%s': %d faces are left out, as at most %d can show",
-                scene->name,
-                (int)maker.missed,
-                CONSOLE_MAX_SCENE_FACES);
-    }
-    if (maker.full) {
+    prv_maker_start(&maker, scene);
+    if (!prv_make_stands(scene, &maker) || !prv_make_grid(scene)) {
         SDL_Log("scene '%s': out of memory", scene->name);
         dtr_scene_unbuild(scene);
+        // Once, also when it fails: a game asks for it in every frame
         scene->built = true;
         return false;
     }
-    dtr_scene_light(scene);
+    prv_tell_missed(&maker);
+    SDL_memcpy(all.high, scene->size, sizeof(all.high));
+    prv_stamp(scene, &all);
+    dtr_scene_light(scene, &all, 1);
+    scene->built = true;
     return true;
+}
+
+// ------------------------------------------------------------------
+// Changes
+// ------------------------------------------------------------------
+
+/** Keep for dtr_scene_refresh that something in a box may have changed */
+static void prv_changed(dtr_scene_t *scene, const dtr_scene_box_t *box)
+{
+    dtr_scene_box_t *with = NULL;
+
+    scene->stale = true;
+    for (int32_t idx = 0; idx < scene->change_count && with == NULL; ++idx) {
+        dtr_scene_box_t both = scene->changes[idx];
+
+        if (prv_box_cut(&both, box)) {
+            with = &scene->changes[idx];
+        }
+    }
+    if (with == NULL && scene->change_count < DTR_SCENE_MAX_CHANGES) {
+        scene->changes[scene->change_count] = *box;
+        ++scene->change_count;
+        return;
+    }
+    with = (with == NULL) ? &scene->changes[DTR_SCENE_MAX_CHANGES - 1] : with;
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        with->low[axis]  = SDL_min(with->low[axis], box->low[axis]);
+        with->high[axis] = SDL_max(with->high[axis], box->high[axis]);
+    }
+}
+
+void dtr_scene_refresh(dtr_scene_t *scene)
+{
+    int32_t count = 0;
+
+    if (!scene->stale || scene->solid == NULL) {
+        return;
+    }
+    if (scene->missed && scene->face_count <= CONSOLE_MAX_SCENE_FACES - DTR_SCENE_MISSED_ROOM) {
+        // There is room for some of those that were left out
+        (void)dtr_scene_build(scene, scene->tile_w, scene->tile_h);
+        return;
+    }
+    for (int32_t idx = 0; idx < scene->change_count; ++idx) {
+        dtr_scene_box_t box = scene->changes[idx];
+
+        if (prv_stamp_again(scene, &box)) {
+            scene->changes[count] = box;
+            ++count;
+        }
+    }
+    dtr_scene_light(scene, scene->changes, count);
+    scene->change_count = 0;
+    scene->stale        = false;
+}
+
+void dtr_scene_move(dtr_scene_t *scene, int32_t part, const float move[3], float turn)
+{
+    dtr_scene_part_t *what = &scene->parts[part];
+
+    if (what->turn == turn && what->move[0] == move[0] && what->move[1] == move[1] &&
+        what->move[2] == move[2]) {
+        return;
+    }
+    SDL_memcpy(what->move, move, sizeof(what->move));
+    what->turn = turn;
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        dtr_scene_stand_t *stand = &scene->stands[idx];
+        dtr_scene_box_t    was;
+        dtr_scene_box_t    box;
+        uint32_t           turns;
+
+        if (stand->part != part) {
+            continue;
+        }
+        was   = prv_stand_box(scene, stand);
+        turns = dtr_scene_stand_turns(stand);
+        prv_pose(what, stand);
+        box = prv_stand_box(scene, stand);
+        if (turns == dtr_scene_stand_turns(stand) && SDL_memcmp(&was, &box, sizeof(box)) == 0) {
+            continue;
+        }
+        stand->stale = true;
+        if (!what->hidden) {
+            prv_changed(scene, &was);
+            prv_changed(scene, &box);
+        }
+    }
+}
+
+void dtr_scene_show(dtr_scene_t *scene, int32_t part, bool shown)
+{
+    if (scene->parts[part].hidden != shown) {
+        return;
+    }
+    scene->parts[part].hidden = !shown;
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        if (scene->stands[idx].part == part) {
+            const dtr_scene_box_t box = prv_stand_box(scene, &scene->stands[idx]);
+
+            // What changed near it while it was hidden is not in its light
+            scene->stands[idx].stale = scene->stands[idx].stale || shown;
+            prv_changed(scene, &box);
+        }
+    }
+}
+
+/** The first of a stand's faces that is of this cell, or of one after it */
+static int32_t prv_find_faces(const dtr_scene_stand_t *stand, const int32_t cell[3])
+{
+    int32_t low  = 0;
+    int32_t high = stand->block_faces;
+
+    while (low < high) {
+        const int32_t  mid  = (low + high) / 2;
+        const int16_t *at   = stand->faces[mid].cell;
+        int32_t        diff = at[1] - cell[1];
+
+        diff = (diff == 0) ? at[2] - cell[2] : diff;
+        diff = (diff == 0) ? at[0] - cell[0] : diff;
+        if (diff < 0) {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    return low;
+}
+
+/** Make the faces of a cell again, in place of those it had */
+static void prv_remake_cell(prv_maker_t *maker, dtr_scene_stand_t *stand, const int32_t cell[3])
+{
+    const int32_t after = prv_find_faces(stand, (const int32_t[3]){cell[0] + 1, cell[1], cell[2]});
+    const int32_t first = prv_find_faces(stand, cell);
+    const int32_t rest  = stand->face_count - after;
+    int32_t       more;
+
+    maker->count = 0;
+    maker->scene->face_count -= after - first;
+    prv_add_cell(maker, cell);
+    more = maker->count - (after - first);
+    if (stand->face_count + more > stand->room) {
+        const int32_t     room  = (stand->face_count + more) * 2;
+        dtr_scene_face_t *faces = DTR_REALLOC(stand->faces, (size_t)room * sizeof(*faces));
+
+        if (faces == NULL) {
+            // The faces there were stay, as there is no room for others
+            maker->scene->face_count -= more;
+            return;
+        }
+        stand->faces = faces;
+        stand->room  = room;
+    }
+    if (rest > 0 && more != 0) {
+        SDL_memmove(&stand->faces[after + more],
+                    &stand->faces[after],
+                    (size_t)rest * sizeof(*stand->faces));
+    }
+    if (maker->count > 0) {
+        SDL_memcpy(
+            &stand->faces[first], maker->faces, (size_t)maker->count * sizeof(*stand->faces));
+    }
+    stand->face_count += more;
+    stand->block_faces += more;
+}
+
+void dtr_scene_cell_changed(dtr_scene_t *scene, int32_t part, const int32_t cell[3])
+{
+    const dtr_scene_part_t *what = &scene->parts[part];
+    prv_maker_t             maker;
+    dtr_scene_face_t        faces[PRV_CELL_FACES];
+
+    prv_maker_start(&maker, scene);
+    maker.part  = what;
+    maker.faces = faces;
+    maker.room  = PRV_CELL_FACES;
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        dtr_scene_stand_t *stand = &scene->stands[idx];
+        const float mid[3] = {(float)cell[0] + 0.5f, (float)cell[1] + 0.5f, (float)cell[2] + 0.5f};
+        float       pos[3];
+        dtr_scene_box_t box;
+
+        if (stand->part != part) {
+            continue;
+        }
+        maker.place = stand->place;
+        prv_remake_cell(&maker, stand, cell);
+        for (int32_t side = 0; side < DTR_SIDE_COUNT; ++side) {
+            const int32_t near[3] = {
+                cell[0] + WAYS[side][0], cell[1] + WAYS[side][1], cell[2] + WAYS[side][2]};
+
+            if (near[0] >= 0 && near[1] >= 0 && near[2] >= 0 && near[0] < what->size[0] &&
+                near[1] < what->size[1] && near[2] < what->size[2]) {
+                prv_remake_cell(&maker, stand, near);
+            }
+        }
+        dtr_scene_place_to(what, &stand->place, mid, pos);
+        dtr_scene_pose_to(&stand->snap, pos, pos);
+        for (int32_t axis = 0; axis < 3; ++axis) {
+            box.low[axis]  = (int32_t)floorf(pos[axis]);
+            box.high[axis] = box.low[axis] + 1;
+        }
+        scene->stale = true;
+        if (!what->hidden) {
+            prv_changed(scene, &box);
+        }
+    }
+    prv_tell_missed(&maker);
 }

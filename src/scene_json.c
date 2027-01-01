@@ -355,6 +355,21 @@ static bool prv_parse_quads(JSContext *ctx, JSValueConst src, dtr_scene_part_t *
     return valid;
 }
 
+/** Call a part without a name by its place in the list. false if another has the name already */
+static bool prv_name_part(dtr_scene_t *scene, int32_t idx)
+{
+    dtr_scene_part_t *part = &scene->parts[idx];
+
+    if (part->name[0] == '\0') {
+        (void)SDL_snprintf(part->name, sizeof(part->name), "part_%d", (int)idx);
+    }
+    if (dtr_scene_find_part(scene, part->name) != idx) {
+        SDL_Log("scene: there are two parts with the name '%s'", part->name);
+        return false;
+    }
+    return true;
+}
+
 static bool prv_parse_parts(JSContext *ctx, JSValueConst root, dtr_scene_t *scene)
 {
     prv_rows_t rows;
@@ -379,7 +394,13 @@ static bool prv_parse_parts(JSContext *ctx, JSValueConst root, dtr_scene_t *scen
         if (!valid) {
             SDL_Log("scene: part %d must be an object with a name", (int)idx);
         }
-        valid = valid && prv_parse_size(ctx, src, part) && prv_parse_places(ctx, src, part);
+        valid = valid && prv_name_part(scene, idx) && prv_parse_size(ctx, src, part) &&
+                prv_parse_places(ctx, src, part);
+        // It turns about its middle unless the file says otherwise
+        part->pivot[0] = (float)part->size[0] * 0.5f;
+        part->pivot[1] = (float)part->size[2] * 0.5f;
+        valid = valid && prv_number(ctx, src, "pivotX", PRV_MAX_DIST, true, &part->pivot[0]) &&
+                prv_number(ctx, src, "pivotZ", PRV_MAX_DIST, true, &part->pivot[1]);
         if (valid) {
             int64_t own = (int64_t)part->size[0] * part->size[1] * part->size[2];
 

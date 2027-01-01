@@ -15,6 +15,11 @@ open one. Update everyone who works on the project with
   sprite that stands in it, each hidden by what is in front. Light comes from the sky, the sun and up to 128
   lamps, and blocks throw shadows. [Scenes](docs/cart-format.md#scenes) says what is in a scene's file. A
   scene of 9,184 faces takes 2 to 4 ms a frame in the web player at 640×360, in Chrome on a Mac.
+- **What a game needs to play in a 3D scene.** `scene.hits` says whether a box touches a wall, `scene.ray`
+  what a line meets, `scene.pick` what is at a pixel and `scene.project` where a point is on the screen.
+  `scene.move` and `scene.show` move, turn and hide parts, and `scene.set` and `scene.setTile` change blocks
+  while the game runs. Only the light near a change is worked out again: 1.2 ms for a block in that scene,
+  where all of it takes 47 ms. `scene.objects`, `object` and `objectsWith` are as on `map`.
 - **Puppy Capers, a new example**: a stealth game seen from above. Ruby, a cavapoo with a pink bow, robs a
   French museum while her cousin Mavee, a corgi, waits in the car for three minutes, and cousin Rory, a guard,
   looks the other way. Guards see as far as their lamps shine, hear her run, and can be lured with a baguette. Its code is

@@ -44,6 +44,18 @@ static dtr_scene_t *prv_block(int32_t shape, int32_t turn)
     return prv_scene(json);
 }
 
+/** A face of a built scene, counting through those of all its parts */
+static dtr_scene_face_t *prv_face(const dtr_scene_t *scene, int32_t idx)
+{
+    for (int32_t at = 0; at < scene->stand_count; ++at) {
+        if (idx < scene->stands[at].face_count) {
+            return &scene->stands[at].faces[idx];
+        }
+        idx -= scene->stands[at].face_count;
+    }
+    return NULL;
+}
+
 /**
  * What is inside the faces. Each adds the volume between it and the origin, and takes it away
  * when it is seen from behind: so this is right only if they are all there and face outwards
@@ -53,7 +65,7 @@ static float prv_volume(const dtr_scene_t *scene)
     float sum = 0.0f;
 
     for (int32_t idx = 0; idx < scene->face_count; ++idx) {
-        const dtr_scene_face_t *face = &scene->faces[idx];
+        const dtr_scene_face_t *face = prv_face(scene, idx);
 
         for (int32_t at = 1; at + 1 < face->count; ++at) {
             float cross[3];
@@ -157,7 +169,7 @@ static int32_t prv_shape_of(const dtr_scene_t *scene)
     float sum[3] = {0.0f, 0.0f, 0.0f};
 
     for (int32_t idx = 0; idx < scene->face_count; ++idx) {
-        const dtr_scene_face_t *face = &scene->faces[idx];
+        const dtr_scene_face_t *face = prv_face(scene, idx);
 
         // The slanted one
         if (fabsf(face->normal[0]) < 0.9f && fabsf(face->normal[1]) < 0.9f &&
@@ -231,7 +243,7 @@ static float prv_area_at(const dtr_scene_t *scene, int32_t axis, float place)
     float area = 0.0f;
 
     for (int32_t idx = 0; idx < scene->face_count; ++idx) {
-        const dtr_scene_face_t *face = &scene->faces[idx];
+        const dtr_scene_face_t *face = prv_face(scene, idx);
         float                   out[3];
         bool                    there = true;
 
@@ -314,7 +326,7 @@ static void test_halves(void)
 
             // Under a face that looks up, and so in the dark
             for (int32_t at = 0; at < scene->face_count; ++at) {
-                const dtr_scene_face_t *face = &scene->faces[at];
+                const dtr_scene_face_t *face = prv_face(scene, at);
 
                 under = under ||
                         (face->normal[1] > 0.5f && face->pos[0][1] > pos[1] &&
@@ -342,9 +354,9 @@ static void test_loose_faces(void)
                       "[1,1, 0,16,0,0,0, 16,16,0,8,0, 16,0,0,8,8, 0,0,0,2,8],"
                       "[1,1, 0,16,0,0,0, 16,16,0,8,0, 16,16,0,8,8, 0,16,0,0,8]]}]}");
     DTR_ASSERT_EQ_INT(scene->face_count, 1 + 2 + 2);
-    DTR_ASSERT_EQ_INT(scene->faces[0].count, 4);
-    DTR_ASSERT_EQ_INT(scene->faces[1].count, 3);
-    DTR_ASSERT(prv_near(scene->faces[0].normal[2], 1.0f));
+    DTR_ASSERT_EQ_INT(prv_face(scene, 0)->count, 4);
+    DTR_ASSERT_EQ_INT(prv_face(scene, 1)->count, 3);
+    DTR_ASSERT(prv_near(prv_face(scene, 0)->normal[2], 1.0f));
     dtr_scene_destroy(scene, s_ctx);
     DTR_PASS();
 }
@@ -365,8 +377,8 @@ static void test_copies(void)
         const float   wide  = (place % 2 == 0) ? 3.0f : 2.0f;
 
         for (int32_t at = 0; at < 4; ++at) {
-            const float x = scene->faces[idx].pos[at][0] - (float)(place * 10);
-            const float z = scene->faces[idx].pos[at][2];
+            const float x = prv_face(scene, idx)->pos[at][0] - (float)(place * 10);
+            const float z = prv_face(scene, idx)->pos[at][2];
 
             DTR_ASSERT(x >= 0.0f && x <= wide && z >= 0.0f && z <= 5.0f - wide);
         }
@@ -422,7 +434,7 @@ static dtr_scene_t *prv_yard(const char *light, const char *objects)
 static const uint8_t *prv_floor(const dtr_scene_t *scene, int32_t x, int32_t z)
 {
     for (int32_t idx = 0; idx < scene->face_count; ++idx) {
-        const dtr_scene_face_t *face = &scene->faces[idx];
+        const dtr_scene_face_t *face = prv_face(scene, idx);
 
         if (face->normal[1] > 0.5f && face->pos[0][1] == 1.0f && face->pos[0][0] == (float)x &&
             face->pos[0][2] == (float)z) {
@@ -513,8 +525,8 @@ static void test_light_on_thin_faces(void)
                                    "[1,2, 0,16,8,0,0, 16,16,8,8,0, 16,0,8,8,8, 0,0,8,0,8],"
                                    "[1,1, 0,16,8,0,0, 16,16,8,8,0, 16,0,8,8,8, 0,0,8,0,8]]}]}");
 
-    DTR_ASSERT_EQ_INT(scene->faces[0].lit[12][0], 100);
-    DTR_ASSERT_EQ_INT(scene->faces[1].lit[12][0], 0);
+    DTR_ASSERT_EQ_INT(prv_face(scene, 0)->lit[12][0], 100);
+    DTR_ASSERT_EQ_INT(prv_face(scene, 1)->lit[12][0], 0);
     dtr_scene_destroy(scene, s_ctx);
     DTR_PASS();
 }
@@ -804,7 +816,7 @@ static void test_draw_light(void)
     DTR_ASSERT_EQ_INT(prv_at(32, 32), 100);
 
     for (int32_t idx = 0; idx < scene->face_count; ++idx) {
-        SDL_memset(scene->faces[idx].lit, 255, sizeof(scene->faces[idx].lit));
+        SDL_memset(prv_face(scene, idx)->lit, 255, sizeof(prv_face(scene, idx)->lit));
     }
     dtr_scene_view_destroy(prv_show(scene, 0.5f, 0.5f, 2.5f, 0.0f, 0.0f));
     for (int32_t idx = 15; idx < 48; ++idx) {
@@ -814,10 +826,10 @@ static void test_draw_light(void)
     // From dark at the left to light at the right, and half way a pattern of the levels
     for (int32_t idx = 0; idx < scene->face_count; ++idx) {
         for (int32_t at = 0; at < 25; ++at) {
-            scene->faces[idx].lit[at][0] = (uint8_t)((at % 5) * 255 / 4);
-            scene->faces[idx].lit[at][1] = 0;
+            prv_face(scene, idx)->lit[at][0] = (uint8_t)((at % 5) * 255 / 4);
+            prv_face(scene, idx)->lit[at][1] = 0;
         }
-        scene->faces[idx].even = false;
+        prv_face(scene, idx)->even = false;
     }
     dtr_scene_view_destroy(prv_show(scene, 0.5f, 0.5f, 2.5f, 0.0f, 0.0f));
     DTR_ASSERT_EQ_INT(prv_at(12, 32), 100);

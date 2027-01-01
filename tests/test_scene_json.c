@@ -71,7 +71,7 @@ static void test_all_of_it(void)
         "\"sunYaw\":-1.5,\"sunPitch\":0.5},"
         "\"blocks\":[[0,1,2,3,4,5,6],[8,0,0,7,0,0,0]],"
         "\"parts\":[{\"name\":\"wall\",\"size\":[2,1,2],\"at\":[[1,2,3],[5,6,7,3]],"
-        "\"cells\":[1,0,0,2],\"halves\":[[1,0,0,1,0,1,0,0,1,0,1]],"
+        "\"pivotX\":0,\"cells\":[1,0,0,2],\"halves\":[[1,0,0,1,0,1,0,0,1,0,1]],"
         "\"faces\":[[9,2, 0,16,0,0,0, 16,16,-8,8,0, 16,0,0,8,8, 0,0,0,0,8]]},"
         "{\"size\":[1,1,1]}],"
         "\"objects\":[{\"name\":\"lamp\",\"type\":\"light\",\"x\":1.5,\"y\":2,\"z\":-3.5,"
@@ -91,8 +91,11 @@ static void test_all_of_it(void)
 
     DTR_ASSERT_EQ_INT(scene->part_count, 2);
     DTR_ASSERT_EQ_STR(part->name, "wall");
+    DTR_ASSERT_EQ_STR(scene->parts[1].name, "part_1");
     DTR_ASSERT_EQ_INT(part->place_count, 2);
     DTR_ASSERT_EQ_INT(part->places[0].turn, 0);
+    // The one it has not is in the middle
+    DTR_ASSERT(part->pivot[0] == 0.0f && part->pivot[1] == 1.0f);
     DTR_ASSERT_EQ_INT(part->places[1].pos[2], 7);
     DTR_ASSERT_EQ_INT(part->places[1].turn, 3);
     DTR_ASSERT_EQ_INT(part->cells[0], 1);
@@ -166,6 +169,9 @@ static void test_refused(void)
     prv_refused("{\"objects\":[{\"w\":0}]}");
     prv_refused("{\"objects\":[{\"light\":-5}]}");
     prv_refused("{\"objects\":[{\"lightY\":1e9}]}");
+    prv_refused(
+        "{\"parts\":[{\"name\":\"a\",\"size\":[1,1,1]},{\"name\":\"a\",\"size\":[1,1,1]}]}");
+    prv_refused("{\"parts\":[{\"size\":[1,1,1],\"pivotZ\":\"middle\"}]}");
     prv_refused("{\"objects\":[{\"reach\":65}]}");
     prv_refused("{\"objects\":[{\"props\":7}]}");
     DTR_PASS();

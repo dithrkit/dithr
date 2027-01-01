@@ -592,6 +592,205 @@ static void test_console_scenes(void)
     DTR_PASS();
 }
 
+/** What a game asks of a 3D scene, and changes in it */
+static void test_console_scene_play(void)
+{
+    static const char cart[] = "{\"code\":\"main.js\",\"audio\":{\"enabled\":false},"
+                               "\"scenes\":[\"yard.json\"]}";
+    static const char yard[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,2,3,4,5,6],[0,7,7,7,7,7,7]],\"parts\":["
+        "{\"name\":\"ground\",\"size\":[4,3,4],\"cells\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,"
+        "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"
+        "{\"name\":\"gate\",\"size\":[1,2,1],\"cells\":[2,2],\"at\":[[2,1,1]],"
+        "\"pivotX\":0,\"pivotZ\":1}],"
+        "\"objects\":[{\"name\":\"start\",\"type\":\"spot\",\"x\":1.5,\"y\":1,\"z\":3.5},"
+        "{\"name\":\"key\",\"x\":3,\"y\":1,\"z\":2,\"tile\":8,\"h\":2,\"light\":90,"
+        "\"props\":{\"opens\":\"gate\",\"uses\":3}},"
+        "{\"name\":\"key\",\"type\":\"opens\",\"props\":{\"uses\":4}}]}";
+    static const char code[] = "gfx.sheetCreate(64, 8, 8, 8); for (let i = 0; i < 512; i++)"
+                               " gfx.sset(i % 64, i >> 6, 10 + ((i % 64) >> 3)); gfx.fset(6, 0, "
+                               "true); gfx.fset(2, 3, true);"
+                               "globalThis.near = (a, b) => Math.abs(a - b) < 0.001;";
+    dtr_console_t    *con;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_play"));
+    DTR_ASSERT(SDL_SaveFile("test_console_play/cart.json", cart, sizeof(cart) - 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_play/main.js", code, sizeof(code) - 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_play/yard.json", yard, sizeof(yard) - 1));
+    con = dtr_console_create("test_console_play/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+
+    // Objects, as on a map
+    DTR_ASSERT(
+        prv_js_true(con,
+                    "const all = scene.objects(); all.length === 3 && all[0].name === 'start'"
+                    " && all[0].type === 'spot' && all[0].x === 1.5 && all[0].z === 3.5"
+                    " && all[0].tile === 0 && Object.keys(all[0].props).length === 0"));
+    DTR_ASSERT(prv_js_true(con,
+                           "const key = scene.object('key'); key.tile === 8 && key.w === 1"
+                           " && key.h === 2 && key.light === 90 && key.reach === 6"
+                           " && key.lightY === 1.5 && key.tint === 0 && key.props.uses === 3"));
+    DTR_ASSERT(prv_js_true(con, "scene.objects('key').length === 2 && !scene.objects('x').length"));
+    DTR_ASSERT(prv_js_true(con, "scene.object('x') === undefined && scene.object() === undefined"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.objectsWith('opens').length === 2"
+                           " && scene.objectsWith('opens', 'gate').length === 1"
+                           " && scene.objectsWith('uses', 4)[0].type === 'opens'"
+                           " && scene.objectsWith('spot')[0].name === 'start'"
+                           " && !scene.objectsWith('none').length && !scene.objectsWith().length"));
+    // A property with a getter that takes the scene away
+    DTR_ASSERT(prv_js_true(con,
+                           "Object.defineProperty(scene.object('key').props, 'trap',"
+                           " { get() { cart.reloadAssets(); return 1; } });"
+                           "scene.objectsWith('trap').length === 1"
+                           " && scene.objectsWith('trap').length === 0"));
+
+    // Cells
+    DTR_ASSERT(prv_js_true(con, "scene.get(1, 0, 1) === 1 && scene.get(2.9, 1.5, 1.2) === 2"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.get(2, 1, 1, 'ground') === 0 && scene.get(2, 1, 1, 'x') === 0"
+                           " && scene.get(-1, 0, 0) === 0 && scene.get(NaN, 0, 0) === 0"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.tile(1, 0, 1, scene.RIGHT) === 1"
+                           " && scene.tile(1, 0, 1, scene.LEFT) === 2"
+                           " && scene.tile(1, 0, 1, scene.TOP) === 3"
+                           " && scene.tile(1, 0, 1, scene.BOTTOM) === 4"
+                           " && scene.tile(1, 0, 1, scene.FRONT) === 5"
+                           " && scene.tile(1, 0, 1, scene.BACK) === 6"
+                           " && scene.tile(1, 0, 1, 6) === 0 && scene.tile(1, 0, 1, -1) === 0"
+                           " && scene.tile(0, 1, 0, 0) === 0"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.flag(1, 0, 1, scene.TOP, 3) && !scene.flag(1, 0, 1, scene.TOP, 0)"
+                           " && !scene.flag(1, 0, 1, scene.LEFT, 3)"
+                           " && !scene.flag(1, 0, 1, scene.TOP, 99)"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.set(0, 1, 0, 2) && scene.get(0, 1, 0) === 2"
+                           " && scene.set(0, 1, 0, 0) && scene.get(0, 1, 0) === 0"
+                           " && !scene.set(0, 1, 0, 3) && !scene.set(0, 1, 0, -1)"
+                           " && !scene.set(9, 0, 0, 1) && !scene.set(0, 1, 0, 1, 'x')"
+                           " && !scene.set(0, 1, 0, 1, 'gate')"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.setTile(3, 0, 3, scene.TOP, 7) && scene.get(3, 0, 3) === 3"
+                           " && scene.tile(3, 0, 3, scene.TOP) === 7"
+                           " && scene.tile(3, 0, 3, scene.LEFT) === 2"
+                           " && !scene.setTile(3, 1, 3, scene.TOP, 7)"
+                           " && !scene.setTile(3, 0, 3, scene.TOP, -1)"
+                           " && !scene.setTile(3, 0, 3, scene.TOP, 1e6)"
+                           " && scene.setTile(3, 0, 3, scene.TOP, 3) && scene.get(3, 0, 3) === 1"));
+
+    // A number that is none, or is left out, changes nothing
+    DTR_ASSERT(
+        prv_js_true(con,
+                    "!scene.set(1, 0, 1, NaN) && !scene.set(1, 0, 1) && !scene.set(NaN, 0, 1, 0)"
+                    " && !scene.set(1, 0, 1, undefined, 'ground')"
+                    " && !scene.setTile(1, 0, 1, scene.TOP, NaN)"
+                    " && !scene.setTile(1, 0, 1, scene.TOP) && !scene.setTile(1, 0, 1, NaN, 5)"
+                    " && scene.get(1, 0, 1) === 1 && scene.tile(1, 0, 1) === 0"
+                    " && !scene.flag(1, 0, 1, scene.TOP) && !scene.flag(1, 0, 1, NaN, 3)"));
+    // A name that cannot be read is that of nothing
+    DTR_ASSERT(prv_js_true(con,
+                           "const odd = { toString() { throw 1; } };"
+                           "!scene.move(Symbol(), 0, 1, 0) && !scene.show(odd, false)"
+                           " && scene.get(1, 0, 1, odd) === 0 && scene.objects(odd).length === 0"
+                           " && scene.object(Symbol()) === undefined"
+                           " && scene.objectsWith(odd).length === 0"));
+    DTR_ASSERT(prv_js_true(con,
+                           "const long = 'a'.repeat(72); scene.object('key').props[long] = 1;"
+                           "scene.objectsWith(long).length === 1"));
+
+    // Boxes, and the gate that opens: x, y, z is the middle of the foot
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.hits(2.5, 1, 1.5, 0.6, 1.8, 0.6, 0)"
+                           " && !scene.hits(1.5, 1, 1.5, 0.6, 1.8, 0.6, 0)"
+                           " && !scene.hits(1.5, 1, 1.5, 1, 1.8, 1, 0)"
+                           " && scene.hits(1.5, 1, 1.5, 1.01, 1.8, 1, 0)"
+                           " && scene.hits(1.5, 0.99, 1.5, 1, 1, 1, 3)"
+                           " && !scene.hits(1.5, 1, 1.5, 1, 1, 1, 3)"
+                           " && !scene.hits(2.5, 1, 1.5, 1, 1, 1, 16)"
+                           " && !scene.hits(NaN, 1, 1.5, 1, 1, 1, 0)"
+                           " && scene.hits(2.5, 1.5, 1.5) && !scene.hits(1.5, 1, 1.5, 0, 0, 0, 3)"
+                           " && scene.hits(1.5, 0.999, 1.5, 0, 0, 0, 3)"));
+    DTR_ASSERT(
+        prv_js_true(con,
+                    "scene.move('gate', 0, 0.9, 0) && !scene.hits(2.5, 1, 1.5, 0.6, 0.8, 1, 0)"
+                    " && scene.hits(2.5, 1, 1.5, 0.6, 1, 1, 0)"));
+    // Round its corner at the front left, as a door: a quarter turn to the left takes it to the
+    // left
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.move('gate', 0, 0, 0, -Math.PI / 2)"
+                           " && !scene.hits(2.5, 1, 1.5, 0.9, 1, 0.9, 0)"
+                           " && scene.hits(2.5, 1, 2.5, 0.9, 1, 0.9, 0)"));
+    DTR_ASSERT(prv_js_true(con,
+                           "!scene.move('x', 0, 1, 0) && !scene.move() && !scene.show('x', true)"
+                           " && !scene.show() && !scene.move('gate', NaN, 0, 0)"
+                           " && !scene.move('gate', 0, 0, 0, Infinity)"
+                           " && scene.hits(2.5, 1, 2.5, 0.9, 1, 0.9, 0)"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.move('gate', 0, 0, 0) && scene.show('gate', false)"
+                           " && !scene.hits(2.5, 1, 1.5, 1, 1, 1, 0) && scene.show('gate')"
+                           " && scene.hits(2.5, 1, 1.5, 1, 1, 1, 0)"));
+
+    // Lines
+    DTR_ASSERT(prv_js_true(
+        con,
+        "const hit = scene.ray(0.5, 1.5, 1.5, 2, 0, 0); near(hit.x, 2) && near(hit.y, 1.5)"
+        " && near(hit.dist, 1.5) && hit.nx === -1 && hit.ny === 0 && near(hit.cx, 2.5)"
+        " && near(hit.cy, 1.5) && near(hit.cz, 1.5) && hit.side === scene.LEFT && hit.tile === 7"
+        " && hit.part === 'gate' && near(hit.z, 1.5) && hit.nz === 0"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.ray(0.5, 1.5, 1.5, 2, 0, 0, 1.4) === undefined"
+                           " && scene.ray(0.5, 1.5, 1.5, 2, 0, 0, 9, 3) === undefined"
+                           " && scene.ray(0.5, 1.5, 1.5, 2, 0, 0, 9, 0).tile === 7"
+                           " && scene.ray(0.5, 3, 1.5, 0, -1, 0, undefined, 3).y === 1"
+                           " && scene.ray(0.5, 1.5, 1.5, 0, 0, 0) === undefined"
+                           " && scene.ray(0.5, 1.5, 1.5, NaN, 0, 0) === undefined"
+                           " && scene.ray(0.5, 1.5, 1.5, 1, 0, 0, NaN) === undefined"
+                           " && scene.ray(0.5, 1.5, 1.5, 1, 0, 0, -1) === undefined"
+                           " && scene.ray() === undefined"));
+
+    // The screen
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.pick(160, 90) === undefined"
+                           " && scene.project(1, 1, 1) === undefined"));
+    DTR_ASSERT(prv_js_true(
+        con,
+        "scene.look(2.5, 2, 6); const seen = scene.pick(160, 89.9); seen.part === 'gate'"
+        " && seen.side === scene.FRONT && near(seen.dist, 4) && near(seen.z, 2)"
+        " && scene.pick(0, 0) === undefined && scene.pick(-1, 0) === undefined"
+        " && scene.pick() === undefined"));
+    DTR_ASSERT(prv_js_true(con,
+                           "const at = scene.project(2.5, 3, 2); near(at.x, 160) && near(at.y, 45)"
+                           " && near(at.scale, 45) && scene.project(2.5, 2, 7) === undefined"
+                           " && scene.project(NaN, 2, 1) === undefined"));
+    // What is drawn is as it is now, with its light
+    DTR_ASSERT(prv_js_true(con,
+                           "gfx.cls(1); scene.draw(); gfx.pget(160, 80) === 16"
+                           " && scene.setTile(2, 2, 1, scene.FRONT, 8)"
+                           " && (gfx.cls(1), scene.look(2.5, 2, 6), scene.draw(),"
+                           " gfx.pget(160, 80) === 17)"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.show('gate', false); gfx.cls(1); scene.look(2.5, 2, 6);"
+                           "scene.draw(); gfx.pget(160, 80) === 1"));
+
+    // Arguments whose code takes the scene away
+    DTR_ASSERT(prv_js_true(
+        con,
+        "const bad = { valueOf() { cart.reloadAssets(); return 1; }, toString() {"
+        " cart.reloadAssets(); return 'gate'; } };"
+        "for (const call of ['get', 'set', 'tile', 'setTile', 'flag', 'hits', 'ray', 'pick',"
+        " 'project', 'move', 'show', 'objects', 'object', 'objectsWith'])"
+        " for (let n = 0; n < 9; n++) { const args = [1, 0, 1, 1, 1, 1, 1, 1]; args[n] = bad;"
+        " scene[call](...args.slice(0, n + 1)); scene[call](...args); }"
+        "scene.draw(); scene.current() === 'yard'"));
+
+    dtr_console_destroy(con);
+    (void)SDL_RemovePath("test_console_play/yard.json");
+    (void)SDL_RemovePath("test_console_play/main.js");
+    (void)SDL_RemovePath("test_console_play/cart.json");
+    (void)SDL_RemovePath("test_console_play");
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // reload: JS values held by the engine move to the new runtime
 // ------------------------------------------------------------------
@@ -3874,6 +4073,7 @@ int main(void)
     DTR_RUN_TEST(test_console_reload_roundtrip);
     DTR_RUN_TEST(test_console_fonts);
     DTR_RUN_TEST(test_console_scenes);
+    DTR_RUN_TEST(test_console_scene_play);
     DTR_RUN_TEST(test_console_runs_cart_file);
     DTR_RUN_TEST(test_console_runs_picture);
     DTR_RUN_TEST(test_console_refuses_cart_files);

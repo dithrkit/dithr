@@ -7,6 +7,9 @@
  *
  * What the file says is in the parts and the objects. dtr_scene_build works the faces that can
  * show out from that, with the light on them, and dtr_scene_draw draws those.
+ *
+ * A game can move and hide parts and change cells. The faces change at once, and their light in
+ * dtr_scene_refresh.
  */
 
 #ifndef DTR_SCENE_H
@@ -41,6 +44,13 @@ extern "C" {
 
 /** How many times over dtr_scene_draw fills the screen at most: a bound on the time it takes */
 #define DTR_SCENE_MAX_FILL 256
+
+/** Changes whose light dtr_scene_refresh works out one by one. With more, some are taken together
+ */
+#define DTR_SCENE_MAX_CHANGES 16
+
+/** With faces left out: how many others have to go before all are made again with those */
+#define DTR_SCENE_MISSED_ROOM 1024
 
 /** In a part's cells: the number of a cell of eight half-size cubes, not of a block */
 #define DTR_SCENE_HALVES 0x8000u
@@ -90,6 +100,15 @@ typedef struct dtr_scene_place {
     uint8_t turn;
 } dtr_scene_place_t;
 
+/** How something is moved: turned about an upright line, and then shifted */
+typedef struct dtr_scene_pose {
+    bool  still;  /**< It is not moved */
+    float cosine; /**< Of how far it is turned to the left */
+    float sine;
+    float mid[2]; /**< Where the line is, x and z */
+    float move[3];
+} dtr_scene_pose_t;
+
 /** Cells and loose faces with a name */
 typedef struct dtr_scene_part {
     char      name[64];
@@ -101,6 +120,12 @@ typedef struct dtr_scene_part {
     int32_t            quad_count;
     dtr_scene_place_t *places;
     int32_t            place_count;
+    float              pivot[2]; /**< What it turns about, x and z, in cells from its corner */
+
+    // What the game says: see dtr_scene_move and dtr_scene_show
+    bool  hidden;
+    float move[3];
+    float turn;
 } dtr_scene_part_t;
 
 /** A point with a name and properties. It may have a picture, and give light */
@@ -135,12 +160,36 @@ typedef struct dtr_scene_face {
     float    tex[4][2]; /**< In pixels of the sheet, from the tile's corner */
     float    normal[3];
     uint16_t tile;
-    uint8_t  count; /**< Of corners */
+    int16_t  cell[3]; /**< The cell of the part it belongs to */
+    uint8_t  side;    /**< ...and the side of that. DTR_SIDE_COUNT: it is a loose face */
+    uint8_t  count;   /**< Of corners */
     bool     both;
+    bool     stale;                                       /**< Its light is to be worked out */
     bool     even;                                        /**< The light is the same all over it */
     uint8_t  lit[DTR_SCENE_POINTS * DTR_SCENE_POINTS][2]; /**< The light and its tint, over the
                                                                part of the tile that is used */
 } dtr_scene_face_t;
+
+/** A part at one of its places. Its faces are where the file puts them; the pose moves them */
+typedef struct dtr_scene_stand {
+    int32_t           part;
+    dtr_scene_place_t place;
+    dtr_scene_pose_t  pose;
+    dtr_scene_pose_t  snap;   /**< The nearest one that puts cells on cells: for light and shadow */
+    float             low[3]; /**< What it takes up before it is moved, with its loose faces */
+    float             high[3];
+    dtr_scene_face_t *faces; /**< Those of blocks by cell, in the order of the cells; then loose */
+    int32_t           face_count;
+    int32_t           block_faces; /**< How many are of blocks */
+    int32_t           room;
+    bool              stale; /**< The light on all of it is to be worked out */
+} dtr_scene_stand_t;
+
+/** A box of cells in the scene's grid */
+typedef struct dtr_scene_box {
+    int32_t low[3];
+    int32_t high[3]; /**< Just past it */
+} dtr_scene_box_t;
 
 struct dtr_scene {
     char                name[64];
@@ -153,13 +202,20 @@ struct dtr_scene {
     int32_t             object_count;
 
     // What dtr_scene_build makes
-    bool              built;
-    int32_t           tile_w; /**< The tiles it was built for, in pixels */
-    int32_t           tile_h;
-    dtr_scene_face_t *faces;
-    int32_t           face_count;
-    uint16_t         *solid;   /**< What stops light in each cell: see scene_light.c */
-    int32_t           size[3]; /**< Of solid, in cells */
+    bool               built;
+    int32_t            tile_w; /**< The tiles it was built for, in pixels */
+    int32_t            tile_h;
+    dtr_scene_stand_t *stands;
+    int32_t            stand_count;
+    int32_t            face_count; /**< Of all stands */
+    bool               missed;     /**< Some are left out, as there are too many */
+    uint16_t          *solid;      /**< What stops light in each cell: see scene_light.c */
+    int32_t            size[3];    /**< Of solid, in cells */
+
+    // What dtr_scene_refresh has to do
+    bool            stale;
+    dtr_scene_box_t changes[DTR_SCENE_MAX_CHANGES]; /**< Where solid may not be right */
+    int32_t         change_count;
 };
 
 /** The camera, and the depth of each pixel it has seen so far */
@@ -193,8 +249,11 @@ bool dtr_scene_build(dtr_scene_t *scene, int32_t tile_w, int32_t tile_h);
 /** Free what dtr_scene_build made */
 void dtr_scene_unbuild(dtr_scene_t *scene);
 
-/** \brief Work out the light on the faces and the objects' pictures: part of dtr_scene_build */
-void dtr_scene_light(dtr_scene_t *scene);
+/** \brief Work out the light where something has changed since the last time: near it, not all */
+void dtr_scene_refresh(dtr_scene_t *scene);
+
+/** \brief Work out the light on faces that are stale, or near one of these changes to solid */
+void dtr_scene_light(dtr_scene_t *scene, const dtr_scene_box_t *changes, int32_t count);
 
 /** \brief The light at a point of a built scene, on something that faces all ways */
 void dtr_scene_light_at(const dtr_scene_t *scene, const float pos[3], uint8_t lit[2]);
@@ -215,6 +274,208 @@ dtr_scene_cross(const float pos[3], const float next[3], const float last[3], fl
     out[1] = (one[2] * two[0]) - (one[0] * two[2]);
     out[2] = (one[0] * two[1]) - (one[1] * two[0]);
 }
+
+/** Turn a direction as a pose does */
+static inline void
+dtr_scene_pose_turn(const dtr_scene_pose_t *pose, const float way[3], float out[3])
+{
+    const float x = way[0];
+    const float z = way[2];
+
+    out[0] = (x * pose->cosine) + (z * pose->sine);
+    out[1] = way[1];
+    out[2] = (z * pose->cosine) - (x * pose->sine);
+}
+
+/** Turn it back */
+static inline void
+dtr_scene_pose_unturn(const dtr_scene_pose_t *pose, const float way[3], float out[3])
+{
+    const float x = way[0];
+    const float z = way[2];
+
+    out[0] = (x * pose->cosine) - (z * pose->sine);
+    out[1] = way[1];
+    out[2] = (z * pose->cosine) + (x * pose->sine);
+}
+
+/** Where a pose moves a point to */
+static inline void dtr_scene_pose_to(const dtr_scene_pose_t *pose, const float pos[3], float out[3])
+{
+    const float from[3] = {pos[0] - pose->mid[0], pos[1], pos[2] - pose->mid[1]};
+
+    dtr_scene_pose_turn(pose, from, out);
+    out[0] += pose->mid[0] + pose->move[0];
+    out[1] += pose->move[1];
+    out[2] += pose->mid[1] + pose->move[2];
+}
+
+/** Where it was before the pose moved it */
+static inline void
+dtr_scene_pose_from(const dtr_scene_pose_t *pose, const float pos[3], float out[3])
+{
+    const float from[3] = {pos[0] - pose->mid[0] - pose->move[0],
+                           pos[1] - pose->move[1],
+                           pos[2] - pose->mid[1] - pose->move[2]};
+
+    dtr_scene_pose_unturn(pose, from, out);
+    out[0] += pose->mid[0];
+    out[2] += pose->mid[1];
+}
+
+// ------------------------------------------------------------------
+// Parts and cells
+// ------------------------------------------------------------------
+
+/** The size of a part along an axis once it is turned by some quarter turns */
+static inline int32_t dtr_scene_part_side(const dtr_scene_part_t *part, uint32_t turn, int32_t axis)
+{
+    return part->size[((turn & 1u) != 0u && axis != 1) ? 2 - axis : axis];
+}
+
+/** Where a point of a part is in the scene when it stands at a place, and is not moved */
+void dtr_scene_place_to(const dtr_scene_part_t  *part,
+                        const dtr_scene_place_t *place,
+                        const float              pos[3],
+                        float                    out[3]);
+
+/** The other way: from the scene to the part */
+void dtr_scene_place_from(const dtr_scene_part_t  *part,
+                          const dtr_scene_place_t *place,
+                          const float              pos[3],
+                          float                    out[3]);
+
+/** What is in a cell of a part: 0 outside it */
+static inline uint16_t
+dtr_scene_part_cell(const dtr_scene_part_t *part, int32_t x, int32_t y, int32_t z)
+{
+    if (x < 0 || y < 0 || z < 0 || x >= part->size[0] || y >= part->size[1] || z >= part->size[2]) {
+        return 0;
+    }
+    return part->cells[(((y * part->size[2]) + z) * part->size[0]) + x];
+}
+
+/** The shape a shape is after some quarter turns to the left */
+uint8_t dtr_scene_turn_shape(uint8_t shape, uint32_t turns);
+
+/** ...and the side a side is */
+uint8_t dtr_scene_turn_side(uint8_t side, uint32_t turns);
+
+/** How many quarter turns to the left a stand is nearest to, from how the file has the part */
+uint32_t dtr_scene_stand_turns(const dtr_scene_stand_t *stand);
+
+/** Make the faces of a cell of a built scene, and of those next to it, again after a change */
+void dtr_scene_cell_changed(dtr_scene_t *scene, int32_t part, const int32_t cell[3]);
+
+/** The part with a name, or -1 */
+int32_t dtr_scene_find_part(const dtr_scene_t *scene, const char *name);
+
+/**
+ * \brief           Move a part of a built scene away from where the file has it
+ * \param[in]       move: How far, in cells
+ * \param[in]       turn: How far to turn it to the left about its pivot, in radians
+ */
+void dtr_scene_move(dtr_scene_t *scene, int32_t part, const float move[3], float turn);
+
+/** Hide a part of a built scene, or show it again */
+void dtr_scene_show(dtr_scene_t *scene, int32_t part, bool shown);
+
+/** A cell of a part that stands somewhere */
+typedef struct dtr_scene_cell {
+    const dtr_scene_stand_t *stand;  /**< NULL: there is none */
+    int32_t                  pos[3]; /**< In the part */
+    int32_t                  half;   /**< Which half-size cube of it, or -1 if it is not of those */
+    uint16_t                 block;
+} dtr_scene_cell_t;
+
+/**
+ * \brief           The cell at a point of a built scene
+ * \param[in]       part: The part to look in, or -1 for all that are not hidden
+ * \return          The first with a block there, or else the first that the point is in
+ */
+dtr_scene_cell_t dtr_scene_cell_at(const dtr_scene_t *scene, const float pos[3], int32_t part);
+
+/** Put a block in a cell, or 0 for none, at each place its part stands at. false if it can't be */
+bool dtr_scene_set_cell(dtr_scene_t *scene, const dtr_scene_cell_t *cell, int32_t block);
+
+/** The tile on a side of a cell's block, as the sides are in the scene */
+int32_t dtr_scene_cell_tile(const dtr_scene_t *scene, const dtr_scene_cell_t *cell, uint8_t side);
+
+/** Change that tile, at each place its part stands at. false if there is no block, or no memory */
+bool dtr_scene_set_cell_tile(dtr_scene_t            *scene,
+                             const dtr_scene_cell_t *cell,
+                             uint8_t                 side,
+                             uint16_t                tile);
+
+/**
+ * \brief           Whether a box touches a block or a loose face with a flag on one of its tiles
+ *
+ * What is only against a side of the box does not count.
+ * \param[in]       mid: The middle of the box
+ * \param[in]       size: Its width, height and depth
+ * \param[in]       flags: Of the sprites, CONSOLE_MAX_SPRITES of them
+ * \param[in]       mask: The bit of the flag
+ */
+bool dtr_scene_hits(const dtr_scene_t *scene,
+                    const float        mid[3],
+                    const float        size[3],
+                    const uint16_t    *flags,
+                    uint16_t           mask);
+
+/** The first face on a line */
+typedef struct dtr_scene_hit {
+    float                    dist; /**< From the start, in lengths of the direction */
+    float                    pos[3];
+    float                    normal[3]; /**< To the side the line comes from */
+    float                    cell[3];   /**< The middle of its block. Of a loose face: pos */
+    uint8_t                  side;      /**< As the sides are in the scene, or DTR_SIDE_COUNT */
+    const dtr_scene_face_t  *face;
+    const dtr_scene_stand_t *stand;
+} dtr_scene_hit_t;
+
+/** What a line goes through */
+typedef struct dtr_scene_through {
+    const uint16_t       *flags; /**< As in dtr_scene_hits: all that has not the flag. NULL: none */
+    uint16_t              mask;
+    const dtr_graphics_t *gfx; /**< Pixels that are not drawn. NULL: a tile is whole */
+} dtr_scene_through_t;
+
+/**
+ * \brief           The first face of a built scene that a line meets
+ * \param[in]       near: Where the line starts, in lengths of \p way
+ * \param[in]       far: Where it ends
+ */
+bool dtr_scene_ray(const dtr_scene_t         *scene,
+                   const float                pos[3],
+                   const float                way[3],
+                   float                      near,
+                   float                      far,
+                   const dtr_scene_through_t *through,
+                   dtr_scene_hit_t           *hit);
+
+/** The face that is drawn at a pixel of the screen. false if there is none */
+bool dtr_scene_pick(const dtr_scene_t      *scene,
+                    const dtr_scene_view_t *view,
+                    const dtr_graphics_t   *gfx,
+                    int32_t                 x,
+                    int32_t                 y,
+                    dtr_scene_hit_t        *hit);
+
+/**
+ * \brief           Where a point is on the screen
+ * \param[out]      out: x and y in pixels, and how many pixels 1 is there
+ * \return          false if it is behind the camera, or too near to it
+ */
+bool dtr_scene_project(const dtr_scene_view_t *view, const float pos[3], float out[3]);
+
+/** Nearer than this to the camera nothing is drawn */
+#define DTR_SCENE_NEAR 0.08f
+
+/**
+ * A loose face counts as nearer by this part of its distance. So one that lies flat on a block, as
+ * a banner on a wall, is in front of it, and not only where rounding happens to have it so
+ */
+#define DTR_SCENE_LOOSE_NEARER (1.0f / 2048.0f)
 
 /**
  * \brief           Place the camera, and forget the depth of what was drawn
@@ -237,7 +498,7 @@ dtr_scene_view_t *dtr_scene_look(dtr_scene_view_t     *view,
 void dtr_scene_view_destroy(dtr_scene_view_t *view);
 
 /**
- * \brief           Draw a built scene: its faces, and the pictures of its objects
+ * \brief           Draw a built scene: the faces of what is not hidden, and the objects' pictures
  *
  * The clip, the draw palette and the transparent colours apply, and the light when \p gfx has a
  * table for it (dtr_gfx_shades). Nothing is drawn when the screen has another size than it had in

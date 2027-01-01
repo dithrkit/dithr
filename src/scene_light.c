@@ -361,7 +361,7 @@ void dtr_scene_light_at(const dtr_scene_t *scene, const float pos[3], uint8_t li
  */
 static bool prv_on_face(const dtr_scene_face_t *face, float tex_u, float tex_v, float part[2])
 {
-    const float *last  = face->tex[face->count - 1];
+    const float *last  = face->tex[(face->count == 3) ? 2 : 3];
     const float  one_u = face->tex[1][0] - face->tex[0][0];
     const float  one_v = face->tex[1][1] - face->tex[0][1];
     const float  two_u = last[0] - face->tex[0][0];
@@ -384,31 +384,44 @@ static bool prv_on_face(const dtr_scene_face_t *face, float tex_u, float tex_v, 
     return true;
 }
 
-static void prv_light_face(const prv_lights_t *all, dtr_scene_face_t *face)
+/** The middle of a face, and how far its corners are from that */
+static float prv_face_mid(const dtr_scene_face_t *face, float mid[3])
 {
-    prv_lights_t near;
-    const float *last   = face->pos[face->count - 1];
-    float        low[2] = {face->tex[0][0], face->tex[0][1]};
-    float        top[2] = {face->tex[0][0], face->tex[0][1]};
-    float        mid[3] = {0.0f, 0.0f, 0.0f};
-    float        size   = 0.0f;
+    float most = 0.0f;
 
-    for (int32_t idx = 0; idx < face->count; ++idx) {
-        for (int32_t axis = 0; axis < 2; ++axis) {
-            low[axis] = fminf(low[axis], face->tex[idx][axis]);
-            top[axis] = fmaxf(top[axis], face->tex[idx][axis]);
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        mid[axis] = 0.0f;
+        for (int32_t idx = 0; idx < face->count; ++idx) {
+            mid[axis] += face->pos[idx][axis];
         }
-        for (int32_t axis = 0; axis < 3; ++axis) {
-            mid[axis] += face->pos[idx][axis] / (float)face->count;
-        }
+        mid[axis] /= (float)face->count;
     }
     for (int32_t idx = 0; idx < face->count; ++idx) {
         const float x = face->pos[idx][0] - mid[0];
         const float y = face->pos[idx][1] - mid[1];
         const float z = face->pos[idx][2] - mid[2];
 
-        size = fmaxf(size, sqrtf((x * x) + (y * y) + (z * z)));
+        most = fmaxf(most, (x * x) + (y * y) + (z * z));
     }
+    return sqrtf(most);
+}
+
+static void prv_light_face(const prv_lights_t *all, dtr_scene_face_t *face)
+{
+    prv_lights_t near;
+    const float *last   = face->pos[(face->count == 3) ? 2 : 3];
+    float        low[2] = {face->tex[0][0], face->tex[0][1]};
+    float        top[2] = {face->tex[0][0], face->tex[0][1]};
+    float        mid[3];
+    float        size;
+
+    for (int32_t idx = 1; idx < face->count; ++idx) {
+        for (int32_t axis = 0; axis < 2; ++axis) {
+            low[axis] = fminf(low[axis], face->tex[idx][axis]);
+            top[axis] = fmaxf(top[axis], face->tex[idx][axis]);
+        }
+    }
+    size = prv_face_mid(face, mid);
     prv_near_lights(all, mid, size, &near);
     for (int32_t idx = 0; idx < DTR_SCENE_POINTS * DTR_SCENE_POINTS; ++idx) {
         const int32_t row    = idx / DTR_SCENE_POINTS;
@@ -433,13 +446,151 @@ static void prv_light_face(const prv_lights_t *all, dtr_scene_face_t *face)
     }
 }
 
-void dtr_scene_light(dtr_scene_t *scene)
+// ------------------------------------------------------------------
+// What a change in the grid can have changed the light of
+// ------------------------------------------------------------------
+
+/** Cells that changed, as a ball round them, and the lamps that shine on that */
+typedef struct prv_change {
+    float   mid[3];
+    float   size;
+    int32_t lamps[CONSOLE_MAX_SCENE_LIGHTS];
+    int32_t count;
+} prv_change_t;
+
+static void
+prv_change_start(const prv_lights_t *all, const dtr_scene_box_t *box, prv_change_t *change)
+{
+    float sum = 0.0f;
+
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        const float half = (float)(box->high[axis] - box->low[axis]) * 0.5f;
+
+        change->mid[axis] = (float)box->low[axis] + half;
+        sum += half * half;
+    }
+    // Lines to a light start a little in front of a face
+    change->size  = sqrtf(sum) + (PRV_LIFT * 2.0f);
+    change->count = 0;
+    for (int32_t idx = 0; idx < all->count; ++idx) {
+        const prv_lamp_t *lamp = &all->lamps[idx];
+        const float       x    = lamp->pos[0] - change->mid[0];
+        const float       y    = lamp->pos[1] - change->mid[1];
+        const float       z    = lamp->pos[2] - change->mid[2];
+        const float       far  = lamp->reach + change->size;
+
+        if ((x * x) + (y * y) + (z * z) < far * far) {
+            change->lamps[change->count] = idx;
+            ++change->count;
+        }
+    }
+}
+
+/** Whether the change is on a line from what is round \p mid along \p way, of 1 for all of it */
+static bool prv_on_way(const prv_change_t *change, const float mid[3], float size, const float *way)
+{
+    const float far     = change->size + size;
+    const float from[3] = {
+        change->mid[0] - mid[0], change->mid[1] - mid[1], change->mid[2] - mid[2]};
+    const float along = (from[0] * way[0]) + (from[1] * way[1]) + (from[2] * way[2]);
+    const float len   = (way[0] * way[0]) + (way[1] * way[1]) + (way[2] * way[2]);
+    const float part  = SDL_clamp(along / fmaxf(len, 1e-6f), 0.0f, 1.0f);
+    const float x     = from[0] - (way[0] * part);
+    const float y     = from[1] - (way[1] * part);
+    const float z     = from[2] - (way[2] * part);
+
+    return (x * x) + (y * y) + (z * z) < far * far;
+}
+
+/** Whether a change can have put what is round a point in the shadow, or in the light */
+static bool prv_touched(const prv_lights_t *all,
+                        const prv_change_t *changes,
+                        int32_t             count,
+                        const float         mid[3],
+                        float               size)
+{
+    const float sun[3] = {all->sun[0] * 256.0f, all->sun[1] * 256.0f, all->sun[2] * 256.0f};
+
+    for (int32_t idx = 0; idx < count; ++idx) {
+        const prv_change_t *change = &changes[idx];
+
+        if (all->scene->sky.sun > 0.0f && prv_on_way(change, mid, size, sun)) {
+            return true;
+        }
+        for (int32_t at = 0; at < change->count; ++at) {
+            const prv_lamp_t *lamp   = &all->lamps[change->lamps[at]];
+            const float       way[3] = {
+                lamp->pos[0] - mid[0], lamp->pos[1] - mid[1], lamp->pos[2] - mid[2]};
+            const float far = lamp->reach + size;
+
+            if ((way[0] * way[0]) + (way[1] * way[1]) + (way[2] * way[2]) < far * far &&
+                prv_on_way(change, mid, size, way)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/** The faces of a part that stands somewhere. Where it is moved to, they are on whole cells */
+static void prv_light_stand(const prv_lights_t *all,
+                            const prv_change_t *changes,
+                            int32_t             count,
+                            dtr_scene_stand_t  *stand)
+{
+    for (int32_t idx = 0; idx < stand->face_count; ++idx) {
+        dtr_scene_face_t *face  = &stand->faces[idx];
+        bool              stale = face->stale || stand->stale;
+        dtr_scene_face_t  moved;
+
+        if (stand->snap.still) {
+            if (!stale) {
+                float       mid[3];
+                const float size = prv_face_mid(face, mid);
+
+                stale = prv_touched(all, changes, count, mid, size);
+            }
+            if (stale) {
+                prv_light_face(all, face);
+            }
+        } else {
+            float mid[3];
+            float size;
+
+            moved = *face;
+            for (int32_t at = 0; at < face->count; ++at) {
+                dtr_scene_pose_to(&stand->snap, face->pos[at], moved.pos[at]);
+            }
+            size  = prv_face_mid(&moved, mid);
+            stale = stale || prv_touched(all, changes, count, mid, size);
+            if (stale) {
+                dtr_scene_pose_turn(&stand->snap, face->normal, moved.normal);
+                prv_light_face(all, &moved);
+                SDL_memcpy(face->lit, moved.lit, sizeof(face->lit));
+                face->even = moved.even;
+            }
+        }
+        face->stale = false;
+    }
+    stand->stale = false;
+}
+
+void dtr_scene_light(dtr_scene_t *scene, const dtr_scene_box_t *changes, int32_t count)
 {
     prv_lights_t lights;
+    prv_change_t balls[DTR_SCENE_MAX_CHANGES];
 
     prv_find_lights(scene, &lights);
-    for (int32_t idx = 0; idx < scene->face_count; ++idx) {
-        prv_light_face(&lights, &scene->faces[idx]);
+    count = SDL_min(count, DTR_SCENE_MAX_CHANGES);
+    for (int32_t idx = 0; idx < count; ++idx) {
+        prv_change_start(&lights, &changes[idx], &balls[idx]);
+    }
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        dtr_scene_stand_t *stand = &scene->stands[idx];
+
+        if (!scene->parts[stand->part].hidden) {
+            prv_light_stand(&lights, balls, count, stand);
+        }
     }
     for (int32_t idx = 0; idx < scene->object_count; ++idx) {
         dtr_scene_object_t *obj = &scene->objects[idx];
@@ -447,7 +598,9 @@ void dtr_scene_light(dtr_scene_t *scene)
         if (obj->tile > 0) {
             const float pos[3] = {obj->pos[0], obj->pos[1] + ((float)obj->hgt * 0.5f), obj->pos[2]};
 
-            prv_light_point(&lights, pos, NULL, false, obj->lit);
+            if (!scene->built || prv_touched(&lights, balls, count, pos, 0.0f)) {
+                prv_light_point(&lights, pos, NULL, false, obj->lit);
+            }
         }
     }
 }
