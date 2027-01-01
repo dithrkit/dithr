@@ -24,6 +24,7 @@ this table. Those are under the
 | Puppy Capers | `sprites.hex`, `palette.hex`, `sfx.json`, `music.json`, `cover.png`, `icon.png`                                                                                                         | Its first release |
 | Lamplighter  | `sprites.hex`, `palette.hex`, `flags.hex`, `map.json`, `cover.png`, `icon.png`                                                                                                          | 0.18.0            |
 | Cinderdeep   | `sprites.hex`, `palette.hex`, `cover.png`, `icon.png`, `fonts/cinder.json`, `fonts/cinder-large.json`                                                                                   | 0.18.0            |
+| Curfew       | `sprites.hex`, `palette.hex`, `flags.hex`, `scenes/village.json`, `sfx.json`, `music.json`, `cover.png`, `icon.png`                                                                     | Its first release |
 
 The `sfx.json` and `music.json` of Gravebell, Lamplighter and Cinderdeep, Lamplighter's,
 Gravebell's and Knavefall's `fonts/`, Cinderdeep's `fonts/note.json`, and Ritekeeper's `fonts/note.json` and `fonts/page.json` are not in the table: they are under the MIT License.
@@ -48,7 +49,7 @@ under "Since", stays under the MIT License.
 ## Names
 
 No license here gives you the right to use the names Ritekeeper, Keybreaker, Knavefall,
-Puppy Capers, Cinderdeep, Gravebell or Lamplighter for your own game, or to present your game as one of these or as approved by their
+Puppy Capers, Curfew, Cinderdeep, Gravebell or Lamplighter for your own game, or to present your game as one of these or as approved by their
 author. You may say that your game is based on one of them.
 
 ## Knavefall and Scoundrel

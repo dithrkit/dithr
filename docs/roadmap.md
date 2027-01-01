@@ -97,7 +97,7 @@ These left in `0.10.0` and do not come back.
 - **Vim mode** in the code editor.
 - **Example carts that each showed one feature.** The examples are
   now `lamplighter`, `cinderdeep`, `gravebell`, `ritekeeper`, `keybreaker`,
-  `knavefall`, `puppy_capers`, `hello_world`, `spritemark` (the benchmark), `synth_demo` and
+  `knavefall`, `puppy_capers`, `curfew`, `hello_world`, `spritemark` (the benchmark), `synth_demo` and
   `touch_demo`.
 
 ## Not planned

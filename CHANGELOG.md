@@ -20,6 +20,10 @@ open one. Update everyone who works on the project with
   `scene.move` and `scene.show` move, turn and hide parts, and `scene.set` and `scene.setTile` change blocks
   while the game runs. Only the light near a change is worked out again: 1.2 ms for a block in that scene,
   where all of it takes 47 ms. `scene.objects`, `object` and `objectsWith` are as on `map`.
+- **Curfew, a new example**: a small adventure in a 3D scene. The gate shut at dusk, the inn is behind it, and the
+  key to its lever is somewhere in the village, among moths as large as your head. It plays with keys, a gamepad,
+  a mouse or two thumbs. `make/village.js` builds its scene, block by block. Its code is under the MIT License,
+  its art, scene and sound under CC BY-NC 4.0.
 - **Puppy Capers, a new example**: a stealth game seen from above. Ruby, a cavapoo with a pink bow, robs a
   French museum while her cousin Mavee, a corgi, waits in the car for three minutes, and cousin Rory, a guard,
   looks the other way. Guards see as far as their lamps shine, hear her run, and can be lured with a baguette. Its code is
