@@ -11,6 +11,7 @@
 #   ritekeeper         - Survivors-like: a ten-minute rite among hundreds of monsters
 #   keybreaker         - Space shooter that teaches touch typing
 #   knavefall          - Solo card game after Scoundrel, with a descent of three floors
+#   puppy_capers       - Top-down stealth: a museum heist against the clock
 #   spritemark         - Bunnymark-style sprite benchmark
 #   synth_demo         - Procedural sound synthesis with the synth API
 #   touch_demo         - Multi-touch input: finger trails and taps
@@ -27,6 +28,7 @@ install(DIRECTORY
     ritekeeper
     keybreaker
     knavefall
+    puppy_capers
     spritemark
     synth_demo
     touch_demo

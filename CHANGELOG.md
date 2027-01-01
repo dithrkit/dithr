@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- **Puppy Capers, a new example**: a stealth game seen from above. Ruby, a cavapoo with a pink bow, robs a
+  French museum while her cousin Mavee, a corgi, waits in the car for three minutes, and cousin Rory, a guard,
+  looks the other way. Guards see as far as their lamps shine, hear her run, and can be lured with a baguette. Its code is
+  under the MIT License, its art and sound under CC BY-NC 4.0.
+  [Play it in the browser](https://dithrkit.com/dithr/puppy-capers/).
+
 ### Changed
 
 - **Noise follows its note's pitch.** A low note rumbles and a high one hisses, and slide, vibrato, drop and

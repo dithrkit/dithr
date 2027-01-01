@@ -79,6 +79,17 @@
       "preLaunchTask": "Build (Debug)"
     },
     {
+      "name": "Puppy Capers",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/debug/Debug/dithr.exe",
+      "args": ["${workspaceFolder}/examples/puppy_capers/cart.json"],
+      "cwd": "${workspaceFolder}",
+      "environment": [],
+      "console": "integratedTerminal",
+      "preLaunchTask": "Build (Debug)"
+    },
+    {
       "name": "Release",
       "type": "cppvsdbg",
       "request": "launch",
@@ -101,7 +112,8 @@
         "${workspaceFolder}/examples/gravebell/cart.json",
         "${workspaceFolder}/examples/ritekeeper/cart.json",
         "${workspaceFolder}/examples/keybreaker/cart.json",
-        "${workspaceFolder}/examples/knavefall/cart.json"
+        "${workspaceFolder}/examples/knavefall/cart.json",
+        "${workspaceFolder}/examples/puppy_capers/cart.json"
       ],
       "default": "${workspaceFolder}/examples/hello_world/cart.json"
     }
