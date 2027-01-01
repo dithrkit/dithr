@@ -12,11 +12,11 @@ shipped.
 
 dithr is a pixel-art game console in the spirit of Pico-8, without Pico-8's
 limits, with games written in TypeScript instead of Lua. It draws in 2D: sprites,
-maps, shapes and lines of texture. A game may use those lines to draw a scene in
-perspective.
+maps, shapes and lines of texture. It also draws small 3D scenes, built from the same
+tiles in the editor.
 
 Everything needed to make a game ships in one package: editors for code,
-sprites, tilemaps, sound effects and music. Finished games ("carts") are easy to
+sprites, tilemaps, scenes, sound effects and music. Finished games ("carts") are easy to
 export and share, and play on the web, Windows, Linux and macOS.
 
 Features that did not serve that goal were removed. New features are judged
@@ -41,6 +41,16 @@ against it.
 
 This is not a schedule. One item is agreed at a time, before it is begun.
 
+- **3D scenes, before 1.0.** Agreed on 2027-01-01 and being built: scenes of blocks, half-size
+  blocks, slopes, diagonal walls and flat tiles, with sprites standing in them and light with
+  shadows. In this order:
+    1. The scene file, drawing and light (the `scene` namespace).
+    2. What a game needs to play in one: what blocks the way, what a line hits, parts that move.
+    3. A small game made with it.
+    4. A look back at what that game showed, and changes.
+    5. A 3D tab in the editor. Nothing of this is released before it is done.
+    6. The release.
+    7. Free modelling on the same tab: faces of any shape. The file has room for them from the start.
 - **The rest of the editor's design.** What was drawn and is not built: HISTORY.
   Section 1 of [the editor's design](editor-redesign-design.md) has the list.
 - **More for games in more than one language.** Letters past ASCII in a cart's own
@@ -49,10 +59,12 @@ This is not a schedule. One item is agreed at a time, before it is begun.
   [The design](localization-design.md#7-what-could-follow) has the list.
 - **More for games in perspective.** Lines of texture (`gfx.tline`), for first-person and Mode 7
   views, from the sheet or from a map, light on them, and a mouse lock to look round with are
-  built, which is all that [the design](first-person-design.md) agreed.
+  built, which is all that [the design](first-person-design.md) agreed. 3D scenes are their own
+  thing, above.
 - **A cart format that has settled, and then 1.0.** `1.0` comes once the cart
   file format has settled through real use. From then on a cart made for one
-  version must open in the next. [Settling the cart format](cart-format-design.md)
+  version must open in the next. 3D scenes add to the format, so the wait starts once they are
+  released. [Settling the cart format](cart-format-design.md)
   was the plan, and it is built: what remains is real use, a release or two in
   which the format doesn't have to change. [The promise](cart-format.md#the-promise)
   says what 1.0 will hold to.
@@ -102,9 +114,9 @@ Each was weighed and turned down, for a reason that still holds.
   player could not safely accept it.
 - **TrueType fonts.** Smooth edges do not fit a fixed colour palette. A cart's
   own fonts are pixel fonts ([Fonts in a cart](fonts-design.md)).
-- **A 3D engine.** No models, textured triangles, depth buffer or camera in space.
-  `gfx.tline` draws the lines, and the game does the maths. Anything more would need
-  its own editors, and would make dithr a different tool.
+- **A general 3D engine.** No imported models, skeletons, shaders or physics. Scenes are made
+  of blocks and flat tiles, on the editor's 3D tab. Until 2027 this said no 3D at all. It changed
+  when a test drew 8,960 textured faces in 3 ms a frame on a phone.
 - **Games larger than 640×480.** That is the limit either way up
   (`docs/cart-format.md`).
 

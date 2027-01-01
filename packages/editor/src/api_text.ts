@@ -1346,6 +1346,98 @@ export const API_TEXT: Record<string, ApiPart> = {
             },
         ],
     },
+    scene: {
+        text: 'The 3D scenes of the cart, made of blocks and flat tiles with sprites on them. A cell is 1 wide, high and deep. `x` goes right, `y` up, and `z` towards a camera that is not turned.',
+        groups: [
+            {
+                title: '',
+                entries: [
+                    {
+                        name: 'load',
+                        ways: [
+                            {
+                                args: ['name: string'],
+                                gives: 'boolean',
+                                text: 'Use the scene with this name from now on. It works out the light first, which takes some milliseconds in a large scene. Returns false if none has the name.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'list',
+                        ways: [
+                            {
+                                args: [],
+                                gives: 'string[]',
+                                text: "The names of the cart's scenes, in the order of `scenes` in cart.json.",
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'current',
+                        ways: [
+                            {
+                                args: [],
+                                gives: 'string',
+                                text: 'The name of the scene in use: the first, until `load`.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'look',
+                        ways: [
+                            {
+                                args: [
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'yaw?: number',
+                                    'pitch?: number',
+                                    'zoom?: number',
+                                ],
+                                gives: 'void',
+                                text: 'Put the camera at a point, and start a new picture: what is drawn from now on is not hidden by what was drawn before. `yaw` turns it to the left and `pitch` up, in radians. At 0 it looks along `-z`. `zoom` is 1 unless given: something 1 high then fills the screen from 1 away, and with 2 from 2 away. Call it before `draw` and `spr`.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'draw',
+                        ways: [
+                            {
+                                args: [],
+                                gives: 'void',
+                                text: 'Draw the scene in use, with the pictures of its objects, where the camera is. The light in it shows once `gfx.shades` has set a table. `gfx.clip`, `gfx.pal` and `gfx.palt` apply.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'spr',
+                        ways: [
+                            {
+                                args: [
+                                    'idx: number',
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'w?: number',
+                                    'h?: number',
+                                    'flipX?: boolean',
+                                    'flipY?: boolean',
+                                ],
+                                gives: 'void',
+                                text: 'Draw a sprite that stands in the scene and turns to the camera. `x, y, z` is the middle of its foot. `w` and `h` are its size in tiles, 1 unless given, and a tile is as large as a cell. It has the light of the place it stands at, and is hidden by what is in front.',
+                            },
+                        ],
+                        text: '',
+                    },
+                ],
+            },
+        ],
+    },
     key: {
         text: 'The keyboard. Each function takes one of the keys below, such as `key.LEFT`.',
         groups: [
@@ -3157,10 +3249,10 @@ export const API_TEXT: Record<string, ApiPart> = {
                         ways: [
                             {
                                 args: [
-                                    'key: "fbWidth" | "fbHeight" | "paletteSize" | "maxSprites" | "maxMaps" | "maxMapSize" | "maxMapLayers" | "maxMapObjects" | "maxFonts" | "maxFontSize" | "maxFontLetters" | "maxChannels" | "maxDrawCmds" | "maxTweens" | "maxParticles" | "maxSaveKeys" | "maxSaveValue" | "jsHeapMB" | "jsStackKB"',
+                                    'key: "fbWidth" | "fbHeight" | "paletteSize" | "maxSprites" | "maxMaps" | "maxMapSize" | "maxMapLayers" | "maxMapObjects" | "maxScenes" | "maxFonts" | "maxFontSize" | "maxFontLetters" | "maxChannels" | "maxDrawCmds" | "maxTweens" | "maxParticles" | "maxSaveKeys" | "maxSaveValue" | "jsHeapMB" | "jsStackKB"',
                                 ],
                                 gives: 'number',
-                                text: 'One of dithr\'s limits, such as `"maxSprites"`, `"maxMaps"`, `"maxMapSize"`, `"maxMapLayers"`, `"maxMapObjects"`, `"maxFonts"`, `"paletteSize"`, or one that `usage` counts: `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"` or `"maxSaveValue"`.',
+                                text: 'One of dithr\'s limits, such as `"maxSprites"`, `"maxMaps"`, `"maxMapSize"`, `"maxMapLayers"`, `"maxMapObjects"`, `"maxScenes"`, `"maxFonts"`, `"paletteSize"`, or one that `usage` counts: `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"` or `"maxSaveValue"`.',
                             },
                         ],
                         text: '',

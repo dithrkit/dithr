@@ -2,8 +2,19 @@
 
 ## Unreleased
 
+### Migrating from 0.18
+
+The cart format is 5. The editor saves a project as format 5, and dithr 0.18 and earlier refuse to
+open one. Update everyone who works on the project with
+`npm install --save-dev @dithrkit/sdk@latest`. Older projects and carts open as before.
+
 ### Added
 
+- **3D scenes.** A cart can have scenes of blocks, half-size blocks, slopes, diagonal walls and flat tiles,
+  with your sprites on them. `scene.look` places a camera, `scene.draw` draws the scene and `scene.spr` a
+  sprite that stands in it, each hidden by what is in front. Light comes from the sky, the sun and up to 128
+  lamps, and blocks throw shadows. [Scenes](docs/cart-format.md#scenes) says what is in a scene's file. A
+  scene of 9,184 faces takes 2 to 4 ms a frame in the web player at 640×360, in Chrome on a Mac.
 - **Puppy Capers, a new example**: a stealth game seen from above. Ruby, a cavapoo with a pink bow, robs a
   French museum while her cousin Mavee, a corgi, waits in the car for three minutes, and cousin Rory, a guard,
   looks the other way. Guards see as far as their lamps shine, hear her run, and can be lured with a baguette. Its code is

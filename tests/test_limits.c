@@ -422,6 +422,7 @@ static void prv_check_fixed_limits(dtr_console_t *con)
         {"maxMapSize", CONSOLE_MAX_MAP_SIZE},
         {"maxMapLayers", CONSOLE_MAX_MAP_LAYERS},
         {"maxMapObjects", CONSOLE_MAX_MAP_OBJECTS},
+        {"maxScenes", CONSOLE_MAX_SCENES},
         {"maxFonts", CONSOLE_MAX_FONTS},
         {"maxFontSize", CONSOLE_MAX_FONT_SIZE},
         {"maxFontLetters", CONSOLE_MAX_FONT_LETTERS},

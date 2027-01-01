@@ -170,6 +170,7 @@ typedef struct dtr_console {
     dtr_cart_t *         cart;       // loaded cart data
     dtr_tween_t          tween;      // managed tweens
     dtr_particles_t *    particles;  // particle pool
+    dtr_scene_view_t *   scene_view; // the 3D camera and the depth of each pixel
     dtr_usage_t          usage;      // how much of each limit the game uses
     dtr_ui_t *           ui;         // ui layout context
     dtr_ui_pointer_t     ui_pointer; // which rect holds each mouse button
@@ -1194,6 +1195,7 @@ A cart is a `cart.json` file that describes the game:
 - **Fonts** — the cart's own.
 - **Input** — default action-to-binding mappings.
 - **Maps** — `map.json` files from the editor.
+- **Scenes** — the files of the 3D scenes.
 - **Code** — path to the main JS file.
 
 See [cart-format.md](cart-format.md) for the full schema.
@@ -1296,6 +1298,10 @@ src/
 ├── map_json.c/h        Reading and writing map.json, its tiles outside the JS heap
 ├── synth_json.c/h      sfx.json and music.json loaders
 ├── font_json.c/h       Reading the cart's font files
+├── scene.c/h           3D scenes: from their blocks to the faces that show
+├── scene_light.c       The light on those faces, with shadows
+├── scene_draw.c        The camera, and drawing faces and sprites with a depth for each pixel
+├── scene_json.c/h      Reading scene files
 ├── json_read.c/h       Shared helpers for reading those JSON files
 ├── font.h              Built-in bitmap font data, written by tools/build-font.js
 ├── font_stand_in.h     The letters past ASCII in the editor's text, written by the same script
@@ -1305,6 +1311,7 @@ src/
     ├── api_register.c  Registers all namespaces on the JS global
     ├── gfx_api.c       gfx.* namespace
     ├── map_api.c       map.* namespace
+    ├── scene_api.c     scene.* namespace
     ├── key_api.c       key.* namespace
     ├── mouse_api.c     mouse.* namespace
     ├── touch_api.c     touch.* namespace

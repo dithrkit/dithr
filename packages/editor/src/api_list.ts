@@ -106,6 +106,14 @@ export const API: Record<string, string[]> = {
         'setObject(layerIdx, objIdx, fields, slot?)',
         'data(slot?)',
     ],
+    scene: [
+        'load(name)',
+        'list()',
+        'current()',
+        'look(x, y, z, yaw?, pitch?, zoom?)',
+        'draw()',
+        'spr(idx, x, y, z, w?, h?, flipX?, flipY?)',
+    ],
     key: [
         'btn(keycode)',
         'btnp(keycode)',

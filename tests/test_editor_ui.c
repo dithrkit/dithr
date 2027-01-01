@@ -679,7 +679,7 @@ static void test_says_the_cart_format(void)
                                    "}\n";
     static const char *const NOW = "{\n"
                                    "    \"code\": \"dist/main.js\",\n"
-                                   "    \"cartFormat\": 4,\n"
+                                   "    \"cartFormat\": 5,\n"
                                    "    \"display\": { \"palette\": \"palette.hex\" },\n"
                                    "    \"audio\": { \"music\": \"music.json\" }\n"
                                    "}\n";
@@ -725,7 +725,7 @@ static void test_says_the_cart_format(void)
     // The player and the editor still open it
     con = dtr_console_create(EDITOR_UI_CART_DIR "/cart.json");
     DTR_ASSERT_NOT_NULL(con);
-    DTR_ASSERT_EQ_INT(con->cart->cart_format, 4);
+    DTR_ASSERT_EQ_INT(con->cart->cart_format, 5);
     prv_close(con);
     DTR_PASS();
 }
@@ -757,7 +757,7 @@ static void test_cart_json_new_names(void)
                               "      \"jump\": [\"KEY_Z\"]\n"
                               "    }\n"
                               "  },\n"
-                              "  \"cartFormat\": 4\n"
+                              "  \"cartFormat\": 5\n"
                               "}\n";
     dtr_console_t    *con   = prv_open_project(OLD);
 
@@ -816,7 +816,7 @@ static void test_names_files_in_cart_json(void)
                                     "    \"audio\": { \"enabled\": true },\n"
                                     "    \"code\": \"dist/main.js\",\n"
                                     "    \"maps\": [],\n"
-                                    "    \"cartFormat\": 4\n"
+                                    "    \"cartFormat\": 5\n"
                                     "}\n";
     static const char *const ALL  = "{\n"
                                     "    \"display\": { \"palette\": \"palette.hex\" },\n"
@@ -830,7 +830,7 @@ static void test_names_files_in_cart_json(void)
                                     "\"music\": \"music.json\" },\n"
                                     "    \"code\": \"dist/main.js\",\n"
                                     "    \"maps\": [\"map.json\"],\n"
-                                    "    \"cartFormat\": 4\n"
+                                    "    \"cartFormat\": 5\n"
                                     "}\n";
     dtr_console_t           *con;
 
@@ -2548,7 +2548,7 @@ static void test_settings_screen(void)
                                  "  \"title\": \"Score keeper\",\n"
                                  "  \"code\": \"dist/main.js\",\n"
                                  "  \"editor\": { \"indent\": 3 },\n"
-                                 "  \"cartFormat\": 4\n"
+                                 "  \"cartFormat\": 5\n"
                                  "}\n";
     dtr_console_t    *con      = prv_open();
     int               rect[4];
@@ -2793,17 +2793,17 @@ static void test_cart_page(void)
     static const char TITLED[] = "{\n"
                                  "  \"title\": \"coin room\",\n"
                                  "  \"code\": \"dist/main.js\",\n"
-                                 "  \"cartFormat\": 4\n"
+                                 "  \"cartFormat\": 5\n"
                                  "}\n";
     static const char AUTHOR[] = "{\n"
                                  "  \"title\": \"coin room\",\n"
                                  "  \"author\": \"me\",\n"
                                  "  \"code\": \"dist/main.js\",\n"
-                                 "  \"cartFormat\": 4\n"
+                                 "  \"cartFormat\": 5\n"
                                  "}\n";
     static const char BROKEN[] = "{ oops";
     static const char LONG[] =
-        "{ \"version\": \"01234567890123456789012345678901234567890123456789\", \"cartFormat\": 4 "
+        "{ \"version\": \"01234567890123456789012345678901234567890123456789\", \"cartFormat\": 5 "
         "}";
     const char    *said = "uikit.emptyShown().join('|')";
     dtr_console_t *con  = prv_open();
@@ -2919,7 +2919,7 @@ static void test_cart_page(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
                       "{ \"version\": \"0123456789012345678901234567890123456789012345678\", "
-                      "\"cartFormat\": 4 }");
+                      "\"cartFormat\": 5 }");
 
     // A file changed by another program is read again
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", CART_JSON, strlen(CART_JSON)));
@@ -2946,13 +2946,13 @@ static void test_cart_page_screen(void)
                                 "  \"title\": \"Score keeper\",\n"
                                 "  \"code\": \"dist/main.js\",\n"
                                 "  \"display\": { \"width\": 320, \"height\": 181 },\n"
-                                "  \"cartFormat\": 4\n"
+                                "  \"cartFormat\": 5\n"
                                 "}\n";
     static const char BACK[]  = "{\n"
                                 "  \"title\": \"Score keeper\",\n"
                                 "  \"code\": \"dist/main.js\",\n"
                                 "  \"display\": { \"width\": 320, \"height\": 180 },\n"
-                                "  \"cartFormat\": 4\n"
+                                "  \"cartFormat\": 5\n"
                                 "}\n";
     static const char WRONG[] = "{ \"display\": { \"width\": 700, \"height\": 100 } }";
     const char    *wrong = "problems.problems().some((one) => one.text.includes(\"screen can't\"))";
@@ -3060,13 +3060,13 @@ static void test_cart_page_screen(void)
     DTR_ASSERT_EQ_STR(prv_js(con, wrong), "true");
     prv_click_button(con, "cart:width:plus");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"display\": { \"width\": 321, \"height\": 180 }, \"cartFormat\": 4 }");
+                      "{ \"display\": { \"width\": 321, \"height\": 180 }, \"cartFormat\": 5 }");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, wrong), "false");
     // What it was is the size the game had, not the one the file asked for
     prv_click_button(con, "cart:size:undo");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"display\": { \"width\": 320, \"height\": 180 }, \"cartFormat\": 4 }");
+                      "{ \"display\": { \"width\": 320, \"height\": 180 }, \"cartFormat\": 5 }");
 
     prv_close(con);
     DTR_PASS();
@@ -3241,7 +3241,7 @@ static void test_cart_page_buttons(void)
                                "      \"left\": [\"KEY_LEFT\", \"PAD_LEFT\"]\n"
                                "    }\n"
                                "  },\n"
-                               "  \"cartFormat\": 4\n"
+                               "  \"cartFormat\": 5\n"
                                "}\n";
     dtr_console_t    *con    = prv_open_project(WITH);
     int               rect[4];
@@ -3510,7 +3510,7 @@ static void test_cart_page_web(void)
     static const char PLAIN[] = "{\n"
                                 "  \"title\": \"Score keeper\",\n"
                                 "  \"code\": \"dist/main.js\",\n"
-                                "  \"cartFormat\": 4\n"
+                                "  \"cartFormat\": 5\n"
                                 "}\n";
     const char       *list    = "problems.problems().map(p => p.text).join('|')";
     dtr_console_t    *con     = prv_open_project(PLAIN);
@@ -3536,7 +3536,7 @@ static void test_cart_page_web(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartWebShown()"), "none|Built-in");
     prv_click_button(con, "cart:toolbar:1");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 4 }");
+                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 5 }");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartWebShown()"), "ON|Built-in");
 
@@ -3548,7 +3548,7 @@ static void test_cart_page_web(void)
     (void)prv_js(con, "sys.writeFile = writeWas; 0");
     DTR_ASSERT_EQ_INT(prv_file_len("web/shell.html"), -1);
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 4 }");
+                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 5 }");
     DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartWebShown()"), "ON|Built-in");
 
     // CUSTOMIZE gives the project a copy of the built-in page, and cart.json names it
@@ -3557,7 +3557,7 @@ static void test_cart_page_web(void)
     DTR_ASSERT_EQ_STR(prv_file("web/shell.html"), page);
     DTR_ASSERT_EQ_STR(
         prv_file("cart.json"),
-        "{ \"web\": { \"toolbar\": true, \"shell\": \"web/shell.html\" }, \"cartFormat\": 4 }");
+        "{ \"web\": { \"toolbar\": true, \"shell\": \"web/shell.html\" }, \"cartFormat\": 5 }");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"),
                       "web/shell.html is a copy of the built-in page: change it on the CODE tab");
     DTR_ASSERT_EQ_STR(prv_js(con, list), "");
@@ -3597,7 +3597,7 @@ static void test_cart_page_web(void)
     prv_frames(con, 40);
     prv_click_button(con, "cart:shell:default");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 4 }");
+                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 5 }");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Page: built-in, in cart.json");
     DTR_ASSERT_EQ_STR(prv_file("web/shell.html"), page);
     DTR_ASSERT_EQ_STR(prv_js(con, list), "");
@@ -3628,7 +3628,7 @@ static void test_cart_page_web(void)
     prv_tap(con, SDL_SCANCODE_RETURN);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 4 }");
+                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 5 }");
 
     // A cart.json whose `web` is no section is left, and no page is made for it
     DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/web/shell.html"));
@@ -3673,7 +3673,7 @@ static void prv_save_png(const char *rel, int width, int height)
 // What dev.pngInfo says of a PNG, and of what is none
 static void test_png_info(void)
 {
-    dtr_console_t *con = prv_open_project("{ \"cartFormat\": 4 }");
+    dtr_console_t *con = prv_open_project("{ \"cartFormat\": 5 }");
 
     prv_save_png("wide.png", 300, 20);
     DTR_ASSERT_EQ_STR(prv_js(con,
@@ -3695,7 +3695,7 @@ static void test_png_info(void)
 // WEB PAGE's icon: one of the project's pictures that can be it, or a path that is typed
 static void test_cart_page_icon(void)
 {
-    static const char        CART[]     = "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 4 }";
+    static const char        CART[]     = "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 5 }";
     static const char *const typed[][2] = {
         {"laced.png", "laced.png|interlaced"},
         {"wide.png", "wide.png|not square"},
@@ -3748,7 +3748,7 @@ static void test_cart_page_icon(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(
         prv_file("cart.json"),
-        "{ \"web\": { \"toolbar\": true, \"icon\": \"most.png\" }, \"cartFormat\": 4 }");
+        "{ \"web\": { \"toolbar\": true, \"icon\": \"most.png\" }, \"cartFormat\": 5 }");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Icon: most.png, in cart.json");
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "most.png");
 
@@ -3766,17 +3766,17 @@ static void test_cart_page_icon(void)
 
     // One that cart.json names by a path the export takes is right, and by another case is not,
     // also where the disk finds it all the same
-    prv_save("cart.json", "{ \"web\": { \"icon\": \"./least.png\" }, \"cartFormat\": 4 }");
+    prv_save("cart.json", "{ \"web\": { \"icon\": \"./least.png\" }, \"cartFormat\": 5 }");
     prv_frames(con, 40);
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "./least.png");
-    prv_save("cart.json", "{ \"web\": { \"icon\": \"/least.png\" }, \"cartFormat\": 4 }");
+    prv_save("cart.json", "{ \"web\": { \"icon\": \"/least.png\" }, \"cartFormat\": 5 }");
     prv_frames(con, 40);
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "/least.png|not found");
-    prv_save("cart.json", "{ \"web\": { \"icon\": \"Least.png\" }, \"cartFormat\": 4 }");
+    prv_save("cart.json", "{ \"web\": { \"icon\": \"Least.png\" }, \"cartFormat\": 5 }");
     prv_frames(con, 40);
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "Least.png|wrong case");
     prv_save("cart.json",
-             "{ \"web\": { \"toolbar\": true, \"icon\": \"least.png\" }, \"cartFormat\": 4 }");
+             "{ \"web\": { \"toolbar\": true, \"icon\": \"least.png\" }, \"cartFormat\": 5 }");
     prv_frames(con, 40);
 
     // DEFAULT is dithr's again, and the file stays
@@ -9371,7 +9371,7 @@ static void test_start_map(void)
                       "  \"maps\": [\"a.json\", \"b.json\", \"c.json\"],\n"
                       "  \"startMap\": \"b.json\",\n"
                       "  \"title\": \"T\",\n"
-                      "  \"cartFormat\": 4\n}\n");
+                      "  \"cartFormat\": 5\n}\n");
     DTR_ASSERT_EQ_STR(prv_js(con, "[startOfShown().on, st.msg].join()"),
                       "true,The game starts on two");
     // APPLY with nothing changed writes nothing
@@ -9431,7 +9431,7 @@ static void test_start_map(void)
     prv_click_button(con, "tabAsk:go");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{\"maps\": [\"a.json\", \"b.json\"],\"cartFormat\": 4}");
+                      "{\"maps\": [\"a.json\", \"b.json\"],\"cartFormat\": 5}");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "The game starts on one");
     // A cart.json with edits that are not saved is not written, and the pop-up says so
     (void)prv_js(con, "openFile('cart.json'); st.activeTab = 0; 0");
@@ -9507,7 +9507,7 @@ static void test_oldest_format_saved(void)
 
     // The forms of now: the format, the new names, a line for each row of the sheet and
     // for 16 sprites' flags of four digits, and the editor's layout of the rest
-    DTR_ASSERT(strstr(prv_file("cart.json"), "\"cartFormat\": 4") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"cartFormat\": 5") != NULL);
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"mappings\"") != NULL);
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"enabled\": true") != NULL);
     DTR_ASSERT(strstr(prv_file("cart.json"), "default_mappings") == NULL);
@@ -9529,7 +9529,7 @@ static void test_oldest_format_saved(void)
     DTR_ASSERT(kept != NULL);
     format = strstr(kept, "\nformat 1\n");
     DTR_ASSERT(format != NULL);
-    format[8] = '4';
+    format[8] = '5';
     DTR_ASSERT_EQ_STR(prv_cart_summary(game), kept);
     SDL_free(kept);
     dtr_console_destroy(game);
@@ -9708,13 +9708,13 @@ static void test_start_map_after_cart_edit(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.startOn(true)"), "");
     DTR_ASSERT_EQ_STR(
         prv_file("cart.json"),
-        "{\"maps\": [\"b.json\", \"c.json\"],\"startMap\": \"c.json\",\"cartFormat\": 4}");
+        "{\"maps\": [\"b.json\", \"c.json\"],\"startMap\": \"c.json\",\"cartFormat\": 5}");
     DTR_ASSERT_EQ_STR(prv_js(con, "[startRow(), startOfShown().on, st.msg].join()"),
                       "2,true,The game starts on three");
     // Back to the first, nothing is said of it
     (void)prv_js(con, "map.load('two'); mapFiles.startOn(true); 0");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{\"maps\": [\"b.json\", \"c.json\"],\"cartFormat\": 4}");
+                      "{\"maps\": [\"b.json\", \"c.json\"],\"cartFormat\": 5}");
     // The one that is not listed cannot be it
     (void)prv_js(con, "map.load('one'); 0");
     DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.startOn(true)"), "cart.json does not list it");
@@ -9738,7 +9738,7 @@ static void test_start_map_after_cart_edit(void)
                           "");
         DTR_ASSERT_EQ_STR(prv_file("cart.json"),
                           "{\"maps\": [\"a.json\", \"d.json\"], \"startMap\": \"d.json\", "
-                          "\"cartFormat\": 4}");
+                          "\"cartFormat\": 5}");
         prv_close(con);
     }
     DTR_PASS();
@@ -13909,7 +13909,7 @@ static void test_files_drag(void)
                       "  \"title\": \"Score keeper\",\n"
                       "  \"code\": \"dist/main.js\",\n"
                       "  \"display\": { \"palette\": \"src/notes/palette.hex\" },\n"
-                      "  \"cartFormat\": 4\n"
+                      "  \"cartFormat\": 5\n"
                       "}\n");
     prv_close(con);
     DTR_PASS();
@@ -13966,7 +13966,7 @@ static void test_files_of_the_cart(void)
                       "            \"cave.json\" ],\n"
                       "  \"audio\": {\"sfx\": \"art/sfx.json\" },\n"
                       "  \"x\": [1,2],\n"
-                      "  \"cartFormat\": 4\n"
+                      "  \"cartFormat\": 5\n"
                       "}\n");
     // A folder with two of them in it: both
     DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.moveTo('cave.json', false, 'art')"), "");
@@ -19640,7 +19640,7 @@ static void test_sprite_flag_names(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "String(shownFlagNames())"), "null");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{\"sprites\": {\"flagNames\": [\"floor\", \"lamp\"]},\"cartFormat\": 4}");
+                      "{\"sprites\": {\"flagNames\": [\"floor\", \"lamp\"]},\"cartFormat\": 5}");
     DTR_ASSERT_EQ_STR(prv_js(con, "flags.flagLabel(0) + flags.flagLabel(1)"), "0 floor1 lamp");
 
     // With edits to cart.json in the code tab it says why not, and stays open
@@ -20832,7 +20832,7 @@ static void test_code_completion(void)
     prv_type(con, "sc");
     prv_ctrl(con, SDL_SCANCODE_SPACE);
     prv_frames(con, 10);
-    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names.join()"), "score");
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names.join()"), "score,scene");
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con, "[completion().at, st.buf[2], st.cx].join()"), "-1,score,5");
 
@@ -21558,14 +21558,14 @@ static void test_set_label(void)
     prv_save("cart.json", "{ \"label\": \"build/cover.png\" }\n");
     (void)prv_js(editor, "fileio.removeText('label.png')");
     prv_host_click(host, "gameLabel");
-    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"label\": \"label.png\", \"cartFormat\": 4 }\n");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"label\": \"label.png\", \"cartFormat\": 5 }\n");
     prv_save("cart.json", "{ \"label\": \"Art/Cover.png\" }\n");
     prv_host_click(host, "gameLabel");
     prv_host_frames(host, 1);
     prv_host_click(host, "tabSure:1");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"label\": \"art/cover.png\", \"cartFormat\": 4 }\n");
+                      "{ \"label\": \"art/cover.png\", \"cartFormat\": 5 }\n");
 
     // In its own window too the game stands still for the question
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.popOut(true)"), "true");

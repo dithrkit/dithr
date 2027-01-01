@@ -8,6 +8,7 @@
 
 #include "console.h"
 #include "quickjs_compat.h"
+#include "scene.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -208,11 +209,17 @@ struct dtr_cart {
     char    map_paths[DTR_CART_MAX_MAPS][512];
     char    font_paths[CONSOLE_MAX_FONTS][512]; /**< fonts: the files of the cart's fonts */
     int32_t font_count;                         /**< How many of them cart.json lists */
+    char    scene_paths[CONSOLE_MAX_SCENES][512];
 
     // Map levels
     dtr_map_level_t *maps[DTR_CART_MAX_MAPS];
     int32_t          map_count;
     int32_t          current_map;
+
+    // 3D scenes. Only the current one is built
+    dtr_scene_t *scenes[CONSOLE_MAX_SCENES];
+    int32_t      scene_count;
+    int32_t      current_scene;
 
     // Sprite sheet raw RGBA (loaded, then passed to graphics)
     uint8_t *sprite_rgba;
@@ -274,6 +281,21 @@ dtr_cart_t *dtr_cart_create(void);
 void        dtr_cart_destroy(dtr_cart_t *cart);
 void        dtr_cart_free_map(dtr_cart_t *cart, int32_t idx);
 
+/** \brief Free a scene of the cart. Its slot stays, with none in it */
+void dtr_cart_free_scene(dtr_cart_t *cart, int32_t idx);
+
+/**
+ * \brief           The scene in use, built for the size of the sheet's tiles
+ * \return          The scene, or NULL if the cart has none there
+ */
+dtr_scene_t *dtr_cart_scene(dtr_cart_t *cart, int32_t tile_w, int32_t tile_h);
+
+/**
+ * \brief           Use another scene, by its name, and build it
+ * \return          false, changing nothing, if none has the name
+ */
+bool dtr_cart_use_scene(dtr_cart_t *cart, const char *name, int32_t tile_w, int32_t tile_h);
+
 /**
  * \brief           Free a map level, its layers, tiles and objects
  * \param[in]       level: Level to free; NULL is ignored
@@ -307,7 +329,7 @@ size_t dtr_map_level_tile_bytes(const dtr_map_level_t *level);
 size_t dtr_cart_map_tile_bytes(const dtr_cart_t *cart, int32_t skip_idx);
 
 /**
- * \brief           Move map object properties to a new JS context
+ * \brief           Move the properties of the maps' and the scenes' objects to a new JS context
  *
  * Map object `props` are JS values owned by the runtime that imported the
  * map. Call before that runtime is destroyed (hot reload); copies each

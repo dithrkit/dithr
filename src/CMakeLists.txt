@@ -26,11 +26,16 @@ set(DITHR_CORE_SOURCES
     inflate.c
     font_json.c
     map_json.c
+    scene.c
+    scene_light.c
+    scene_draw.c
+    scene_json.c
     json_read.c
     synth_json.c
     api/api_register.c
     api/gfx_api.c
     api/map_api.c
+    api/scene_api.c
     api/sfx_api.c
     api/mus_api.c
     api/key_api.c
@@ -81,7 +86,8 @@ if (EMSCRIPTEN AND CMAKE_BUILD_TYPE STREQUAL "Release")
     # worth its size: at -O3 sprites, batches and tilemaps draw 20 to 40%
     # faster in V8 than at -Oz, for about 18 KB of code (1.4% of the player). A source file's
     # options come after the build type's, so this is the level that counts.
-    set_source_files_properties(graphics.c PROPERTIES COMPILE_OPTIONS "-O3")
+    set_source_files_properties(graphics.c scene_draw.c scene_light.c PROPERTIES
+        COMPILE_OPTIONS "-O3")
 endif()
 
 # --- Public library (used by the executable and examples) ---

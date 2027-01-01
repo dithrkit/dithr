@@ -1,0 +1,719 @@
+/**
+ * \file            scene_draw.c
+ * \brief           3D scenes: the camera, and faces with a tile on them drawn into the screen
+ *
+ * A face is turned to the camera, cut where it comes too near, and drawn row by row. Along a row
+ * 1 / distance and the place in the tile over the distance go in a straight line. The place in
+ * the tile is worked out from those at every eighth pixel, and the light there with it.
+ */
+
+#include "graphics.h"
+#include "graphics_internal.h"
+#include "scene.h"
+
+#include <math.h>
+#include <string.h>
+
+/** Nearer than this to the camera nothing is drawn */
+#define PRV_NEAR 0.08f
+/** Pixels from one place in the tile that is exact to the next */
+#define PRV_RUN 8
+/** What a colour that is not drawn is in prv_skin_t.pal */
+#define PRV_CLEAR 256u
+/** Sixteenths of a level of light have this many bits after the point */
+#define PRV_LIGHT_BITS 16
+/** Corners a face can have once its near part is cut off */
+#define PRV_CORNERS 6
+
+/** A corner as the camera sees it: right, up, ahead, and its place in the tile */
+typedef struct prv_corner {
+    float x;
+    float y;
+    float z;
+    float u;
+    float v;
+} prv_corner_t;
+
+/** What is the same for each face of a call */
+typedef struct prv_target {
+    const dtr_scene_view_t *view;
+    dtr_graphics_t         *gfx;
+    int32_t                 left; /**< The part of the screen that is drawn in */
+    int32_t                 top;
+    int32_t                 right; /**< Just past it */
+    int32_t                 foot;
+    float                   mid_x; /**< The pixel the camera looks at */
+    float                   mid_y;
+    float                   scale; /**< Pixels of 1 at a distance of 1 */
+    float                   wide;  /**< How far to the side is in view at a distance of 1 */
+    float                   high;
+    float                   level_scale; /**< From 0 to 255 to sixteenths of a level */
+    float                   tint_scale;
+    int64_t                 fill;                      /**< Pixels that may still be gone over */
+    uint16_t                pal[CONSOLE_PALETTE_SIZE]; /**< The colour each is drawn in */
+} prv_target_t;
+
+/** What is on a face */
+typedef struct prv_skin {
+    const uint8_t *pixels; /**< The tile's corner in the sheet */
+    const uint8_t *lit;    /**< As dtr_scene_face_t.lit */
+    int32_t        stride;
+    int32_t        low_u; /**< The pixels that are used */
+    int32_t        low_v;
+    int32_t        last_u;
+    int32_t        last_v;
+    float          lit_u; /**< Points of light to a pixel of the tile */
+    float          lit_v;
+    bool           even; /**< The light is the same everywhere */
+    bool           both; /**< It shows from behind too */
+} prv_skin_t;
+
+/** A value that changes evenly over the screen */
+typedef struct prv_slant {
+    float at; /**< At the first corner */
+    float dx;
+    float dy;
+} prv_slant_t;
+
+// ------------------------------------------------------------------
+// The camera
+// ------------------------------------------------------------------
+
+void dtr_scene_view_destroy(dtr_scene_view_t *view)
+{
+    if (view == NULL) {
+        return;
+    }
+    DTR_FREE(view->depth);
+    DTR_FREE(view->edges);
+    DTR_FREE(view);
+}
+
+/** Memory for the depth of the screen as it is now */
+static bool prv_view_fit(dtr_scene_view_t *view, const dtr_graphics_t *gfx)
+{
+    const size_t pixels = (size_t)gfx->width * (size_t)gfx->height;
+    const size_t rows   = (size_t)gfx->height;
+
+    if (view->pixels < pixels) {
+        float *depth = DTR_REALLOC(view->depth, pixels * sizeof(*depth));
+
+        if (depth == NULL) {
+            return false;
+        }
+        view->depth  = depth;
+        view->pixels = pixels;
+    }
+    if (view->rows < rows) {
+        float *edges = DTR_REALLOC(view->edges, rows * 2 * sizeof(*edges));
+
+        if (edges == NULL) {
+            return false;
+        }
+        view->edges = edges;
+        view->rows  = rows;
+    }
+    view->width  = gfx->width;
+    view->height = gfx->height;
+    return true;
+}
+
+/** A number of the cart's within what the drawing can work with */
+static float prv_limit(double val, double most)
+{
+    return (float)((val > most) ? most : ((val < -most) ? -most : val));
+}
+
+dtr_scene_view_t *dtr_scene_look(dtr_scene_view_t     *view,
+                                 const dtr_graphics_t *gfx,
+                                 const double          pos[3],
+                                 double                yaw,
+                                 double                pitch,
+                                 double                zoom)
+{
+    dtr_scene_view_t *made = view;
+    float             turn[4];
+
+    if (!isfinite(pos[0]) || !isfinite(pos[1]) || !isfinite(pos[2]) || !isfinite(yaw) ||
+        !isfinite(pitch) || !isfinite(zoom)) {
+        return view;
+    }
+    if (made == NULL) {
+        made = DTR_CALLOC(1, sizeof(*made));
+        if (made == NULL) {
+            return NULL;
+        }
+    }
+    if (!prv_view_fit(made, gfx)) {
+        dtr_scene_view_destroy(made);
+        return NULL;
+    }
+    memset(made->depth, 0, (size_t)made->width * (size_t)made->height * sizeof(*made->depth));
+    turn[0] = (float)cos(yaw);
+    turn[1] = (float)sin(yaw);
+    turn[2] = (float)cos(pitch);
+    turn[3] = (float)sin(pitch);
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        made->eye[axis] = prv_limit(pos[axis], 1e5);
+    }
+    made->right[0] = turn[0];
+    made->right[1] = 0.0f;
+    made->right[2] = -turn[1];
+    made->up[0]    = turn[1] * turn[3];
+    made->up[1]    = turn[2];
+    made->up[2]    = turn[0] * turn[3];
+    made->ahead[0] = -turn[1] * turn[2];
+    made->ahead[1] = turn[3];
+    made->ahead[2] = -turn[0] * turn[2];
+    made->zoom     = prv_limit(zoom, 100.0);
+    made->zoom     = (made->zoom < 0.01f) ? 0.01f : made->zoom;
+    return made;
+}
+
+// ------------------------------------------------------------------
+// Drawing a face
+// ------------------------------------------------------------------
+
+/** The first pixel with its middle at or after a place, from \p low to \p high */
+static inline int32_t prv_pixel(float place, int32_t low, int32_t high)
+{
+    if (!(place > (float)low)) {
+        return low;
+    }
+    if (place >= (float)high) {
+        return high;
+    }
+    return (int32_t)ceilf(place - 0.5f);
+}
+
+/** A place in the tile, kept on the pixels that are used: what is between two of them is too */
+static inline float prv_keep(float place, int32_t low, int32_t last)
+{
+    const float least = (float)low + 0.01f;
+    const float most  = (float)last + 0.99f;
+
+    return (place > least) ? ((place < most) ? place : most) : least;
+}
+
+/** The light at a place in the tile: between the four points round it */
+static inline void prv_light(const prv_target_t *target,
+                             const prv_skin_t   *skin,
+                             float               tex_u,
+                             float               tex_v,
+                             int32_t             out[2])
+{
+    const float    most = (float)(DTR_SCENE_POINTS - 1);
+    float          at_x = (tex_u - (float)skin->low_u) * skin->lit_u;
+    float          at_y = (tex_v - (float)skin->low_v) * skin->lit_v;
+    int32_t        col;
+    int32_t        row;
+    const uint8_t *from;
+    float          val[2];
+
+    at_x = (at_x > 0.0f) ? ((at_x < most) ? at_x : most) : 0.0f;
+    at_y = (at_y > 0.0f) ? ((at_y < most) ? at_y : most) : 0.0f;
+    col  = (int32_t)at_x;
+    row  = (int32_t)at_y;
+    col  = (col == DTR_SCENE_POINTS - 1) ? col - 1 : col;
+    row  = (row == DTR_SCENE_POINTS - 1) ? row - 1 : row;
+    from = skin->lit + (ptrdiff_t)(((row * DTR_SCENE_POINTS) + col) * 2);
+    at_x -= (float)col;
+    at_y -= (float)row;
+    for (int32_t idx = 0; idx < 2; ++idx) {
+        const uint8_t *next = from + (ptrdiff_t)(DTR_SCENE_POINTS * 2);
+        const float    high = (float)from[0] + ((float)(from[2] - from[0]) * at_x);
+        const float    low  = (float)next[0] + ((float)(next[2] - next[0]) * at_x);
+
+        val[idx] = high + ((low - high) * at_y);
+        ++from;
+    }
+    out[0] = (int32_t)(val[0] * target->level_scale);
+    out[1] = (int32_t)(val[1] * target->tint_scale);
+}
+
+#if defined(_MSC_VER)
+#define PRV_ALWAYS_INLINE __forceinline
+#elif defined(__GNUC__)
+#define PRV_ALWAYS_INLINE inline __attribute__((always_inline))
+#else
+#define PRV_ALWAYS_INLINE inline
+#endif
+
+/** Draw some pixels of a row. \p vals has depth, u and v over it. Inlined once for each \p lit */
+static PRV_ALWAYS_INLINE void prv_row(const prv_target_t *target,
+                                      const prv_skin_t   *skin,
+                                      const prv_slant_t   slants[3],
+                                      const float         start[3],
+                                      int32_t             row,
+                                      int32_t             from,
+                                      int32_t             last,
+                                      bool                lit)
+{
+    // Kept here: the compiler can't know that what is drawn does not change them
+    const uint8_t  *table  = target->gfx->shades.table;
+    const uint32_t  levels = (uint32_t)target->gfx->shades.levels;
+    const uint8_t  *pixels = skin->pixels;
+    const int32_t   stride = skin->stride;
+    const uint16_t *pal    = target->pal;
+    const ptrdiff_t begin  = (ptrdiff_t)row * target->gfx->width;
+    uint8_t        *out    = target->gfx->framebuffer + begin;
+    float          *depth  = target->view->depth + begin;
+    float           val_z  = start[0];
+    float           val_u  = start[1];
+    float           val_v  = start[2];
+    float           dist   = 1.0f / val_z;
+    float           tex_u  = prv_keep(val_u * dist, skin->low_u, skin->last_u);
+    float           tex_v  = prv_keep(val_v * dist, skin->low_v, skin->last_v);
+    int32_t         now[2] = {0, 0};
+    int32_t         end[2];
+    uint32_t        order[4] = {0, 0, 0, 0};
+
+    if (lit) {
+        for (int32_t idx = 0; idx < 4; ++idx) {
+            order[idx] = dtr_light_order(target->gfx->shades.dither, idx, row);
+        }
+        prv_light(target, skin, tex_u, tex_v, now);
+    }
+    while (from < last) {
+        const int32_t len    = (last - from < PRV_RUN) ? last - from : PRV_RUN;
+        const float   part   = 1.0f / (float)len;
+        float         to_z   = val_z + (slants[0].dx * (float)len);
+        float         to_u   = tex_u;
+        float         to_v   = tex_v;
+        float         step_u = 0.0f;
+        float         step_v = 0.0f;
+        int32_t       add[2] = {0, 0};
+
+        val_u += slants[1].dx * (float)len;
+        val_v += slants[2].dx * (float)len;
+        if (to_z > 0.0f) {
+            dist   = 1.0f / to_z;
+            to_u   = prv_keep(val_u * dist, skin->low_u, skin->last_u);
+            to_v   = prv_keep(val_v * dist, skin->low_v, skin->last_v);
+            step_u = (to_u - tex_u) * part;
+            step_v = (to_v - tex_v) * part;
+        }
+        if (lit && !skin->even) {
+            prv_light(target, skin, to_u, to_v, end);
+            add[0] = (end[0] - now[0]) / len;
+            add[1] = (end[1] - now[1]) / len;
+        }
+        for (const int32_t stop = from + len; from < stop; ++from) {
+            if (val_z > depth[from]) {
+                const ptrdiff_t at    = ((ptrdiff_t)tex_v * stride) + (ptrdiff_t)tex_u;
+                uint32_t        color = pal[pixels[at]];
+
+                if (color != PRV_CLEAR) {
+                    depth[from] = val_z;
+                    if (lit) {
+                        // The tint takes the pattern the other way round, as lines do
+                        const uint32_t pat = order[from & 3];
+                        const uint32_t level =
+                            ((uint32_t)now[0] + (pat << PRV_LIGHT_BITS)) >> (PRV_LIGHT_BITS + 4);
+                        const uint32_t tint =
+                            ((uint32_t)now[1] + ((15u - pat) << PRV_LIGHT_BITS)) >>
+                            (PRV_LIGHT_BITS + 4);
+
+                        color = table[(((tint * levels) + level) * CONSOLE_PALETTE_SIZE) + color];
+                    }
+                    out[from] = (uint8_t)color;
+                }
+            }
+            val_z += slants[0].dx;
+            tex_u += step_u;
+            tex_v += step_v;
+            now[0] += add[0];
+            now[1] += add[1];
+        }
+        tex_u = to_u;
+        tex_v = to_v;
+        if (lit && !skin->even) {
+            now[0] = end[0];
+            now[1] = end[1];
+        }
+    }
+}
+
+/** Cut off what is too near. Returns how many corners are left */
+static int32_t prv_cut_near(const prv_corner_t *from, int32_t count, prv_corner_t *out)
+{
+    int32_t kept = 0;
+
+    for (int32_t idx = 0; idx < count; ++idx) {
+        const prv_corner_t *one = &from[idx];
+        const prv_corner_t *two = &from[(idx + 1 < count) ? idx + 1 : 0];
+
+        if (one->z >= PRV_NEAR) {
+            out[kept] = *one;
+            ++kept;
+        }
+        if ((one->z >= PRV_NEAR) != (two->z >= PRV_NEAR)) {
+            const float part = (PRV_NEAR - one->z) / (two->z - one->z);
+
+            out[kept].x = one->x + ((two->x - one->x) * part);
+            out[kept].y = one->y + ((two->y - one->y) * part);
+            out[kept].z = PRV_NEAR;
+            out[kept].u = one->u + ((two->u - one->u) * part);
+            out[kept].v = one->v + ((two->v - one->v) * part);
+            ++kept;
+        }
+    }
+    return kept;
+}
+
+/** Whether all corners are past the same side of the screen */
+static bool prv_out_of_view(const prv_target_t *target, const prv_corner_t *corners, int32_t count)
+{
+    bool left  = true;
+    bool right = true;
+    bool above = true;
+    bool under = true;
+
+    for (int32_t idx = 0; idx < count; ++idx) {
+        const float wide = corners[idx].z * target->wide;
+        const float high = corners[idx].z * target->high;
+
+        left  = left && corners[idx].x < -wide;
+        right = right && corners[idx].x > wide;
+        above = above && corners[idx].y > high;
+        under = under && corners[idx].y < -high;
+    }
+    return left || right || above || under;
+}
+
+/** Widen the rows a side of a face goes through to it */
+static void prv_edge(const prv_target_t *target, const float one[2], const float two[2])
+{
+    const float *high = (one[1] < two[1]) ? one : two;
+    const float *low  = (high == one) ? two : one;
+    float       *edges;
+    float        step;
+    float        place;
+    int32_t      row;
+    int32_t      last;
+
+    if (high[1] == low[1]) {
+        return;
+    }
+    row   = prv_pixel(high[1], target->top, target->foot);
+    last  = prv_pixel(low[1], target->top, target->foot);
+    step  = (low[0] - high[0]) / (low[1] - high[1]);
+    place = high[0] + (((float)row + 0.5f - high[1]) * step);
+    edges = target->view->edges + ((ptrdiff_t)row * 2);
+    for (; row < last; ++row) {
+        edges[0] = (place < edges[0]) ? place : edges[0];
+        edges[1] = (place > edges[1]) ? place : edges[1];
+        edges += 2;
+        place += step;
+    }
+}
+
+/** Draw a face from its corners, clockwise as seen from its front */
+static void
+prv_draw_face(prv_target_t *target, const prv_skin_t *skin, const prv_corner_t *from, int32_t count)
+{
+    prv_corner_t corners[PRV_CORNERS];
+    float        pos[PRV_CORNERS][2];
+    float        vals[3][PRV_CORNERS];
+    prv_slant_t  slants[3];
+    float       *edges = target->view->edges;
+    float        area  = 0.0f;
+    float        widest;
+    float        one[2];
+    float        two[2];
+    float        top;
+    float        foot;
+    int32_t      best = 1;
+    int32_t      row;
+    int32_t      last;
+    const bool   lit = target->gfx->shades.table != NULL;
+
+    count = prv_cut_near(from, count, corners);
+    if (count < 3 || target->fill <= 0 || prv_out_of_view(target, corners, count)) {
+        return;
+    }
+    for (int32_t idx = 0; idx < count; ++idx) {
+        const float near = 1.0f / corners[idx].z;
+
+        pos[idx][0]  = target->mid_x + (corners[idx].x * target->scale * near);
+        pos[idx][1]  = target->mid_y - (corners[idx].y * target->scale * near);
+        vals[0][idx] = near;
+        vals[1][idx] = corners[idx].u * near;
+        vals[2][idx] = corners[idx].v * near;
+    }
+
+    // The widest of the triangles it is made of says how those change from pixel to pixel
+    widest = 0.0f;
+    for (int32_t idx = 1; idx + 1 < count; ++idx) {
+        const float size = ((pos[idx][0] - pos[0][0]) * (pos[idx + 1][1] - pos[0][1])) -
+                           ((pos[idx + 1][0] - pos[0][0]) * (pos[idx][1] - pos[0][1]));
+
+        area += size;
+        if (fabsf(size) > fabsf(widest)) {
+            widest = size;
+            best   = idx;
+        }
+    }
+    if (!(fabsf(widest) > 1e-4f) || (area < 0.0f && !skin->both)) {
+        return;
+    }
+    for (int32_t axis = 0; axis < 2; ++axis) {
+        one[axis] = (pos[best][axis] - pos[0][axis]) / widest;
+        two[axis] = (pos[best + 1][axis] - pos[0][axis]) / widest;
+    }
+    for (int32_t idx = 0; idx < 3; ++idx) {
+        const float to_one = vals[idx][best] - vals[idx][0];
+        const float to_two = vals[idx][best + 1] - vals[idx][0];
+
+        slants[idx].at = vals[idx][0];
+        slants[idx].dx = (to_one * two[1]) - (to_two * one[1]);
+        slants[idx].dy = (to_two * one[0]) - (to_one * two[0]);
+    }
+
+    top  = pos[0][1];
+    foot = pos[0][1];
+    for (int32_t idx = 1; idx < count; ++idx) {
+        top  = (pos[idx][1] < top) ? pos[idx][1] : top;
+        foot = (pos[idx][1] > foot) ? pos[idx][1] : foot;
+    }
+    row  = prv_pixel(top, target->top, target->foot);
+    last = prv_pixel(foot, target->top, target->foot);
+    for (int32_t idx = row; idx < last; ++idx) {
+        edges[(ptrdiff_t)idx * 2]       = 1e9f;
+        edges[((ptrdiff_t)idx * 2) + 1] = -1e9f;
+    }
+    for (int32_t idx = 0; idx < count; ++idx) {
+        prv_edge(target, pos[idx], pos[(idx + 1 < count) ? idx + 1 : 0]);
+    }
+    for (; row < last; ++row) {
+        const int32_t begin = prv_pixel(edges[(ptrdiff_t)row * 2], target->left, target->right);
+        const int32_t stop =
+            prv_pixel(edges[((ptrdiff_t)row * 2) + 1], target->left, target->right);
+        const float aside = (float)begin + 0.5f - pos[0][0];
+        const float below = (float)row + 0.5f - pos[0][1];
+        float       start[3];
+
+        if (begin >= stop) {
+            continue;
+        }
+        target->fill -= stop - begin;
+        for (int32_t idx = 0; idx < 3; ++idx) {
+            start[idx] = slants[idx].at + (slants[idx].dx * aside) + (slants[idx].dy * below);
+        }
+        if (!(start[0] > 0.0f)) {
+            continue;
+        }
+        if (lit) {
+            prv_row(target, skin, slants, start, row, begin, stop, true);
+        } else {
+            prv_row(target, skin, slants, start, row, begin, stop, false);
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// Drawing a scene
+// ------------------------------------------------------------------
+
+/** Set up what the faces of a call share. false when nothing would be drawn */
+static bool
+prv_target_start(prv_target_t *target, const dtr_scene_view_t *view, dtr_graphics_t *gfx)
+{
+    const int32_t right = gfx->clip_x + gfx->clip_w;
+    const int32_t foot  = gfx->clip_y + gfx->clip_h;
+
+    if (view == NULL || gfx->sheet.pixels == NULL || view->width != gfx->width ||
+        view->height != gfx->height) {
+        return false;
+    }
+    target->view        = view;
+    target->gfx         = gfx;
+    target->left        = (gfx->clip_x > 0) ? gfx->clip_x : 0;
+    target->top         = (gfx->clip_y > 0) ? gfx->clip_y : 0;
+    target->right       = (right < gfx->width) ? right : gfx->width;
+    target->foot        = (foot < gfx->height) ? foot : gfx->height;
+    target->mid_x       = (float)gfx->width * 0.5f;
+    target->mid_y       = (float)gfx->height * 0.5f;
+    target->scale       = view->zoom * (float)gfx->height;
+    target->wide        = target->mid_x / target->scale;
+    target->high        = target->mid_y / target->scale;
+    target->fill        = (int64_t)gfx->width * gfx->height * DTR_SCENE_MAX_FILL;
+    target->level_scale = 0.0f;
+    target->tint_scale  = 0.0f;
+    if (gfx->shades.table != NULL) {
+        const float sixteenth = (float)(16 << PRV_LIGHT_BITS) / 255.0f;
+
+        target->level_scale = (float)(gfx->shades.levels - 1) * sixteenth;
+        target->tint_scale  = (float)(gfx->shades.tints - 1) * sixteenth;
+    }
+    for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+        target->pal[idx] = gfx->transparent[idx] ? (uint16_t)PRV_CLEAR : gfx->draw_pal[idx];
+    }
+    return target->left < target->right && target->top < target->foot;
+}
+
+/** The corner of a sprite in the sheet, or NULL if the pixels of it that are used are not in it */
+static const uint8_t *
+prv_sprite_pixels(const dtr_sprite_sheet_t *sheet, int32_t sprite, const int32_t last[2])
+{
+    int32_t left;
+    int32_t top;
+
+    if (sprite < 0 || sprite >= sheet->count || sheet->cols <= 0) {
+        return NULL;
+    }
+    left = (sprite % sheet->cols) * sheet->tile_w;
+    top  = (sprite / sheet->cols) * sheet->tile_h;
+    if (last[0] >= sheet->width - left || last[1] >= sheet->height - top) {
+        return NULL;
+    }
+    return sheet->pixels + ((ptrdiff_t)top * sheet->width) + left;
+}
+
+/** A point of the scene as the camera sees it, from where the camera is */
+static void prv_see(const dtr_scene_view_t *view, const float pos[3], prv_corner_t *out)
+{
+    const float x = pos[0] - view->eye[0];
+    const float y = pos[1] - view->eye[1];
+    const float z = pos[2] - view->eye[2];
+
+    out->x = (x * view->right[0]) + (y * view->right[1]) + (z * view->right[2]);
+    out->y = (x * view->up[0]) + (y * view->up[1]) + (z * view->up[2]);
+    out->z = (x * view->ahead[0]) + (y * view->ahead[1]) + (z * view->ahead[2]);
+}
+
+/** Set up the part of the sheet a face shows, from its corners. false if the sheet hasn't it */
+static bool
+prv_face_skin(const prv_target_t *target, const dtr_scene_face_t *face, prv_skin_t *skin)
+{
+    const dtr_sprite_sheet_t *sheet  = &target->gfx->sheet;
+    float                     low[2] = {face->tex[0][0], face->tex[0][1]};
+    float                     top[2] = {face->tex[0][0], face->tex[0][1]};
+    int32_t                   last[2];
+
+    for (int32_t idx = 1; idx < face->count; ++idx) {
+        for (int32_t axis = 0; axis < 2; ++axis) {
+            const float val = face->tex[idx][axis];
+
+            low[axis] = (val < low[axis]) ? val : low[axis];
+            top[axis] = (val > top[axis]) ? val : top[axis];
+        }
+    }
+    skin->low_u  = (int32_t)low[0];
+    skin->low_v  = (int32_t)low[1];
+    last[0]      = (int32_t)ceilf(top[0]) - 1;
+    last[1]      = (int32_t)ceilf(top[1]) - 1;
+    last[0]      = (last[0] < skin->low_u) ? skin->low_u : last[0];
+    last[1]      = (last[1] < skin->low_v) ? skin->low_v : last[1];
+    skin->last_u = last[0];
+    skin->last_v = last[1];
+    skin->lit_u  = (float)(DTR_SCENE_POINTS - 1) / ((top[0] > low[0]) ? top[0] - low[0] : 1.0f);
+    skin->lit_v  = (float)(DTR_SCENE_POINTS - 1) / ((top[1] > low[1]) ? top[1] - low[1] : 1.0f);
+    skin->lit    = &face->lit[0][0];
+    skin->even   = face->even;
+    skin->both   = face->both;
+    skin->stride = sheet->width;
+    skin->pixels = prv_sprite_pixels(sheet, face->tile - 1, last);
+    return skin->pixels != NULL;
+}
+
+/** Draw a sprite that turns to the camera */
+static void prv_draw_sprite(prv_target_t *target, const dtr_scene_spr_t *spr)
+{
+    const dtr_scene_view_t   *view  = target->view;
+    const dtr_sprite_sheet_t *sheet = &target->gfx->sheet;
+    prv_corner_t              corners[4];
+    uint8_t                   lit[DTR_SCENE_POINTS * DTR_SCENE_POINTS][2];
+    prv_skin_t                skin;
+    int32_t                   last[2];
+
+    if (spr->wid < 1 || spr->hgt < 1 || spr->wid > sheet->width || spr->hgt > sheet->height) {
+        return;
+    }
+    last[0]     = (spr->wid * sheet->tile_w) - 1;
+    last[1]     = (spr->hgt * sheet->tile_h) - 1;
+    skin.pixels = prv_sprite_pixels(sheet, spr->sprite, last);
+    if (skin.pixels == NULL) {
+        return;
+    }
+    for (int32_t idx = 0; idx < DTR_SCENE_POINTS * DTR_SCENE_POINTS; ++idx) {
+        lit[idx][0] = spr->lit[0];
+        lit[idx][1] = spr->lit[1];
+    }
+    skin.lit    = &lit[0][0];
+    skin.stride = sheet->width;
+    skin.low_u  = 0;
+    skin.low_v  = 0;
+    skin.last_u = last[0];
+    skin.last_v = last[1];
+    skin.lit_u  = 0.0f;
+    skin.lit_v  = 0.0f;
+    skin.even   = true;
+    skin.both   = true;
+    for (int32_t idx = 0; idx < 4; ++idx) {
+        const bool  right  = idx == 1 || idx == 2;
+        const bool  top    = idx < 2;
+        const float aside  = (right ? 0.5f : -0.5f) * (float)spr->wid;
+        const float pos[3] = {spr->pos[0] + (view->right[0] * aside),
+                              spr->pos[1] + (top ? (float)spr->hgt : 0.0f),
+                              spr->pos[2] + (view->right[2] * aside)};
+
+        prv_see(view, pos, &corners[idx]);
+        corners[idx].u = (right != spr->flip_x) ? (float)(last[0] + 1) : 0.0f;
+        corners[idx].v = (top == spr->flip_y) ? (float)(last[1] + 1) : 0.0f;
+    }
+    prv_draw_face(target, &skin, corners, 4);
+}
+
+void dtr_scene_spr(const dtr_scene_spr_t *spr, const dtr_scene_view_t *view, dtr_graphics_t *gfx)
+{
+    prv_target_t target;
+
+    if (prv_target_start(&target, view, gfx)) {
+        prv_draw_sprite(&target, spr);
+    }
+}
+
+void dtr_scene_draw(const dtr_scene_t *scene, const dtr_scene_view_t *view, dtr_graphics_t *gfx)
+{
+    prv_target_t target;
+
+    if (!prv_target_start(&target, view, gfx)) {
+        return;
+    }
+    for (int32_t idx = 0; idx < scene->face_count; ++idx) {
+        const dtr_scene_face_t *face = &scene->faces[idx];
+        prv_corner_t            corners[4];
+        prv_skin_t              skin;
+        float                   front = 0.0f;
+
+        for (int32_t axis = 0; axis < 3; ++axis) {
+            front += (view->eye[axis] - face->pos[0][axis]) * face->normal[axis];
+        }
+        if (front <= 0.0f && !face->both) {
+            continue;
+        }
+        for (int32_t at = 0; at < face->count; ++at) {
+            prv_see(view, face->pos[at], &corners[at]);
+            corners[at].u = face->tex[at][0];
+            corners[at].v = face->tex[at][1];
+        }
+        if (prv_face_skin(&target, face, &skin)) {
+            prv_draw_face(&target, &skin, corners, face->count);
+        }
+    }
+    for (int32_t idx = 0; idx < scene->object_count; ++idx) {
+        const dtr_scene_object_t *obj = &scene->objects[idx];
+
+        if (obj->tile > 0) {
+            dtr_scene_spr_t spr = {0};
+
+            spr.sprite = obj->tile - 1;
+            spr.wid    = obj->wid;
+            spr.hgt    = obj->hgt;
+            memcpy(spr.pos, obj->pos, sizeof(spr.pos));
+            memcpy(spr.lit, obj->lit, sizeof(spr.lit));
+            prv_draw_sprite(&target, &spr);
+        }
+    }
+}

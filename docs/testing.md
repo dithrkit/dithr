@@ -287,6 +287,7 @@ reads input a cart or a player is given (Clang only, Linux/macOS). See
 | `fuzz_flags_hex`    | Sprite flags stored as hex                    |
 | `fuzz_palette_hex`  | `palette.hex`                                 |
 | `fuzz_map_json`     | Tilemap JSON                                  |
+| `fuzz_scene_json`   | 3D scene files, their light and drawing them  |
 | `fuzz_synth_json`   | Sound and music JSON                          |
 | `fuzz_font_json`    | Font files, and drawing with them             |
 | `fuzz_synth`        | The synth, from random sound and music data   |

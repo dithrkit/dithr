@@ -20,6 +20,7 @@
 #include "map_json.h"
 #include "mouse.h"
 #include "runtime.h"
+#include "scene_json.h"
 #include "synth_json.h"
 #include "touch.h"
 #include "utf8.h"
@@ -76,6 +77,7 @@ static void prv_console_cleanup(dtr_console_t *con)
     SDL_free(con->clipboard);
     con->clipboard = NULL;
     dtr_particles_destroy(con->particles);
+    dtr_scene_view_destroy(con->scene_view);
     dtr_ui_destroy(con->ui);
     con->ui = NULL;
     dtr_event_destroy(con->events);
@@ -2089,9 +2091,6 @@ void dtr_console_destroy(dtr_console_t *con)
 // ------------------------------------------------------------------
 
 /**
- * \brief           Load a map saved by the editor (map.json) into map slot \p idx
- */
-/**
  * \brief           Read a map in the editor's map.json format, named for slot \p idx
  * \param[in]       path: Relative to the cart
  * \return          The level, or NULL if it could not be read or parsed
@@ -2121,6 +2120,31 @@ static dtr_map_level_t *prv_parse_map_file(dtr_console_t *con, const char *path,
     }
     SDL_free(json);
     return level;
+}
+
+/**
+ * \brief           Read a 3D scene, named for slot \p idx if its file has no name for it
+ * \return          The scene, or NULL, with a log message, if it could not be read or parsed
+ */
+static dtr_scene_t *prv_parse_scene_file(dtr_console_t *con, const char *path, int32_t idx)
+{
+    char        *json;
+    size_t       len;
+    dtr_scene_t *scene;
+
+    json = (char *)dtr_cart_fs_load(con->cart, DTR_CART_FS_CART, path, &len);
+    if (json == NULL) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot read scene: %s", path);
+        return NULL;
+    }
+    scene = NULL;
+    if (!dtr_scene_json_parse(con->runtime->ctx, json, len, &scene)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Rejected scene: %s", path);
+    } else if (scene->name[0] == '\0') {
+        SDL_snprintf(scene->name, sizeof(scene->name), "scene_%d", (int)idx);
+    }
+    SDL_free(json);
+    return scene;
 }
 
 /**
@@ -2428,6 +2452,10 @@ static bool prv_load_cart_assets(dtr_console_t *con)
         }
     }
 
+    for (int32_t idx = 0; idx < cart->scene_count; ++idx) {
+        cart->scenes[idx] = prv_parse_scene_file(con, cart->scene_paths[idx], idx);
+    }
+
     prv_load_fonts(con, NULL);
 
     // Synth SFX bank and music: the editor's sfx.json and music.json
@@ -2473,6 +2501,9 @@ bool dtr_console_reload_assets(dtr_console_t *con)
     // Free existing map data to avoid leaks
     for (int32_t idx = 0; idx < con->cart->map_count; ++idx) {
         dtr_cart_free_map(con->cart, idx);
+    }
+    for (int32_t idx = 0; idx < con->cart->scene_count; ++idx) {
+        dtr_cart_free_scene(con->cart, idx);
     }
 
     // A reloaded palette must not change the colour the cart is drawing with

@@ -623,6 +623,47 @@ map.removeObject(li, 0);
 
 ---
 
+## `scene` — 3D Scenes
+
+Scenes are made of blocks and flat tiles with sprites on them. Their files are listed in `scenes` in
+`cart.json` ([Scenes](cart-format.md#scenes)). A cell of a scene is 1 wide, high and deep: `x` goes
+right, `y` up, and `z` towards a camera that is not turned.
+
+| Function  | Parameters                             | Returns    | Description                                                                                                                                                                                                                                                                                              |
+| --------- | -------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `load`    | `name`                                 | `bool`     | Use the scene with this name from now on. It works out the light first, which takes some milliseconds in a large scene, so call it between rooms. `false` if none has the name                                                                                                                           |
+| `list`    | —                                      | `string[]` | The names of the cart's scenes, in the order of `scenes`. A file that could not be read is left out                                                                                                                                                                                                      |
+| `current` | —                                      | `string`   | The name of the scene in use: the first, until `load`. `""` if there is none                                                                                                                                                                                                                             |
+| `look`    | `x, y, z, yaw?, pitch?, zoom?`         | —          | Put the camera at a point, and start a new picture: what is drawn from now on is not hidden by what was drawn before. `yaw` turns it to the left and `pitch` up, in radians. At 0 it looks along `-z`. With `zoom` 1, the default, something 1 high fills the screen from 1 away, and with 2 from 2 away |
+| `draw`    | —                                      | —          | Draw the scene in use, and the pictures of its objects                                                                                                                                                                                                                                                   |
+| `spr`     | `idx, x, y, z, w?, h?, flipX?, flipY?` | —          | Draw a sprite that stands in the scene and turns to the camera. `x, y, z` is the middle of its foot, and `w` and `h` its size in tiles (default 1), each as large as a cell                                                                                                                              |
+
+- **Order.** Call `look` once a frame, then `draw` and `spr` in any order: what is nearer hides what is
+  behind it. What `gfx` draws before `draw` is the sky, and what it draws after is in front of
+  everything, such as a score.
+- **Light.** The light of the scene shows once `gfx.shades` has set a table, as for
+  [`gfx.tline`](#gfx--drawing-palette-sprites). Without one, everything has its own colors. Sprites drawn with `spr`
+  have the light of the place they stand at.
+- **What applies.** `gfx.clip`, `gfx.pal` and `gfx.palt`. Not `gfx.camera` or `gfx.fillp`.
+- If a number of `look` is `NaN` or infinite, the camera stays as it was.
+
+```js
+// Look at the scene from behind the player, as they turn
+export function _draw() {
+    const backX = Math.sin(player.yaw);
+    const backZ = Math.cos(player.yaw);
+
+    gfx.cls(SKY);
+    scene.look(player.x + backX * 5, player.y + 3, player.z + backZ * 5, player.yaw, -0.4);
+    scene.draw();
+    scene.spr(HERO, player.x, player.y, player.z, 1, 2);
+    for (const bat of bats) scene.spr(BAT, bat.x, bat.y, bat.z);
+    gfx.print(`${coins}`, 4, 4, WHITE);
+}
+```
+
+---
+
 ## `key` — Keyboard
 
 | Function | Parameters | Returns  | Description                                                       |
@@ -1394,7 +1435,7 @@ entries.
 | Function | Parameters | Returns                 | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | -------- | ---------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `config` | `path?`    | `any`                   | Read cart config. Dot-separated path (e.g. `"display.width"`). Only eight paths are known, as `cart.json` names them: `display.width`, `display.height`, `display.windowWidth`, `display.windowHeight`, `timing.fps`, `sprites.tileW`, `sprites.tileH` and `audio.enabled`. Any other path returns `undefined`. No argument returns an object with those values                                                                                                                                                                                                                                                                |
-| `limit`  | `key`      | `int`                   | Compile-time limit. Keys: `"fbWidth"`, `"fbHeight"`, `"paletteSize"`, `"maxSprites"`, `"maxMaps"`, `"maxMapSize"`, `"maxMapLayers"`, `"maxMapObjects"`, `"maxFonts"`, `"maxFontSize"`, `"maxFontLetters"` (past ASCII), `"maxChannels"`, `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"`, `"maxSaveValue"`, `"jsHeapMB"`, `"jsStackKB"`. `undefined` for any other key, which the types refuse                                                                                                                                                                                                               |
+| `limit`  | `key`      | `int`                   | Compile-time limit. Keys: `"fbWidth"`, `"fbHeight"`, `"paletteSize"`, `"maxSprites"`, `"maxMaps"`, `"maxMapSize"`, `"maxMapLayers"`, `"maxMapObjects"`, `"maxScenes"`, `"maxFonts"`, `"maxFontSize"`, `"maxFontLetters"` (past ASCII), `"maxChannels"`, `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"`, `"maxSaveValue"`, `"jsHeapMB"`, `"jsStackKB"`. `undefined` for any other key, which the types refuse                                                                                                                                                                                                |
 | `usage`  | `key`      | `object` or `undefined` | How much of a limit the game uses while it runs: `{now, most, limit}`. `now` is what it uses at the end of the last frame (the draw list: the last list), `most` the most since the game started or its code was last reloaded, and `limit` the most there can be. `most` past `limit` means something was refused or dropped: it counts what was asked for. Keys: `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"`, `"maxSaveValue"` (bytes) and `"jsHeapMB"` (MiB, of `runtime.memoryLimitMB`; measured on the call, which walks all the game holds, so not for every frame). `undefined` for any other key |
 
 ### Profiling

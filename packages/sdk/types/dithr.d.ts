@@ -710,6 +710,53 @@ interface DithrMap {
 }
 
 // ---------------------------------------------------------------------------
+// scene — 3D scenes
+// ---------------------------------------------------------------------------
+
+/**
+ * The 3D scenes of the cart, made of blocks and flat tiles with sprites on them. A cell is 1 wide,
+ * high and deep. `x` goes right, `y` up, and `z` towards a camera that is not turned.
+ */
+interface DithrScene {
+    /**
+     * Use the scene with this name from now on. It works out the light first, which takes some
+     * milliseconds in a large scene. Returns false if none has the name.
+     */
+    load(name: string): boolean;
+    /** The names of the cart's scenes, in the order of `scenes` in cart.json. */
+    list(): string[];
+    /** The name of the scene in use: the first, until `load`. */
+    current(): string;
+    /**
+     * Put the camera at a point, and start a new picture: what is drawn from now on is not hidden
+     * by what was drawn before. `yaw` turns it to the left and `pitch` up, in radians. At 0 it
+     * looks along `-z`. `zoom` is 1 unless given: something 1 high then fills the screen from
+     * 1 away, and with 2 from 2 away. Call it before `draw` and `spr`.
+     */
+    look(x: number, y: number, z: number, yaw?: number, pitch?: number, zoom?: number): void;
+    /**
+     * Draw the scene in use, with the pictures of its objects, where the camera is. The light in
+     * it shows once `gfx.shades` has set a table. `gfx.clip`, `gfx.pal` and `gfx.palt` apply.
+     */
+    draw(): void;
+    /**
+     * Draw a sprite that stands in the scene and turns to the camera. `x, y, z` is the middle of
+     * its foot. `w` and `h` are its size in tiles, 1 unless given, and a tile is as large as a
+     * cell. It has the light of the place it stands at, and is hidden by what is in front.
+     */
+    spr(
+        idx: number,
+        x: number,
+        y: number,
+        z: number,
+        w?: number,
+        h?: number,
+        flipX?: boolean,
+        flipY?: boolean,
+    ): void;
+}
+
+// ---------------------------------------------------------------------------
 // key — Keyboard
 // ---------------------------------------------------------------------------
 
@@ -1428,7 +1475,7 @@ interface DithrSys {
     config(path?: string): unknown;
     /**
      * One of dithr's limits, such as `"maxSprites"`, `"maxMaps"`, `"maxMapSize"`,
-     * `"maxMapLayers"`, `"maxMapObjects"`, `"maxFonts"`, `"paletteSize"`, or one that
+     * `"maxMapLayers"`, `"maxMapObjects"`, `"maxScenes"`, `"maxFonts"`, `"paletteSize"`, or one that
      * `usage` counts: `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"` or
      * `"maxSaveValue"`.
      */
@@ -1527,7 +1574,8 @@ type DithrFontStyle = "regular" | "bold" | "italic" | "bold italic";
 // prettier-ignore
 type DithrLimit =
     | "fbWidth" | "fbHeight" | "paletteSize" | "maxSprites" | "maxMaps" | "maxMapSize"
-    | "maxMapLayers" | "maxMapObjects" | "maxFonts" | "maxFontSize" | "maxFontLetters" | "maxChannels"
+    | "maxMapLayers" | "maxMapObjects" | "maxScenes" | "maxFonts" | "maxFontSize" | "maxFontLetters"
+    | "maxChannels"
     | "maxDrawCmds" | "maxTweens" | "maxParticles" | "maxSaveKeys" | "maxSaveValue"
     | "jsHeapMB" | "jsStackKB";
 
@@ -2117,6 +2165,7 @@ interface DithrParticles {
 
 declare const gfx: DithrGfx;
 declare const map: DithrMap;
+declare const scene: DithrScene;
 declare const key: DithrKey;
 declare const mouse: DithrMouse;
 declare const touch: DithrTouch;

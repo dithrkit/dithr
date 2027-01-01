@@ -14,6 +14,8 @@ my-game/
 ├── music.json              synth music patterns (saved by the editor)
 ├── fonts/                  the cart's own fonts, if it has any
 │   └── talk.json
+├── scenes/                 its 3D scenes, if it has any
+│   └── village.json
 ├── src/
 │   └── main.ts             entry point, bundled to dist/main.js
 └── assets/
@@ -117,8 +119,11 @@ marks a value it can't take.
     // --- The cart's own fonts (optional) ---
     "fonts": ["fonts/talk.json"],
 
+    // --- 3D scenes (optional) ---
+    "scenes": ["scenes/village.json"],
+
     // --- The format of the cart's files (written by dithrkit create and the editor) ---
-    "cartFormat": 4,
+    "cartFormat": 5,
 }
 ```
 
@@ -165,6 +170,7 @@ marks a value it can't take.
 | `maps`                  | array  | `[]`         | Map file paths (see [Maps](#maps))                                                                   |
 | `startMap`              | string | —            | The file in `maps` the game starts on; the first one by default                                      |
 | `fonts`                 | array  | `[]`         | Font file paths (see [Fonts](#fonts))                                                                |
+| `scenes`                | array  | `[]`         | 3D scene file paths (see [Scenes](#scenes)). The first one is in use when the game starts            |
 | `cartFormat`            | int    | 0            | The format of the cart's files (see [Cart format](#cart-format))                                     |
 | `sealed`                | bool   | —            | Written by an export without its source: it plays, and is never edited                               |
 
@@ -220,6 +226,7 @@ Every limit a cart can come up against, in one place. The editor's
 | `input.mappings`                | 32 buttons, each with up to 8 bindings; the rest are ignored             |
 | `maps`                          | 32 maps                                                                  |
 | `fonts`                         | 16 fonts; the rest are not loaded                                        |
+| `scenes`                        | 32 scenes; the rest are not loaded                                       |
 
 **What the cart holds.** A file over its limit is not loaded, with a log message
 that says why, unless the row says otherwise.
@@ -236,6 +243,7 @@ that says why, unless the row says otherwise.
 | Music patterns | 256, each playing a sound on each of 4 channels                                                            |
 | Names          | A sound's or a pattern's name is kept to 63 bytes                                                          |
 | Fonts          | Letters up to 32×32 pixels: the 95 of ASCII, and up to 4096 past those                                     |
+| Scene          | 64×32×64 cells, 16,384 faces that show, 1024 objects, 128 of them with light (see [Scenes](#scenes))       |
 | Label art      | 640×360 pixels and 1 MiB (see [Label art](#label-art))                                                     |
 | Cart file      | 4 MiB packed, picture and all; unpacked, 32 MiB for one file, 64 MiB in all and 4096 entries (folders too) |
 
@@ -553,6 +561,110 @@ out for a map with no rooms. A wrong size is ignored with a log message.
   one with the name of a font before it in the list. If that happens while the
   game runs, it keeps the font that the file had before.
 
+### Scenes
+
+`scenes` lists the files of the cart's 3D scenes. Each is a JSON file, and
+`scene.load` uses the scene by the `name` in it. One without a name is called
+`scene_0`, `scene_1` and so on, by its place in the list.
+
+```json
+{
+    "name": "yard",
+    "light": { "sky": 120, "sun": 120, "sunYaw": 2.5, "sunPitch": 0.9 },
+    "blocks": [
+        [0, 2, 2, 1, 0, 2, 2],
+        [1, 2, 2, 3, 0, 2, 2]
+    ],
+    "parts": [
+        {
+            "name": "ground",
+            "size": [4, 2, 2],
+            "cells": [1, 1, 1, 1, 1, 1, 1, 1, 0, 2, 1, 0, 0, 0, 0, 0]
+        },
+        {
+            "name": "sign",
+            "size": [1, 1, 1],
+            "at": [
+                [0, 1, 1],
+                [3, 1, 0, 1]
+            ],
+            "faces": [[9, 2, 0, 16, 8, 0, 0, 16, 16, 8, 8, 0, 16, 0, 8, 8, 8, 0, 0, 8, 0, 8]]
+        }
+    ],
+    "objects": [
+        { "name": "start", "x": 1.5, "y": 1, "z": 1.5 },
+        { "name": "lamp", "x": 3.5, "y": 1, "z": 1.5, "tile": 12, "light": 200 }
+    ]
+}
+```
+
+A cell is a cube with sides of 1. `x` goes right, `y` up and `z` towards you. A
+tile is numbered as in a map: one more than its sprite, and 0 is none. Every
+member may be left out, but for the `size` of a part.
+
+| Member    | Description                                                                         |
+| --------- | ----------------------------------------------------------------------------------- |
+| `name`    | What `scene.load` calls it, up to 63 bytes                                          |
+| `light`   | The light that is everywhere, and the sun's. Daylight without it                    |
+| `blocks`  | The kinds of block there are. Cells have their numbers, from 1 on                   |
+| `parts`   | Boxes of cells, and faces of their own. A part can stand in many places             |
+| `objects` | Points with a name and properties, for the game. They may have a picture, and light |
+
+**Light.** Light is from 0 to 255, as `gfx.light` has it, and a tint is too. What
+adds up to more than 255 is full light.
+
+| Member of `light`    | Default  | Description                                                                                        |
+| -------------------- | -------- | -------------------------------------------------------------------------------------------------- |
+| `sky`, `skyTint`     | 120, 0   | The light that is everywhere, under a roof and in shadow too. What faces up gets 1.4 times as much |
+| `sun`, `sunTint`     | 120, 0   | The light on a face that is turned to the sun. Blocks throw shadows                                |
+| `sunYaw`, `sunPitch` | 2.5, 0.9 | Where the sun stands: a camera turned this far, in radians, looks straight at it                   |
+
+**Blocks.** Each is seven numbers: its shape, and the tiles of its right, left,
+top, bottom, front and back.
+
+| Shape      | What it is                                                                              |
+| ---------- | --------------------------------------------------------------------------------------- |
+| 0          | A cube                                                                                  |
+| 1, 2, 3, 4 | A slope, high on its right, left, front or back. Its top tile is on the slope           |
+| 5, 6, 7, 8 | A diagonal wall: its right front, left front, right back or left back corner is cut off |
+
+The slanted side of a diagonal wall has the tile of its right or its left, whichever is cut off.
+A tile is upright on the sides. On a slope its top edge is on the high side.
+
+**Parts.**
+
+| Member of a part | Description                                                                                                                                                                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`           | What it is called, up to 63 bytes                                                                                                                                                                                                              |
+| `size`           | Needed: its width, height and depth in cells, at most 64, 32 and 64                                                                                                                                                                            |
+| `at`             | The places it stands at: `[x, y, z]` of its lowest corner, and after them how many quarter turns to the left, 0 to 3. Without it, once at 0, 0, 0                                                                                              |
+| `cells`          | The number of a block for each cell, 0 for an empty one: along `x` first, then `z`, then `y`, so it goes floor by floor. Without it they are all empty                                                                                         |
+| `halves`         | Cells of eight half-size cubes: `[x, y, z, ...]` and eight numbers of blocks that are cubes, in the order of `cells`. They replace what `cells` has there                                                                                      |
+| `faces`          | Flat tiles at any place. Each is 22 numbers: a tile, 1 or 2 for the sides it shows from, and for each of its 4 corners, clockwise from the front, `x, y, z` in sixteenths of a cell and the pixel of the tile that is there, from its top left |
+
+Sides that touch in one part are left out. So are the sides with tile 0, and what is behind such a
+side shows. Two parts that touch keep the sides between them.
+
+**Objects.**
+
+| Member of an object | Default | Description                                                                                                  |
+| ------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| `name`, `type`      | `""`    | For the game, up to 63 bytes each                                                                            |
+| `x`, `y`, `z`       | 0       | Where it is, in cells, with fractions                                                                        |
+| `tile`              | 0       | Its picture, which stands there and turns to the camera                                                      |
+| `w`, `h`            | 1       | The size of the picture in tiles. A tile is as large as a cell                                               |
+| `light`, `tint`     | 0       | The light it gives, at most 4096. Over 255, more of what is around it is in full light                       |
+| `reach`             | 6       | How far that shines, in cells, at most 64                                                                    |
+| `lightY`            |         | How far above the point the light is. Three quarters of the picture's height, or 0 without one, unless given |
+| `props`             |         | The game's own properties, an object                                                                         |
+
+- **Limits.** A scene is 64 cells wide, 32 high and 64 deep, and its parts stand inside that. It
+  has at most 16,384 kinds of block, 256 parts in 1024 places, 1024 objects, and 128 objects that
+  give light. Its parts have at most 262,144 cells, and 1,048,576 counting each place.
+- **Faces.** At most 16,384 show. The rest are left out, with a log message.
+- **Lamps.** At most 16 light one face: those that are strongest there.
+- A file that breaks a rule is skipped, with a log message that says which.
+
 ### Palette
 
 `display.palette` names the cart's palette file, `palette.hex` by
@@ -721,7 +833,7 @@ with `--source`.
 ## Cart format
 
 `cartFormat` in `cart.json` is the format the cart's files are in, a whole
-number: 4 in this version of dithr. A newer dithr may save a file in a form an
+number: 5 in this version of dithr. A newer dithr may save a file in a form an
 older one can't read. An older one then refuses the whole cart and says to
 update, rather than skip the file, play without it, and lose what was in it
 when its editor saves the file again.
@@ -745,7 +857,8 @@ when its editor saves the file again.
 | 1      | Exports from 0.10 to 0.14             | As 0.10 saved them; from 0.13 on, also 16 flags, 128 sounds and waves |
 | 2      | Projects and exports of 0.15          | 256 sounds and 256 music patterns; `input.mappings`, `audio.enabled`  |
 | 3      | Projects and exports of 0.16 and 0.17 | 4096 sprites, and flags for all of them; maps with no tile size       |
-| 4      | Every project and export since        | Letters past ASCII in the cart's fonts                                |
+| 4      | Projects and exports of 0.18          | Letters past ASCII in the cart's fonts                                |
+| 5      | Every project and export since        | 3D scenes: `scenes`                                                   |
 
 dithr 0.14 and earlier refuse a newer cart file, but not a newer project folder:
 they open the project, and skip the files they can't read.
@@ -758,7 +871,7 @@ From 1.0 on:
 > 1.x version. An older version refuses a newer cart, with a message, instead of
 > losing what it can't read.
 
-It holds now for formats 1 to 4. Tests keep it: `tests/carts/format-<n>/` is a
+It holds now for formats 1 to 5. Tests keep it: `tests/carts/format-<n>/` is a
 project in the forms of format _n_, with every field of `cart.json` and every
 kind of file it has, and `summary.txt` beside it says what the engine loaded from
 it. The projects are never edited. A later version that loads one differently, or

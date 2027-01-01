@@ -436,6 +436,163 @@ static void test_console_fonts(void)
 }
 
 // ------------------------------------------------------------------
+// The cart's 3D scenes: loaded from its files, drawn, and read again
+// ------------------------------------------------------------------
+
+/** What the cart's code gives for \p code, which must be a true or false of its own */
+static bool prv_js_true(dtr_console_t *con, const char *code)
+{
+    JSContext *ctx = con->runtime->ctx;
+    JSValue    val = JS_Eval(ctx, code, SDL_strlen(code), "<test>", JS_EVAL_TYPE_GLOBAL);
+    bool       res = JS_IsBool(val) && JS_ToBool(ctx, val) > 0;
+
+    if (JS_IsException(val)) {
+        JSValue     err  = JS_GetException(ctx);
+        const char *text = JS_ToCString(ctx, err);
+
+        fprintf(stderr, "  %s: %s\n", code, text == NULL ? "?" : text);
+        JS_FreeCString(ctx, text);
+        JS_FreeValue(ctx, err);
+    }
+    JS_FreeValue(ctx, val);
+    return res;
+}
+
+/** Save a scene: a floor of 4 by 4 cells, \p height high, with an object whose props say so */
+static void prv_save_scene(const char *path, const char *name, int32_t height)
+{
+    char json[1024];
+
+    (void)SDL_snprintf(json,
+                       sizeof(json),
+                       "{\"name\":\"%s\",\"blocks\":[[0,1,1,1,1,1,1]],"
+                       "\"parts\":[{\"size\":[4,1,4],\"at\":[[0,%d,0]],"
+                       "\"cells\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}],"
+                       "\"objects\":[{\"name\":\"start\",\"props\":{\"height\":%d}}]}",
+                       name,
+                       (int)height,
+                       (int)height);
+    DTR_ASSERT(SDL_SaveFile(path, json, SDL_strlen(json)));
+}
+
+static void test_console_scenes(void)
+{
+    static const char cart[] =
+        "{\"code\":\"main.js\",\"audio\":{\"enabled\":false},\"scenes\":["
+        "\"bad.json\",\"yard.json\",\"gone.json\",5,\"none.json\",\"cave.json\"]}";
+    static const char code[] =
+        "gfx.sheetCreate(8, 8, 8, 8); for (let i = 0; i < 64; i++) gfx.sset(i % 8, i >> 3, 9);"
+        // The colour in the middle of the screen, from above the floor at a height
+        "globalThis.seen = (h) => { gfx.cls(1); scene.look(2, h, 2, 0, -1.5); scene.draw();"
+        " return gfx.pget(160, 90); };";
+    dtr_console_t *con;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_scenes"));
+    DTR_ASSERT(SDL_SaveFile("test_console_scenes/cart.json", cart, sizeof(cart) - 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_scenes/main.js", code, sizeof(code) - 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_scenes/bad.json", "{", 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_scenes/none.json", "{}", 2));
+    prv_save_scene("test_console_scenes/yard.json", "yard", 0);
+    prv_save_scene("test_console_scenes/cave.json", "cave", 10);
+
+    // Files that cannot be used are left out, and the first place in the list is the one in use
+    con = dtr_console_create("test_console_scenes/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_INT(con->cart->scene_count, 6);
+    DTR_ASSERT_NULL(con->cart->scenes[0]);
+    DTR_ASSERT(prv_js_true(con, "scene.list().join() === 'yard,scene_4,cave'"));
+    DTR_ASSERT(prv_js_true(con, "scene.current() === ''"));
+    DTR_ASSERT(prv_js_true(con, "seen(5) === 1"));
+
+    DTR_ASSERT(prv_js_true(con, "scene.load('yard') && scene.current() === 'yard'"));
+    DTR_ASSERT(prv_js_true(con, "seen(5) === 9"));
+    DTR_ASSERT(con->cart->scenes[1]->built);
+    // A name that no scene has changes nothing
+    DTR_ASSERT(prv_js_true(con, "!scene.load('attic') && !scene.load() && !scene.load(null)"));
+    DTR_ASSERT(prv_js_true(con, "scene.current() === 'yard'"));
+    // Only the one in use takes memory for its faces
+    DTR_ASSERT(prv_js_true(con, "scene.load('cave') && seen(5) === 1 && seen(15) === 9"));
+    DTR_ASSERT(!con->cart->scenes[1]->built);
+    DTR_ASSERT(con->cart->scenes[5]->built);
+
+    // A sprite stands in front of what is behind it only
+    DTR_ASSERT(prv_js_true(con,
+                           "gfx.cls(1); scene.look(2, 20.5, 8); scene.spr(0, 2, 20, 2);"
+                           "gfx.pget(160, 80) === 9 && gfx.pget(10, 80) === 1"));
+    DTR_ASSERT(prv_js_true(con,
+                           "gfx.cls(1); scene.look(2, 20.5, 8); scene.spr(0, 2, 20, 9);"
+                           "gfx.pget(160, 80) === 1"));
+
+    // A sheet with larger tiles: the blocks show all of them
+    DTR_ASSERT(prv_js_true(con,
+                           "gfx.sheetCreate(16, 16, 16, 16); for (let i = 0; i < 256; i++)"
+                           " gfx.sset(i % 16, i >> 4, i % 16 < 8 ? 9 : 10);"
+                           "gfx.cls(1); scene.look(1.75, 12, 2.5, 0, -1.5707963); scene.draw();"
+                           "gfx.pget(160, 90) === 10"));
+    DTR_ASSERT(prv_js_true(con,
+                           "gfx.sheetCreate(8, 8, 8, 8); for (let i = 0; i < 64; i++)"
+                           " gfx.sset(i % 8, i >> 3, 9); seen(15) === 9"));
+
+    // Numbers that are none, or too large, and calls with nothing
+    DTR_ASSERT(prv_js_true(
+        con,
+        "for (const bad of [NaN, Infinity, -1e300, 1e300, {}, 'x', undefined]) {"
+        " scene.look(bad, bad, bad, bad, bad, bad); scene.draw(); scene.spr(0, 2, 20, 2);"
+        " scene.look(2, 20, 8, 0, 0, bad); scene.draw();"
+        " scene.look(2, 20, 8, bad, bad); scene.draw();"
+        " scene.spr(bad, bad, bad, bad, bad, bad, bad, bad);"
+        " scene.spr(0, 2, 20, 2, bad, bad); scene.spr(0, bad, 20, 2); }"
+        "scene.look(); scene.draw(); scene.spr();"
+        "scene.spr(1e9, 2, 20, 2, 1e9, 1e9); scene.spr(-5, 2, 20, 2, -3, -3); true"));
+    // An argument whose code takes the scene away while the call reads it
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.look(2, 15, 2, 0, -1.5);"
+                           "scene.spr(0, { valueOf() { cart.reloadAssets(); return 2; } }, 12, 2);"
+                           "scene.draw(); scene.current() === 'cave'"));
+    // The height the camera works with is that of the screen it was placed for
+    DTR_ASSERT(prv_js_true(con, "seen(15) === 9"));
+    DTR_ASSERT(dtr_console_resize(con, 200, 100));
+    DTR_ASSERT(prv_js_true(con, "gfx.cls(1); scene.draw(); gfx.pget(100, 50) === 1"));
+    DTR_ASSERT(dtr_console_resize(con, 320, 180));
+
+    // Assets read again: the same scene is in use, as its file is now
+    prv_save_scene("test_console_scenes/cave.json", "cave", 2);
+    (void)dtr_console_reload_assets(con);
+    DTR_ASSERT(prv_js_true(con, "scene.current() === 'cave' && seen(5) === 9"));
+    // One with an error in it is not there until it is right again
+    DTR_ASSERT(SDL_SaveFile("test_console_scenes/cave.json", "{", 1));
+    (void)dtr_console_reload_assets(con);
+    DTR_ASSERT(prv_js_true(con, "scene.current() === '' && seen(5) === 1"));
+    prv_save_scene("test_console_scenes/cave.json", "cave", 2);
+    (void)dtr_console_reload_assets(con);
+    DTR_ASSERT(prv_js_true(con, "scene.current() === 'cave' && seen(5) === 9"));
+
+#if DEV_BUILD
+    // New code: the scene stays in use, and its props are values of the new runtime
+    DTR_ASSERT(dtr_console_reload(con));
+    DTR_ASSERT(prv_js_true(con, "scene.current() === 'cave' && seen(5) === 9"));
+    {
+        JSContext *ctx = con->runtime->ctx;
+        JSValue    val = JS_GetPropertyStr(ctx, con->cart->scenes[5]->objects[0].props, "height");
+        int32_t    num = 0;
+
+        DTR_ASSERT(JS_ToInt32(ctx, &num, val) == 0);
+        DTR_ASSERT_EQ_INT(num, 2);
+        JS_FreeValue(ctx, val);
+    }
+#endif
+    dtr_console_destroy(con);
+    (void)SDL_RemovePath("test_console_scenes/cave.json");
+    (void)SDL_RemovePath("test_console_scenes/yard.json");
+    (void)SDL_RemovePath("test_console_scenes/none.json");
+    (void)SDL_RemovePath("test_console_scenes/bad.json");
+    (void)SDL_RemovePath("test_console_scenes/main.js");
+    (void)SDL_RemovePath("test_console_scenes/cart.json");
+    (void)SDL_RemovePath("test_console_scenes");
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // reload: JS values held by the engine move to the new runtime
 // ------------------------------------------------------------------
 
@@ -2978,14 +3135,15 @@ static void test_console_refuses_cart_files(void)
     tzip_entry_t ents[2];
 
     // A newer format than this player runs
-    DTR_ASSERT_EQ_INT(CONSOLE_CART_FORMAT, 4);
-    ents[0] = tzip_text("cart.json", "{\"cartFormat\":5,\"code\":\"main.js\"}");
+    DTR_ASSERT_EQ_INT(CONSOLE_CART_FORMAT, 5);
+    ents[0] = tzip_text("cart.json", "{\"cartFormat\":6,\"code\":\"main.js\"}");
     ents[1] = tzip_text("main.js", "globalThis.x = 1;");
     DTR_ASSERT(prv_save_cart_file(ents, 2));
     DTR_ASSERT_NULL(dtr_console_create(TEST_CART_FILE));
     // ...while the formats it knows run
     {
-        const char *known[] = {"{\"cartFormat\":4,\"code\":\"main.js\"}",
+        const char *known[] = {"{\"cartFormat\":5,\"code\":\"main.js\"}",
+                               "{\"cartFormat\":4,\"code\":\"main.js\"}",
                                "{\"cartFormat\":2,\"code\":\"main.js\"}",
                                "{\"cartFormat\":1,\"code\":\"main.js\"}",
                                "{\"cartFormat\":0,\"code\":\"main.js\"}"};
@@ -3042,14 +3200,14 @@ static void test_console_refuses_cart_files(void)
         dtr_console_destroy(con);
 
         // A project of a newer format plays nowhere and opens in no editor
-        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":5}");
+        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":6}");
         DTR_ASSERT_NULL(dtr_console_open("test_console_folder.json", &options));
         DTR_ASSERT_NULL(dtr_console_create("test_console_folder.json"));
         // ...and one of the current format does both
-        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":4}");
+        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":5}");
         con = dtr_console_open("test_console_folder.json", &options);
         DTR_ASSERT_NOT_NULL(con);
-        DTR_ASSERT_EQ_INT(con->cart->cart_format, 4);
+        DTR_ASSERT_EQ_INT(con->cart->cart_format, 5);
         dtr_console_destroy(con);
 
         // "sealed": false is an open cart
@@ -3715,6 +3873,7 @@ int main(void)
     DTR_RUN_TEST(test_console_reload_assets_empty);
     DTR_RUN_TEST(test_console_reload_roundtrip);
     DTR_RUN_TEST(test_console_fonts);
+    DTR_RUN_TEST(test_console_scenes);
     DTR_RUN_TEST(test_console_runs_cart_file);
     DTR_RUN_TEST(test_console_runs_picture);
     DTR_RUN_TEST(test_console_refuses_cart_files);

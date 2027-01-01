@@ -355,7 +355,7 @@ The page asks for its scripts and the player as `dithr.js?v=…`, with their ver
 that keeps files for a while doesn't put those of two exports together. Upload the whole folder each time.
 
 Every export's `cart.json` leaves out the `editor` section and says the current
-[format](cart-format.md#cart-format), `"cartFormat": 4`.
+[format](cart-format.md#cart-format), `"cartFormat": 5`.
 
 The default web shell needs no cart configuration. `--init-shell` is intended
 for authors who want to edit the page and exits after creating the shell.

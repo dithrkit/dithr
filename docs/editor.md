@@ -202,7 +202,7 @@ are not saved, it waits until you have saved them.
 
 Once it has saved a file of the project, the editor also writes the
 [format](cart-format.md#cart-format) it saves in into `cart.json`, as
-`"cartFormat": 4`, if `cart.json` says an older one or none. An older dithr
+`"cartFormat": 5`, if `cart.json` says an older one or none. An older dithr
 then refuses the project, instead of skipping a file it can't read and losing
 what is in it. Opening or playing a project changes nothing.
 

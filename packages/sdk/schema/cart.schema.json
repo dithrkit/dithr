@@ -301,6 +301,15 @@
       "maxItems": 16,
       "description": "The cart's own font files"
     },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "maxItems": 32,
+      "description": "The cart's 3D scene files. The game starts with the first one in use"
+    },
     "cartFormat": {
       "type": "integer",
       "description": "The format of the cart's files, written by dithrkit and the editor. A newer one than dithr knows is refused",

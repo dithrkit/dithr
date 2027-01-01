@@ -248,6 +248,7 @@ void dtr_api_warn_old(JSContext *ctx, dtr_api_old_call_t call);
 // Per-namespace registration functions
 void dtr_gfx_api_register(JSContext *ctx, JSValue global);
 void dtr_map_api_register(JSContext *ctx, JSValue global);
+void dtr_scene_api_register(JSContext *ctx, JSValue global);
 void dtr_sfx_api_register(JSContext *ctx, JSValue global);
 void dtr_mus_api_register(JSContext *ctx, JSValue global);
 void dtr_key_api_register(JSContext *ctx, JSValue global);
