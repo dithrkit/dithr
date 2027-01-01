@@ -72,33 +72,47 @@ export class Grid {
     }
 }
 
-/** Dig a cavern. `random` gives numbers from 0 to 1. */
-export function dig(plan: Plan, random: Random): Cavern {
+/** A cavern that is being dug: each `next()` digs a little more, and the last gives the cavern. */
+export type Digging = Generator<void, Cavern>;
+
+/**
+ * Dig a cavern. `random` gives numbers from 0 to 1. All of it at once takes longer than a frame has,
+ * so it stops at each `yield`, for the game to go on with it in the next frame.
+ */
+export function* dig(plan: Plan, random: Random): Digging {
     // Now and then a try has no good place for something. The next one has
     for (;;) {
-        const cavern = tryDig(plan, random);
+        const cavern = yield* tryDig(plan, random);
         if (cavern) return cavern;
+        yield;
     }
 }
 
-function tryDig(plan: Plan, random: Random): Cavern | null {
+function* tryDig(plan: Plan, random: Random): Generator<void, Cavern | null> {
     const grid = new Grid(plan.w, plan.h);
     const rooms = placeRooms(plan, random);
     if (!rooms) return null;
+    yield;
     for (const room of rooms) digRoom(grid, room, random);
+    yield;
     joinRooms(grid, rooms, random);
+    yield;
     smooth(grid);
-    if (!tidy(grid)) return null;
+    yield;
+    if (!(yield* tidy(grid))) return null;
 
     // The way in is in a room at one end
     const start = nearestOpen(grid, rooms[0], 1);
     if (!start) return null;
     fillUnreached(grid, start);
-    if (!tidy(grid)) return null;
+    yield;
+    if (!(yield* tidy(grid))) return null;
 
     const away = walkFrom(grid, start);
+    yield;
     const gate = placeGate(grid, away);
     if (!gate) return null;
+    yield;
 
     const lamps: Cell[] = [];
     for (const room of rooms.slice(1)) {
@@ -106,14 +120,17 @@ function tryDig(plan: Plan, random: Random): Cavern | null {
         if (!cell || near(cell, [gate, start], 4) || near(cell, lamps, 7)) return null;
         lamps.push(cell);
     }
+    yield;
 
     const kept = [start, gate, ...lamps];
     placePools(grid, plan.pools, kept, random);
     const jars = placeJars(grid, plan.jars, away, kept, random);
     const moths = placeMoths(grid, plan.moths, away, random);
     if (jars.length < plan.jars || moths.length < plan.moths) return null;
+    yield;
 
     const ground = tiles(grid);
+    yield;
     const things = scatter(grid, plan.growth, [...kept, ...jars], random);
     return { w: plan.w, h: plan.h, start, gate, lamps, jars, moths, ground, things };
 }
@@ -219,7 +236,7 @@ function smooth(grid: Grid): void {
  * Make rock and floor at least two cells wide everywhere: a thin wall looks odd, and a thin
  * passage is hard to walk into. Returns false if that does not settle.
  */
-function tidy(grid: Grid): boolean {
+function* tidy(grid: Grid): Generator<void, boolean> {
     for (let round = 0; round < 12; round++) {
         let changed = false;
         for (let y = 1; y < grid.h - 1; y++) {
@@ -235,6 +252,7 @@ function tidy(grid: Grid): boolean {
                 changed = true;
             }
         }
+        yield;
         if (!changed) return true;
     }
     return false;

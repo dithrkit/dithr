@@ -24,6 +24,12 @@
 - The snare in Ritekeeper's night tunes is a little brighter.
 - The mothership's tune in Keybreaker no longer has a drum on the beat; its bass and cymbals stay.
 
+### Performance
+
+- Lamplighter no longer skips a frame when it digs a cavern. It digs a little in each frame while the title card
+  shows: the slowest frame of a recorded game went from 19.0 ms to 5.8 ms in the web player, and from 11.0 ms to
+  3.5 ms on a Mac. The caverns are the same.
+
 ### Fixed
 
 - **`synth.playNote` plays on the channel it is given.** All channels shared one note, so each note cut off the

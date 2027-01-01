@@ -25,7 +25,7 @@
 // a tap on the pause button at the top right, or the window losing focus. The
 // engine has no pause of its own, so this is all there is to it.
 
-import { Cavern, Cell, dig, Plan, solidRock } from './cavern';
+import { Cavern, Cell, dig, Digging, Plan, solidRock } from './cavern';
 import { Tint, tintGround } from './colours';
 import {
     drawLit,
@@ -235,6 +235,7 @@ const MOTH_COOLDOWN = 2.2;
 const QUEEN_BITE = 18;
 const HURT_TIME = 0.35; // how long he is thrown back for
 const CARD_TIME = 2.2;
+const DIGS_A_FRAME = 2; // steps of digging. A cavern takes about 20 of them, and rarely more than 60
 const BEST_KEY = 'best run';
 // The pause button is in the status strip's right part on a touch screen. A finger near it presses it
 // too, as the strip is a small mark for one
@@ -298,6 +299,7 @@ interface Player {
 let mode: Mode = 'title';
 let modeTime = 0;
 let stage = 0;
+let digging: Digging | null = null; // the cavern to come, while the card before it shows
 let mapName = DUG;
 let mapW = 0;
 let mapH = 0;
@@ -381,10 +383,20 @@ function enterStage(next: number): void {
 
     const { plan, tint } = STAGES[stage];
     tintGround(tint);
-    if (plan) openCavern(dig(plan, () => math.rnd()));
+    if (plan) digging = dig(plan, () => math.rnd());
     else openLair();
-    centreCamera(true);
     setMode('card');
+}
+
+/** Dig a little more of the cavern to come, and open it when it is done. */
+function digOn(cavern: Digging): void {
+    for (let i = 0; i < DIGS_A_FRAME; i++) {
+        const step = cavern.next();
+        if (!step.done) continue;
+        digging = null;
+        openCavern(step.value);
+        return;
+    }
 }
 
 function useMap(name: string): void {
@@ -411,6 +423,7 @@ function openCavern(cavern: Cavern): void {
     doorCy = cavern.gate.cy;
     setDoor(S_DOOR);
     placePlayer(cavern.start);
+    centreCamera(true);
 }
 
 /** Read the lair from the map that is drawn in the editor. */
@@ -434,6 +447,7 @@ function openLair(): void {
     placePlayer({ cx: (start?.x ?? 0) / TILE, cy: (start?.y ?? 0) / TILE });
     const at = map.object('queen');
     queen = createQueen((at?.x ?? 0) + HALF, (at?.y ?? 0) + HALF);
+    centreCamera(true);
 }
 
 function placePlayer(cell: Cell): void {
@@ -491,7 +505,8 @@ export function _update(dt: number): void {
             }
             break;
         case 'card':
-            if (modeTime > CARD_TIME || (modeTime > 0.5 && startPressed())) {
+            if (digging) digOn(digging);
+            else if (modeTime > CARD_TIME || (modeTime > 0.5 && startPressed())) {
                 setMode('play');
                 if (queen) mus.stop();
                 else if (stage === 0 || !mus.playing()) mus.play('caverns');
