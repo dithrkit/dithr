@@ -12,6 +12,7 @@ import {
     currentLevelFile,
     dropLevelFile,
     engineLevelName,
+    heldLevelFile,
     mapList,
     maxLevels,
     releaseLevelFile,
@@ -53,6 +54,26 @@ export function mapsLoaded(): number {
 /** Where the map shown is among the project's. */
 export function shownSlot(): number {
     return map.list().indexOf(map.current());
+}
+
+/** The map a pop-up asks about: its name, and the file it is in, null for none yet. */
+export interface MapAsked {
+    name: string;
+    path: string | null;
+}
+
+/** The map shown, for a pop-up to ask about. */
+export function askAboutShown(): MapAsked {
+    return { name: map.current(), path: heldLevelFile() };
+}
+
+/**
+ * Why nothing is done to the map a pop-up asked about, or ''. Files that change on disk while it is
+ * open may put another map in its place, and nobody was asked about that one.
+ */
+export function askedProblem({ name, path }: MapAsked): string {
+    const same = map.current() === name && heldLevelFile() === path;
+    return same ? '' : `Files changed on disk, and ${name} with them: nothing is done to it`;
 }
 
 /** The name of a map that does not have one of `taken`: `stem`, or `stem_2` and so on. */
@@ -189,19 +210,21 @@ export function duplicateMap(): void {
 }
 
 /**
- * Give the map shown another name; says what stopped it, or ''. Its file keeps
+ * Give the map shown, which was asked about, another name; says what stopped it, or ''. Its file keeps
  * its own name. The engine takes a map's name from its file, so the map is
  * written now, with the edits it has.
  */
-export function renameMap(text: string): string {
+export function renameMap(asked: MapAsked, text: string): string {
     const name = text.trim();
-    const was = map.current();
-    const wrong = nameError(name, was);
+    const was = asked.name;
+    const wrong = askedProblem(asked) || nameError(name, was);
 
     if (wrong || name === was) return wrong;
     settleMap();
     // An edit on disk since the host last looked is asked about, not written over
     checkFiles(true);
+    const other = askedProblem(asked);
+    if (other) return other;
     const path = currentLevelFile();
     const slot = shownSlot();
     if (path === null || slot < 0 || hasConflict(path) || refuseSave(path)) {
@@ -234,11 +257,16 @@ export function startOn(on: boolean): string {
     return wrong;
 }
 
-/** Delete the map shown, with its file, and show the one that takes its place. */
-export function deleteMap(): void {
+/** Delete the map shown, which was asked about, with its file, and show the one that takes its place. */
+export function deleteMap(asked: MapAsked): void {
     // cart.json may have been edited since the host last looked
     checkFiles(true);
-    const name = map.current();
+    const other = askedProblem(asked);
+    if (other) {
+        status(other, 4);
+        return;
+    }
+    const { name } = asked;
     const slot = shownSlot();
     const path = currentLevelFile();
 

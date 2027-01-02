@@ -32,11 +32,14 @@
 
 ### Fixed
 
+- **`input.btnp` no longer misses a quick press.** A key, a button or a tap that went down and up between two
+  frames was lost for actions, more often the lower the frame rate. `key.btnp` and the others already had it.
 - **`synth.playNote` plays on the channel it is given.** All channels shared one note, so each note cut off the
   one before it. In Keybreaker, an explosion no longer cuts off the note of a key, nor a key an explosion.
   `synth.stop(channel)` also stops the note on that channel.
-- **`input.btnp` no longer misses a quick press.** A key, a button or a tap that went down and up between two
-  frames was lost for actions, more often the lower the frame rate. `key.btnp` and the others already had it.
+- **The editor deletes only the map it asked about.** When `cart.json` and a map file changed on disk while the
+  MAP tab asked whether to delete a map, as when you check out another branch, DELETE could take another map and
+  its file. Renaming, the settings of a map, and renaming or deleting a layer are safe from it too.
 
 ## 0.18.0
 
