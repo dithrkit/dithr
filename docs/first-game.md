@@ -31,8 +31,8 @@ npm install
 npm start
 ```
 
-`npm start` opens the project in the editor. It has seven tabs along the top:
-CODE, FONT, SPRITES, MAP, SFX and MUSIC edit the game, and GAME plays it.
+`npm start` opens the project in the editor. It has eight tabs along the top:
+CODE, FONT, SPRITES, MAP, 3D, SFX and MUSIC edit the game, and GAME plays it.
 
 Press **F5**, or RUN. The game plays on the GAME tab and says `hello, dithr!`.
 The game now has the keyboard. Press **Esc** to get it back, or Shift+F5 to stop

@@ -22,12 +22,12 @@ Press **F1**, or HELP, for a tour of the tab you are on.
 
 ## The window
 
-- **The top bar** has the tabs at its left (Ctrl+1 to Ctrl+7): the six that
-  edit, then GAME, with **RUN** beside it. A dot on a tab says that something in
+- **The top bar** has the tabs at its left (Ctrl+1 to Ctrl+8): the seven
+  that edit, then GAME, with **RUN** beside it. A dot on a tab says that something in
   it is not saved. At its right are undo and redo for the tab shown, SAVE ALL,
   HELP and SETTINGS.
 - **The window's title** is the game's, with a `*` before it while something is not
-  saved: code with edits, or a sprite sheet, a map or another asset whose file cannot be
+  saved: code with edits, or a sprite sheet, a map, a scene or another asset whose file cannot be
   written. What you draw saves itself a moment later, and brings no `*`.
 - **The window opens where you left it** in this project, at the same size, and
   maximized if it was. If its title bar would be out of reach, as after a monitor is
@@ -50,7 +50,7 @@ drags, and four while you pan the map. A game that hides the pointer hides it ov
 alone.
 
 A project opens as you left it: on the tab you were on, with the sprite, the
-map, the sound and the pattern that you had chosen.
+map, the scene, the sound and the pattern that you had chosen.
 
 **In a narrow window** the text keeps its size, and the editor makes room: beside
 what you work on there is one side of panes, and the other is folded away to a
@@ -155,7 +155,7 @@ is. **STEP** (F7) then runs one frame at a time, to look at an animation or a
 jump. Hold a key of the game while you step, and the frame sees it: click the
 game first, so that it has the keyboard. The status bar counts the frames.
 
-While the game has the keyboard, F5, Shift+F5, F6 and Ctrl+1 to Ctrl+7 still
+While the game has the keyboard, F5, Shift+F5, F6 and Ctrl+1 to Ctrl+8 still
 work, and so do F7 while it is paused and F11, which fills the screen. All other
 keys are the game's.
 
@@ -202,7 +202,7 @@ are not saved, it waits until you have saved them.
 
 Once it has saved a file of the project, the editor also writes the
 [format](cart-format.md#cart-format) it saves in into `cart.json`, as
-`"cartFormat": 4`, if `cart.json` says an older one or none. An older dithr
+`"cartFormat": 5`, if `cart.json` says an older one or none. An older dithr
 then refuses the project, instead of skipping a file it can't read and losing
 what is in it. Opening or playing a project changes nothing.
 
@@ -410,6 +410,124 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
 ![The flags of the tiles shown on the map, with the list of them open](editor/map-flags.png)
 
 ![An object with three properties, and the names the other object has](editor/map-object.png)
+
+## 3D
+
+![The 3D tab: scenes and parts, a village seen from above, and the sheet over the block that is drawn with](editor/scene.png)
+
+A scene is a place in 3D, built of blocks with tiles of your sheet on their sides. Your
+code puts a camera in it with `scene.look` and draws it with `scene.draw`. A project with no
+scene has none until you press `+ NEW` and give it a name and a size.
+
+- **Place blocks.** Choose a tile in SHEET, then press the grid to stand a block on it, or a
+  side of a block to put another next to that. A drag goes on in the same layer, for a floor
+  or a wall in one go. The white outline shows where the next block goes.
+- **Take them away** with the right button, or with Erase (E) and a drag. Alt+click picks up
+  the block that is there, to place more of the same.
+- **Look around** with a drag of the right or the middle button, and with Shift to move
+  instead. The wheel goes nearer. The arrow keys move over the ground, and with Shift turn
+  the view. **FIT** (0) shows the whole scene, and Home does so from the front.
+- **BLOCK** has the shape: a cube, a slope for a roof or a ramp, a wall that is cut off at a
+  corner, or a small cube. R turns the slope and the wall. Eight small cubes fill a cell, and
+  each goes where you press and shows a quarter of its tile. **Paint** says which sides the next tile you choose is
+  for, so that grass can lie on top of earth.
+- **Paint** one side of the blocks that are there with the Tile tool (P). Its right button
+  picks up the tile of a side.
+- **Select many blocks** with the Select tool (S): drag from one block to another for the box
+  between them, or over the grid for cells that are empty. Shift+click goes as far as the block
+  you press, and Ctrl+A takes all of the part. SELECT has where the box is and its size, to make
+  it higher, say. What is selected is of one part.
+- **Move them** with a drag, and with Alt up and down. They stay inside their part. What they
+  lie over is still there, and comes back when you move them on, until you select or change
+  something else. R turns them a quarter, Delete takes them away, and each is one step to undo.
+- **FILL** (F) puts the block you draw with in every cell that is selected, for a wall or a
+  floor. **PAINT** gives the blocks that are there its tiles, on the sides that Paint says, and
+  leaves their shapes.
+- **Copy** with Ctrl+C, or cut with Ctrl+X, and Ctrl+V puts the blocks where the pointer is: in
+  this scene or in another.
+- **Flat tiles** are for what is thin: a fence, a plant, a banner, a sign, water. With the Flat
+  tool (T), **Stands** says how the next one is placed: against the side that you press, on the
+  edge of the cell nearest to the pointer, upright in the middle of the cell, or as two that
+  cross, which makes a plant of a picture. The outline shows where it goes, R turns it, and a
+  drag makes a row. Drag over several tiles in SHEET for a larger one, such as a tree.
+- **A press on a flat tile** chooses it. Drag it to move it in halves of a cell, or with Alt up
+  and down, and R turns it a quarter. FLAT TILE has its place in numbers, to a sixteenth of a
+  cell, so that water can lie a little below the grass. Delete or the right button takes it
+  away, and the Tile tool gives it another picture. Shift+click places one over or behind it.
+  Flat tiles are in the part that is chosen in PARTS, and can be anywhere round it. Select does
+  not take them, so they stay where they are when you move blocks.
+- **Level** (PageUp and PageDown) is how high the grid lies. Higher up, it is a floor in the
+  air to stand blocks on, for a bridge or a roof. G hides it.
+- **Hide above** (H) leaves out everything over the level, so that you can build in a house under
+  its roof: PageDown takes off one floor after another, and PageUp puts them back. Walls that are
+  cut off show the tops of their blocks, and rooms are lit as if they were open. At the highest
+  level all of the scene shows. What is hidden is still there, for the game, the file and Walk, and
+  nothing is placed where you would not see it. A flat tile or an object goes by its foot: a tree
+  that stands on the level shows whole.
+- **Flags** (Shift+F, the flag on the rail) marks the blocks and the flat tiles that have a
+  [flag](#sprites), each flag in its color: a line round every side, with dots in it for flags
+  0 to 7. With the flag that your game gives to what is solid, it shows where a player is stopped.
+  A block has a flag when one of its tiles does, as for `scene.hits` and `scene.walk`, so grass
+  without the flag on top of earth with it is solid too. (`scene.ray` goes by the side it meets.)
+  The line at the foot of the view names the flags that are shown: click it to show some and not
+  others. They are the same ones as on the map. Walk shows the marks too.
+- **Light** (L) shows the scene in the light of its sun, its sky and its lamps. It is white
+  until you RUN the game: its colors are in your code, as `gfx.makeShades` or `gfx.shades` sets
+  them, and from then on the tab has those. A change to the palette makes it white until the
+  next run. Without Light every tile has the colors of the sheet.
+- **Walk through it** with W: you stand where the pointer is and see the scene as a player
+  does. W, A, S and D walk, a drag looks round, the left and right arrows turn, Shift runs,
+  Space jumps over one block, and Esc ends it, with the view where you stood. You move as
+  `scene.walk` moves a player. **Tall** and **Wide** are your size in cells, to see whether a
+  door is large enough, and **Flag** is the flag of the tiles that stop you. If you fall
+  through a floor, its tiles do not have that flag, and a player would fall too. Where no
+  floor has it, all blocks stop you.
+- **SCENES** has the scenes of the project, each in a file of its own. Its menu, at the right of
+  the title, renames the one that is open, makes a copy of it, or deletes it with its file.
+- **PARTS** has what the scene is made of. Each part is a box of cells, such as the ground or
+  a house, that your code can move or hide by its name. Blocks go only inside a part:
+  `SIZE…` makes one larger, and `+ NEW` makes another. The dot hides a part while you work
+  behind it, and the game still shows it.
+- **Move and turn parts** with the Part tool (M). Drag one over its level, or with Alt up and
+  down, and R turns it a quarter. PART has its name and its place in numbers. One part can
+  stand in many places, such as a tree: `+ PLACE` adds one, or Shift+click where it goes, and
+  what you build in one is in all of them. **DUPLICATE** makes a part with blocks of its own.
+  **Pivot** is what `scene.move` turns the part about, in cells from its corner: a yellow line
+  shows where it is. A door has it at its hinge, and `MIDDLE` puts it back.
+- **Place objects** with the Object tool (O): a sign, a key, or a point where the player
+  starts. Shift+click puts a new one there, or a copy of the one chosen. Drag it to move it in
+  halves of a cell, or with Alt up and down. OBJECT has its name, which `scene.object` finds it
+  by, its type and its properties, as for the objects of a map. Click a tile in SHEET for its
+  picture, or drag over several.
+- **Lamps** are objects with **Light** above 0. Reach is how far one shines, High how far above
+  its place the light is, and Tint its color in the game, as `gfx.makeShades` sets them. The
+  scene lights up as you move it. Delete takes away the part or the object that is chosen.
+
+- **Sky and sun** is first in the list of the Object tool, and is shown while no object is
+  chosen. Sky is the light that is everywhere, and Sun that of the sun or a moon, which throws
+  shadows. **From** is the side it is at and **High** how high it stands: a yellow mark in the
+  view points to it. Tint is as for a lamp. **DAY**, **DUSK** and **NIGHT** give you light to
+  start from. What is behind the scene is not in its file: your code draws that before
+  `scene.draw`.
+
+![A house with what is above level 2 hidden: its roof is off, and its rooms are open](editor/scene-above.png)
+
+![The village with flag 0, solid, marked: the ground and the walls have it, and the flowers and the water do not](editor/scene-flags.png)
+
+![The Select tool: part of a house that is selected, and what can be done to it](editor/scene-select.png)
+
+![Walking through the village: a stair up to the castle's gate, seen from the ground](editor/scene-walk.png)
+
+![The sky and the sun of the village: a low sun from the right, with long shadows](editor/scene-sky.png)
+
+![The Object tool: the objects of the village with their names, and the lamp that is chosen](editor/scene-objects.png)
+
+![The Flat tool: a fence, flowers that cross, and a banner on a stack of crates, chosen](editor/scene-flat.png)
+
+The file calls flat tiles the `faces` of a part. They can have any four corners there, and the
+tab keeps those as they are.
+Saving writes the whole file anew, without what the engine does not know, such as a key of your own. [Scenes](cart-format.md#scenes) says how
+the file has them.
 
 ## Sound effects
 

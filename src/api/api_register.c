@@ -171,6 +171,7 @@ void dtr_api_register_all(dtr_runtime_t *rt)
 
     dtr_gfx_api_register(ctx, global);
     dtr_map_api_register(ctx, global);
+    dtr_scene_api_register(ctx, global);
     dtr_sfx_api_register(ctx, global);
     dtr_mus_api_register(ctx, global);
     dtr_key_api_register(ctx, global);

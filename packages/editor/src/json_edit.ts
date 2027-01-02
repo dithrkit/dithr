@@ -404,6 +404,11 @@ export function setMaps(text: string, paths: string[]): string | null {
     return setList(text, 'maps', paths);
 }
 
+/** Set `scenes`, as setMaps does. */
+export function setScenes(text: string, paths: string[]): string | null {
+    return setList(text, 'scenes', paths);
+}
+
 /** Set `fonts`, as setMaps does. With no path it is taken out. */
 export function setFonts(text: string, paths: string[]): string | null {
     if (paths.length > 0) return setList(text, 'fonts', paths);

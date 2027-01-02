@@ -79,11 +79,15 @@ static const char *const SOURCE = "// score keeper\n"
 // Starting and stopping the editor
 // ------------------------------------------------------------------
 
+// How long a frame lasts for the editor, in seconds; 0 for as long as it really does
+static float s_frame;
+
 static void prv_frames(dtr_console_t *con, int count)
 {
     int idx;
 
     for (idx = 0; idx < count; ++idx) {
+        con->step_delta = s_frame;
         dtr_console_iterate(con);
         if (con->runtime->error_active) {
             fprintf(stderr, "  JS error: %s\n", con->runtime->error_msg);
@@ -418,6 +422,12 @@ static void prv_give_map(dtr_console_t *con)
     (void)prv_js(con, "if (map.width() === 0) map.create(64, 64, 'default'); 0");
 }
 
+// Make a scene 8 wide, 4 high and 8 deep for the project: its tab shows only a button before
+static void prv_give_scene(dtr_console_t *con)
+{
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneFiles.newScene('yard', [8, 4, 8])"), "");
+}
+
 /*
  * Open the map tab with the view at zoom 1, which the map tests' places are
  * worked out for; test_map_opens_with_larger_tiles covers the zoom it opens at.
@@ -657,10 +667,11 @@ static void prv_autosaved(dtr_console_t *con)
     SDL_Delay(600);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(
-        prv_js(con,
-               "[st.palDirty, st.fontDirty, st.sprDirty, st.flagsDirty, st.mapDirty, st.sfxDirty, "
-               "st.musDirty]"
-               ".some(Boolean)"),
+        prv_js(
+            con,
+            "[st.palDirty, st.fontDirty, st.sprDirty, st.flagsDirty, st.mapDirty, st.sceneDirty, "
+            "st.sfxDirty, st.musDirty]"
+            ".some(Boolean)"),
         "false");
 }
 
@@ -679,7 +690,7 @@ static void test_says_the_cart_format(void)
                                    "}\n";
     static const char *const NOW = "{\n"
                                    "    \"code\": \"dist/main.js\",\n"
-                                   "    \"cartFormat\": 4,\n"
+                                   "    \"cartFormat\": 5,\n"
                                    "    \"display\": { \"palette\": \"palette.hex\" },\n"
                                    "    \"audio\": { \"music\": \"music.json\" }\n"
                                    "}\n";
@@ -725,7 +736,7 @@ static void test_says_the_cart_format(void)
     // The player and the editor still open it
     con = dtr_console_create(EDITOR_UI_CART_DIR "/cart.json");
     DTR_ASSERT_NOT_NULL(con);
-    DTR_ASSERT_EQ_INT(con->cart->cart_format, 4);
+    DTR_ASSERT_EQ_INT(con->cart->cart_format, 5);
     prv_close(con);
     DTR_PASS();
 }
@@ -757,7 +768,7 @@ static void test_cart_json_new_names(void)
                               "      \"jump\": [\"KEY_Z\"]\n"
                               "    }\n"
                               "  },\n"
-                              "  \"cartFormat\": 4\n"
+                              "  \"cartFormat\": 5\n"
                               "}\n";
     dtr_console_t    *con   = prv_open_project(OLD);
 
@@ -816,7 +827,7 @@ static void test_names_files_in_cart_json(void)
                                     "    \"audio\": { \"enabled\": true },\n"
                                     "    \"code\": \"dist/main.js\",\n"
                                     "    \"maps\": [],\n"
-                                    "    \"cartFormat\": 4\n"
+                                    "    \"cartFormat\": 5\n"
                                     "}\n";
     static const char *const ALL  = "{\n"
                                     "    \"display\": { \"palette\": \"palette.hex\" },\n"
@@ -830,7 +841,7 @@ static void test_names_files_in_cart_json(void)
                                     "\"music\": \"music.json\" },\n"
                                     "    \"code\": \"dist/main.js\",\n"
                                     "    \"maps\": [\"map.json\"],\n"
-                                    "    \"cartFormat\": 4\n"
+                                    "    \"cartFormat\": 5\n"
                                     "}\n";
     dtr_console_t           *con;
 
@@ -839,7 +850,7 @@ static void test_names_files_in_cart_json(void)
     prv_save("sfx.json", "[{\"i\": 4, \"n\": [[30, 0, 5, 0]], \"s\": 9}]");
     con = prv_open_written();
     prv_frames(con, 5);
-    (void)prv_js(con, "st.activeTab = 4; 0");
+    (void)prv_js(con, "st.activeTab = 5; 0");
     prv_frames(con, 5);
     dtr_console_event(con, &(SDL_Event){.type = SDL_EVENT_QUIT});
     prv_close(con);
@@ -872,7 +883,7 @@ static void test_names_files_in_cart_json(void)
     // ... one saved by hand, at once
     (void)prv_js(con,
                  "synth.set(2, [{pitch: 44, waveform: 0, volume: 5}], 9); st.sfxDirty = true; "
-                 "st.activeTab = 4; 0");
+                 "st.activeTab = 5; 0");
     prv_frames(con, 2);
     prv_ctrl(con, SDL_SCANCODE_S);
     prv_frames(con, 1);
@@ -1117,35 +1128,35 @@ static void test_tabs_switch_by_key_and_click(void)
 
     prv_map_tab(con);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "3");
-    prv_ctrl(con, SDL_SCANCODE_6);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "5");
-
-    // The GAME tab is the sixth
     prv_ctrl(con, SDL_SCANCODE_7);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "6");
+
+    // The GAME tab is the eighth
+    prv_ctrl(con, SDL_SCANCODE_8);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "7");
 
     prv_area(con, "tab:2", tab);
     prv_click(con, tab[0] + tab[2] / 2, tab[1] + tab[3] / 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "2");
-    prv_area(con, "tab:4", tab);
+    prv_area(con, "tab:5", tab);
     prv_click(con, tab[0] + tab[2] / 2, tab[1] + tab[3] / 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "4");
-    prv_area(con, "tab:6", tab);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "5");
+    prv_area(con, "tab:7", tab);
     prv_click(con, tab[0] + tab[2] / 2, tab[1] + tab[3] / 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "6");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "7");
 
     // The top bar is 20 pixels tall and the tabs fill it, after BACK and FORWARD
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "[areas['top:back'].x, areas['tab:0'].x - areas['top:forward'].x - "
                              "areas['top:forward'].w, areas['tab:0'].y, areas['tab:0'].h].join()"),
                       "4,4,0,20");
-    // The six that edit stand side by side; GAME is set apart, with RUN beside it, past the
+    // The seven that edit stand side by side; GAME is set apart, with RUN beside it, past the
     // room for the game's mark. The
     // commands are at the other end of the bar: undo, redo, SAVE ALL, HELP, SETTINGS
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "{ const end = (id) => areas[id].x + areas[id].w; "
-                             "[areas['tab:5'].x - end('tab:4'), areas['tab:6'].x - end('tab:5'), "
-                             "areas['top:run'].x - end('tab:6'), "
+                             "[areas['tab:6'].x - end('tab:5'), areas['tab:7'].x - end('tab:6'), "
+                             "areas['top:run'].x - end('tab:7'), "
                              "areas['top:undo'].x - end('top:run') > 300, "
                              "areas['top:undo'].x < areas['top:redo'].x, "
                              "areas['top:redo'].x < areas['top:saveAll'].x, "
@@ -1167,7 +1178,7 @@ static void test_sfx_rename(void)
     dtr_console_t *con  = prv_open();
     const char    *name = "sfxData.sfxNames[st.sfxSel]";
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_F2);
     prv_frames(con, 1);
@@ -1221,7 +1232,7 @@ static void test_name_clash(void)
     (void)prv_js(con,
                  "sfxData.sfxNames[2] = 'hop'; sfxData.sfxNames[7] = 'hop'; st.sfxSel = 4;"
                  "musNames[1] = 'cave'; st.musSel = 3; 0");
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, clash), "none");
     prv_tap(con, SDL_SCANCODE_F2);
@@ -1244,7 +1255,7 @@ static void test_name_clash(void)
     DTR_ASSERT_EQ_STR(prv_js(con, clash), "none");
     DTR_ASSERT_EQ_STR(prv_js(con, "String(soundNames.nameClash('music', 2))"), "null");
 
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_F2);
     prv_frames(con, 1);
@@ -1269,7 +1280,7 @@ static void test_song_repeats_a_name(void)
     int            before;
 
     (void)prv_js(con, "musNames[1] = 'cave'; musNames[2] = 'cove'; st.musSel = 5; 0");
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 2);
     before = prv_count_colour(con, warn);
     (void)prv_js(con, "musNames[2] = 'cave'; 0");
@@ -1282,7 +1293,7 @@ static void test_song_repeats_a_name(void)
 
     (void)prv_js(con,
                  "sfxData.sfxNames[2] = 'cave'; sfxData.sfxNames[7] = 'cove'; st.sfxSel = 4; 0");
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     before = prv_count_colour(con, warn);
     (void)prv_js(con, "sfxData.sfxNames[7] = 'cave'; 0");
@@ -1302,7 +1313,7 @@ static void test_long_sound_names(void)
     dtr_console_t *con   = prv_open();
     int            list[4];
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_F2);
     prv_frames(con, 1);
@@ -1314,7 +1325,7 @@ static void test_long_sound_names(void)
     prv_frames(con, 40);
     DTR_ASSERT_EQ_STR(prv_js(con, tip), whole);
 
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_F2);
     prv_frames(con, 1);
@@ -1370,7 +1381,7 @@ static void test_music_rename(void)
 {
     dtr_console_t *con = prv_open();
 
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 2);
     (void)prv_js(con, "st.musPatterns[0].ch[0] = 5; 0");
     prv_tap(con, SDL_SCANCODE_F2);
@@ -2016,7 +2027,7 @@ static void test_code_font_size(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[config.CW, config.CH].join()"), "6,10");
 
     // On the SFX tab Ctrl+- is the code font's too, not the sound's speed as - is
-    (void)prv_js(con, "st.activeTab = 4; globalThis.speed = synth.get(0).speed; 0");
+    (void)prv_js(con, "st.activeTab = 5; globalThis.speed = synth.get(0).speed; 0");
     prv_frames(con, 1);
     prv_ctrl(con, SDL_SCANCODE_MINUS);
     DTR_ASSERT_EQ_STR(prv_js(con, "[config.CODE_FONT, synth.get(0).speed === speed].join()"),
@@ -2548,7 +2559,7 @@ static void test_settings_screen(void)
                                  "  \"title\": \"Score keeper\",\n"
                                  "  \"code\": \"dist/main.js\",\n"
                                  "  \"editor\": { \"indent\": 3 },\n"
-                                 "  \"cartFormat\": 4\n"
+                                 "  \"cartFormat\": 5\n"
                                  "}\n";
     dtr_console_t    *con      = prv_open();
     int               rect[4];
@@ -2793,17 +2804,17 @@ static void test_cart_page(void)
     static const char TITLED[] = "{\n"
                                  "  \"title\": \"coin room\",\n"
                                  "  \"code\": \"dist/main.js\",\n"
-                                 "  \"cartFormat\": 4\n"
+                                 "  \"cartFormat\": 5\n"
                                  "}\n";
     static const char AUTHOR[] = "{\n"
                                  "  \"title\": \"coin room\",\n"
                                  "  \"author\": \"me\",\n"
                                  "  \"code\": \"dist/main.js\",\n"
-                                 "  \"cartFormat\": 4\n"
+                                 "  \"cartFormat\": 5\n"
                                  "}\n";
     static const char BROKEN[] = "{ oops";
     static const char LONG[] =
-        "{ \"version\": \"01234567890123456789012345678901234567890123456789\", \"cartFormat\": 4 "
+        "{ \"version\": \"01234567890123456789012345678901234567890123456789\", \"cartFormat\": 5 "
         "}";
     const char    *said = "uikit.emptyShown().join('|')";
     dtr_console_t *con  = prv_open();
@@ -2919,7 +2930,7 @@ static void test_cart_page(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
                       "{ \"version\": \"0123456789012345678901234567890123456789012345678\", "
-                      "\"cartFormat\": 4 }");
+                      "\"cartFormat\": 5 }");
 
     // A file changed by another program is read again
     DTR_ASSERT(SDL_SaveFile(EDITOR_UI_CART_DIR "/cart.json", CART_JSON, strlen(CART_JSON)));
@@ -2946,13 +2957,13 @@ static void test_cart_page_screen(void)
                                 "  \"title\": \"Score keeper\",\n"
                                 "  \"code\": \"dist/main.js\",\n"
                                 "  \"display\": { \"width\": 320, \"height\": 181 },\n"
-                                "  \"cartFormat\": 4\n"
+                                "  \"cartFormat\": 5\n"
                                 "}\n";
     static const char BACK[]  = "{\n"
                                 "  \"title\": \"Score keeper\",\n"
                                 "  \"code\": \"dist/main.js\",\n"
                                 "  \"display\": { \"width\": 320, \"height\": 180 },\n"
-                                "  \"cartFormat\": 4\n"
+                                "  \"cartFormat\": 5\n"
                                 "}\n";
     static const char WRONG[] = "{ \"display\": { \"width\": 700, \"height\": 100 } }";
     const char    *wrong = "problems.problems().some((one) => one.text.includes(\"screen can't\"))";
@@ -3060,13 +3071,13 @@ static void test_cart_page_screen(void)
     DTR_ASSERT_EQ_STR(prv_js(con, wrong), "true");
     prv_click_button(con, "cart:width:plus");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"display\": { \"width\": 321, \"height\": 180 }, \"cartFormat\": 4 }");
+                      "{ \"display\": { \"width\": 321, \"height\": 180 }, \"cartFormat\": 5 }");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, wrong), "false");
     // What it was is the size the game had, not the one the file asked for
     prv_click_button(con, "cart:size:undo");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"display\": { \"width\": 320, \"height\": 180 }, \"cartFormat\": 4 }");
+                      "{ \"display\": { \"width\": 320, \"height\": 180 }, \"cartFormat\": 5 }");
 
     prv_close(con);
     DTR_PASS();
@@ -3241,7 +3252,7 @@ static void test_cart_page_buttons(void)
                                "      \"left\": [\"KEY_LEFT\", \"PAD_LEFT\"]\n"
                                "    }\n"
                                "  },\n"
-                               "  \"cartFormat\": 4\n"
+                               "  \"cartFormat\": 5\n"
                                "}\n";
     dtr_console_t    *con    = prv_open_project(WITH);
     int               rect[4];
@@ -3510,7 +3521,7 @@ static void test_cart_page_web(void)
     static const char PLAIN[] = "{\n"
                                 "  \"title\": \"Score keeper\",\n"
                                 "  \"code\": \"dist/main.js\",\n"
-                                "  \"cartFormat\": 4\n"
+                                "  \"cartFormat\": 5\n"
                                 "}\n";
     const char       *list    = "problems.problems().map(p => p.text).join('|')";
     dtr_console_t    *con     = prv_open_project(PLAIN);
@@ -3536,7 +3547,7 @@ static void test_cart_page_web(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartWebShown()"), "none|Built-in");
     prv_click_button(con, "cart:toolbar:1");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 4 }");
+                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 5 }");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartWebShown()"), "ON|Built-in");
 
@@ -3548,7 +3559,7 @@ static void test_cart_page_web(void)
     (void)prv_js(con, "sys.writeFile = writeWas; 0");
     DTR_ASSERT_EQ_INT(prv_file_len("web/shell.html"), -1);
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 4 }");
+                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 5 }");
     DTR_ASSERT_EQ_STR(prv_js(con, "cartPage.cartWebShown()"), "ON|Built-in");
 
     // CUSTOMIZE gives the project a copy of the built-in page, and cart.json names it
@@ -3557,7 +3568,7 @@ static void test_cart_page_web(void)
     DTR_ASSERT_EQ_STR(prv_file("web/shell.html"), page);
     DTR_ASSERT_EQ_STR(
         prv_file("cart.json"),
-        "{ \"web\": { \"toolbar\": true, \"shell\": \"web/shell.html\" }, \"cartFormat\": 4 }");
+        "{ \"web\": { \"toolbar\": true, \"shell\": \"web/shell.html\" }, \"cartFormat\": 5 }");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"),
                       "web/shell.html is a copy of the built-in page: change it on the CODE tab");
     DTR_ASSERT_EQ_STR(prv_js(con, list), "");
@@ -3597,7 +3608,7 @@ static void test_cart_page_web(void)
     prv_frames(con, 40);
     prv_click_button(con, "cart:shell:default");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 4 }");
+                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 5 }");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Page: built-in, in cart.json");
     DTR_ASSERT_EQ_STR(prv_file("web/shell.html"), page);
     DTR_ASSERT_EQ_STR(prv_js(con, list), "");
@@ -3628,7 +3639,7 @@ static void test_cart_page_web(void)
     prv_tap(con, SDL_SCANCODE_RETURN);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 4 }");
+                      "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 5 }");
 
     // A cart.json whose `web` is no section is left, and no page is made for it
     DTR_ASSERT(SDL_RemovePath(EDITOR_UI_CART_DIR "/web/shell.html"));
@@ -3673,7 +3684,7 @@ static void prv_save_png(const char *rel, int width, int height)
 // What dev.pngInfo says of a PNG, and of what is none
 static void test_png_info(void)
 {
-    dtr_console_t *con = prv_open_project("{ \"cartFormat\": 4 }");
+    dtr_console_t *con = prv_open_project("{ \"cartFormat\": 5 }");
 
     prv_save_png("wide.png", 300, 20);
     DTR_ASSERT_EQ_STR(prv_js(con,
@@ -3695,7 +3706,7 @@ static void test_png_info(void)
 // WEB PAGE's icon: one of the project's pictures that can be it, or a path that is typed
 static void test_cart_page_icon(void)
 {
-    static const char        CART[]     = "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 4 }";
+    static const char        CART[]     = "{ \"web\": { \"toolbar\": true }, \"cartFormat\": 5 }";
     static const char *const typed[][2] = {
         {"laced.png", "laced.png|interlaced"},
         {"wide.png", "wide.png|not square"},
@@ -3748,7 +3759,7 @@ static void test_cart_page_icon(void)
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(
         prv_file("cart.json"),
-        "{ \"web\": { \"toolbar\": true, \"icon\": \"most.png\" }, \"cartFormat\": 4 }");
+        "{ \"web\": { \"toolbar\": true, \"icon\": \"most.png\" }, \"cartFormat\": 5 }");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Icon: most.png, in cart.json");
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "most.png");
 
@@ -3766,17 +3777,17 @@ static void test_cart_page_icon(void)
 
     // One that cart.json names by a path the export takes is right, and by another case is not,
     // also where the disk finds it all the same
-    prv_save("cart.json", "{ \"web\": { \"icon\": \"./least.png\" }, \"cartFormat\": 4 }");
+    prv_save("cart.json", "{ \"web\": { \"icon\": \"./least.png\" }, \"cartFormat\": 5 }");
     prv_frames(con, 40);
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "./least.png");
-    prv_save("cart.json", "{ \"web\": { \"icon\": \"/least.png\" }, \"cartFormat\": 4 }");
+    prv_save("cart.json", "{ \"web\": { \"icon\": \"/least.png\" }, \"cartFormat\": 5 }");
     prv_frames(con, 40);
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "/least.png|not found");
-    prv_save("cart.json", "{ \"web\": { \"icon\": \"Least.png\" }, \"cartFormat\": 4 }");
+    prv_save("cart.json", "{ \"web\": { \"icon\": \"Least.png\" }, \"cartFormat\": 5 }");
     prv_frames(con, 40);
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "Least.png|wrong case");
     prv_save("cart.json",
-             "{ \"web\": { \"toolbar\": true, \"icon\": \"least.png\" }, \"cartFormat\": 4 }");
+             "{ \"web\": { \"toolbar\": true, \"icon\": \"least.png\" }, \"cartFormat\": 5 }");
     prv_frames(con, 40);
 
     // DEFAULT is dithr's again, and the file stays
@@ -4116,7 +4127,7 @@ static void test_play_edit_and_stop(void)
     DTR_ASSERT_NOT_NULL(game);
     DTR_ASSERT_EQ_INT(host->focus, host->game);
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.playing() && dev.gameFocused()"), "true");
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "6");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "7");
 
     // A step needs a paused game; dev.gameStats counts the frames
     DTR_ASSERT_EQ_STR(prv_js(editor,
@@ -4185,7 +4196,7 @@ static void test_play_edit_and_stop(void)
     DTR_ASSERT_NULL(dtr_host_game(host));
 
     // The GAME tab's bar has the scale; RUN, on the top bar, is STOP while the game plays
-    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.gameScale].join()"), "6,0");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.gameScale].join()"), "7,0");
     prv_host_click(host, "gameScale:2");
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.gameScale"), "2");
     prv_host_click(host, "top:run");
@@ -4220,7 +4231,7 @@ static void test_play_edit_and_stop(void)
     prv_host_click(host, "top:run");
     prv_host_frames(host, 2);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
-    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, game.gameRuns()].join()"), "6,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, game.gameRuns()].join()"), "7,true");
     DTR_ASSERT_EQ_STR(prv_js(editor, "String(areas.gamePlay)"), "undefined");
     // It is STOP then, as wide as it was, and STOP from another tab leaves you there
     prv_host_click(host, "tab:2");
@@ -4229,7 +4240,7 @@ static void test_play_edit_and_stop(void)
     prv_host_click(host, "top:run");
     DTR_ASSERT_NULL(dtr_host_game(host));
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, game.gameRuns()].join()"), "2,false");
-    prv_host_click(host, "tab:6");
+    prv_host_click(host, "tab:7");
 
     // F5 under the settings page closes it: the game is seen, and has the keyboard
     prv_host_click(host, "tab:0");
@@ -4239,7 +4250,7 @@ static void test_play_edit_and_stop(void)
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
     prv_host_frames(host, 2);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
-    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.settingsOpen].join()"), "6,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.settingsOpen].join()"), "7,false");
     DTR_ASSERT_EQ_INT(host->focus, host->game);
     DTR_ASSERT(host->programs[host->game].view.rect.w > 0.0f);
 
@@ -4276,7 +4287,7 @@ static void test_cart_page_restart(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, notice), "The game was 320x180|UNDO|RESTART THE GAME");
     prv_host_click(host, "cart:size:restart");
     prv_host_frames(host, 3);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.settingsOpen].join()"), "6,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.settingsOpen].join()"), "7,false");
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
     DTR_ASSERT_EQ_INT((int)dtr_host_game(host)->graphics->height, 181);
 
@@ -4632,7 +4643,7 @@ static void test_saving(void)
     DTR_ASSERT_EQ_INT(dtr_host_watch_files(host), 0);
 
     // The editor's settings go in .dithr: the game panel's scale too
-    (void)prv_js(editor, "st.gameScale = 2; st.activeTab = 4; 0");
+    (void)prv_js(editor, "st.gameScale = 2; st.activeTab = 5; 0");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(
         prv_json_file(".dithr/editor.json"),
@@ -4641,11 +4652,11 @@ static void test_saving(void)
         "\"panelH\":0,\"paneW\":{},"
         "\"stripZoom\":0,\"mapZoom\":3,\"mapFit\":false,\"mapRecent\":[],\"sprite\":0,"
         "\"map\":\"\","
-        "\"mapLayer\":0,\"sound\":0,\"brush\":[0,5,0],\"pattern\":0,"
+        "\"mapLayer\":0,\"scene\":\"\",\"sound\":0,\"brush\":[0,5,0],\"pattern\":0,"
         "\"filesOpen\":[\"src\"],"
         "\"sideShut\":false,\"apiShut\":false,\"outlineShut\":false,\"swatch\":0,"
         "\"animShut\":false,"
-        "\"mapSideShut\":false,"
+        "\"mapSideShut\":false,\"sceneSideShut\":false,"
         "\"musSongShut\":false,"
         "\"popOut\":false,\"gameWindow\":null,\"editorWindow\":null}");
 
@@ -4724,7 +4735,7 @@ static void test_saving(void)
     DTR_ASSERT_NOT_NULL(host);
     prv_host_frames(host, 1);
     // (the game played, so its tab was the one showing: the tab kept is the one before it)
-    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "st.gameScale + ',' + st.activeTab"), "2,4");
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_main(host), "st.gameScale + ',' + st.activeTab"), "2,5");
     dtr_host_destroy(host);
     DTR_PASS();
 }
@@ -4753,7 +4764,7 @@ static void test_game_plays_by_name(void)
                       "3,true,2");
 
     // One typed while the game plays: the music goes on
-    (void)prv_js(editor, "st.activeTab = 4; st.sfxSel = 4; st.musSel = 2; 0");
+    (void)prv_js(editor, "st.activeTab = 5; st.sfxSel = 4; st.musSel = 2; 0");
     prv_host_frames(host, 1);
     (void)prv_js(editor, "sfxData.nameSfx('leap'); musNames[2] = 'deep'; 0");
     prv_host_frames(host, 2);
@@ -5326,7 +5337,7 @@ static void test_music_through_engine(void)
 
     // Space plays the pattern with mus.play; M mutes the channel in the engine
     dtr_host_set_focus(host, DTR_HOST_MAIN);
-    (void)prv_js(editor, "st.activeTab = 5; st.musSel = 0; st.musCol = 0; 0");
+    (void)prv_js(editor, "st.activeTab = 6; st.musSel = 0; st.musCol = 0; 0");
     prv_host_frames(host, 1);
     if (editor->audio != NULL) {
         prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_SPACE, 0);
@@ -6454,7 +6465,7 @@ static void test_screen_follows_window(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
     prv_host_frames(host, 3);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "6");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "7");
     DTR_ASSERT_NEAR(host->programs[host->game].view.zoom, 5.0f, 0.001f);
 
     // Automatic again: whole editor pixels while 2x fits
@@ -6840,7 +6851,7 @@ static void test_game_states(void)
     prv_host_frames(host, 3);
 
     // Nothing plays: the tab says so. RESTART is for a game that plays
-    (void)prv_js(editor, "st.activeTab = 6; 0");
+    (void)prv_js(editor, "st.activeTab = 7; 0");
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[game.gameState(), dev.gameStats()].join()"), "stopped,");
     prv_host_click(host, "gameRestart");
@@ -6859,7 +6870,7 @@ static void test_game_states(void)
     prv_host_send(host, SDL_EVENT_KEY_UP, SDL_SCANCODE_F5, 0);
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.playing(), game.gameState(), st.activeTab].join()"),
-                      "false,notStarted,6");
+                      "false,notStarted,7");
     // Its button opens the panel on the problems
     prv_host_click(host, "gameStateButton");
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.panelOpen, st.panelPage].join()"), "true,0");
@@ -6870,7 +6881,7 @@ static void test_game_states(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
                       "0,src/main.ts,3,2");
     // Once the build is whole there is nothing left to say
-    (void)prv_js(editor, "st.activeTab = 6; consoleEntries().length = 0; 0");
+    (void)prv_js(editor, "st.activeTab = 7; consoleEntries().length = 0; 0");
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "stopped");
 
@@ -6898,7 +6909,7 @@ static void test_game_states(void)
     prv_host_run(host, 1, true);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[st.activeTab, st.fname, st.cy, st.cx].join()"),
                       "0,dist/main.js,3,31");
-    prv_host_click_past_error(host, "tab:6");
+    prv_host_click_past_error(host, "tab:7");
     prv_host_run(host, 1, true);
     // SHOW CONSOLE opens the panel there, where the whole error is; it is then of no more use
     (void)prv_js(editor, "st.panelOpen = false; st.panelPage = 0; 0");
@@ -6915,13 +6926,13 @@ static void test_game_states(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, started), "2");
     DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "playing");
     // ... and so does the bar's, while a game plays
-    prv_host_click(host, "tab:6");
+    prv_host_click(host, "tab:7");
     prv_host_click(host, "gameRestart");
     prv_host_frames(host, 3);
     DTR_ASSERT_EQ_STR(prv_js(editor, started), "3");
 
     // Stopped by hand, it is only stopped
-    prv_host_click(host, "tab:6");
+    prv_host_click(host, "tab:7");
     prv_host_click(host, "top:run");
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.playing(), game.gameState()].join()"), "false,stopped");
@@ -6981,7 +6992,7 @@ static void test_play_saves_the_code(void)
     prv_edit_code(editor, "// one");
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,6,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,7,false");
     DTR_ASSERT(strncmp(prv_file("src/main.ts"), "// one\n", 7) == 0);
     (void)prv_js(editor, "game.stop(); 0");
     prv_host_frames(host, 2);
@@ -6993,7 +7004,7 @@ static void test_play_saves_the_code(void)
     prv_edit_code(editor, "// two");
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 5);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "building,false,6,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "building,false,7,false");
     DTR_ASSERT(strncmp(prv_file("src/main.ts"), "// two\n", 7) == 0);
     // ... whose errors may come a frame after its first message
     prv_build_ends(host);
@@ -7002,7 +7013,7 @@ static void test_play_saves_the_code(void)
     dtr_dev_msg_set(&msg, DTR_DEV_SOURCE_BUILD, DTR_DEV_ERROR, "Expected ;");
     dtr_host_message(host, &msg);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "notStarted,false,6,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "notStarted,false,7,false");
 
     // Put right, it is not told by the errors of the build before
     prv_edit_code(editor, "// three");
@@ -7011,7 +7022,7 @@ static void test_play_saves_the_code(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "game.gameState()"), "building");
     prv_build_ends(host);
     prv_host_frames(host, 3);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,6,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,7,false");
     DTR_ASSERT_EQ_STR(prv_js(editor, started), "2");
 
     // A game that is playing plays on until the new one is built
@@ -7035,7 +7046,7 @@ static void test_play_saves_the_code(void)
     prv_host_click(host, "top:run");
     prv_build_ends(host);
     prv_host_frames(host, 3);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "stopped,false,6,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "stopped,false,7,false");
 
     // Code saved by hand a moment ago is waited for too
     (void)prv_js(editor, "st.activeTab = 0; 0");
@@ -7059,7 +7070,7 @@ static void test_play_saves_the_code(void)
     prv_edit_code(editor, "// seven");
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,6,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,true,7,false");
     (void)prv_js(editor, "game.stop(); 0");
     prv_host_frames(host, 2);
 
@@ -7095,7 +7106,7 @@ static void test_game_pop_out(void)
     prv_host_frames(host, 3);
 
     // POP OUT, on the GAME tab, before playing: the game then plays in its own window
-    prv_host_ctrl(host, SDL_SCANCODE_7, false);
+    prv_host_ctrl(host, SDL_SCANCODE_8, false);
     prv_host_frames(host, 1);
     prv_host_click(host, "gamePopOut");
     DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.popOut(), st.msg].join()"),
@@ -7112,7 +7123,7 @@ static void test_game_pop_out(void)
 
     // A game that starts while a wave is drawn has it, and loses it when it is not kept
     dtr_host_set_focus(host, DTR_HOST_MAIN);
-    prv_host_ctrl(host, SDL_SCANCODE_5, false);
+    prv_host_ctrl(host, SDL_SCANCODE_6, false);
     prv_host_frames(host, 2);
     prv_host_click(host, "sfxWave:9");
     prv_host_frames(host, 2);
@@ -7145,7 +7156,7 @@ static void test_game_pop_out(void)
     DTR_ASSERT_NULL(prog->window);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.popOut()"), "false");
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "6");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "7");
     DTR_ASSERT(prog->view.panel.w > 0.0f && prog->view.panel.y >= 20.0f);
     DTR_ASSERT(SDL_GetRendererFromTexture(prog->texture) == host->renderer);
     // ...and where its window was is kept in .dithr with the choice
@@ -7616,7 +7627,7 @@ static void test_problems(void)
     prv_click_button(con, "panelPage:1");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.panelPage"), "1");
-    (void)prv_js(con, "st.activeTab = 4; 0");
+    (void)prv_js(con, "st.activeTab = 5; 0");
     prv_frames(con, 2);
     prv_click_button(con, "consoleLink:5");
     prv_frames(con, 1);
@@ -8163,7 +8174,7 @@ static void test_reload_clears_undo(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "map.get(2, 1, 0) + ',' + st.mapDirty"), "7,false");
 
     // Sounds: an edit saved, the file changed
-    prv_ctrl(editor, SDL_SCANCODE_5);
+    prv_ctrl(editor, SDL_SCANCODE_6);
     prv_frames(editor, 1);
     prv_tap(editor, SDL_SCANCODE_Z);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.sfxUndoStack.length"), "1");
@@ -8176,7 +8187,7 @@ static void test_reload_clears_undo(void)
     DTR_ASSERT_EQ_STR(prv_js(editor, "synth.get(0).notes[0].pitch"), "40");
 
     // Music: the same
-    prv_ctrl(editor, SDL_SCANCODE_6);
+    prv_ctrl(editor, SDL_SCANCODE_7);
     prv_frames(editor, 1);
     prv_tap(editor, SDL_SCANCODE_EQUALS);
     DTR_ASSERT_EQ_STR(prv_js(editor, "st.musUndoStack.length"), "1");
@@ -8413,7 +8424,7 @@ static void test_sfx_n_is_a_note(void)
 {
     dtr_console_t *con = prv_open();
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_tap(con, SDL_SCANCODE_N);
     DTR_ASSERT_EQ_STR(prv_js(con, "String(uikit.focus())"), "null");
     // A, in octave 2 until another is chosen
@@ -9374,7 +9385,7 @@ static void test_start_map(void)
                       "  \"maps\": [\"a.json\", \"b.json\", \"c.json\"],\n"
                       "  \"startMap\": \"b.json\",\n"
                       "  \"title\": \"T\",\n"
-                      "  \"cartFormat\": 4\n}\n");
+                      "  \"cartFormat\": 5\n}\n");
     DTR_ASSERT_EQ_STR(prv_js(con, "[startOfShown().on, st.msg].join()"),
                       "true,The game starts on two");
     // APPLY with nothing changed writes nothing
@@ -9434,7 +9445,7 @@ static void test_start_map(void)
     prv_click_button(con, "tabAsk:go");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{\"maps\": [\"a.json\", \"b.json\"],\"cartFormat\": 4}");
+                      "{\"maps\": [\"a.json\", \"b.json\"],\"cartFormat\": 5}");
     DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "The game starts on one");
     // A cart.json with edits that are not saved is not written, and the pop-up says so
     (void)prv_js(con, "openFile('cart.json'); st.activeTab = 0; 0");
@@ -9510,7 +9521,7 @@ static void test_oldest_format_saved(void)
 
     // The forms of now: the format, the new names, a line for each row of the sheet and
     // for 16 sprites' flags of four digits, and the editor's layout of the rest
-    DTR_ASSERT(strstr(prv_file("cart.json"), "\"cartFormat\": 4") != NULL);
+    DTR_ASSERT(strstr(prv_file("cart.json"), "\"cartFormat\": 5") != NULL);
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"mappings\"") != NULL);
     DTR_ASSERT(strstr(prv_file("cart.json"), "\"enabled\": true") != NULL);
     DTR_ASSERT(strstr(prv_file("cart.json"), "default_mappings") == NULL);
@@ -9532,7 +9543,7 @@ static void test_oldest_format_saved(void)
     DTR_ASSERT(kept != NULL);
     format = strstr(kept, "\nformat 1\n");
     DTR_ASSERT(format != NULL);
-    format[8] = '4';
+    format[8] = '5';
     DTR_ASSERT_EQ_STR(prv_cart_summary(game), kept);
     SDL_free(kept);
     dtr_console_destroy(game);
@@ -9711,13 +9722,13 @@ static void test_start_map_after_cart_edit(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.startOn(true)"), "");
     DTR_ASSERT_EQ_STR(
         prv_file("cart.json"),
-        "{\"maps\": [\"b.json\", \"c.json\"],\"startMap\": \"c.json\",\"cartFormat\": 4}");
+        "{\"maps\": [\"b.json\", \"c.json\"],\"startMap\": \"c.json\",\"cartFormat\": 5}");
     DTR_ASSERT_EQ_STR(prv_js(con, "[startRow(), startOfShown().on, st.msg].join()"),
                       "2,true,The game starts on three");
     // Back to the first, nothing is said of it
     (void)prv_js(con, "map.load('two'); mapFiles.startOn(true); 0");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{\"maps\": [\"b.json\", \"c.json\"],\"cartFormat\": 4}");
+                      "{\"maps\": [\"b.json\", \"c.json\"],\"cartFormat\": 5}");
     // The one that is not listed cannot be it
     (void)prv_js(con, "map.load('one'); 0");
     DTR_ASSERT_EQ_STR(prv_js(con, "mapFiles.startOn(true)"), "cart.json does not list it");
@@ -9741,7 +9752,7 @@ static void test_start_map_after_cart_edit(void)
                           "");
         DTR_ASSERT_EQ_STR(prv_file("cart.json"),
                           "{\"maps\": [\"a.json\", \"d.json\"], \"startMap\": \"d.json\", "
-                          "\"cartFormat\": 4}");
+                          "\"cartFormat\": 5}");
         prv_close(con);
     }
     DTR_PASS();
@@ -10025,7 +10036,7 @@ static void test_empty_states(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "'search:nomatch' in areas"), "false");
 
     // A sound with no notes, until it has one
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, said), "Sound 000 is empty");
     prv_tap(con, SDL_SCANCODE_Z);
@@ -10033,7 +10044,7 @@ static void test_empty_states(void)
     DTR_ASSERT_EQ_STR(prv_js(con, said), "");
 
     // A song with no sounds; a click on a lane, where the line is, puts one there
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, said), "No pattern plays a sound yet");
     // It is said once: the lanes say that they are empty only when another is not
@@ -10250,7 +10261,7 @@ static void test_failed_save_with_no_edits(void)
     dtr_console_t *con = prv_open();
 
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sfx.json"));
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     prv_ctrl(con, SDL_SCANCODE_S);
     prv_frames(con, 5);
@@ -10314,7 +10325,7 @@ static void test_failed_save_stays(void)
 
     // An asset is tried again by itself
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sfx.json"));
-    (void)prv_js(con, "st.activeTab = 4; 0");
+    (void)prv_js(con, "st.activeTab = 5; 0");
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_Z);
     DTR_ASSERT(prv_until(con, "failedText() !== ''"));
@@ -12268,7 +12279,7 @@ static void test_hint_line(void)
 
     // GAME: its state, then its keys while the pointer is on nothing with a hint
     prv_move(con, 400, 200);
-    prv_ctrl(con, SDL_SCANCODE_7);
+    prv_ctrl(con, SDL_SCANCODE_8);
     (void)prv_js(con, "st.msg = ''; 0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con,
@@ -12386,7 +12397,7 @@ static void test_status_errors(void)
     // A file that could not be saved is kept there too
     (void)prv_js(con, "dropEditorLines(); 0");
     DTR_ASSERT(SDL_CreateDirectory(EDITOR_UI_CART_DIR "/sfx.json"));
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     prv_ctrl(con, SDL_SCANCODE_S);
     prv_frames(con, 5);
@@ -12496,11 +12507,11 @@ static void test_top_bar_buttons(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "false");
 
     // The GAME tab has nothing to undo
-    prv_click_button(con, "tab:6");
+    prv_click_button(con, "tab:7");
     prv_frames(con, 1);
     prv_click_button(con, "top:undo");
     prv_frames(con, 1);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "6");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "7");
     DTR_ASSERT_EQ_STR(prv_js(con, tiles), "1");
 
     // SAVE, at the end of the row of open files, saves the file shown. With nothing to
@@ -13403,7 +13414,7 @@ static void test_goto(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.tabAskOpen()"), "false");
 
     // From another tab, over the settings: a press on a row goes there, and the settings close
-    (void)prv_js(con, "st.activeTab = 4; 0");
+    (void)prv_js(con, "st.activeTab = 5; 0");
     prv_frames(con, 2);
     prv_ctrl(con, SDL_SCANCODE_COMMA);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.settingsOpen"), "true");
@@ -13912,7 +13923,7 @@ static void test_files_drag(void)
                       "  \"title\": \"Score keeper\",\n"
                       "  \"code\": \"dist/main.js\",\n"
                       "  \"display\": { \"palette\": \"src/notes/palette.hex\" },\n"
-                      "  \"cartFormat\": 4\n"
+                      "  \"cartFormat\": 5\n"
                       "}\n");
     prv_close(con);
     DTR_PASS();
@@ -13969,7 +13980,7 @@ static void test_files_of_the_cart(void)
                       "            \"cave.json\" ],\n"
                       "  \"audio\": {\"sfx\": \"art/sfx.json\" },\n"
                       "  \"x\": [1,2],\n"
-                      "  \"cartFormat\": 4\n"
+                      "  \"cartFormat\": 5\n"
                       "}\n");
     // A folder with two of them in it: both
     DTR_ASSERT_EQ_STR(prv_js(con, "fileOps.moveTo('cave.json', false, 'art')"), "");
@@ -14357,7 +14368,7 @@ static void test_asset_problems(void)
     prv_tap(con, SDL_SCANCODE_F8);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel, st.msg].join()"),
-                      "5,3,3 of 3: Plays sound 009, which has no notes");
+                      "6,3,3 of 3: Plays sound 009, which has no notes");
     // The one gone to is still the one marked in the list when another row leaves
     (void)prv_js(con, "map.removeObject(1, 0); live.pushAsset('map'); 0");
     prv_frames(con, 25);
@@ -14778,7 +14789,7 @@ static void test_performance_of_a_game(void)
     prv_host_frames(host, 3);
 
     // With no game the bar has no numbers; its button is there all the same
-    (void)prv_js(editor, "st.activeTab = 6; 0");
+    (void)prv_js(editor, "st.activeTab = 7; 0");
     prv_host_frames(host, 2);
     DTR_ASSERT_EQ_STR(prv_js(editor, "[perfPage.perfBarText(), !!areas.gamePerf].join()"),
                       "- fps,true");
@@ -15753,7 +15764,7 @@ static void test_uses_page(void)
     // name or by its number
     (void)prv_js(con,
                  "sfxData.sfxNames[2] = 'hop'; st.musPatterns[3].ch = [2, -1, 2, -1]; "
-                 "st.musPatterns[5].ch = [-1, 2, -1, 9]; st.activeTab = 4; st.sfxSel = 2; "
+                 "st.musPatterns[5].ch = [-1, 2, -1, 9]; st.activeTab = 5; st.sfxSel = 2; "
                  "st.panelH = 0; 0");
     prv_frames(con, 2);
     prv_click_button(con, "sfxUses");
@@ -15768,7 +15779,7 @@ static void test_uses_page(void)
     prv_area(con, "uses", rect);
     prv_click(con, rect[0] + 200, rect[1] + 2 * 12 + 6);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "5,5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "6,5");
     // ... the list follows the music, and the first line goes back to the sound
     (void)prv_js(con, "st.musPatterns[5].ch = [-1, -1, -1, 9]; st.sfxSel = 0; 0");
     prv_frames(con, 25);
@@ -15776,10 +15787,10 @@ static void test_uses_page(void)
                       "4 uses in 1 pattern and 2 code files");
     prv_click_button(con, "usesSubject");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "4,2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "5,2");
 
     // A pattern: the code that plays it; one that nothing plays has no uses
-    (void)prv_js(con, "musNames[1] = 'cave'; st.activeTab = 5; st.musSel = 1; 0");
+    (void)prv_js(con, "musNames[1] = 'cave'; st.activeTab = 6; st.musSel = 1; 0");
     prv_frames(con, 2);
     prv_click_button(con, "musUses");
     prv_frames(con, 2);
@@ -15794,7 +15805,7 @@ static void test_uses_page(void)
     DTR_ASSERT_EQ_STR(prv_js(con, shown), "Pattern 007\nNo uses");
     prv_click_button(con, "usesSubject");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "5,7");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "6,7");
 
     // A panel as low as it gets, and nothing went wrong
     (void)prv_js(con, "st.panelH = config.MIN_PANEL_H; 0");
@@ -16254,7 +16265,7 @@ static void test_music_rows_and_names(void)
     const char    *both = "[3, 4].map((at) => musNames[at] + st.musPatterns[at].ch[0]).join()";
     dtr_console_t *con  = prv_open();
 
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 2);
     (void)prv_js(con, "st.musPatterns[3].ch[0] = 7; musNames[3] = 'verse'; st.musSel = 2; 0");
     prv_chord(con, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_I);
@@ -16691,7 +16702,7 @@ static void test_steppers(void)
     const char    *speed = "synth.get(st.sfxSel).speed";
 
     // The SFX tab: the sound chosen
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "0");
     prv_click_button(con, "sfxIndex:plus");
@@ -16725,7 +16736,7 @@ static void test_steppers(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxPlaying"), "false");
 
     // The music tab: the pattern chosen, and Play and Stop
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 2);
     prv_click_button(con, "musIndex:plus");
     prv_frames(con, 1);
@@ -18023,7 +18034,7 @@ static void test_sfx_board(void)
     const char    *note = "Object.values(synth.get(0).notes[4]).join()";
     int            pos[2];
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
 
     // BRUSH says what a press draws: its wave, its volume, its effect
@@ -18154,7 +18165,7 @@ static void test_sfx_keys(void)
 {
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
 
     // Letters write on every row, in the octave of KEYS, and go on
@@ -18259,7 +18270,7 @@ static void test_sfx_sounds(void)
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
     int            link[4];
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_Z);
     prv_click_row(con, "sfxList", 2);
@@ -18324,7 +18335,7 @@ static void test_sfx_sounds(void)
     prv_area(con, "sfxUsedBy", link);
     prv_click(con, link[0] + 4, link[1] + 4);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "5,5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "6,5");
     prv_close(con);
     DTR_PASS();
 }
@@ -18389,7 +18400,7 @@ static void test_sfx_draw_wave(void)
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
     int            pos[2];
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
 
     // A press on an empty one opens it, and leaves the brush alone
@@ -18523,7 +18534,7 @@ static void test_sfx_wave_reloaded(void)
 {
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     (void)prv_js(con,
                  "globalThis.flat = (high) => ({ steps: new Array(64).fill(high), name: 'n' + high "
@@ -18570,7 +18581,7 @@ static void test_sfx_own_waves(void)
     int            pos[2];
     int            box[4];
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     (void)prv_js(con,
                  "globalThis.ramp = Array.from({ length: 64 }, (_, at) => at * 2); "
@@ -18677,7 +18688,7 @@ static void test_sfx_envelope(void)
     int            sustain;
     int            release;
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_Z);
     DTR_ASSERT_EQ_STR(prv_js(con, "String(areas.sfxEnv)"), "undefined");
@@ -18833,7 +18844,7 @@ static void test_sfx_steps(void)
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
     int            pos[2];
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
 
     // A name typed, and the speed pressed with no Enter between them
@@ -18899,7 +18910,7 @@ static void test_sfx_keep_playing(void)
 {
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_Z);
     prv_ctrl(con, SDL_SCANCODE_DOWN);
@@ -18919,20 +18930,20 @@ static void test_sfx_keep_playing(void)
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, synth.playing(0)].join()"), "true,true");
 
     // Not on another tab, nor on coming back
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     (void)prv_js(con, "synth.stop(0); 0");
     DTR_ASSERT(prv_until(con, "!synth.playing(0)"));
     prv_frames(con, 2);
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, sfxPlays].join()"), "false,1");
 
     // Music takes its place, and is left alone
     prv_tap(con, SDL_SCANCODE_SPACE);
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_tap(con, SDL_SCANCODE_SPACE);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, mus.current()].join()"), "false,0");
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     DTR_ASSERT(prv_until(con, "!synth.playing(0)"));
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sfxPlaying, mus.current()].join()"), "false,0");
@@ -18956,7 +18967,7 @@ static void test_sfx_small(void)
 {
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
 
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     (void)prv_js(con, "st.panelOpen = true; st.panelH = 9999; 0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con,
@@ -19024,7 +19035,7 @@ static void test_music_cells(void)
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
     int            pos[2];
 
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 2);
     prv_click_row(con, "musSoundList", 7);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.sfxSel"), "7");
@@ -19119,7 +19130,7 @@ static void test_music_cells_stay(void)
     int            pos[2];
     int            end[2];
 
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 2);
     (void)prv_js(con,
                  "st.sfxSel = 7; for (const at of [0, 2, 4, 6, 7, 8]) st.musPatterns[at].ch[2] = "
@@ -19159,7 +19170,7 @@ static void test_music_keys(void)
 {
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
 
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_RIGHT);
     prv_tap(con, SDL_SCANCODE_DOWN);
@@ -19251,15 +19262,15 @@ static void test_music_keys(void)
     (void)prv_js(con, "st.musPatterns[9].ch[1] = 21; 0");
     prv_tap(con, SDL_SCANCODE_TAB);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "5");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "6");
     prv_ctrl(con, SDL_SCANCODE_E);
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "4,21");
-    prv_ctrl(con, SDL_SCANCODE_6);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "5,21");
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 2);
     prv_click_button(con, "musEditSound");
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "4,21");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "5,21");
     prv_close(con);
     DTR_PASS();
 }
@@ -19275,7 +19286,7 @@ static void test_music_playing(void)
                  "waveform: 0, volume: 5, effect: 0 })), speed, 0, 0]; synth.set(0, ...mn(1)); "
                  "synth.set(1, ...mn(32)); for (const at of [0, 1, 2]) st.musPatterns[at].ch[0] "
                  "= 0; st.musPatterns[2].flags = 2; st.musPatterns[5].ch[0] = 1; 0");
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 2);
     prv_tap(con, SDL_SCANCODE_SPACE);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.musPlaying, st.musRound].join()"), "true,false");
@@ -19324,13 +19335,13 @@ static void test_music_playing(void)
     // The pattern chosen already, chosen again while another plays, is not followed away from
     (void)prv_js(con, "st.musSel = 5; st.musFollow = true; 0");
     prv_tap(con, SDL_SCANCODE_SPACE);
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     (void)prv_js(con, "st.musPatterns[7].ch[1] = st.sfxSel = 3; st.musSel = 7; 0");
     prv_frames(con, 2);
     prv_click_button(con, "sfxUsedBy");
     prv_frames(con, 3);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel, mus.current(), st.musFollow].join()"),
-                      "5,7,5,false");
+                      "6,7,5,false");
     prv_tap(con, SDL_SCANCODE_SPACE);
 
     // A sound is heard alone, from SOUNDS or from the cell; the music stops it, and it the music
@@ -19355,7 +19366,7 @@ static void test_music_small(void)
     dtr_console_t *con = prv_open_tiled(8, 8, 128, 64);
     int            pos[2];
 
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 2);
     prv_click_button(con, "musSongPane:fold");
     prv_frames(con, 2);
@@ -19645,7 +19656,7 @@ static void test_sprite_flag_names(void)
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "String(shownFlagNames())"), "null");
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{\"sprites\": {\"flagNames\": [\"floor\", \"lamp\"]},\"cartFormat\": 4}");
+                      "{\"sprites\": {\"flagNames\": [\"floor\", \"lamp\"]},\"cartFormat\": 5}");
     DTR_ASSERT_EQ_STR(prv_js(con, "flags.flagLabel(0) + flags.flagLabel(1)"), "0 floor1 lamp");
 
     // With edits to cart.json in the code tab it says why not, and stays open
@@ -20267,7 +20278,7 @@ static void test_help_lists_the_keys(void)
     // place is known once it has been asked about, which it is not under the list
     prv_map_tab(con);
     prv_frames(con, 2);
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 2);
     prv_ctrl(con, SDL_SCANCODE_1);
 
@@ -20285,7 +20296,7 @@ static void test_help_lists_the_keys(void)
     // A key is on a tab's list once, and every box has lines
     prv_tap(con, SDL_SCANCODE_F1);
     prv_tap(con, SDL_SCANCODE_K);
-    for (int tab = 0; tab < 7; ++tab) {
+    for (int tab = 0; tab < 8; ++tab) {
         snprintf(code, sizeof(code), "tab:%d", tab);
         prv_click_button(con, code);
         prv_frames(con, 1);
@@ -20302,7 +20313,7 @@ static void test_help_lists_the_keys(void)
                           "EVERY TAB: Stop the game");
         DTR_ASSERT_EQ_STR(prv_help_line(con, "F1 \xC2\xB7 Ctrl+?"),
                           "EVERY TAB: What each part of this tab does");
-        DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+1 to 7"), "EVERY TAB: Go to a tab");
+        DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+1 to 8"), "EVERY TAB: Go to a tab");
         DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+1"), "none");
     }
     // On the GAME tab, the last shown, the keys of the game
@@ -20332,7 +20343,7 @@ static void test_help_lists_the_keys(void)
     DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+Up and Down"),
                       "LAYERS AND MAPS: The layer above · below");
     // A key of a control that is not on screen is listed all the same
-    prv_click_button(con, "tab:5");
+    prv_click_button(con, "tab:6");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+E"), "MUSIC: The cell's sound on the SFX tab");
     DTR_ASSERT_EQ_STR(prv_help_line(con, "Tab"), "none");
@@ -20344,7 +20355,7 @@ static void test_help_lists_the_keys(void)
     DTR_ASSERT_EQ_STR(prv_help_line(con, "Ctrl+E"), "MUSIC: The cell's sound on the SFX tab");
 
     // With room for all of it the list stays; under the open panel it scrolls
-    prv_click_button(con, "tab:4");
+    prv_click_button(con, "tab:5");
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_DOWN);
     DTR_ASSERT_EQ_STR(prv_js(con, "uikit.scrollPos('helpKeys')"), "0");
@@ -20378,7 +20389,7 @@ static void test_help_lists_the_keys(void)
     (void)prv_js(con, "st.mapSideShut = false; 0");
     // A channel that is silent does not give M a second line
     (void)prv_js(con, "st.musMute[1] = true; 0");
-    prv_click_button(con, "tab:5");
+    prv_click_button(con, "tab:6");
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con,
                              "help.helpShown().flatMap((box) => box.lines)"
@@ -20403,7 +20414,7 @@ static void test_help_lists_the_keys(void)
 
     // The Esc that shuts the list is not for the name being typed, which has no tip under it
     prv_tap(con, SDL_SCANCODE_F1);
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_frames(con, 1);
     prv_tap(con, SDL_SCANCODE_F2);
     prv_type(con, "jump");
@@ -20478,6 +20489,7 @@ static void test_help_tour(void)
         "FONTS",
         "PALETTE,TOOLS,CANVAS,SHEET,SPRITE,ANIMATION,PREVIEW",
         "MAPS,LAYERS,TOOLS,MAP VIEW,MINIMAP,SHEET,TILE",
+        "3D",
         "SOUNDS,KEYS,TOOLS,NOTES,PITCHES,VOLUMES,BRUSH,SOUND",
         "SONG,PLAY,CHANNELS,SOUNDS,PATTERN",
         "THE BAR,THE GAME,THE PANEL",
@@ -20495,7 +20507,7 @@ static void test_help_tour(void)
     prv_ctrl(con, SDL_SCANCODE_J);
     // Every tab's cards, each on the screen and clear of the numbers of the other parts
     prv_tap(con, SDL_SCANCODE_F1);
-    for (int tab = 0; tab < 7; ++tab) {
+    for (int tab = 0; tab < 8; ++tab) {
         snprintf(code, sizeof(code), "tab:%d", tab);
         prv_click_button(con, code);
         prv_frames(con, 1);
@@ -20601,12 +20613,13 @@ static void test_help_tour(void)
 
     // With the panel over most of the tab, the cards of the parts that have no room are left out
     (void)prv_js(con, "st.panelH = 999; 0");
-    for (int tab = 0; tab < 7; ++tab) {
+    for (int tab = 0; tab < 8; ++tab) {
         static const char *const left[] = {
             "FILES AND SEARCH,OPEN FILES,CODE,THE PANEL,API HELP",
             "FONTS",
             "PALETTE,TOOLS,CANVAS,SHEET,ANIMATION,PREVIEW",
             "LAYERS,TOOLS,MAP VIEW,SHEET",
+            "3D",
             "SOUNDS,TOOLS,NOTES,BRUSH",
             "SONG,PLAY,CHANNELS,SOUNDS",
             "THE BAR,THE GAME,THE PANEL",
@@ -20630,7 +20643,7 @@ static void test_help_tour(void)
     DTR_ASSERT_EQ_STR(prv_tour(con), "1/7 MAPS");
     DTR_ASSERT_EQ_STR(prv_js(con, "tourShown().steps.slice(0, 2).map((one) => one.rect.w).join()"),
                       "14,14");
-    prv_click_button(con, "tab:5");
+    prv_click_button(con, "tab:6");
     prv_frames(con, 1);
     for (int step = 0; step < 8; ++step)
         prv_tap(con, SDL_SCANCODE_LEFT);
@@ -20837,7 +20850,7 @@ static void test_code_completion(void)
     prv_type(con, "sc");
     prv_ctrl(con, SDL_SCANCODE_SPACE);
     prv_frames(con, 10);
-    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names.join()"), "score");
+    DTR_ASSERT_EQ_STR(prv_js(con, "completion().names.join()"), "score,scene");
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con, "[completion().at, st.buf[2], st.cx].join()"), "-1,score,5");
 
@@ -21507,7 +21520,7 @@ static void test_set_label(void)
     prv_host_frames(host, 3);
 
     // No game, no picture
-    prv_host_ctrl(host, SDL_SCANCODE_7, false);
+    prv_host_ctrl(host, SDL_SCANCODE_8, false);
     prv_host_frames(host, 1);
     prv_host_click(host, "gameLabel");
     DTR_ASSERT_EQ_STR(prv_js(editor, "[dev.savePicture('label.png'), dev.saveError()].join()"),
@@ -21563,14 +21576,14 @@ static void test_set_label(void)
     prv_save("cart.json", "{ \"label\": \"build/cover.png\" }\n");
     (void)prv_js(editor, "fileio.removeText('label.png')");
     prv_host_click(host, "gameLabel");
-    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"label\": \"label.png\", \"cartFormat\": 4 }\n");
+    DTR_ASSERT_EQ_STR(prv_file("cart.json"), "{ \"label\": \"label.png\", \"cartFormat\": 5 }\n");
     prv_save("cart.json", "{ \"label\": \"Art/Cover.png\" }\n");
     prv_host_click(host, "gameLabel");
     prv_host_frames(host, 1);
     prv_host_click(host, "tabSure:1");
     prv_host_frames(host, 1);
     DTR_ASSERT_EQ_STR(prv_file("cart.json"),
-                      "{ \"label\": \"art/cover.png\", \"cartFormat\": 4 }\n");
+                      "{ \"label\": \"art/cover.png\", \"cartFormat\": 5 }\n");
 
     // In its own window too the game stands still for the question
     DTR_ASSERT_EQ_STR(prv_js(editor, "dev.popOut(true)"), "true");
@@ -21673,11 +21686,12 @@ static void test_set_label(void)
 static void test_pause_and_step(void)
 {
     static const char           game_js[] = "globalThis.f7 = 0; globalThis.esc = 0;\n"
-                                            "globalThis.ones = 0;\n"
+                                            "globalThis.ones = 0; globalThis.eights = 0;\n"
                                             "export function _update() {\n"
                                             "    if (key.btnp(key.F7)) f7++;\n"
                                             "    if (key.btnp(key.ESCAPE)) esc++;\n"
                                             "    if (key.btnp(key.NUM1)) ones++;\n"
+                                            "    if (key.btnp(key.NUM8)) eights++;\n"
                                             "}\n";
     const dtr_console_options_t options   = {
         .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
@@ -21701,7 +21715,7 @@ static void test_pause_and_step(void)
 
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,7,false,true");
     DTR_ASSERT(prv_game_frames(host) > 0);
 
     // While it plays F7 is the game's
@@ -21712,14 +21726,14 @@ static void test_pause_and_step(void)
     prv_host_tap(host, SDL_SCANCODE_ESCAPE);
     ran = prv_game_frames(host);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,7,false,false");
     DTR_ASSERT(prv_game_frames(host) > ran);
     DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "esc"), "0");
     dtr_host_set_focus(host, host->game);
 
     // F6 pauses it from the game too, which keeps the keyboard; F7 is then a frame each time
     prv_host_tap(host, SDL_SCANCODE_F6);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,6,true,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,7,true,true");
     ran = prv_game_frames(host);
     prv_host_frames(host, 3);
     DTR_ASSERT_EQ_INT(prv_game_frames(host), ran);
@@ -21732,10 +21746,10 @@ static void test_pause_and_step(void)
     // STEP does the same, and RESUME lets it go on with the keyboard
     prv_host_click(host, "gameStep");
     DTR_ASSERT_EQ_INT(prv_game_frames(host), ran + 3);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,6,true,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,7,true,false");
     prv_host_click(host, "gamePause");
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,7,false,true");
     DTR_ASSERT(prv_game_frames(host) > ran + 3);
 
     // The keys of the tabs are the editor's, and neither the game nor the code gets the number.
@@ -21748,10 +21762,13 @@ static void test_pause_and_step(void)
     ran = prv_game_frames(host);
     prv_host_frames(host, 3);
     DTR_ASSERT_EQ_INT(prv_game_frames(host), ran);
-    prv_host_ctrl(host, SDL_SCANCODE_7, false);
+    prv_host_ctrl(host, SDL_SCANCODE_8, false);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,7,false,true");
     DTR_ASSERT(prv_game_frames(host) > ran);
+    // The last tab's too, which is the one that shows
+    prv_host_ctrl(host, SDL_SCANCODE_8, false);
+    DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "eights"), "0");
     // Without Ctrl the number is the game's
     prv_host_tap(host, SDL_SCANCODE_1);
     DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "ones"), "1");
@@ -21759,21 +21776,21 @@ static void test_pause_and_step(void)
     // Paused by hand it is still paused on coming back
     prv_host_click(host, "gamePause");
     prv_host_click(host, "tab:3");
-    prv_host_click(host, "tab:6");
+    prv_host_click(host, "tab:7");
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,6,true,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,7,true,false");
     // F6 on another tab shows the game and lets it go on
     prv_host_ctrl(host, SDL_SCANCODE_3, false);
     prv_host_tap(host, SDL_SCANCODE_F6);
     prv_host_frames(host, 1);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,7,false,true");
     // ... and F7 shows it a frame on, paused
     prv_host_ctrl(host, SDL_SCANCODE_3, false);
     prv_host_frames(host, 1);
     ran = prv_game_frames(host);
     prv_host_tap(host, SDL_SCANCODE_F7);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,6,true,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "paused,7,true,false");
     DTR_ASSERT_EQ_INT(prv_game_frames(host), ran + 1);
 
     // Under the help it stands still, and goes on once that is shut
@@ -21787,10 +21804,10 @@ static void test_pause_and_step(void)
     prv_host_frames(host, 2);
     DTR_ASSERT(prv_game_frames(host) > ran);
     // ... with the keyboard, which is no longer taken back once it goes on
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,7,false,true");
     prv_host_tap(host, SDL_SCANCODE_ESCAPE);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,7,false,false");
 
     // F5 runs no more of the game that was paused: not a frame, and so nothing it would save
     prv_host_tap(host, SDL_SCANCODE_F6);
@@ -21806,7 +21823,7 @@ static void test_pause_and_step(void)
     dtr_host_set_focus(host, host->game);
     prv_host_tap(host, SDL_SCANCODE_F5);
     prv_host_frames(host, 2);
-    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,6,false,true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, state), "playing,7,false,true");
     DTR_ASSERT_EQ_STR(prv_js(dtr_host_game(host), "ones"), "0");
     prv_host_send(host, SDL_EVENT_KEY_DOWN, SDL_SCANCODE_LSHIFT, 0);
     prv_host_tap(host, SDL_SCANCODE_F5);
@@ -21879,7 +21896,7 @@ static void test_second_play_keys(void)
     prv_host_frames(host, 1);
     DTR_ASSERT_NOT_NULL(dtr_host_game(host));
     DTR_ASSERT_EQ_INT(host->focus, host->game);
-    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "6");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab"), "7");
 
     // On another tab, where the editor has the keys. The keys do nothing else there
     prv_host_click(host, "tab:0");
@@ -22016,13 +22033,13 @@ static void test_goto_tabs(void)
     prv_tap(con, SDL_SCANCODE_DOWN);
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, gotoPop.gotoOpen(), st.sfxSel].join()"),
-                      "4,false,5");
+                      "5,false,5");
     // A pattern
     prv_ctrl(con, SDL_SCANCODE_P);
     prv_type(con, "tune");
     DTR_ASSERT_EQ_STR(prv_js(con, rows), "MUSIC bell tune · pattern 002");
     prv_tap(con, SDL_SCANCODE_RETURN);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "5,2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.musSel].join()"), "6,2");
     // A font, and a map by its name
     prv_ctrl(con, SDL_SCANCODE_P);
     prv_type(con, "big");
@@ -22130,7 +22147,7 @@ static void test_way_back(void)
     // Another tab is, from the line the caret had
     prv_ctrl(con, SDL_SCANCODE_3);
     (void)prv_js(con, "st.sprSel = 5; 0");
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     DTR_ASSERT_EQ_STR(prv_js(con, back), "SPRITES sprite 5|CODE src/main.ts:7|CODE src/main.ts:1");
 
     // Back, as it was, and back again, with where it came from ahead
@@ -22193,16 +22210,16 @@ static void test_way_back(void)
     prv_type(con, "gone");
     prv_tap(con, SDL_SCANCODE_RETURN);
     DTR_ASSERT_EQ_STR(prv_js(con, "st.fname"), "src/gone.ts");
-    prv_ctrl(con, SDL_SCANCODE_5);
-    (void)prv_js(con, "st.sfxSel = 7; 0");
     prv_ctrl(con, SDL_SCANCODE_6);
+    (void)prv_js(con, "st.sfxSel = 7; 0");
+    prv_ctrl(con, SDL_SCANCODE_7);
     DTR_ASSERT_EQ_STR(prv_js(con, "wayBack.shownWay().back.slice(0, 3).join('|')"),
                       "SFX sound 007|CODE src/gone.ts:1|MAP default");
     prv_remove_project_dir("src/gone.ts");
     (void)prv_js(con, "closeFile(st.openFiles.findIndex((f) => f.path === 'src/gone.ts')); 0");
     (void)prv_js(con, "st.sfxSel = 0; 0");
     prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_LEFT);
-    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "4,7");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sfxSel].join()"), "5,7");
     prv_chord(con, SDL_SCANCODE_LALT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_LEFT);
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.msg].join()"),
                       "3,A place passed over is gone");
@@ -23203,23 +23220,25 @@ static void test_font_shown(void)
  */
 static void test_narrow_folds_a_column(void)
 {
-    static const char *const open[] = {"left", "right", "left", "right", "right", "right"};
+    static const char *const open[] = {"left", "right", "left", "right", "right", "right", "right"};
     dtr_console_t           *con    = prv_open_fonts();
-    const char              *folded = "[0, 1, 2, 3, 4, 5].map((tab) => ['left', 'right']"
+    const char              *folded = "[0, 1, 2, 3, 4, 5, 6].map((tab) => ['left', 'right']"
                                       ".filter((side) => !fold.isShut(tab, side)).join('+')).join()";
     char                     code[256];
 
     prv_give_map(con);
-    DTR_ASSERT_EQ_STR(prv_js(con, folded),
-                      "left+right,left+right,left+right,left+right,left+right,left+right");
+    prv_give_scene(con);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, folded),
+        "left+right,left+right,left+right,left+right,left+right,left+right,left+right");
     DTR_ASSERT(dtr_console_resize(con, 800, 500));
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, "fold.isNarrow()"), "false");
     DTR_ASSERT(dtr_console_resize(con, 640, 480));
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, folded), "left,right,left,right,right,right");
+    DTR_ASSERT_EQ_STR(prv_js(con, folded), "left,right,left,right,right,right,right");
 
-    for (int tab = 0; tab < 6; ++tab) {
+    for (int tab = 0; tab < 7; ++tab) {
         const char *other = strcmp(open[tab], "left") == 0 ? "right" : "left";
 
         // The strip opens its column in place of the one that is open, which can go too
@@ -23257,14 +23276,15 @@ static void test_narrow_folds_a_column(void)
     // A wide screen has the columns as they were left on one, and a narrow one its own
     DTR_ASSERT(dtr_console_resize(con, 960, 500));
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, folded),
-                      "left+right,left+right,left+right,left+right,left+right,left+right");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, folded),
+        "left+right,left+right,left+right,left+right,left+right,left+right,left+right");
     DTR_ASSERT_EQ_STR(
         prv_js(con, "[st.sideShut, st.apiShut, st.mapSideShut, st.musSongShut].join()"),
         "false,false,false,false");
     DTR_ASSERT(dtr_console_resize(con, 640, 480));
     prv_frames(con, 2);
-    DTR_ASSERT_EQ_STR(prv_js(con, folded), "left,right,,right,right,right");
+    DTR_ASSERT_EQ_STR(prv_js(con, folded), "left,right,,right,right,right,right");
     prv_close_fonts(con);
     DTR_PASS();
 }
@@ -23316,13 +23336,13 @@ static void test_narrow_keys_open_a_column(void)
     prv_tap(con, SDL_SCANCODE_F2);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(1, 'left'), uikit.typing()].join()"), "false,true");
-    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_ctrl(con, SDL_SCANCODE_6);
     prv_press(con, "unfold:left");
     prv_tap(con, SDL_SCANCODE_F2);
     prv_frames(con, 1);
     DTR_ASSERT_EQ_STR(prv_js(con, "[fold.isShut(4, 'right'), uikit.typing()].join()"),
                       "false,true");
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_press(con, "unfold:left");
     prv_tap(con, SDL_SCANCODE_F2);
     prv_frames(con, 1);
@@ -23374,7 +23394,7 @@ static void test_narrow_ends_what_goes_on(void)
 
     // The fill of a song that a new width folds is over
     DTR_ASSERT(dtr_console_resize(con, 960, 500));
-    prv_ctrl(con, SDL_SCANCODE_6);
+    prv_ctrl(con, SDL_SCANCODE_7);
     prv_frames(con, 2);
     prv_mus_cell(con, 0, 1, pos);
     prv_move(con, pos[0], pos[1]);
@@ -23412,18 +23432,25 @@ static void test_narrow_help(void)
         "FONTS,FONT,TOOLS,CANVAS,LETTERS,LETTER,TRY IT,IN YOUR GAME",
         "PALETTE,TOOLS,CANVAS,SHEET,SPRITE,ANIMATION,PREVIEW",
         "MAPS,LAYERS,TOOLS,MAP VIEW,MINIMAP,SHEET,TILE",
+        "SCENES,PARTS,TOOLS,THE SCENE,LEVEL,SHEET,BLOCK",
         "SOUNDS,KEYS,TOOLS,NOTES,PITCHES,VOLUMES,BRUSH,SOUND",
         "SONG,PLAY,CHANNELS,SOUNDS,PATTERN",
     };
-    static const char *const away[] = {
-        "API HELP", "FONTS,FONT", "SHEET,SPRITE", "MAPS,LAYERS", "SOUNDS,KEYS", "SONG"};
-    dtr_console_t *con = prv_open_fonts();
-    char           code[64];
+    static const char *const away[] = {"API HELP",
+                                       "FONTS,FONT",
+                                       "SHEET,SPRITE",
+                                       "MAPS,LAYERS",
+                                       "SCENES,PARTS",
+                                       "SOUNDS,KEYS",
+                                       "SONG"};
+    dtr_console_t           *con    = prv_open_fonts();
+    char                     code[64];
 
     prv_give_map(con);
+    prv_give_scene(con);
     DTR_ASSERT(dtr_console_resize(con, 640, 480));
     prv_frames(con, 2);
-    for (int tab = 0; tab < 6; ++tab) {
+    for (int tab = 0; tab < 7; ++tab) {
         snprintf(code, sizeof(code), "tab:%d", tab);
         prv_press(con, code);
         prv_tap(con, SDL_SCANCODE_F1);
@@ -23704,12 +23731,14 @@ static void test_side_edges_drag(void)
     // Over the canvas, a drag of an edge draws nothing
     DTR_ASSERT_EQ_STR(prv_js(con, "[st.sprDirty, st.sprCol].join()"), "false,7");
 
-    // Every tab that edits has two edges; the MAP tab once the project has a map
+    // Every tab that edits has two edges; the MAP tab once the project has a map,
+    // and the 3D tab once it has a scene
     (void)prv_js(con, "st.activeTab = 3; 0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, handles), "0,0");
     prv_give_map(con);
-    for (int tab = 0; tab <= 5; ++tab) {
+    prv_give_scene(con);
+    for (int tab = 0; tab <= 6; ++tab) {
         char text[128];
 
         snprintf(text, sizeof(text), "st.paneW = {}; st.activeTab = %d; 0", tab);
@@ -23730,7 +23759,7 @@ static void test_side_edges_drag(void)
                  tab);
         DTR_ASSERT_EQ_STR(prv_js(con, text) + 1, ",2,true,true");
     }
-    (void)prv_js(con, "st.activeTab = 6; 0");
+    (void)prv_js(con, "st.activeTab = 7; 0");
     prv_frames(con, 2);
     DTR_ASSERT_EQ_STR(prv_js(con, handles), "0,0");
     prv_close(con);
@@ -23769,9 +23798,2964 @@ static void test_side_widths_are_kept(void)
     DTR_ASSERT(dtr_console_resize(con, 1280, 685));
     prv_frames(con, 3);
     DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.paneW)"), "{\"song\":99999,\"sheet\":300}");
-    DTR_ASSERT_EQ_STR(prv_js(con, "paneWidth.columnW(5, 'left')"), "360");
+    DTR_ASSERT_EQ_STR(prv_js(con, "paneWidth.columnW(6, 'left')"), "360");
     DTR_ASSERT_EQ_STR(prv_js(con, "codeShell().files.w"), "190");
     prv_close(con);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// The 3D tab
+// ------------------------------------------------------------------
+
+// The pixel that a point of the scene is at on the 3D tab
+static void
+prv_scene_pixel(dtr_console_t *con, double pos_x, double pos_y, double pos_z, int pixel[2])
+{
+    char code[256];
+
+    snprintf(code,
+             sizeof(code),
+             "(() => { sceneView.aimCamera(); const at = scene.project(%f, %f, %f); "
+             "return `${Math.round(at.x)} ${Math.round(at.y)}`; })()",
+             pos_x,
+             pos_y,
+             pos_z);
+    DTR_ASSERT_EQ_INT(sscanf(prv_js(con, code), "%d %d", &pixel[0], &pixel[1]), 2);
+}
+
+// Click a point of the scene with a mouse button
+static void
+prv_scene_click(dtr_console_t *con, uint8_t button, double pos_x, double pos_y, double pos_z)
+{
+    int pixel[2];
+
+    prv_scene_pixel(con, pos_x, pos_y, pos_z, pixel);
+    prv_click_with(con, button, pixel[0], pixel[1]);
+}
+
+// Drag from one point of the scene to another with the left button
+static void prv_scene_drag(dtr_console_t *con, const double from[3], const double dest[3])
+{
+    int start[2];
+    int end[2];
+
+    prv_scene_pixel(con, from[0], from[1], from[2], start);
+    prv_scene_pixel(con, dest[0], dest[1], dest[2], end);
+    prv_drag(con, start[0], start[1], end[0], end[1]);
+    prv_frames(con, 1);
+}
+
+// The editor on a project with a scene 8 wide, 4 high and 8 deep and two tiles drawn, its 3D tab
+// open
+static dtr_console_t *prv_open_scene(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 32, 32);
+
+    (void)prv_js(con,
+                 "for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) "
+                 "gfx.sset(x, y, x < 8 ? 5 : 9); 0");
+    prv_give_scene(con);
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    return con;
+}
+
+/** Where there are blocks: a line of "x y z:number" for each */
+#define SCENE_BLOCKS                                                                               \
+    "(() => { const out = [], part = dev.sceneParts()[0]; for (let y = 0; y < part.h; y++) "       \
+    "for (let z = 0; z < part.d; z++) for (let x = 0; x < part.w; x++) { "                         \
+    "const { blocks } = dev.sceneCell(x + 0.5, y + 0.5, z + 0.5, 0); "                             \
+    "if (blocks.some(Boolean)) out.push(`${x} ${y} ${z}:${blocks.join('.')}`); } "                 \
+    "return out.join(); })()"
+
+// A project with no scene says so and makes one, whose file cart.json then lists
+static void test_scene_new(void)
+{
+    dtr_console_t *con = prv_open_tiled(8, 8, 32, 32);
+
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, uikit.emptyShown().join()].join()"),
+                      "4,This project has no 3D scene");
+    // Keys do nothing there
+    prv_tap(con, SDL_SCANCODE_E);
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneTool"), "0");
+
+    prv_press(con, "sceneNone");
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(shownSizes())"),
+                      "{\"name\":\"scene_0\",\"size\":[16,8,16],\"error\":\"\"}");
+    // The name has the keys, all of it chosen
+    prv_type(con, "my yard");
+    prv_set_stepper(con, "sceneNew:w:value", "6");
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_type(con, "3");
+    prv_press(con, "sceneNew:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(shownSizes())"), "null");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneFiles.sceneName(), sceneFiles.sceneFile()].join()"),
+                      "my yard,scenes/my_yard.json");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "dev.sceneParts().map((p) => [p.name, p.w, p.h, p.d].join(' ')).join()"),
+        "ground 6 3 16");
+    DTR_ASSERT(strstr(prv_json_file("cart.json"), "\"scenes\":[\"scenes/my_yard.json\"]") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("scenes/my_yard.json"), "\"name\":\"my yard\"") != NULL);
+
+    // A second goes beside it. A name that is taken is said, and the pop-up stays
+    prv_press(con, "sceneAdd");
+    prv_type(con, "my yard");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownSizes().error"), "There is a scene my yard");
+    prv_type(con, "2");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneFiles.sceneNames().join(), dev.sceneSlot()].join()"),
+                      "my yard,my yard2,1");
+    // Esc makes none
+    prv_press(con, "sceneAdd");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[String(shownSizes()), sceneFiles.sceneNames().length].join()"),
+                      "null,2");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[sceneFiles.newScene('  ', [1, 1, 1]), "
+                             "sceneFiles.newScene('x'.repeat(64), [1, 1, 1])].join()"),
+                      "Give it a name,That name is too long");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Blocks are placed on the grid and next to each other, taken away and undone
+static void test_scene_blocks(void)
+{
+    static const double ROW_FROM[3] = {1.5, 0.0, 2.5};
+    static const double ROW_TO[3]   = {5.5, 0.0, 2.5};
+    static const double TOP_FROM[3] = {1.5, 1.0, 2.5};
+    static const double TOP_TO[3]   = {3.5, 1.0, 2.5};
+    dtr_console_t      *con         = prv_open_scene();
+    const char         *steps = "sceneHist.undoStack.map((step) => step.length).join() + '|' + "
+                                "sceneHist.redoStack.length + '|' + st.sceneDirty";
+    int                 pixel[2];
+
+    // The outline shows the cell on the grid that a press fills
+    prv_scene_pixel(con, 1.5, 0.0, 2.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneEditor.pointedAt().spot.low.join()"), "1,0,2");
+
+    // A drag is one step: a row on the ground, and another on top of it
+    prv_scene_drag(con, ROW_FROM, ROW_TO);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "1 0 2:1,2 0 2:1,3 0 2:1,4 0 2:1,5 0 2:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, steps), "5|0|true");
+    prv_scene_drag(con, TOP_FROM, TOP_TO);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS),
+                      "1 0 2:1,2 0 2:1,3 0 2:1,4 0 2:1,5 0 2:1,1 1 2:1,2 1 2:1,3 1 2:1");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "1 0 2:1,2 0 2:1,3 0 2:1,4 0 2:1,5 0 2:1");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, steps), "5|1|true");
+
+    // At the front of one there is another, a slope with the second tile; R turns what comes next
+    prv_click_button(con, "sceneShape:1");
+    prv_strip_cell(con, "sceneTiles", 1, &pixel[0], &pixel[1]);
+    prv_click(con, pixel[0], pixel[1]);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.5, 0.5, 3.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(dev.sceneBlockAt(2))"),
+                      "{\"shape\":1,\"tiles\":[2,2,2,2,2,2]}");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(3.5, 0.5, 3.5).blocks.join()"), "2");
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneShape"), "4");
+    prv_click_button(con, "sceneTurn");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneShape"), "2");
+    prv_click_button(con, "sceneShape:0");
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneShape, st.msg].join()"),
+                      "0,A cube is the same from every side");
+
+    // Alt and a press draw with what is there
+    prv_scene_pixel(con, 3.5, 0.5, 3.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_click(con, pixel[0], pixel[1]);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneShape, st.sceneTiles.join('')].join()"), "1,222222");
+
+    // The right button takes one away, and Erase a row of them
+    prv_scene_click(con, SDL_BUTTON_RIGHT, 5.5, 1.0, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "1 0 2:1,2 0 2:1,3 0 2:1,4 0 2:1,3 0 3:2");
+    prv_tap(con, SDL_SCANCODE_E);
+    prv_scene_pixel(con, 1.5, 1.0, 2.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneEditor.pointedAt().takes, st.sceneTool].join()"),
+                      "true,2");
+    prv_scene_drag(con, TOP_FROM, TOP_TO);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "4 0 2:1,3 0 3:2");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "1 0 2:1,2 0 2:1,3 0 2:1,4 0 2:1,3 0 3:2");
+
+    // Esc gives up a drag that goes on
+    prv_scene_pixel(con, 1.5, 1.0, 2.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneEditor.sceneDrawing(), " SCENE_BLOCKS "].join()"),
+                      "true,2 0 2:1,3 0 2:1,4 0 2:1,3 0 3:2");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneEditor.sceneDrawing(), " SCENE_BLOCKS "].join()"),
+                      "false,1 0 2:1,2 0 2:1,3 0 2:1,4 0 2:1,3 0 3:2");
+
+    // The file has it, in numbers that can be read
+    prv_autosaved(con);
+    DTR_ASSERT(strstr(prv_json_file("scenes/yard.json"),
+                      "\"light\":{\"sky\":120,\"sun\":120,\"sunYaw\":2.5,\"sunPitch\":0.9}") !=
+               NULL);
+    DTR_ASSERT(strstr(prv_json_file("scenes/yard.json"), "0,1,1,1,1,0,0,0,0,0,0,2,") != NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
+// What a press cannot do is said
+static void test_scene_says_why(void)
+{
+    dtr_console_t *con = prv_open_scene();
+
+    // A tile with nothing drawn: a block of it would not be seen
+    (void)prv_js(con, "st.sceneTiles = [3, 3, 3, 3, 3, 3]; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 7.5, 0.0, 7.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " SCENE_BLOCKS "].join()"),
+                      "Tile 2 is empty: choose one on the sheet that is drawn,");
+    (void)prv_js(con, "st.sceneTiles = [1, 1, 1, 1, 1, 1]; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 7.5, 0.0, 7.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "7 0 7:1");
+    // Past the edge of the part there is no cell
+    prv_scene_click(con, SDL_BUTTON_LEFT, 7.5, 0.5, 8.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " SCENE_BLOCKS "].join()"),
+                      "Past the edge of ground: SIZE makes it larger,7 0 7:1");
+    // Off everything, a press does nothing
+    (void)prv_js(con, "st.sceneTool = 2; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 0.5, 0.0, 0.5);
+    prv_scene_click(con, SDL_BUTTON_RIGHT, 0.5, 0.0, 0.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "7 0 7:1");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The Tile tool paints one side of the blocks there, and picks tiles up
+static void test_scene_tiles(void)
+{
+    static const double ROW_FROM[3]  = {1.5, 0.0, 2.5};
+    static const double ROW_TO[3]    = {4.5, 0.0, 2.5};
+    static const double SIDE_FROM[3] = {1.5, 0.5, 3.0};
+    static const double SIDE_TO[3]   = {3.5, 0.5, 3.0};
+    dtr_console_t      *con          = prv_open_scene();
+    const char         *front = "[1.5, 2.5, 3.5, 4.5].map((x) => dev.sceneBlockAt(dev.sceneCell(x, "
+                                "0.5, 2.5).blocks[0]).tiles.join('')).join()";
+    int                 pixel[2];
+
+    prv_scene_drag(con, ROW_FROM, ROW_TO);
+    prv_tap(con, SDL_SCANCODE_P);
+    prv_strip_cell(con, "sceneTiles", 1, &pixel[0], &pixel[1]);
+    prv_click(con, pixel[0], pixel[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneTile, st.sceneTiles.join('')].join()"), "2,111111");
+    prv_scene_drag(con, SIDE_FROM, SIDE_TO);
+    DTR_ASSERT_EQ_STR(prv_js(con, front), "111121,111121,111121,111111");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, front), "111111,111111,111111,111111");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    // The right button picks the tile of a side up
+    prv_scene_click(con, SDL_BUTTON_RIGHT, 4.5, 0.5, 3.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneTile"), "1");
+    prv_scene_click(con, SDL_BUTTON_RIGHT, 2.5, 0.5, 3.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneTile, st.msg].join()"), "2,Picked up tile 1");
+    // Ctrl+E shows it on the SPRITES tab, and BACK returns
+    prv_ctrl(con, SDL_SCANCODE_E);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.activeTab, st.sprSel].join()"), "2,1");
+    prv_press(con, "top:back");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.activeTab"), "4");
+
+    // For the sides of a block one by one: the well says which, the sheet what
+    prv_tap(con, SDL_SCANCODE_B);
+    prv_frames(con, 1);
+    prv_click_button(con, "sceneWell:1");
+    prv_strip_cell(con, "sceneTiles", 1, &pixel[0], &pixel[1]);
+    prv_click(con, pixel[0], pixel[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneSides, st.sceneTiles.join('')].join()"), "1,112111");
+    // Tab shows the sheet alone: a tile chosen there closes it
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.sheetViewOpen()"), "true");
+    prv_strip_cell(con, "sceneTiles", 0, &pixel[0], &pixel[1]);
+    prv_click(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sheetStrip.sheetViewOpen(), st.sceneTiles.join('')].join()"),
+                      "false,111111");
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.sheetViewOpen()"), "false");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The view turns, moves and goes nearer, by the mouse and by keys
+static void test_scene_camera(void)
+{
+    dtr_console_t *con = prv_open_scene();
+    const char *cam = "(() => { const c = sceneView.camera(); return [c.yaw, c.pitch, c.dist, c.x, "
+                      "c.y, c.z].map((n) => Math.round(n * 100)).join(); })()";
+    char        first[128];
+    char        now[128];
+    int         view[4];
+    int         mid[2];
+
+    DTR_ASSERT_EQ_INT(sscanf(prv_js(con,
+                                    "(() => { const v = sceneShell().view; return [v.x, v.y, v.w, "
+                                    "v.h].join(' '); })()"),
+                             "%d %d %d %d",
+                             &view[0],
+                             &view[1],
+                             &view[2],
+                             &view[3]),
+                      4);
+    // All of it shows at first, and not small
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "(() => { sceneView.aimCamera(); const v = sceneShell().view; "
+               "const at = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => scene.project(n & 1 ? 8 : 0, "
+               "n & 2 ? 4 : 0, n & 4 ? 8 : 0)); "
+               "const x = at.map((p) => p.x - v.x), y = at.map((p) => p.y - v.y); "
+               "return [Math.min(...x) > 0, Math.max(...x) < v.w, Math.min(...y) > 0, "
+               "Math.max(...y) < v.h, Math.max((Math.max(...x) - Math.min(...x)) / v.w, "
+               "(Math.max(...y) - Math.min(...y)) / v.h) > 0.7].join(); })()"),
+        "true,true,true,true,true");
+    mid[0] = view[0] + view[2] / 2;
+    mid[1] = view[1] + view[3] / 2;
+    SDL_strlcpy(first, prv_js(con, cam), sizeof(first));
+
+    // A drag of the right button turns it, and takes no block
+    (void)prv_js(con, "dev.setSceneCell(0, 4, 0, 4, [dev.sceneBlock(0, [1, 1, 1, 1, 1, 1])]); 0");
+    prv_move(con, mid[0], mid[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 1);
+    prv_move(con, mid[0] + 25, mid[1] + 10);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 2);
+    SDL_strlcpy(now, prv_js(con, cam), sizeof(now));
+    DTR_ASSERT(strncmp(now, "30,-68,", 7) == 0);
+    DTR_ASSERT_EQ_STR(strchr(strchr(now, ',') + 1, ','), strchr(strchr(first, ',') + 1, ','));
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "4 0 4:1");
+
+    // With Shift it moves, as the middle button does
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_button(con, SDL_BUTTON_MIDDLE, true);
+    prv_frames(con, 1);
+    prv_move(con, mid[0] - 40, mid[1] + 10);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_MIDDLE, false);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT(strncmp(prv_js(con, cam), "30,-68,", 7) == 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneView.camera().x > 4.5"), "true");
+
+    // The wheel goes nearer, 0 shows all from that side, and Home is how it was first
+    (void)prv_js(con, "globalThis.far = sceneView.camera().dist; 0");
+    prv_wheel(con, 2.0f);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneView.camera().dist < far * 0.8"), "true");
+    prv_tap(con, SDL_SCANCODE_0);
+    DTR_ASSERT(strncmp(prv_js(con, cam), "30,-68,", 7) == 0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneView.camera().dist > far * 0.9"), "true");
+    prv_tap(con, SDL_SCANCODE_HOME);
+    DTR_ASSERT_EQ_STR(prv_js(con, cam), first);
+    // The arrows go over the ground, and with Shift round the scene
+    prv_tap(con, SDL_SCANCODE_RIGHT);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneView.camera().x > 4, sceneView.camera().y].join()"),
+                      "true,2");
+    prv_click_button(con, "sceneFit");
+    DTR_ASSERT_EQ_STR(prv_js(con, cam), first);
+
+    // The level of the grid is where a press stands a block
+    prv_tap(con, SDL_SCANCODE_PAGEUP);
+    prv_tap(con, SDL_SCANCODE_PAGEUP);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneLevel"), "2");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 1.5, 2.0, 1.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "4 0 4:1,1 2 1:1");
+    for (int step = 0; step < 4; ++step) {
+        prv_tap(con, SDL_SCANCODE_PAGEUP);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneLevel"), "3");
+    prv_tap(con, SDL_SCANCODE_PAGEDOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneLevel"), "2");
+    // Without the grid there is nothing to stand on
+    prv_tap(con, SDL_SCANCODE_G);
+    prv_tap(con, SDL_SCANCODE_L);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 2.0, 1.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneGrid, st.sceneLight, " SCENE_BLOCKS "].join()"),
+                      "false,false,4 0 4:1,1 2 1:1");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Parts are chosen, hidden and given another size
+static void test_scene_parts(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+        "{\"name\":\"ground\",\"size\":[4,1,2],\"cells\":[1,1,1,1,1,1,1,1]},"
+        "{\"name\":\"hut\",\"size\":[2,2,1],\"at\":[[1,1,0]],\"cells\":[1,1,0,1]}]}";
+    dtr_console_t *con;
+    const char    *sizes = "dev.sceneParts().map((p) => [p.w, p.h, p.d].join('x')).join()";
+    int            rect[4];
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"scenes\": [\"yard.json\"]}");
+    prv_save("yard.json", YARD);
+    con = prv_open_written();
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneView.partChosen().name"), "ground");
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneView.partChosen().name"), "hut");
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    prv_ctrl(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneView.partChosen().name"), "ground");
+
+    // The dot hides it here, and a hidden part is not written as one
+    prv_click_button(con, "scenePartDot:1");
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[dev.sceneParts()[1].hidden, st.scenePart, st.sceneDirty].join()"),
+        "true,0,false");
+    prv_click_button(con, "scenePartDot:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[1].hidden"), "false");
+
+    // Larger is a step that can be taken back
+    prv_press(con, "scenePartSize");
+    prv_set_stepper(con, "sceneNew:w:value", "6");
+    prv_press(con, "sceneNew:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, sizes), "6x1x2,2x2x1");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, sizes), "4x1x2,2x2x1");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, sizes), "6x1x2,2x2x1");
+
+    // Smaller asks first when blocks are past the edge, and then there is no way back
+    prv_press(con, "scenePartSize");
+    prv_set_stepper(con, "sceneNew:w:value", "3");
+    prv_press(con, "sceneNew:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, sizes), "6x1x2,2x2x1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "true");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[uikit.overlayOpen(), dev.sceneParts()[0].w].join()"),
+                      "false,6");
+    prv_press(con, "scenePartSize");
+    prv_set_stepper(con, "sceneNew:w:value", "3");
+    prv_press(con, "sceneNew:go");
+    prv_press(con, "tabSure:1");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, sizes), "3x1x2,2x2x1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneHist.undoStack.length, " SCENE_BLOCKS "].join()"),
+                      "0,0 0 0:1,1 0 0:1,2 0 0:1,0 0 1:1,1 0 1:1,2 0 1:1");
+
+    // The column folds away by its arrow
+    prv_press(con, "scenes:fold");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneSideShut, sceneShell().scenesPane.w].join()"),
+                      "true,0");
+    prv_press(con, "unfold:left");
+    prv_area(con, "scenePartSize", rect);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneSideShut"), "false");
+    prv_autosaved(con);
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"hidden\"") == NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The editor on a project with a scene file of this text and two tiles drawn, its 3D tab open
+static dtr_console_t *prv_open_yard(const char *yard)
+{
+    dtr_console_t *con;
+
+    prv_write_tiled(8, 8, 32, 32);
+    prv_save("cart.json",
+             "{\"code\": \"dist/main.js\", \"scenes\": [\"yard.json\"], \"sprites\": "
+             "{\"sheet\": \"sprites.hex\", \"tileW\": 8, \"tileH\": 8, \"sheetW\": 32, "
+             "\"sheetH\": 32}}");
+    prv_save("yard.json", yard);
+    con = prv_open_written();
+    (void)prv_js(con,
+                 "for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) "
+                 "gfx.sset(x, y, x < 8 ? 5 : 9); 0");
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    return con;
+}
+
+/** Each part's name, and its places */
+#define SCENE_STANDS                                                                               \
+    "dev.sceneParts().map((p) => p.name + ' ' + p.places.map((at) => at.join('.')).join('/'))"     \
+    ".join()"
+
+// The Part tool moves and turns parts, and has them stand in more places
+static void test_scene_part_tool(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+        "{\"name\":\"ground\",\"size\":[8,1,8]},"
+        "{\"name\":\"hut\",\"size\":[3,1,1],\"at\":[[1,0,2]],\"cells\":[1,1,1]}]}";
+    static const double HUT[3]  = {2.5, 1.0, 2.5};
+    static const double AWAY[3] = {4.5, 1.0, 4.5};
+    dtr_console_t      *con;
+    int                 pixel[2];
+    int                 rect[4];
+
+    con = prv_open_yard(YARD);
+
+    // A press chooses the part there, and nothing moves. A drag moves it, in one step
+    prv_tap(con, SDL_SCANCODE_M);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 1.0, 2.5);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.sceneTool, st.scenePart, st.sceneDirty, " SCENE_STANDS "].join()"),
+        "3,1,false,ground 0.0.0.0,hut 1.0.2.0");
+    prv_scene_drag(con, HUT, AWAY);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneHist.undoStack.length, " SCENE_STANDS "].join()"),
+                      "1,ground 0.0.0.0,hut 3.0.4.0");
+    // Its blocks are where it stands now
+    DTR_ASSERT_EQ_STR(prv_js(con, "[scene.get(2.5, 0.5, 2.5), scene.get(4.5, 0.5, 4.5)].join()"),
+                      "0,1");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STANDS), "ground 0.0.0.0,hut 1.0.2.0");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STANDS), "ground 0.0.0.0,hut 3.0.4.0");
+
+    // With Alt it goes up, and Esc in the middle of it takes that back
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_scene_pixel(con, 4.5, 1.0, 4.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_scene_pixel(con, 4.5, 3.0, 4.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneEditor.sceneDrawing(), " SCENE_STANDS "].join()"),
+                      "true,ground 0.0.0.0,hut 3.2.4.0");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[sceneEditor.sceneDrawing(), sceneHist.undoStack.length, " SCENE_STANDS "].join()"),
+        "false,1,ground 0.0.0.0,hut 3.0.4.0");
+
+    // R turns it about its middle, and four times are once around
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STANDS), "ground 0.0.0.0,hut 4.0.3.1");
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneHist.undoStack.length, " SCENE_STANDS "].join()"),
+                      "5,ground 0.0.0.0,hut 3.0.4.0");
+    prv_press(con, "scenePartTurn:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STANDS), "ground 0.0.0.0,hut 3.0.4.2");
+    prv_press(con, "scenePartTurn:0");
+
+    // The steppers: as far as the scene goes, and what is typed is one step
+    prv_press(con, "scenePartX:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STANDS), "ground 0.0.0.0,hut 4.0.4.0");
+    prv_click_button(con, "scenePartX:value");
+    prv_type(con, "63");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STANDS), "ground 0.0.0.0,hut 61.0.4.0");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STANDS), "ground 0.0.0.0,hut 4.0.4.0");
+
+    // In one more place, next to it, and with Shift where the pointer is
+    prv_press(con, "scenePartMore");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.scenePlace, " SCENE_STANDS "].join()"),
+                      "1,ground 0.0.0.0,hut 4.0.4.0/7.0.4.0");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 0.0, 6.5);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.scenePlace, " SCENE_STANDS "].join()"),
+                      "2,ground 0.0.0.0,hut 4.0.4.0/7.0.4.0/1.0.6.0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "scene.get(1.5, 0.5, 6.5)"), "1");
+    // A press on one of them chooses that
+    prv_scene_click(con, SDL_BUTTON_LEFT, 4.5, 1.0, 4.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.scenePart, st.scenePlace].join()"), "1,0");
+    prv_press(con, "scenePartLess");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STANDS), "ground 0.0.0.0,hut 7.0.4.0/1.0.6.0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STANDS), "ground 0.0.0.0,hut 4.0.4.0/7.0.4.0/1.0.6.0");
+
+    // Nothing to stand on is said, and a right click does nothing
+    prv_area(con, "sceneView", rect);
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_click(con, rect[0] + 4, rect[1] + 4);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Nothing to stand on: press the grid or a block");
+    prv_scene_click(con, SDL_BUTTON_RIGHT, 4.5, 1.0, 4.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "scene.get(4.5, 0.5, 4.5)"), "1");
+    prv_autosaved(con);
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"at\":[[4,0,4],[7,0,4],[1,0,6]]") != NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Parts are made, named, copied and deleted, and each of it can be taken back
+static void test_scene_part_list(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+        "{\"name\":\"ground\",\"size\":[8,2,8]},"
+        "{\"name\":\"hut\",\"size\":[2,1,1],\"at\":[[1,0,2]],\"cells\":[1,1]}]}";
+    dtr_console_t *con;
+
+    con = prv_open_yard(YARD);
+
+    // A new one goes on the grid in the middle of the view, and is to be filled with blocks
+    prv_tap(con, SDL_SCANCODE_E);
+    (void)prv_js(con, "st.sceneLevel = 1; 0");
+    prv_press(con, "scenePartAdd");
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(shownSizes())"),
+                      "{\"name\":\"part_1\",\"size\":[6,4,6],\"error\":\"\"}");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "hut");
+    prv_press(con, "sceneNew:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "shownSizes().error"), "There is a part hut");
+    prv_click_button(con, "sceneNew:name");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "barn");
+    prv_press(con, "sceneNew:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneTool, st.scenePart, " SCENE_STANDS "].join()"),
+                      "0,2,ground 0.0.0.0,hut 1.0.2.0,barn 1.1.1.0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STANDS), "ground 0.0.0.0,hut 1.0.2.0");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.scenePart, " SCENE_STANDS "].join()"),
+                      "2,ground 0.0.0.0,hut 1.0.2.0,barn 1.1.1.0");
+
+    // A name another has is not taken, though what goes on from it is
+    prv_tap(con, SDL_SCANCODE_M);
+    prv_click_button(con, "scenePartName");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "hut");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, dev.sceneParts()[2].name].join()"),
+                      "There is a part hut,barn");
+    prv_type(con, "ch");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[2].name"), "hutch");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[2].name"), "barn");
+    // None is none either, and it has its old one again once the field is left
+    prv_click_button(con, "scenePartName");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_tap(con, SDL_SCANCODE_BACKSPACE);
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, dev.sceneParts()[2].name].join()"),
+                      "Give it a name,barn");
+
+    // A copy has blocks of its own: one put in it is not in the other
+    prv_ctrl(con, SDL_SCANCODE_UP);
+    prv_press(con, "scenePartCopy");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.scenePart, " SCENE_STANDS "].join()"),
+                      "2,ground 0.0.0.0,hut 1.0.2.0,hut_2 3.0.2.0,barn 1.1.1.0");
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[scene.set(3.5, 0.5, 2.5, 0), scene.get(3.5, 0.5, 2.5), "
+                             "scene.get(1.5, 0.5, 2.5)].join()"),
+                      "true,0,1");
+
+    // Long names have copies too, each with the next number, also where one is many bytes
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "(() => { const long = 'north_tower_with_the_big_bell', wide = '漢'.repeat(21); "
+               "const was = st.scenePart; const made = []; for (const name of [long, wide]) { "
+               "st.scenePart = was; dev.setScenePart(was, name, [[1, 0, 2, 0], [5, 1, 5, 1]]); "
+               "sceneView.partsChanged(); for (let n = 0; n < 2; n++) { sceneParts.copyPart(); "
+               "made.push(dev.sceneParts()[st.scenePart]); } } "
+               "const out = [made.map((p) => p.name.replace(/漢+/, 'w')), "
+               "made.map((p) => p.places.length)].join('|'); "
+               "for (let n = 0; n < 4; n++) dev.removeScenePart(was + 1); "
+               "sceneHist.undoStack.length -= 4; st.scenePart = was; "
+               "dev.setScenePart(was, 'hut_2', [[3, 0, 2, 0]]); sceneView.partsChanged(); "
+               "return out; })()"),
+        "north_tower_with_the_big_bell_2,north_tower_with_the_big_bell_3,w_2,w_3|1,1,1,1");
+
+    // Hidden here, one that was deleted comes back hidden
+    prv_press(con, "scenePartDot:2");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[dev.sceneParts()[2].name, dev.sceneParts()[2].hidden].join()"),
+                      "hut_2,true");
+    prv_press(con, "scenePartDot:2");
+
+    // Deleted by the key, with its blocks, and back in its place by an undo
+    prv_ctrl(con, SDL_SCANCODE_UP);
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " SCENE_STANDS "].join()"),
+                      "Deleted hut,ground 0.0.0.0,hut_2 3.0.2.0,barn 1.1.1.0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.scenePart, scene.get(1.5, 0.5, 2.5), " SCENE_STANDS "].join()"),
+        "1,1,ground 0.0.0.0,hut 1.0.2.0,hut_2 3.0.2.0,barn 1.1.1.0");
+    prv_press(con, "scenePartDelete");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STANDS), "ground 0.0.0.0,hut_2 3.0.2.0,barn 1.1.1.0");
+    // All of them can go, and then there is one to make
+    for (int idx = 0; idx < 3; ++idx) {
+        prv_tap(con, SDL_SCANCODE_DELETE);
+        prv_frames(con, 1);
+    }
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts().length"), "0");
+    for (int idx = 0; idx < 4; ++idx) {
+        prv_ctrl(con, SDL_SCANCODE_Z);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STANDS),
+                      "ground 0.0.0.0,hut 1.0.2.0,hut_2 3.0.2.0,barn 1.1.1.0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/** Each object: its name, type and place */
+#define SCENE_OBJECTS                                                                              \
+    "scene.objects().map((o) => [o.name, o.type, o.x, o.y, o.z].join(':')).join(' ')"
+
+// Objects are placed, moved, changed and deleted
+static void test_scene_objects(void)
+{
+    static const double FIRST[3] = {2.5, 0.0, 2.5};
+    static const double THERE[3] = {4.5, 0.0, 3.5};
+    dtr_console_t      *con      = prv_open_scene();
+    int                 pixel[2];
+    int                 more[2];
+
+    DTR_ASSERT(dtr_console_resize(con, 960, 500));
+    prv_frames(con, 2);
+    prv_tap(con, SDL_SCANCODE_O);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneTool, sceneShell().blockPane.h > 200].join()"),
+                      "4,true");
+
+    // With Shift a new one is put there; what is chosen has its copy put there
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 0.0, 2.5);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneObject, " SCENE_OBJECTS "].join()"),
+                      "0,obj_1::2.5:0:2.5");
+    prv_frames(con, 1);
+
+    // Moved by a drag in halves of a cell, up with Alt: a step each
+    prv_scene_drag(con, FIRST, THERE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneHist.undoStack.length, " SCENE_OBJECTS "].join()"),
+                      "2,obj_1::4.5:0:3.5");
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_scene_drag(con, THERE, (const double[3]){4.5, 1.5, 3.5});
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_OBJECTS), "obj_1::4.5:1.5:3.5");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneObject, " SCENE_OBJECTS "].join()"),
+                      "0,obj_1::2.5:0:2.5");
+
+    // Its picture is pressed on the sheet, and a drag takes one of several tiles. A copy has it
+    prv_strip_cell(con, "sceneTiles", 1, &pixel[0], &pixel[1]);
+    prv_click(con, pixel[0], pixel[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "(({ tile, w, h }) => [tile, w, h].join())(scene.objects()[0])"),
+                      "2,1,1");
+    prv_strip_cell(con, "sceneTiles", 0, &pixel[0], &pixel[1]);
+    prv_strip_cell(con, "sceneTiles", 5, &more[0], &more[1]);
+    prv_drag(con, more[0], more[1], pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "(({ tile, w, h, lightY }) => [tile, w, h, lightY].join())(scene.objects()[0])"),
+        "1,2,2,1.5");
+    // None chosen, a press on the sheet says what is missing
+    (void)prv_js(con, "sceneObjects.chooseObject(-1); 0");
+    prv_click(con, pixel[0], pixel[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Choose an object first: the tile is its picture");
+    (void)prv_js(con, "sceneObjects.chooseObject(0); 0");
+    prv_frames(con, 1);
+
+    // With the sheet alone, a picture chosen there closes it
+    prv_tap(con, SDL_SCANCODE_TAB);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sheetStrip.sheetViewOpen()"), "true");
+    prv_strip_cell(con, "sceneTiles", 1, &pixel[0], &pixel[1]);
+    prv_click(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sheetStrip.sheetViewOpen(), scene.objects()[0].tile].join()"),
+                      "false,2");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_press(con, "sceneObjW:minus");
+    prv_press(con, "sceneObjH:minus");
+
+    // The fields, as on the Map tab. A number may have a part after the point
+    prv_click_button(con, "sceneObjName");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    prv_type(con, "oak");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_click_button(con, "sceneObjType");
+    prv_type(con, "tree");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_press(con, "sceneObjX:plus");
+    prv_click_button(con, "sceneObjZ:value");
+    prv_type(con, "2.8");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(({ name, type, x, z }) => [name, type, x, z.toFixed(3)].join())"
+                             "(scene.objects()[0])"),
+                      "oak,tree,3,2.800");
+    prv_press(con, "sceneObjZ:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "scene.objects()[0].z"), "3");
+    prv_press(con, "mapObjPropNew");
+    prv_type(con, "apples");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    prv_click_button(con, "mapObjProp:0:value");
+    prv_type(con, "7");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(scene.object('oak').props)"), "{\"apples\":7}");
+
+    // The copy has all of it but the name
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.0, 6.5);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.sceneObject, " SCENE_OBJECTS
+                             ", scene.object('oak_1').props.apples, "
+                             "scene.object('oak_1').tile].join()"),
+                      "1,oak:tree:3:0:3 oak_1:tree:6.5:0:6.5,7,1");
+
+    // Pressed in the scene or in the list it is chosen; next to them none is, nor after Esc
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.0, 0.5, 3.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneObject"), "0");
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneObject"), "1");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 0.5, 0.0, 7.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneObject"), "-1");
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneObject"), "-1");
+
+    // Gone by the button or the key, and back with all it had
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    prv_press(con, "sceneObjDelete");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneObject, " SCENE_OBJECTS "].join()"),
+                      "-1,oak_1:tree:6.5:0:6.5");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[st.sceneObject, scene.objects()[0].name, scene.objects()[0].props.apples]"
+               ".join()"),
+        "0,oak,7");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    prv_frames(con, 1);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+
+    // + NEW puts one in the middle of the view. Chosen in the list, one out of it is shown
+    prv_press(con, "sceneObjectAdd");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneObject, scene.objects()[2].name].join()"), "2,obj_1");
+    (void)prv_js(con, "Object.assign(sceneView.camera(), { x: 60, z: 60 }); 0");
+    prv_ctrl(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneObject, sceneView.camera().x].join()"), "1,6.5");
+
+    // The help says what the panes are with this tool, and with the Part tool
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_tour_walk(con), "SCENES,OBJECTS,TOOLS,THE SCENE,LEVEL,SHEET,OBJECT");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_M);
+    prv_tap(con, SDL_SCANCODE_F1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "tourShown().steps.map((one) => one.title).join()"),
+                      "SCENES,PARTS,TOOLS,THE SCENE,LEVEL,SHEET,PART");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+
+    prv_autosaved(con);
+    DTR_ASSERT(strstr(prv_json_file("scenes/yard.json"),
+                      "{\"name\":\"oak\",\"type\":\"tree\",\"x\":3,\"y\":0,\"z\":3,\"tile\":1,"
+                      "\"props\":{\"apples\":7}}") != NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
+// An object that gives light: its light is where it is, and there are only so many
+static void test_scene_lamps(void)
+{
+    static const double FROM[3] = {2.5, 1.0, 2.5};
+    static const double DEST[3] = {6.5, 1.0, 6.5};
+    dtr_console_t      *con     = prv_open_scene();
+    const char         *light = "(({ light, tint, reach, lightY }) => [light, tint, reach, lightY]"
+                                ".join())(scene.objects()[0])";
+    int                 low   = 0;
+
+    DTR_ASSERT(dtr_console_resize(con, 960, 500));
+    (void)prv_js(con, "sceneObjects.addObject([2.5, 1, 2.5], null); st.sceneTool = 4; 0");
+    prv_frames(con, 2);
+
+    // From none it goes to what can be seen, and then in tens
+    prv_press(con, "sceneObjLight:plus");
+    prv_press(con, "sceneObjLight:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, light), "210,0,6,0");
+    prv_press(con, "sceneObjTint:plus");
+    prv_press(con, "sceneObjReach:minus");
+    prv_press(con, "sceneObjLift:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, light), "210,5,5,0.5");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, light), "210,5,5,0");
+
+    // Moved, it is still one step
+    prv_scene_drag(con, FROM, DEST);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_OBJECTS ", sceneHist.undoStack.length].join()"),
+                      "obj_1::6.5:1:6.5,6");
+
+    // A press that shakes by two pixels only chooses; held in a drag, nothing is saved yet
+    {
+        int pixel[2];
+
+        prv_scene_pixel(con, 6.5, 1.0, 6.5, pixel);
+        prv_drag(con, pixel[0], pixel[1], pixel[0], pixel[1] + 2);
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_OBJECTS ", sceneHist.undoStack.length].join()"),
+                          "obj_1::6.5:1:6.5,6");
+        prv_autosaved(con);
+        prv_move(con, pixel[0], pixel[1]);
+        prv_button(con, SDL_BUTTON_LEFT, true);
+        prv_frames(con, 1);
+        prv_move(con, pixel[0] - 60, pixel[1]);
+        prv_frames(con, 90);
+        DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneDirty, scene.objects()[0].x < 6].join()"),
+                          "true,true");
+        DTR_ASSERT(strstr(prv_json_file("scenes/yard.json"), "\"x\":6.5,") != NULL);
+        prv_tap(con, SDL_SCANCODE_ESCAPE);
+        prv_button(con, SDL_BUTTON_LEFT, false);
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con, "scene.objects()[0].x"), "6.5");
+    }
+
+    // A low tab: what is left out is not drawn over DELETE, and the pane stays in the tab
+    low = 0;
+    for (int high = 260; high <= 420; high += 20) {
+        int gone[4];
+
+        DTR_ASSERT(dtr_console_resize(con, 960, high));
+        prv_frames(con, 2);
+        if (strcmp(prv_js(con, "sceneShell().blockPane.h > 0"), "true") != 0) {
+            continue;
+        }
+        // Only what the next frame draws has a place here
+        (void)prv_js(con, "for (const id of Object.keys(areas)) delete areas[id]; 0");
+        prv_frames(con, 1);
+        if (strcmp(prv_js(con, "!areas['sceneObjW:value']"), "true") == 0) {
+            low++;
+        }
+        prv_area(con, "sceneObjDelete", gone);
+        DTR_ASSERT_EQ_STR(
+            prv_js(con,
+                   "['sceneObjLight', 'sceneObjTint', 'sceneObjW', 'sceneObjX'].every((id) => "
+                   "{ const at = areas[`${id}:value`], foot = areas.sceneObjDelete; "
+                   "return !at || at.y + at.h <= foot.y; })"),
+            "true");
+    }
+    DTR_ASSERT(low > 0);
+    DTR_ASSERT(dtr_console_resize(con, 960, 500));
+    prv_frames(con, 2);
+
+    // No more than a scene has lamps: the copy is not made, and the light not given
+    (void)prv_js(con,
+                 "while (scene.objects().length < 128) { const id = dev.addSceneObject(); "
+                 "scene.setObject(id, { light: 1 }); } sceneObjects.chooseObject(0); "
+                 "sceneObjects.addObject([1, 1, 1], scene.objects()[0]); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, scene.objects().length].join()"),
+                      "At most 128 objects can give light,128");
+    (void)prv_js(con,
+                 "sceneObjects.addObject([1, 1, 1], null); "
+                 "sceneObjects.changeObject({ light: 9 }); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, scene.objects()[128].light].join()"),
+                      "At most 128 objects can give light,0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/** The light of the sky and the sun, and how many steps back there are */
+#define SCENE_SKY                                                                                  \
+    "(() => { const now = dev.sceneSky(); return [now.sky, now.skyTint, now.sun, now.sunTint, "    \
+    "Math.round(now.sunYaw * 1000), Math.round(now.sunPitch * 1000), "                             \
+    "sceneHist.undoStack.length].join(); })()"
+
+// The sky and the sun: first in the list of objects, and in the pane while none is chosen
+static void test_scene_sky(void)
+{
+    dtr_console_t *con = prv_open_scene();
+    int            slide[4];
+    int            view[4];
+
+    DTR_ASSERT(dtr_console_resize(con, 960, 500));
+    (void)prv_js(con, "sceneObjects.addObject([2.5, 1, 2.5], null); st.sceneTool = 4; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "120,0,120,0,2500,900,1");
+
+    // Chosen in the list, before the objects, and by the keys
+    prv_ctrl(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneObject"), "-1");
+    prv_ctrl(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneObject"), "-1");
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneObject"), "0");
+    prv_area(con, "sceneObjectList", view);
+    prv_click(con, view[0] + 40, view[1] + 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneObject"), "-1");
+
+    // Each is a step, and with the light put out it comes on, to be seen
+    (void)prv_js(con, "st.sceneLight = false; 0");
+    prv_press(con, "sceneSky:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneLight, st.sceneDirty, " SCENE_SKY "].join()"),
+                      "true,true,115,0,120,0,2500,900,2");
+    prv_press(con, "sceneSunTint:plus");
+    // (two typed one after the other are a step together)
+    prv_set_stepper(con, "sceneSkyTint:value", "40");
+    prv_set_stepper(con, "sceneSunPitch:value", "30");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "115,40,120,5,2500,524,4");
+
+    // Past the last degree it goes on from the first
+    prv_set_stepper(con, "sceneSunYaw:value", "355");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    prv_press(con, "sceneSunYaw:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "115,40,120,5,0,524,6");
+    prv_press(con, "sceneSunYaw:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "115,40,120,5,6196,524,7");
+
+    // A drag over the slider is one step, and Esc takes what was typed back
+    prv_area(con, "sceneSunPitchSlide", slide);
+    prv_drag(con,
+             slide[0] + slide[2] / 3,
+             slide[1] + slide[3] / 2,
+             slide[0] + slide[2] - 1,
+             slide[1] + slide[3] / 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "115,40,120,5,6196,1571,8");
+    prv_set_stepper(con, "sceneSky:value", "7");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneSky().sky"), "7");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "115,40,120,5,6196,1571,8");
+
+    // A time of the day leaves the tints and the side. Undone and made again it is in the file
+    prv_click_button(con, "sceneSky:NIGHT");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "30,40,35,5,6196,900,9");
+    (void)prv_js(con, "sceneObjects.chooseObject(0); 0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneObject, " SCENE_SKY "].join()"),
+                      "-1,115,40,120,5,6196,1571,8");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneDirty"), "false");
+    DTR_ASSERT(strstr(prv_json_file("scenes/yard.json"),
+                      "\"light\":{\"sky\":30,\"skyTint\":40,\"sun\":35,\"sunTint\":5,"
+                      "\"sunYaw\":6.1959") != NULL);
+
+    // A name half typed for an object, and then the sky: each its own step
+    (void)prv_js(con,
+                 "sceneObjects.chooseObject(0); sceneObjects.changeObject({ name: 'sign' }); "
+                 "st.sceneObject = -1; 0");
+    prv_press(con, "sceneSun:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[scene.objects()[0].name, " SCENE_SKY "].join()"),
+                      "sign,30,40,40,5,6196,900,11");
+
+    // With no sun there is nothing to turn
+    (void)prv_js(con, "dev.setSceneSky({ sun: 0 }); 0");
+    prv_frames(con, 1);
+    prv_press(con, "sceneSunYaw:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "Math.round(dev.sceneSky().sunYaw * 1000)"), "6196");
+
+    // In a low tab too, all of it is in the pane
+    for (int high = 260; high <= 420; high += 20) {
+        DTR_ASSERT(dtr_console_resize(con, 960, high));
+        prv_frames(con, 2);
+        if (strcmp(prv_js(con, "sceneShell().blockPane.h > 0"), "true") == 0) {
+            DTR_ASSERT_EQ_STR(prv_js(con,
+                                     "(() => { const pane = sceneShell().blockPane, at = "
+                                     "areas['sceneSky:NIGHT']; return at.y >= pane.y && "
+                                     "at.y + at.h <= pane.y + pane.h; })()"),
+                              "true");
+        }
+    }
+    prv_close(con);
+    DTR_PASS();
+}
+
+/** A scene with one part, and a block at its near left corner */
+#define SMALL_SCENE(name)                                                                          \
+    "{\"name\":\"" name "\",\"blocks\":[[0,1,1,1,1,1,1]],"                                         \
+    "\"parts\":[{\"name\":\"ground\",\"size\":[2,1,1],\"cells\":[1,0]}]}"
+
+// Each scene is a file: shown by the list and GO TO, read again, and as cart.json says
+static void test_scene_files(void)
+{
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    const char    *names = "sceneFiles.sceneNames().join() + '|' + sceneFiles.sceneName()";
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"scenes\": [\"yard.json\", \"hall.json\"]}");
+    prv_save("yard.json", SMALL_SCENE("yard"));
+    prv_save("hall.json", SMALL_SCENE("hall"));
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    prv_host_ctrl(host, SDL_SCANCODE_5, false);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, names), "yard,hall|yard");
+
+    // Edits are saved before another is shown, and GO TO finds both
+    (void)prv_js(editor, "dev.setSceneCell(0, 1, 0, 0, [1]); st.sceneDirty = true; 0");
+    prv_host_ctrl(host, SDL_SCANCODE_1, false);
+    (void)prv_js(editor, "gotoPop.openGoto(); 0");
+    prv_host_frames(host, 2);
+    prv_type(editor, "ya");
+    DTR_ASSERT(strstr(prv_js(editor, "gotoPop.shownGoto().rows.join('|')"), "3D yard") != NULL);
+    prv_host_tap(host, SDL_SCANCODE_ESCAPE);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sceneFiles.showScene(1), st.sceneDirty].join()"),
+                      "true,false");
+    DTR_ASSERT_EQ_STR(prv_js(editor, names), "yard,hall|hall");
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"cells\":[1,1]") != NULL);
+
+    // Another program writes it: it is read again. An edit here too, and it asks which to keep
+    prv_save("hall.json", SMALL_SCENE("cellar"));
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, names), "yard,cellar|cellar");
+    (void)prv_js(editor, "dev.setSceneCell(0, 1, 0, 0, [1]); st.sceneDirty = true; 0");
+    prv_save("hall.json", SMALL_SCENE("attic"));
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "conflictOpen()"), "true");
+    DTR_ASSERT_EQ_STR(prv_js(editor, names), "yard,cellar|cellar");
+    DTR_ASSERT(strstr(prv_json_file("hall.json"), "\"attic\"") != NULL);
+    dtr_host_destroy(host);
+
+    // cart.json lists them in another order, and one that is broken
+    prv_save("broken.json", "{\"parts\": 7}");
+    prv_save("cart.json",
+             "{\"code\": \"dist/main.js\", \"scenes\": [\"broken.json\", \"yard.json\"]}");
+    editor = prv_open_written();
+    prv_ctrl(editor, SDL_SCANCODE_5);
+    prv_frames(editor, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, names), ",yard|yard");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[sceneFiles.showScene(0), dev.sceneSlot()].join()"),
+                      "false,1");
+    (void)prv_js(editor, "dev.setSceneCell(0, 0, 0, 0, [0]); st.sceneDirty = true; 0");
+    (void)prv_js(editor,
+                 "openFile('cart.json'); st.buf = ['{\"code\": \"dist/main.js\", "
+                 "\"scenes\": [\"yard.json\", \"hall.json\"]}']; st.dirty = true; 0");
+    prv_ctrl(editor, SDL_SCANCODE_1);
+    prv_ctrl(editor, SDL_SCANCODE_S);
+    prv_frames(editor, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, names), "yard,attic|yard");
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"cells\":[0,1]") != NULL);
+    DTR_ASSERT_EQ_STR(prv_file("broken.json"), "{\"parts\": 7}");
+    prv_close(editor);
+
+    // All of them broken: the tab names the file, and offers another
+    prv_save("cart.json", "{\"code\": \"dist/main.js\", \"scenes\": [\"broken.json\"]}");
+    editor = prv_open_written();
+    prv_ctrl(editor, SDL_SCANCODE_5);
+    prv_frames(editor, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "uikit.emptyShown().join()"),
+                      "broken.json could not be loaded");
+    prv_press(editor, "sceneNone");
+    prv_tap(editor, SDL_SCANCODE_RETURN);
+    prv_frames(editor, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, names), ",scene_1|scene_1");
+    DTR_ASSERT_EQ_STR(prv_file("broken.json"), "{\"parts\": 7}");
+    prv_close(editor);
+    DTR_PASS();
+}
+
+// What a list in cart.json has that is no file, or has twice, does not mix up whose file is whose
+static void test_scene_odd_lists(void)
+{
+    const char    *rows = "sceneFiles.sceneNames().join() + '|' + files.scenes.join()";
+    dtr_console_t *con;
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"scenes\": "
+                      "[\"yard.json\", \"\", \"hall.json\", 7, \"./yard.json\", \"attic.json\"]}");
+    prv_save("yard.json", SMALL_SCENE("yard"));
+    prv_save("hall.json", SMALL_SCENE("hall"));
+    prv_save("attic.json", SMALL_SCENE("attic"));
+    con = prv_open_written();
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, rows), "yard,hall,attic|yard.json,hall.json,attic.json");
+    (void)prv_js(con,
+                 "sceneFiles.showScene(2); dev.setSceneCell(0, 1, 0, 0, [1]); "
+                 "st.sceneDirty = true; 0");
+    prv_autosaved(con);
+    DTR_ASSERT(strstr(prv_json_file("attic.json"), "\"name\":\"attic\"") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("attic.json"), "\"cells\":[1,1]") != NULL);
+    DTR_ASSERT_EQ_STR(prv_file("hall.json"), SMALL_SCENE("hall"));
+    prv_close(con);
+    DTR_PASS();
+}
+
+/** Edit the scene shown, as a click does, without its file being saved */
+#define EDIT_SCENE "dev.setSceneCell(0, 1, 0, 0, [1]); st.sceneDirty = true; 0"
+
+// Another list of scenes in cart.json neither writes over a file nor loses what was done
+static void test_scene_list_keeps_edits(void)
+{
+    static const char           BROKEN[]  = "{\"name\": \"yard\", <<<<<<< mine";
+    static const char           CART[]    = "{\"code\": \"dist/main.js\", \"scenes\": "
+                                            "[\"yard.json\", \"hall.json\"]}";
+    static const char           SWAPPED[] = "{\"code\": \"dist/main.js\", \"scenes\": "
+                                            "[\"hall.json\", \"yard.json\"]}";
+    static const char           CAVE[]    = "{\"code\": \"dist/main.js\", \"scenes\": "
+                                            "[\"yard.json\", \"cave.json\"]}";
+    static const char           KEPT[]    = ".dithr/asset-unsaved-yard.json";
+    const dtr_console_options_t options   = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    const char    *names = "sceneFiles.sceneNames().join() + '|' + sceneFiles.sceneName()";
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project(CART);
+    prv_save("yard.json", SMALL_SCENE("yard"));
+    prv_save("hall.json", SMALL_SCENE("hall"));
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_ctrl(host, SDL_SCANCODE_5, false);
+    prv_host_frames(host, 2);
+
+    // The file of the one shown is broken by hand: the edits go beside it
+    prv_save("yard.json", BROKEN);
+    prv_host_watch(host);
+    (void)prv_js(editor, EDIT_SCENE);
+    prv_save("cart.json", SWAPPED);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_file("yard.json"), BROKEN);
+    DTR_ASSERT(strstr(prv_json_file(KEPT), "\"cells\":[1,1]") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(editor, names), "hall,|hall");
+    DTR_ASSERT(strstr(prv_js(editor, "st.msg"), "Your edits to yard.json are in .dithr/") != NULL);
+
+    // It changes on disk together with the list, with edits to it here
+    prv_save("yard.json", SMALL_SCENE("yard"));
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "sceneFiles.showScene(1) + ',' + st.sceneDirty"),
+                      "true,false");
+    prv_remove_project_dir(KEPT);
+    (void)prv_js(editor, EDIT_SCENE);
+    prv_save("yard.json", SMALL_SCENE("garden"));
+    prv_save("cart.json", CART);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_file("yard.json"), SMALL_SCENE("garden"));
+    DTR_ASSERT(strstr(prv_json_file(KEPT), "\"cells\":[1,1]") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(editor, names), "garden,hall|garden");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "[conflictOpen(), st.sceneDirty].join()"), "false,false");
+
+    // A file that is not there yet does not show the scene that had its place
+    prv_save("cart.json", CAVE);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, names), "garden,|garden");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "sceneFiles.showScene(1)"), "false");
+    prv_save("cave.json", SMALL_SCENE("cave"));
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, names), "garden,cave|garden");
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
+// A stroke ends where it should: at the view's edge, and with the scene it is in
+static void test_scene_strokes(void)
+{
+    static const double ROW_FROM[3] = {1.5, 0.0, 2.5};
+    static const double ROW_TO[3]   = {3.5, 0.0, 2.5};
+    dtr_console_t      *con         = prv_open_scene();
+    const char         *steps = "[sceneHist.undoStack.length, sceneHist.redoStack.length].join()";
+    int                 pixel[2];
+    int                 sheet[4];
+
+    // Esc in a stroke leaves what was undone before it to be made again
+    prv_scene_drag(con, ROW_FROM, ROW_TO);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_scene_pixel(con, 6.5, 0.0, 6.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_BLOCKS ", st.sceneDirty].join()"), "6 0 6:1,true");
+    // Half a stroke is not saved
+    SDL_Delay(600);
+    prv_frames(con, 2);
+    DTR_ASSERT(strstr(prv_file("scenes/yard.json"), "\"blocks\"") == NULL ||
+               strstr(prv_json_file("scenes/yard.json"), "\"cells\":[0,1,1,1") == NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneDirty"), "true");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, steps), "0,1");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "1 0 2:1,2 0 2:1,3 0 2:1");
+
+    // The left button does nothing while the right one is down, which is then a click still
+    prv_scene_pixel(con, 3.5, 1.0, 2.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, true);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_RIGHT, false);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[" SCENE_BLOCKS ", "
+                             "sceneHist.undoStack.length].join()"),
+                      "1 0 2:1,2 0 2:1,2");
+
+    // Over the sheet a drag paints no side that lies under it
+    (void)prv_js(con,
+                 "for (let x = 0; x < 8; x++) dev.setSceneCell(0, x, 0, 7, [1]); "
+                 "Object.assign(sceneView.camera(), { x: 3, y: 0.5, z: 8, yaw: 0, pitch: 0, "
+                 "dist: 3 }); st.sceneTool = 1; st.sceneTile = 2; globalThis.was = "
+                 "scene.project; 0");
+    prv_frames(con, 2);
+    prv_area(con, "sceneTiles", sheet);
+    prv_scene_pixel(con, 3.5, 0.5, 8.0, pixel);
+    prv_drag(con, pixel[0], pixel[1], sheet[0] + 60, pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "(() => { const v = sceneShell().view, out = []; for (let x = 0; x < 8; x++) { "
+               "const at = dev.sceneBlockAt(dev.sceneCell(x + 0.5, 0.5, 7.5).blocks[0]); "
+               "const shown = scene.project(x, 0.5, 8).x < v.x + v.w; "
+               "if ((at.tiles[4] === 2) && !shown) out.push(x); } return out.join(); })()"),
+        "");
+
+    // Loaded again under a stroke, the scene does not get the rest of it
+    (void)prv_js(con, "sceneView.resetCamera(); st.sceneTool = 0; 0");
+    prv_frames(con, 2);
+    prv_scene_pixel(con, 1.5, 0.0, 5.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    (void)prv_js(con, "sceneFiles.reloadScene(sceneFiles.sceneFile()); 0");
+    prv_scene_pixel(con, 5.5, 0.0, 5.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneEditor.sceneDrawing(), sceneHist.pending.length].join()"),
+                      "false,0");
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The tools work on half-size cubes, and on a part that is turned where it stands
+static void test_scene_halves_and_turns(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+        "{\"name\":\"ground\",\"size\":[3,1,3],\"cells\":[0,0,0,0,0,0,0,0,0],"
+        "\"halves\":[[1,0,1,1,1,1,1,0,0,0,0]]},"
+        "{\"name\":\"door\",\"size\":[1,1,3],\"at\":[[4,0,0,1]],\"cells\":[1,0,0]}]}";
+    dtr_console_t *con;
+    int            pixel[2];
+    int            at_x;
+
+    con = prv_open_yard(YARD);
+
+    // One of the four low half-size cubes is taken away, and a side of another is painted
+    prv_scene_click(con, SDL_BUTTON_RIGHT, 1.25, 0.5, 1.75);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(1.25, 0.25, 1.75).blocks.join('')"), "11010000");
+    (void)prv_js(con, "st.sceneTool = 1; st.sceneTile = 2; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 1.75, 0.25, 2.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(1.25, 0.25, 1.75).blocks.join('')"), "11020000");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneBlockAt(2).tiles.join('')"), "111121");
+
+    // On a turned part the side that is pressed is the one painted, whichever it is in the part
+    at_x = SDL_atoi(prv_js(con,
+                           "[4, 5, 6].find((x) => dev.sceneCell(x + 0.5, 0.5, 0.5, 1)"
+                           ".blocks[0] === 1)"));
+    DTR_ASSERT(at_x >= 4);
+    prv_scene_pixel(con, at_x + 0.5, 0.5, 1.0, pixel);
+    prv_click(con, pixel[0], pixel[1]);
+    prv_scene_pixel(con, at_x + 0.5, 0.5, 1.0, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "(() => { const hit = scene.pick(mouse.x(), mouse.y()); "
+               "const cell = dev.sceneCell(hit.cx, hit.cy, hit.cz, 1); "
+               "return [hit.part, hit.side === scene.FRONT, hit.tile, "
+               "dev.sceneBlockAt(cell.blocks[0], cell.turn).tiles.join('')].join(); })()"),
+        "door,true,2,111121");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The small cube: eight of them fill a cell, and each goes where it is pressed
+static void test_scene_small_cubes(void)
+{
+    static const char   YARD[]  = "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+                                  "{\"name\":\"ground\",\"size\":[8,2,8]},"
+                                  "{\"name\":\"wing\",\"size\":[2,1,4],\"at\":[[8,0,0,1]]}]}";
+    static const double FROM[3] = {3.25, 0.0, 2.25};
+    static const double DEST[3] = {4.75, 0.0, 2.25};
+    const char         *cell    = "dev.sceneCell(2.5, 0.5, 2.5, 0).blocks.join('')";
+    dtr_console_t      *con     = prv_open_yard(YARD);
+    int                 pixel[2];
+
+    prv_click_button(con, "sceneShape:3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneShape, st.sceneHalf].join()"), "0,true");
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "A cube is the same from every side");
+
+    // On the grid, on top of it, and beside it in the same cell
+    prv_scene_pixel(con, 2.25, 0.0, 2.25, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "(({ low, size }) => [...low, size].join())(sceneEditor.pointedAt().spot)"),
+        "2,0,2,0.5");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.25, 0.0, 2.25);
+    DTR_ASSERT_EQ_STR(prv_js(con, cell), "10000000");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.25, 0.5, 2.25);
+    DTR_ASSERT_EQ_STR(prv_js(con, cell), "10001000");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.25, 0.25, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, cell), "10101000");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, cell), "10001000");
+
+    // A drag is a row of them, and one step
+    prv_scene_drag(con, FROM, DEST);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[3, 4].map((x) => dev.sceneCell(x + 0.5, 0.5, 2.5, 0).blocks.join('')).join()"),
+        "11000000,11000000");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneHist.undoStack.length"), "3");
+
+    // A whole block does not go where there is a small one, nor a small one in a whole
+    prv_click_button(con, "sceneShape:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneHalf"), "false");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.75, 0.0, 2.75);
+    DTR_ASSERT_EQ_STR(prv_js(con, cell), "10001000");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.0, 6.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(6.5, 0.5, 6.5, 0).blocks.join()"), "1");
+
+    // Alt picks up what is there as large as it is: on the whole one a small one stands on a side
+    prv_scene_pixel(con, 2.25, 1.0, 2.25, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_click(con, pixel[0], pixel[1]);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneHalf"), "true");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.75, 0.75, 7.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(6.5, 0.5, 7.5, 0).blocks.join('')"), "00000100");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.25, 1.0, 6.25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(6.5, 1.5, 6.5, 0).blocks.join('')"), "10000000");
+
+    // A whole block does not go over the small ones of another part, whichever is first
+    (void)prv_js(
+        con,
+        "dev.addScenePart(JSON.stringify({ name: 'over', size: [1, 1, 1], "
+        "at: [[0, 0, 7]], halves: [[0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]] })); "
+        "sceneView.partsChanged(); sceneParts.choosePart(0); sceneBlocks.chooseKind(0); 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 0.75, 0.0, 7.75);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(0.75, 0.25, 7.75, 0).blocks.join()"), "0");
+    (void)prv_js(con, "sceneBlocks.chooseKind(3); 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 0.75, 0.0, 7.75);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(0.75, 0.25, 7.75, 0).blocks.join('')"),
+                      "00010000");
+
+    // In a part that is turned it is where it was pressed too
+    (void)prv_js(con, "sceneParts.choosePart(1); 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 9.75, 0.0, 1.25);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const at = dev.sceneCell(9.75, 0.25, 1.25, 1); "
+                             "return [at.turn, at.blocks[at.corner], "
+                             "at.blocks.filter(Boolean).length].join(); })()"),
+                      "1,1,1");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/** The blocks selected: the lowest cell, and how many it has each way; then the steps back */
+#define SCENE_SELECTED                                                                             \
+    "(() => { const at = sceneSelect.selectedBox(); return [at ? `${at.box.low.join(' ')}+"        \
+    "${at.box.size.join(' ')}` : 'none', sceneHist.undoStack.length].join(); })()"
+
+// Press a key while the pointer is over a point of the scene
+static void prv_scene_point(dtr_console_t *con, double pos_x, double pos_y, double pos_z)
+{
+    int pixel[2];
+
+    prv_scene_pixel(con, pos_x, pos_y, pos_z, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+}
+
+// Blocks are selected by a drag, and moved, turned and taken away in one go
+static void test_scene_select(void)
+{
+    static const double ROW_FROM[3]  = {1.5, 0.5, 3.0};
+    static const double ROW_TO[3]    = {3.5, 0.5, 3.0};
+    static const double TOP_FROM[3]  = {2.5, 1.0, 2.5};
+    static const double TOP_TO[3]    = {2.5, 1.0, 5.5};
+    static const double TOP_ON[3]    = {2.5, 1.0, 6.5};
+    static const double GRID_FROM[3] = {5.5, 0.0, 0.5};
+    static const double GRID_TO[3]   = {6.5, 0.0, 2.5};
+    static const double UP_FROM[3]   = {1.5, 1.0, 2.5};
+    static const double UP_TO[3]     = {1.5, 3.0, 2.5};
+    dtr_console_t      *con          = prv_open_scene();
+    int                 pixel[2];
+
+    (void)prv_js(con,
+                 "const a = dev.sceneBlock(0, [1, 1, 1, 1, 1, 1]), b = dev.sceneBlock(0, [2, 2, 2, "
+                 "2, 2, 2]); for (const x of [1, 2, 3]) dev.setSceneCell(0, x, 0, 2, [a]); "
+                 "dev.setSceneCell(0, 2, 0, 5, [b]); 0");
+    prv_tap(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneTool"), "5");
+    prv_scene_point(con, 1.5, 0.5, 3.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneEditor.pointedAt().spot.low.join()"), "1,0,2");
+    prv_scene_drag(con, ROW_FROM, ROW_TO);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "1 0 2+3 1 1,0");
+
+    // Moved over another block, and on: that is there again
+    prv_scene_drag(con, TOP_FROM, TOP_TO);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "1 0 5:1,2 0 5:1,3 0 5:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "1 0 5+3 1 1,1");
+    prv_scene_drag(con, TOP_TO, TOP_ON);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "2 0 5:2,1 0 6:1,2 0 6:1,3 0 6:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "1 0 6+3 1 1,2");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "1 0 5:1,2 0 5:1,3 0 5:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "1 0 5+3 1 1,1");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "1 0 2:1,2 0 2:1,3 0 2:1,2 0 5:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "1 0 2+3 1 1,0");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "2 0 5:2,1 0 6:1,2 0 6:1,3 0 6:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "1 0 6+3 1 1,2");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+
+    // Esc gives a drag up, and with none going on the selection
+    prv_scene_pixel(con, 2.5, 1.0, 2.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_scene_point(con, 2.5, 1.0, 4.5);
+    prv_scene_point(con, 2.5, 1.0, 5.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_BLOCKS ", sceneEditor.sceneDrawing()].join()"),
+                      "1 0 5:1,2 0 5:1,3 0 5:1,true");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "1 0 2:1,2 0 2:1,3 0 2:1,2 0 5:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "1 0 2+3 1 1,0");
+
+    // With Alt up, and R turns them about their middle; four turns are none
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_scene_drag(con, UP_FROM, UP_TO);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "2 0 5:2,1 2 2:1,2 2 2:1,3 2 2:1");
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "2 0 5:2,2 2 1:1,2 2 2:1,2 2 3:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "2 2 1+1 1 3,2");
+    for (int turn = 0; turn < 3; ++turn) {
+        prv_click_button(con, "sceneSelect:turn");
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "2 0 5:2,1 2 2:1,2 2 2:1,3 2 2:1");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "2 0 5:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "1 2 2+3 1 1,6");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, sceneHist.undoStack.length].join()"),
+                      "There are no blocks in it,6");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "none,6");
+
+    // On the grid, made higher in numbers, and filled. Shift goes as far as the block pressed
+    prv_scene_drag(con, GRID_FROM, GRID_TO);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "5 0 0+2 1 3,6");
+    prv_set_stepper(con, "sceneSelectH:value", "2");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "5 0 0+2 2 3,6");
+    prv_tap(con, SDL_SCANCODE_F);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS),
+                      "5 0 0:1,6 0 0:1,5 0 1:1,6 0 1:1,5 0 2:1,6 0 2:1,2 0 5:2,"
+                      "5 1 0:1,6 1 0:1,5 1 1:1,6 1 1:1,5 1 2:1,6 1 2:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, sceneHist.undoStack.length].join()"), "Filled it,7");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 0.5, 6.0);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "2 0 0+5 2 6,7");
+    // In the numbers, one step back whatever was typed
+    prv_set_stepper(con, "sceneSelectX:value", "0");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "0 0 0+5 2 6,8");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(0.5, 0.5, 5.5, 0).blocks.join()"), "2");
+
+    // A press past everything selects nothing, and all of the part is one key
+    (void)prv_js(con, "st.sceneGrid = false; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 7.5, 0.0, 7.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "none,8");
+    prv_ctrl(con, SDL_SCANCODE_A);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "0 0 0+8 4 8,8");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneEditor.sceneDrawing()"), "false");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Copies, the tiles of many blocks, parts that are turned, and small cubes
+static void test_scene_select_copies(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1],[1,1,1,2,1,1,1]],\"parts\":["
+        "{\"name\":\"ground\",\"size\":[8,3,8]},"
+        "{\"name\":\"wing\",\"size\":[2,2,4],\"at\":[[8,0,0,1],[8,0,5,0]]}]}";
+    const char *look =
+        "((x, y, z, part) => { const at = dev.sceneCell(x + 0.5, y + 0.5, z + 0.5, part); "
+        "const to = dev.sceneBlockAt(at.blocks[0], at.turn); "
+        "return to ? `${to.shape} ${to.tiles.join('')}` : 'none'; })";
+    dtr_console_t *con = prv_open_yard(YARD);
+    char           code[768];
+    int            pixel[2];
+
+    (void)prv_js(con,
+                 "globalThis.boxAt = (low, size, part = 0, place = 0) => { "
+                 "st.scenePart = part; st.scenePlace = place; sceneSelect.selectAll(); "
+                 "sceneSelect.selectBox({ low, size }); }; "
+                 "dev.setSceneCell(0, 0, 0, 0, [1]); dev.setSceneCell(0, 1, 0, 0, [2]); 0");
+    // Nothing to copy yet, and nothing to put
+    prv_tap(con, SDL_SCANCODE_S);
+    prv_ctrl(con, SDL_SCANCODE_C);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, sceneSelect.hasCopied()].join()"),
+                      "Nothing is selected,false");
+    (void)prv_js(con, "boxAt([0, 0, 0], [2, 1, 1]); 0");
+    prv_ctrl(con, SDL_SCANCODE_C);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Copied 2 x 1 x 1");
+
+    // Put on a block, where the pointer is, from any tool
+    prv_tap(con, SDL_SCANCODE_B);
+    prv_scene_point(con, 4.5, 0.0, 4.5);
+    prv_ctrl(con, SDL_SCANCODE_V);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneTool, st.msg].join()"), "5,Pasted 2 x 1 x 1");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "0 0 0:1,1 0 0:2,3 0 4:1,4 0 4:2");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "3 0 4+2 1 1,1");
+    prv_scene_point(con, 3.5, 1.0, 4.5);
+    prv_ctrl(con, SDL_SCANCODE_V);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "2 1 4+2 1 1,2");
+
+    // In the part that is turned it looks the same, and a slope turns with R
+    (void)prv_js(con, "st.scenePart = 1; st.scenePlace = 0; 0");
+    prv_scene_point(con, 10.5, 0.0, 0.5);
+    prv_ctrl(con, SDL_SCANCODE_V);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "9 0 0+2 1 1,3");
+    SDL_snprintf(code, sizeof(code), "[%s(9, 0, 0, 1), %s(10, 0, 0, 1)].join()", look, look);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "0 111111,1 112111");
+    // ...and so it does in the other place where that part stands
+    SDL_snprintf(code, sizeof(code), "[%s(9, 0, 6, 1), %s(9, 0, 7, 1)].join()", look, look);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "0 111111,3 112111");
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "9 0 0+1 1 2,4");
+    SDL_snprintf(code, sizeof(code), "[%s(9, 0, 0, 1), %s(9, 0, 1, 1)].join()", look, look);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "4 112111,0 111111");
+    (void)prv_js(con, "sceneSelect.moveSelected([11, 1, 0]); sceneHist.pending.length; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "11 1 0+1 1 2,5");
+    SDL_snprintf(code, sizeof(code), "[%s(9, 0, 0, 1), %s(11, 1, 0, 1)].join()", look, look);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "none,4 112111");
+
+    // Too large for the part, or for it turned
+    (void)prv_js(con, "boxAt([0, 0, 0], [8, 1, 8]); 0");
+    prv_ctrl(con, SDL_SCANCODE_C);
+    prv_scene_point(con, 10.5, 0.0, 0.5);
+    (void)prv_js(con, "st.scenePart = 1; 0");
+    prv_ctrl(con, SDL_SCANCODE_V);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"),
+                      "It is 8 x 1 x 8, too large for wing: SIZE makes that larger");
+    (void)prv_js(con, "boxAt([8, 0, 5], [2, 1, 4], 1, 1); 0");
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, sceneHist.undoStack.length].join()"),
+                      "wing has no room for it turned: SIZE makes the part larger,5");
+
+    // Tiles for many: of the sides chosen, and a tile of the sheet leaves the tool as it is
+    (void)prv_js(con, "boxAt([0, 0, 0], [2, 1, 1]); st.sceneSides = 1; 0");
+    prv_frames(con, 1);
+    prv_strip_cell(con, "sceneTiles", 1, &pixel[0], &pixel[1]);
+    prv_click(con, pixel[0], pixel[1]);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneTool, st.sceneTiles.join('')].join()"), "5,112111");
+    (void)prv_js(con, "st.sceneSides = 2; st.sceneTiles = [2, 2, 1, 1, 2, 2]; 0");
+    prv_click_button(con, "sceneSelect:paint");
+    SDL_snprintf(code, sizeof(code), "[%s(0, 0, 0, 0), %s(1, 0, 0, 0)].join()", look, look);
+    DTR_ASSERT_EQ_STR(prv_js(con, code), "0 221122,1 222122");
+
+    // Small cubes: to fill with, to move, and to turn in their cells
+    (void)prv_js(con, "boxAt([6, 0, 6], [1, 1, 1]); st.sceneTiles = [1, 1, 1, 1, 1, 1]; 0");
+    prv_click_button(con, "sceneShape:3");
+    prv_click_button(con, "sceneSelect:fill");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(6.5, 0.5, 6.5, 0).blocks.join('')"), "11111111");
+    (void)prv_js(con,
+                 "dev.setSceneCell(0, 6, 0, 6, [1, 1, 0, 0, 1, 0, 0, 0]); "
+                 "boxAt([6, 0, 6], [1, 1, 1]); 0");
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(6.5, 0.5, 6.5, 0).blocks.join('')"), "10100010");
+    (void)prv_js(con, "sceneSelect.moveSelected([7, 2, 7]); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[dev.sceneCell(7.5, 2.5, 7.5, 0).blocks.join(''), "
+                             "dev.sceneCell(6.5, 0.5, 6.5, 0).blocks.join('')].join()"),
+                      "10100010,0");
+
+    // Cut, and put in the middle of the view by the button
+    prv_ctrl(con, SDL_SCANCODE_X);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(7.5, 2.5, 7.5, 0).blocks.join('')"), "0");
+    prv_click_button(con, "sceneSelect:paste");
+    DTR_ASSERT_EQ_STR(
+        prv_js(
+            con,
+            "(() => { const [x, y, z] = sceneSelect.selectedBox().box.low; "
+            "return dev.sceneCell(x + 0.5, y + 0.5, z + 0.5, st.scenePart).blocks.join(''); })()"),
+        "10100010");
+
+    // With the part gone, hidden or of another size nothing of it is selected
+    (void)prv_js(con, "boxAt([8, 1, 5], [2, 1, 4], 1, 1); 0");
+    prv_js(con, "scene.show('wing', false); sceneView.partsChanged(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(sceneSelect.selection())"), "null");
+    (void)prv_js(con,
+                 "scene.show('wing', true); sceneView.partsChanged(); "
+                 "boxAt([8, 1, 5], [2, 1, 4], 1, 1); dev.resizeScenePart(1, 2, 1, 4, true); "
+                 "sceneView.partsChanged(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(sceneSelect.selection())"), "null");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Filling leaves what another part has, and blocks with nothing to see are not put there
+static void test_scene_select_fill(void)
+{
+    static const char YARD[] = "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+                               "{\"name\":\"ground\",\"size\":[4,1,4]},"
+                               "{\"name\":\"house\",\"size\":[4,3,4]}]}";
+    dtr_console_t    *con    = prv_open_yard(YARD);
+
+    (void)prv_js(con,
+                 "dev.setSceneBox(0, 0, 0, 0, 4, 1, 4, Uint16Array.of(1, 1, 1, 1, 1, 1, 0, 0, 0, "
+                 "0, 0, 0, 0, 0, 0, 0), new Uint16Array(0)); "
+                 "st.scenePart = 1; st.sceneLevel = 1; st.sceneTool = 5; 0");
+    prv_frames(con, 1);
+    // Over another part's blocks the grid of the part chosen is meant, and not those
+    prv_scene_click(con, SDL_BUTTON_LEFT, 0.5, 1.0, 0.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.scenePart, " SCENE_SELECTED "].join()"), "1,0 1 0+1 1 1,0");
+    (void)prv_js(con, "sceneSelect.selectBox({ low: [0, 0, 0], size: [4, 2, 2] }); 0");
+    prv_tap(con, SDL_SCANCODE_F);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.msg, dev.sceneBox(1, 0, 0, 0, 4, 2, 2).cells.join('')].join()"),
+        "Filled it, but where another part has blocks,0000001111111111");
+    (void)prv_js(con, "st.sceneTiles = [3, 3, 3, 3, 3, 3]; 0");
+    prv_tap(con, SDL_SCANCODE_F);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, sceneHist.undoStack.length].join()"),
+                      "Tile 2 is empty: choose one on the sheet that is drawn,1");
+    // What is selected is not that of the scene shown next, or of this one loaded again
+    (void)prv_js(con, "sceneFiles.reloadScene(sceneFiles.sceneFile()); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(sceneSelect.selection())"), "null");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/** The loose faces of the first part: the tile, the sides it shows from and the corners of each */
+#define SCENE_FLATS                                                                                \
+    "(() => { const all = dev.sceneFaces(0), out = []; for (let at = 0; at < all.length; "         \
+    "at += 22) out.push([all[at], all[at + 1], ...[0, 1, 2, 3].map((corner) => [0, 1, 2].map("     \
+    "(axis) => all[at + 2 + corner * 5 + axis] / 16).join(' '))].join(':')); "                     \
+    "return out.join(); })()"
+
+#define SCENE_STEPS "sceneHist.undoStack.length + '|' + sceneHist.redoStack.length"
+
+// Flat tiles stand on an edge, lie on the ground, and hang on a wall: a drag makes a row of them
+static void test_scene_flats(void)
+{
+    static const double ROW_FROM[3]  = {1.5, 0.0, 2.1};
+    static const double ROW_TO[3]    = {3.5, 0.0, 2.1};
+    static const double WALL_FROM[3] = {1.5, 0.5, 7.0};
+    static const double WALL_TO[3]   = {1.5, 1.5, 7.0};
+    dtr_console_t      *con          = prv_open_scene();
+    int                 pixel[2];
+    int                 end[2];
+
+    // A fence, on the edge that the pointer is nearest to: its front is to who places it
+    prv_tap(con, SDL_SCANCODE_T);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneTool"), "6");
+    prv_click_button(con, "sceneStand:1");
+    prv_scene_pixel(con, 1.5, 0.0, 2.1, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(sceneEditor.pointedAt().outlines)"),
+                      "[[[1,1,2],[2,1,2],[2,0,2],[1,0,2]]]");
+    prv_scene_drag(con, ROW_FROM, ROW_TO);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS),
+                      "1:2:1 1 2:2 1 2:2 0 2:1 0 2,1:2:2 1 2:3 1 2:3 0 2:2 0 2,"
+                      "1:2:3 1 2:4 1 2:4 0 2:3 0 2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_STEPS ", st.sceneDirty].join()"), "1|0,true");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS), "");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[0].faces"), "3");
+    // On the left edge of a cell it looks to the camera too, which is to the right of it
+    prv_scene_click(con, SDL_BUTTON_LEFT, 1.1, 0.0, 5.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS ".split(',')[3]"), "1:2:1 1 6:1 1 5:1 0 5:1 0 6");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+
+    // Against what is pressed: the ground, where a turn is of the picture, and in front only
+    prv_click_button(con, "sceneStand:0");
+    prv_click_button(con, "sceneFlatSides:1");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 5.5, 0.0, 5.5);
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.5, 0.0, 5.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS),
+                      "1:1:5 0 5:6 0 5:6 0 6:5 0 6,1:1:3 0 6:3 0 5:4 0 5:4 0 6");
+    // ...and a wall, up which a drag goes too. A tile of one block hides no other
+    (void)prv_js(con,
+                 "const wall = [dev.sceneBlock(0, [1, 1, 1, 1, 1, 1])]; "
+                 "dev.setSceneCell(0, 1, 0, 6, wall); dev.setSceneCell(0, 1, 1, 6, wall); "
+                 "dev.setSceneFaces(0, 0, 2, new Int32Array(0)); st.sceneFlatTurn = 0; 0");
+    prv_scene_pixel(con, WALL_FROM[0], WALL_FROM[1], WALL_FROM[2], pixel);
+    prv_scene_pixel(con, WALL_TO[0], WALL_TO[1], WALL_TO[2], end);
+    prv_drag(con, pixel[0], pixel[1], end[0], end[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS),
+                      "1:1:1 1 7:2 1 7:2 0 7:1 0 7,1:1:1 2 7:2 2 7:2 1 7:1 1 7");
+
+    // The file has them
+    prv_autosaved(con);
+    DTR_ASSERT(strstr(prv_json_file("scenes/yard.json"),
+                      "\"faces\":[[1,1,16,16,112,0,0,32,16,112,8,0,32,0,112,8,8,16,0,112,0,8],") !=
+               NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
+// One that is there is chosen by a press, and moved, turned, and taken away
+static void test_scene_flat_chosen(void)
+{
+    static const double FROM[3] = {2.5, 0.0, 2.5};
+    static const double DEST[3] = {4.5, 0.0, 3.5};
+    dtr_console_t      *con     = prv_open_scene();
+    const char         *cross   = "1:2:2 1 3:3 1 2:3 0 2:2 0 3,1:2:2 1 2:3 1 3:3 0 3:2 0 2";
+    const char         *row     = "[st.sceneFlat !== null, " SCENE_FLATS "].join()";
+    char                want[256];
+
+    // Two that cross are one: to choose, and to turn
+    (void)prv_js(con, "st.sceneTool = 6; st.sceneFlatKind = 3; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 0.0, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS), cross);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(st.sceneFlat)"), "null");
+    // A press where it would be again takes it, and a drag moves it by halves of a cell
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 0.0, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneFlat.faces.join()"), "0,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STEPS), "1|0");
+    prv_scene_drag(con, FROM, DEST);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_STEPS ", sceneFlats.flatPlace()].join()"),
+                      "2|0,4.5,0,3.5");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    snprintf(want, sizeof(want), "true,%s", cross);
+    DTR_ASSERT_EQ_STR(prv_js(con, row), want);
+
+    // Its place in numbers, to a sixteenth, and Esc takes back what was typed
+    prv_set_stepper(con, "sceneFlatY:value", "0.5625");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_STEPS ", sceneFlats.flatPlace()].join()"),
+                      "2|0,2.5,0.5625,2.5");
+    prv_set_stepper(con, "sceneFlatX:value", "7");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneFlats.flatPlace()[0]"), "7");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_STEPS ", sceneFlats.flatPlace()].join()"),
+                      "2|0,2.5,0.5625,2.5");
+    prv_click_button(con, "sceneFlatSides:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[0, 1].map((at) => dev.sceneFaces(0, at, 1)[1]).join()"), "1,1");
+
+    // Turned four times it is as it was
+    (void)prv_js(con, "globalThis.was = " SCENE_FLATS "; 0");
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, "was === " SCENE_FLATS), "false");
+    prv_click_button(con, "sceneFlatTurn");
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, "was === " SCENE_FLATS), "true");
+
+    // Delete takes both, and undo brings them back, with none chosen
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, row), "false,");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneFlats.flatChosen(), was === " SCENE_FLATS "].join()"),
+                      ",true");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The other tools work on flat tiles too, and the sheet gives one that is several tiles large
+static void test_scene_flats_by_others(void)
+{
+    dtr_console_t *con = prv_open_scene();
+    int            pixel[2];
+    int            end[2];
+
+    // Two tiles wide and upright: from edge to edge of the cells round the middle of its own
+    (void)prv_js(con, "st.sceneTool = 6; 0");
+    prv_strip_cell(con, "sceneTiles", 0, &pixel[0], &pixel[1]);
+    prv_strip_cell(con, "sceneTiles", 1, &end[0], &end[1]);
+    prv_drag(con, pixel[0], pixel[1], end[0], end[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.sceneFlatTile)"),
+                      "{\"tile\":1,\"w\":2,\"h\":1}");
+    prv_click_button(con, "sceneStand:2");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.5, 0.0, 3.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneFaces(0).join()"),
+                      "1,2,40,16,56,0,0,72,16,56,16,0,72,0,56,16,8,40,0,56,0,8");
+
+    // The Tile tool paints it and picks it up. No block stands on it, and Alt takes it in hand
+    (void)prv_js(con, "st.sceneTool = 1; st.sceneTile = 2; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.2, 0.5, 3.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneFaces(0)[0]"), "2");
+    (void)prv_js(con, "st.sceneTile = 1; 0");
+    prv_scene_click(con, SDL_BUTTON_RIGHT, 3.2, 0.5, 3.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneTile"), "2");
+    (void)prv_js(con, "st.sceneTool = 0; st.sceneGrid = false; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.2, 0.5, 3.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " SCENE_BLOCKS "].join()"),
+                      "A flat tile: no block stands on it,");
+    (void)prv_js(con, "st.sceneFlatTile = { tile: 1, w: 1, h: 1 }; 0");
+    prv_scene_pixel(con, 3.2, 0.5, 3.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_click(con, pixel[0], pixel[1]);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneTool, JSON.stringify(st.sceneFlatTile)].join()"),
+                      "6,{\"tile\":2,\"w\":2,\"h\":1}");
+
+    // Erase takes it away, and the right button with what places them
+    (void)prv_js(con, "st.sceneTool = 2; 0");
+    prv_move(con, pixel[0], pixel[1] - 1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[sceneEditor.pointedAt().takes, "
+                             "sceneEditor.pointedAt().outlines.length].join()"),
+                      "true,1");
+    prv_click(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[0].faces"), "0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[0].faces"), "1");
+    for (int tool = 0; tool <= 6; tool += 6) {
+        char code[48];
+
+        snprintf(code, sizeof(code), "st.sceneTool = %d; 0", tool);
+        (void)prv_js(con, code);
+        prv_click_with(con, SDL_BUTTON_RIGHT, pixel[0], pixel[1]);
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[0].faces"), "0");
+        prv_ctrl(con, SDL_SCANCODE_Z);
+    }
+
+    // With Shift a press places one behind or over what is there
+    (void)prv_js(con, "st.sceneFlatKind = 0; st.sceneFlatTile = { tile: 1, w: 1, h: 1 }; 0");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.2, 0.5, 3.5);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS ".split(',')[1]"),
+                      "1:2:3 1 3.5:4 1 3.5:4 0 3.5:3 0 3.5");
+
+    // What cannot be is said
+    (void)prv_js(con, "st.sceneFlatTile = { tile: 3, w: 1, h: 1 }; st.sceneGrid = true; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.0, 6.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, dev.sceneParts()[0].faces].join()"),
+                      "Tile 2 is empty: choose one on the sheet that is drawn,2");
+    (void)prv_js(con, "st.sceneFlatTile.tile = 1; scene.show('ground', false); 0");
+    prv_frames(con, 1);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.0, 6.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, dev.sceneParts()[0].faces].join()"),
+                      "ground is hidden: its dot in PARTS shows it,2");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// In a part that is turned they are where they are placed, and on a slope they lie on that
+static void test_scene_flats_turned(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1],[1,1,1,1,1,1,1]],\"parts\":["
+        "{\"name\":\"hut\",\"size\":[3,2,5],\"at\":[[1,0,1,1]]},"
+        "{\"name\":\"ground\",\"size\":[8,3,8]}]}";
+    dtr_console_t *con = prv_open_yard(YARD);
+    const char *where  = "JSON.stringify(sceneFlats.outlinesOf({ part: 0, place: 0, faces: [0] }))";
+
+    (void)prv_js(con,
+                 "dev.setSceneCell(1, 6, 0, 2, [2]); st.scenePart = 0; st.sceneTool = 6; "
+                 "st.sceneFlatKind = 1; 0");
+    prv_frames(con, 2);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 4.5, 0.0, 2.1);
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "[[[4,1,2],[5,1,2],[5,0,2],[4,0,2]]]");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts().map((part) => part.faces).join()"), "1,0");
+    // Moved to the right in the scene, which is not so in the part
+    prv_scene_click(con, SDL_BUTTON_LEFT, 4.5, 0.0, 2.1);
+    (void)prv_js(con, "sceneFlats.moveFlat([5.5, 0, 2]); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "[[[5,1,2],[6,1,2],[6,0,2],[5,0,2]]]");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+
+    // The slope is high on its right: a tile lies along it, and a post stands on its middle
+    prv_click_button(con, "sceneStand:0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.5, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "[[[6,0,2],[7,1,2],[7,1,3],[6,0,3]]]");
+    prv_scene_click(con, SDL_BUTTON_RIGHT, 6.5, 0.5, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[0].faces"), "0");
+    prv_click_button(con, "sceneStand:2");
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.5, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "[[[6,1.5,3],[7,1.5,2],[7,0.5,2],[6,0.5,3]]]");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A press that goes on takes no more than it was on, and what ends where it began is no step
+static void test_scene_flats_held(void)
+{
+    static const double THERE[3] = {3.5, 0.8, 3.5};
+    dtr_console_t      *con      = prv_open_scene();
+    const char         *count    = "dev.sceneParts()[0].faces";
+    int                 pixel[2];
+    int                 end[2];
+
+    // Three upright tiles one behind another: Erase takes the front one, however long it is held
+    (void)prv_js(
+        con,
+        "globalThis.stand = (x, z, wide) => [1, 2, x, 16, z, 0, 0, x + wide, 16, z, 16, 0, "
+        "x + wide, 0, z, 16, 8, x, 0, z, 0, 8]; "
+        "dev.setSceneFaces(0, 0, 0, Int32Array.from([56, 48, 40].flatMap((z) => "
+        "stand(40, z, 32)))); st.sceneTool = 2; 0");
+    prv_frames(con, 1);
+    prv_scene_pixel(con, THERE[0], THERE[1], THERE[2], pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 8);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "2");
+    // ...also as it moves on over where that was, but not past it
+    prv_move(con, pixel[0] + 2, pixel[1] + 1);
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "2");
+    prv_scene_pixel(con, 3.5, 0.95, 3.0, end);
+    prv_move(con, end[0], end[1]);
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "1");
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STEPS), "1|0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "3");
+
+    // Dragged away and back in one press it has not moved
+    (void)prv_js(con, "sceneHist.redoStack.length = 0; st.sceneTool = 6; 0");
+    prv_frames(con, 1);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 2);
+    prv_scene_pixel(con, 5.5, 0.8, 3.5, end);
+    prv_move(con, end[0], end[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneFlats.flatPlace()[0]"), "5.5");
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 2);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_STEPS ", sceneFlats.flatPlace()].join()"),
+                      "0|0,3.5,0,3.5");
+
+    // The pane is of the one chosen as it is, also after a step back and another tool
+    prv_click_button(con, "sceneFlatSides:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneFlatBoth, " SCENE_STEPS "].join()"), "false,1|0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneFlat !== null, st.sceneFlatBoth].join()"), "true,true");
+    prv_click_button(con, "sceneFlatSides:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STEPS), "0|1");
+    (void)prv_js(con, "st.sceneTool = 1; st.sceneTile = 2; 0");
+    prv_click(con, pixel[0], pixel[1]);
+    (void)prv_js(con, "st.sceneTool = 6; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneFlat !== null, st.sceneFlatTile.tile].join()"),
+                      "true,2");
+
+    // Four turns are none, also of one whose middle is between two steps
+    (void)prv_js(con,
+                 "dev.setSceneFaces(0, 0, 3, Int32Array.from(stand(40, 56, 17))); "
+                 "clearSceneHistory(); "
+                 "sceneFlats.chooseFlat({ part: 0, place: 0, faces: [0] }); "
+                 "globalThis.was = dev.sceneFaces(0).join(); "
+                 "for (let turn = 0; turn < 3; turn++) sceneFlats.turnFlat(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "was === dev.sceneFaces(0).join()"), "false");
+    (void)prv_js(con, "sceneFlats.turnFlat(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "was === dev.sceneFaces(0).join()"), "true");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A flat tile goes with the place of its part that it is put at, and on the level of the grid
+static void test_scene_flats_where(void)
+{
+    static const char YARD[] = "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+                               "{\"name\":\"house\",\"size\":[2,2,2],\"at\":[[1,0,1],[5,0,1]]},"
+                               "{\"name\":\"ground\",\"size\":[8,4,8]}]}";
+    dtr_console_t    *con    = prv_open_yard(YARD);
+
+    // On the front of the second house, with the first one chosen
+    (void)prv_js(con, "dev.setSceneCell(0, 0, 0, 1, [1]); st.scenePart = 0; st.sceneTool = 6; 0");
+    prv_frames(con, 1);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 5.5, 0.5, 3.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.scenePlace, " SCENE_FLATS "].join()"),
+                      "1,1:2:0 1 2:1 1 2:1 0 2:0 0 2");
+    // It is there again for the first one
+    (void)prv_js(con, "st.scenePlace = 0; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 5.5, 0.5, 3.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.scenePlace, sceneFlats.flatPlace()].join()"), "1,5.5,0,3");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    // On the grid it goes with the nearest
+    (void)prv_js(con, "st.scenePlace = 0; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.0, 4.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS), "1:2:1 0 3:2 0 3:2 0 4:1 0 4");
+
+    // With the grid on a level over it, it is not what a press means, unless it was lowered a
+    // little
+    (void)prv_js(con,
+                 "sceneFlats.chooseFlat(null); st.scenePart = 1; st.sceneLevel = 2; "
+                 "st.sceneFlatKind = 2; dev.setSceneFaces(0, 0, 1, new Int32Array(0)); "
+                 "dev.setSceneFaces(1, 0, 0, Int32Array.of(1, 2, 0, 0, 0, 0, 0, 128, 0, 0, 16, 0, "
+                 "128, 0, 128, 16, 8, 0, 0, 128, 0, 8)); clearSceneHistory(); 0");
+    prv_frames(con, 1);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 4.5, 2.0, 5.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneFlat, dev.sceneFaces(1, 1, 1).slice(2, 5)].join()"),
+                      ",64,48,88");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    // ...but to take it away, as a block is
+    prv_scene_click(con, SDL_BUTTON_RIGHT, 4.5, 2.0, 5.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[1].faces"), "0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    (void)prv_js(con,
+                 "const low = dev.sceneFaces(1); for (const at of [3, 8, 13, 18]) low[at] = -2; "
+                 "dev.setSceneFaces(1, 0, 1, low); clearSceneHistory(); st.sceneLevel = 0; 0");
+    prv_frames(con, 1);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 4.5, -0.125, 5.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneFlats.flatPlace().join()"), "4,-0.125,4");
+
+    // Of two that cross there is not one alone when the part is full. All in one frame, as so many
+    // take seconds to draw under ASan, and the message is gone by then
+    {
+        char code[768];
+        int  pixel[2];
+
+        prv_scene_pixel(con, 4.5, 0.0, 5.5, pixel);
+        snprintf(code,
+                 sizeof(code),
+                 "(() => { const one = dev.sceneFaces(1), all = new Int32Array(16383 * 22); "
+                 "for (let at = 0; at < 16383; at++) all.set(one, at * 22); "
+                 "st.sceneFlatKind = 3; sceneView.aimCamera(); "
+                 "const spot = sceneFlats.flatSpot(%d, %d); "
+                 "dev.setSceneFaces(1, 0, 1, all); clearSceneHistory(); "
+                 "sceneFlats.placeFlat(spot, [0, 0, 0]); "
+                 "const out = [st.msg, dev.sceneParts()[1].faces].join(); "
+                 "dev.setSceneFaces(1, 0, 16383, new Int32Array(0)); clearSceneHistory(); "
+                 "return out; })()",
+                 pixel[0],
+                 pixel[1]);
+        DTR_ASSERT_EQ_STR(
+            prv_js(con, code),
+            "A flat tile cannot be there: it is too far from ground, or one too many,16383");
+    }
+
+    // A part made for them leaves the tool as it is
+    prv_click_button(con, "scenePartAdd");
+    prv_press(con, "sceneNew:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[dev.sceneParts().length, st.sceneTool].join()"), "3,6");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/** What shows at a point of the scene on the screen: its part, and the height of it there */
+static const char *prv_scene_seen(dtr_console_t *con, double pos_x, double pos_y, double pos_z)
+{
+    char code[256];
+    int  pixel[2];
+
+    prv_scene_pixel(con, pos_x, pos_y, pos_z, pixel);
+    snprintf(code,
+             sizeof(code),
+             "(() => { const hit = scene.pick(%d, %d); "
+             "return hit ? `${hit.part} ${Math.round(hit.y * 10) / 10}` : 'none'; })()",
+             pixel[0],
+             pixel[1]);
+    return prv_js(con, code);
+}
+
+// What is above the level is hidden, and nothing is placed there unseen
+static void test_scene_hides_above(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"objects\":["
+        "{\"name\":\"flag\",\"x\":3.5,\"y\":4,\"z\":3.5,\"tile\":1},{\"name\":\"bed\",\"x\":3.5,"
+        "\"y\":1,\"z\":3.5,\"tile\":1}],\"parts\":[{\"name\":\"ground\",\"size\":[8,1,8],\"at\":"
+        "[[0,0,0]],\"cells\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,"
+        "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]},"
+        "{\"name\":\"house\",\"size\":[3,4,3],\"at\":[[2,1,2]],\"cells\":["
+        "1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0]}]}";
+    dtr_console_t *con = prv_open_yard(YARD);
+
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 3.5, 4.0, 3.5), "house 4");
+    (void)prv_js(con, "st.sceneLevel = 1; st.scenePart = 1; 0");
+    prv_tap(con, SDL_SCANCODE_H);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneCut, sceneView.gridLevel()].join()"), "true,1");
+    // The roof is gone, and the post that is cut off has a top
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 4.5, 1.0, 4.5), "ground 1");
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 2.5, 2.0, 2.5), "house 2");
+    // On that a block would not show, nor a flat tile or an object
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 2.0, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " SCENE_STEPS "].join()"),
+                      "That is above the level, and hidden: PageUp goes up to it,0|0");
+    (void)prv_js(con, "st.msg = ''; st.sceneTool = 6; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 2.0, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " SCENE_STEPS "].join()"),
+                      "That is above the level, and hidden: PageUp goes up to it,0|0");
+    (void)prv_js(con, "st.msg = ''; st.sceneTool = 4; 0");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 2.0, 2.5);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " SCENE_STEPS "].join()"),
+                      "That is above the level, and hidden: PageUp goes up to it,0|0");
+    // A drag up the post ends where that is cut off
+    (void)prv_js(con, "st.sceneTool = 0; 0");
+    {
+        static const double FROM[3] = {2.5, 1.5, 3.0};
+        static const double DEST[3] = {2.5, 3.5, 3.0};
+
+        prv_scene_drag(con, FROM, DEST);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[" SCENE_STEPS ", dev.sceneCell(2.5, 1.5, 3.5, 1).blocks[0], "
+                             "dev.sceneCell(2.5, 2.5, 3.5, 1).blocks[0]].join()"),
+                      "1|0,1,0");
+
+    // A part that is lower is chosen and built on, and the level stays
+    prv_scene_click(con, SDL_BUTTON_LEFT, 7.5, 1.0, 7.5);
+    (void)prv_js(con, "st.scenePart = 0; st.sceneLevel = 2; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneView.gridLevel(), st.sceneLevel].join()"), "2,2");
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 4.5, 1.0, 4.5), "ground 1");
+    prv_tap(con, SDL_SCANCODE_PAGEUP);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 3.5, 4.0, 3.5), "house 4");
+
+    // An object that is hidden is not under the pointer, until the list shows it
+    (void)prv_js(con, "st.sceneTool = 4; 0");
+    prv_frames(con, 1);
+    {
+        char code[128];
+        int  pixel[2];
+
+        prv_scene_pixel(con, 3.5, 4.5, 3.5, pixel);
+        snprintf(code, sizeof(code), "sceneObjects.objectUnder(%d, %d)", pixel[0], pixel[1]);
+        DTR_ASSERT_EQ_STR(prv_js(con, code), "-1");
+        prv_ctrl(con, SDL_SCANCODE_DOWN);
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneObject, st.sceneLevel].join()"), "0,4");
+        prv_scene_pixel(con, 3.5, 4.5, 3.5, pixel);
+        snprintf(code, sizeof(code), "sceneObjects.objectUnder(%d, %d)", pixel[0], pixel[1]);
+        DTR_ASSERT_EQ_STR(prv_js(con, code), "0");
+    }
+
+    // Who walks sees all of it, and it stays so when the scene is loaded again
+    (void)prv_js(con, "st.sceneTool = 0; st.sceneLevel = 1; 0");
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_W);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneWalker !== null, sceneView.isAbove(9)].join()"),
+                      "true,false");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneView.isAbove(2)"), "true");
+    prv_tap(con, SDL_SCANCODE_H);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 3.5, 4.0, 3.5), "house 4");
+    (void)prv_js(con, "st.sceneCut = true; sceneFiles.reloadScene(sceneFiles.sceneFile()); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneCut"), "true");
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 4.5, 1.0, 4.5), "ground 1");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The flags of the tiles are marked on the blocks, and the line that names them takes its presses
+static void test_scene_flags_shown(void)
+{
+    dtr_console_t *con   = prv_open_scene();
+    const char    *state = "[st.sceneFlags, st.mapFlags, st.mapFlagMask].join()";
+    int            view[4];
+    int            line[4];
+    int            pink;
+    int            orange;
+    int            none;
+    int            pixel[2];
+
+    (void)prv_js(con, "gfx.fset(0, 1); 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.5, 0.0, 3.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "3 0 3:1");
+    (void)prv_js(con, "st.sceneGrid = false; 0");
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    // ... without its foot, where the line of the flags has their colours
+    prv_area(con, "sceneView", view);
+    view[3] -= 40;
+    pink   = SDL_atoi(prv_js(con, "mapFlags.flagInk(0)"));
+    orange = SDL_atoi(prv_js(con, "mapFlags.flagInk(1)"));
+    none   = prv_count_in(con->graphics->overlay, view, pink);
+
+    // Nothing is marked until the switch is on, and it is the tab's own
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,false,65535");
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,false,65535");
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, view, pink) > none + 40);
+    prv_click_button(con, "sceneTools:flags");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,false,65535");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, view, pink), none);
+    prv_click_button(con, "sceneTools:flags");
+    prv_frames(con, 2);
+
+    // The line opens the list, and nothing is placed under either
+    prv_area(con, "mapFlagLine", line);
+    DTR_ASSERT(line[2] > 0);
+    DTR_ASSERT_EQ_INT(line[0], view[0]);
+    DTR_ASSERT_EQ_INT(line[1] + line[3], view[1] + view[3] + 40);
+    prv_click(con, line[0] + 4, line[1] + line[3] / 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "true");
+    prv_click_button(con, "mapFlagList:2");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,false,65534");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STEPS), "1|0");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, view, pink), none);
+
+    // The tile is given another flag, which is marked at once
+    (void)prv_js(con, "gfx.fset(0, 2); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, view, orange) > 40);
+
+    // Who walks sees the marks as well: here on top of the block, looking down
+    prv_scene_pixel(con, 3.5, 1.0, 3.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_tap(con, SDL_SCANCODE_W);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneWalker && st.sceneWalker.at[1]"), "1");
+    (void)prv_js(con, "st.sceneWalker.pitch = -1.4; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, view, orange) > 40);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+
+    // What is shown is kept when the editor's code is loaded again
+    (void)prv_js(con,
+                 "st.sceneCut = true; globalThis.kept = _save(); st.sceneFlags = false; "
+                 "st.sceneCut = false; _restore(kept); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,false,65534");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneCut"), "true");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// Numbers typed one after the other, another part chosen, and a scene loaded again under a press
+static void test_scene_select_states(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1],[0,2,2,2,2,2,2]],\"parts\":["
+        "{\"name\":\"ground\",\"size\":[8,3,8]},{\"name\":\"house\",\"size\":[4,3,4]}]}";
+    dtr_console_t *con = prv_open_yard(YARD);
+    int            pixel[2];
+
+    (void)prv_js(con,
+                 "globalThis.boxAt = (low, size, part = 0) => { st.scenePart = part; "
+                 "sceneSelect.selectAll(); sceneSelect.selectBox({ low, size }); }; "
+                 "for (const x of [1, 2, 3]) dev.setSceneCell(0, x, 0, 2, [1]); "
+                 "boxAt([1, 0, 2], [3, 1, 1]); 0");
+    prv_frames(con, 2);
+
+    // From one number to the next without Enter: each is a step, and no block is lost
+    prv_set_stepper(con, "sceneSelectX:value", "4");
+    prv_set_stepper(con, "sceneSelectW:value", "1");
+    prv_set_stepper(con, "sceneSelectX:value", "0");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "0 0 2:1,5 0 2:1,6 0 2:1");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "4 0 2:1,5 0 2:1,6 0 2:1");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "1 0 2:1,2 0 2:1,3 0 2:1");
+
+    // What it lies over is still there after a size that was given up
+    (void)prv_js(con,
+                 "dev.setSceneCell(0, 2, 0, 2, [2]); boxAt([1, 0, 2], [1, 1, 1]); "
+                 "sceneSelect.moveSelected([2, 0, 2]); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "2 0 2:1,3 0 2:1");
+    prv_set_stepper(con, "sceneSelectW:value", "2");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "2 0 2+1 1 1,1");
+    (void)prv_js(con, "sceneSelect.moveSelected([2, 0, 4]); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "2 0 2:2,3 0 2:1,2 0 4:1");
+
+    // With another part chosen nothing is selected, and a step back chooses the part it was in
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.scenePart, " SCENE_SELECTED "].join()"), "1,none,2");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.scenePart, " SCENE_SELECTED "].join()"), "0,2 0 2+1 1 1,1");
+
+    // Loaded again under a press, Esc does not bring back what was selected in the one before
+    prv_scene_pixel(con, 6.5, 0.0, 6.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneEditor.sceneDrawing()"), "true");
+    (void)prv_js(con, "sceneFiles.reloadScene(sceneFiles.sceneFile()); 0");
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SELECTED), "none,0");
+
+    // Small cubes of another part are in the way in whichever corner they are, and the small ones
+    // of its own that are there stay
+    // (the file has the blocks from before, if it was saved by then)
+    (void)prv_js(con,
+                 "for (let x = 0; x < 8; x++) for (let z = 0; z < 8; z++) "
+                 "dev.setSceneCell(0, x, 0, z, [0]); "
+                 "dev.setSceneCell(1, 0, 0, 0, [1, 0, 0, 0, 0, 0, 0, 0]); "
+                 "dev.setSceneCell(0, 0, 0, 0, [0, 0, 1, 0, 0, 0, 0, 0]); "
+                 "st.sceneTiles = [1, 1, 1, 1, 1, 1]; boxAt([0, 0, 0], [2, 1, 1]); 0");
+    prv_tap(con, SDL_SCANCODE_F);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " SCENE_BLOCKS "].join()"),
+                      "Filled it, but where another part has blocks,0 0 0:0.0.1.0.0.0.0.0,1 0 0:1");
+
+    // Of the tiles to paint with only those of the sides chosen count
+    (void)prv_js(con, "st.sceneTiles = [1, 1, 3, 1, 1, 1]; st.sceneSides = 1; 0");
+    prv_click_button(con, "sceneSelect:paint");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, dev.sceneCell(1.5, 0.5, 0.5, 0).blocks.join()].join()"),
+                      "Tile 2 is empty: choose one on the sheet that is drawn,1");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A part with so many small cubes that those moved and those under them are more than it can have
+static void test_scene_select_many_halves(void)
+{
+    static const char YARD[] = "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+                               "{\"name\":\"ground\",\"size\":[64,6,64]}]}";
+    dtr_console_t    *con    = prv_open_yard(YARD);
+
+    (void)prv_js(con,
+                 "const cells = new Uint16Array(64 * 4 * 64).map((_, at) => 0x8000 + (at & 1)); "
+                 "dev.setSceneBox(0, 0, 0, 0, 64, 4, 64, cells, "
+                 "Uint16Array.of(1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0)); "
+                 "for (let x = 0; x < 40; x++) dev.setSceneCell(0, x, 5, 0, [0, 0, 1, 0, 0, 0, 0, "
+                 "0]); globalThis.counts = () => { const { cells, halves } = dev.sceneBox(0, 0, 0, "
+                 "0, 64, 6, 64); const sum = {}; cells.forEach((cell) => { const what = cell < "
+                 "0x8000 ? cell : halves.subarray((cell - 0x8000) * 8, (cell - 0x7fff) * "
+                 "8).join(''); sum[what] = (sum[what] ?? 0) + 1; }); "
+                 "return Object.entries(sum).map((one) => one.join(':')).sort().join(); }; "
+                 "sceneSelect.selectAll(); "
+                 "sceneSelect.selectBox({ low: [0, 0, 0], size: [64, 4, 64] }); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "counts()"), "00100000:40,01000000:8192,0:8152,10000000:8192");
+    (void)prv_js(con, "sceneSelect.moveSelected([0, 1, 0]); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_SELECTED ", counts()].join()"),
+                      "0 1 0+64 4 64,1,00100000:40,01000000:8192,0:8152,10000000:8192");
+    // Over the others, and back from them
+    (void)prv_js(con, "sceneSelect.moveSelected([0, 2, 0]); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "counts()"), "01000000:8192,0:8192,10000000:8192");
+    (void)prv_js(con, "sceneSelect.moveSelected([0, 0, 0]); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "counts()"), "00100000:40,01000000:8192,0:8152,10000000:8192");
+    prv_close(con);
+    DTR_PASS();
+}
+
+/** Where somebody who walks is, in hundredths of a cell, and whether every block stops them */
+#define SCENE_WALKER                                                                               \
+    "(() => { const who = st.sceneWalker; return who ? "                                           \
+    "[...who.at.map((n) => Math.round(n * 100)), who.all].join() : 'none'; })()"
+
+// Hold a key for some frames
+static void prv_hold(dtr_console_t *con, SDL_Scancode code, int frames)
+{
+    prv_key(con, code, true);
+    prv_frames(con, frames);
+    prv_key(con, code, false);
+    prv_frames(con, 1);
+}
+
+// A walk through the scene: from where the pointer is, by the keys, and over what a player can
+static void test_scene_walk(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1],[0,2,2,2,2,2,2]],\"parts\":["
+        "{\"name\":\"ground\",\"size\":[12,5,12]}]}";
+    dtr_console_t *con = prv_open_yard(YARD);
+    int            pixel[2];
+
+    // Frames as long as on a screen: they walk by the second
+    s_frame = 1.0f / 60.0f;
+    // A floor with the flag, one without it at its right, a block to jump on and a low roof
+    (void)prv_js(con,
+                 "gfx.fset(0, 0, true); for (let x = 0; x < 12; x++) for (let z = 0; z < 12; z++) "
+                 "dev.setSceneCell(0, x, 0, z, [x < 9 ? 1 : 2]); "
+                 "dev.setSceneCell(0, 2, 1, 4, [1]); dev.setSceneCell(0, 6, 2, 4, [1]); "
+                 "globalThis.cells = dev.sceneBox(0, 0, 0, 0, 12, 5, 12).cells.join(); 0");
+    prv_frames(con, 2);
+
+    // W stands them where the pointer is, and has not walked yet while it is down
+    prv_scene_point(con, 4.5, 1.0, 9.5);
+    prv_key(con, SDL_SCANCODE_W, true);
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[Math.abs(st.sceneWalker.at[0] - 4.5) < 0.1, st.sceneWalker.at[1], "
+                             "Math.abs(st.sceneWalker.at[2] - 9.5) < 0.1].join()"),
+                      "true,1,true");
+    prv_key(con, SDL_SCANCODE_W, false);
+    prv_frames(con, 1);
+    // All of the tab is the view then, and nothing is pressed behind it
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const s = sceneShell(); return [s.view.w > 600, s.rail.w, "
+                             "s.sheetPane.w, s.levelBox.w, s.walkBox.w > 100].join(); })()"),
+                      "true,0,0,0,true");
+
+    // Ahead and to the sides, and a turn by the arrows
+    (void)prv_js(con, "st.sceneWalker.yaw = 0; st.sceneWalker.at = [4.5, 1, 9.5]; 0");
+    prv_hold(con, SDL_SCANCODE_W, 30);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.sceneWalker.at[0], st.sceneWalker.at[1], "
+                             "Math.abs(st.sceneWalker.at[2] - 7.85) < 0.12].join()"),
+                      "4.5,1,true");
+    prv_hold(con, SDL_SCANCODE_D, 30);
+    DTR_ASSERT_EQ_STR(prv_js(con, "Math.abs(st.sceneWalker.at[0] - 6.15) < 0.12"), "true");
+    (void)prv_js(con, "globalThis.slow = st.sceneWalker.at[2]; 0");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_hold(con, SDL_SCANCODE_S, 30);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneWalker.at[2] - slow > 3"), "true");
+    prv_hold(con, SDL_SCANCODE_LEFT, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, "Math.abs(st.sceneWalker.yaw - 0.77) < 0.08"), "true");
+
+    // A drag looks round: what is pressed stays under the pointer
+    (void)prv_js(con,
+                 "Object.assign(st.sceneWalker, { yaw: 0, pitch: 0, at: [4.5, 1, 9.5], shown: 1 "
+                 "}); 0");
+    prv_frames(con, 1);
+    prv_scene_pixel(con, 4.0, 2.0, 5.0, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_move(con, pixel[0] + 30, pixel[1] - 20);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    {
+        int now[2];
+
+        prv_scene_pixel(con, 4.0, 2.0, 5.0, now);
+        DTR_ASSERT(abs(now[0] - pixel[0] - 30) <= 2 && abs(now[1] - pixel[1] + 20) <= 2);
+    }
+
+    // A whole block is in the way, and a jump goes on it
+    (void)prv_js(con,
+                 "Object.assign(st.sceneWalker, { yaw: 0, pitch: 0, at: [2.5, 1, 6.5], shown: 1 "
+                 "}); 0");
+    prv_hold(con, SDL_SCANCODE_UP, 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_WALKER), "250,100,525,false");
+    prv_key(con, SDL_SCANCODE_W, true);
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 22);
+    prv_key(con, SDL_SCANCODE_W, false);
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneWalker.at[1]"), "2");
+
+    // Too tall for the roof they are under
+    (void)prv_js(con, "st.sceneWalker.at = [6.5, 1, 4.5]; st.walkTall = 0.9; 0");
+    prv_frames(con, 2);
+    prv_set_stepper(con, "sceneWalkTall:value", "1.5");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.walkTall, st.msg].join()"),
+                      "0.9,No room here to be that tall");
+    prv_click_button(con, "sceneWalkWide:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.walkWide"), "0.6");
+
+    // Over blocks without the flag they fall, are told why, and stand where they did
+    (void)prv_js(con, "st.sceneWalker.at = [8, 1, 9.5]; st.sceneWalker.yaw = -Math.PI / 2; 0");
+    prv_key(con, SDL_SCANCODE_W, true);
+    for (int step = 0; step < 200; ++step) {
+        prv_frames(con, 1);
+        if (strncmp(prv_js(con, "st.msg"), "Fell", 4) == 0) {
+            break;
+        }
+    }
+    prv_key(con, SDL_SCANCODE_W, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Fell through: what is there has no flag 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneWalker.at[1], st.sceneWalker.at[0] > 9].join()"),
+                      "1,true");
+    (void)prv_js(con, "st.sceneWalker.at = [0.5, 1, 9.5]; st.sceneWalker.yaw = Math.PI / 2; 0");
+    prv_key(con, SDL_SCANCODE_W, true);
+    prv_frames(con, 90);
+    prv_key(con, SDL_SCANCODE_W, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Nothing is under there: back to where you stood");
+
+    // Nothing has flag 3: all blocks stop them, and are said to
+    (void)prv_js(con, "st.sceneWalker.at = [4.5, 1, 9.5]; 0");
+    prv_set_stepper(con, "sceneWalkFlag:value", "3");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_WALKER ", st.msg].join()"),
+                      "450,100,950,true,No floor here has flag 3, so a game would fall through: "
+                      "all blocks count");
+
+    // What is undone where they stand puts them on top of it
+    (void)prv_js(con, "dev.setSceneCell(0, 4, 1, 9, [1]); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneWalker.at[1]"), "2");
+    (void)prv_js(con, "dev.setSceneCell(0, 4, 1, 9, [0]); 0");
+    prv_frames(con, 40);
+
+    // The keys of the tools are not theirs, and Esc is the end of it: the view is behind them
+    prv_tap(con, SDL_SCANCODE_E);
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    prv_tap(con, SDL_SCANCODE_G);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneTool, st.sceneGrid].join()"), "0,true");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[" SCENE_WALKER ", sceneView.camera().x, sceneView.camera().z, "
+                             "sceneView.camera().dist <= 12, sceneShell().rail.w > 0].join()"),
+                      "none,4.5,9.5,true,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneBox(0, 0, 0, 0, 12, 5, 12).cells.join() === cells"),
+                      "true");
+
+    // By its button it begins near the middle of the view, and DONE ends it
+    prv_click_button(con, "sceneTools:walk");
+    prv_frames(con, 1);
+    DTR_ASSERT(strcmp(prv_js(con, SCENE_WALKER), "none") != 0);
+    prv_click_button(con, "sceneWalkDone");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_WALKER), "none");
+    // Where nothing is in view there is no walk
+    (void)prv_js(con,
+                 "Object.assign(sceneView.camera(), { x: -20, y: 2, z: -20, yaw: 0, pitch: 0, "
+                 "dist: 3 }); 0");
+    prv_click_button(con, "sceneTools:walk");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_WALKER ", st.msg].join()"),
+                      "none,Nothing to stand on here: turn the view to a floor");
+    s_frame = 0.0f;
+    prv_close(con);
+    DTR_PASS();
+}
+
+// What scene.move turns a part about: in the pane, in the scene, in the file, and undone
+static void test_scene_pivot(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+        "{\"name\":\"door\",\"size\":[3,1,1],\"at\":[[4,0,4,1]],\"cells\":[1,0,0]}]}";
+    const char    *pivot = "JSON.stringify(dev.sceneParts()[0].pivot)";
+    dtr_console_t *con   = prv_open_yard(YARD);
+
+    prv_tap(con, SDL_SCANCODE_M);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[null,null]");
+    prv_set_stepper(con, "scenePivotX:value", "0.5");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[0.5,null]");
+    prv_click_button(con, "scenePivotZ:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[0.5,1]");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneHist.undoStack.length"), "2");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[0.5,null]");
+
+    // The mark is where the engine turns it about: half a turn later its block is across from there
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "(() => { const part = dev.sceneParts()[0]; "
+               "const [x, z] = sceneParts.inPlace(part, part.places[0], "
+               "sceneParts.pivotOf(part)); const where = () => { const out = []; "
+               "for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) "
+               "if (scene.get(a + 0.5, 0.5, b + 0.5) > 0) out.push([a + 0.5, b + 0.5]); "
+               "return out; }; const [was] = where(); scene.move('door', 0, 0, 0, Math.PI); "
+               "const [now] = where(); scene.move('door', 0, 0, 0, 0); "
+               "return [(was[0] + now[0]) / 2 === x, (was[1] + now[1]) / 2 === z].join(); })()"),
+        "true,true");
+
+    // Esc takes back what is typed, and the middle is still no number of the part's own
+    prv_set_stepper(con, "scenePivotZ:value", "3");
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[0.5,3]");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[0.5,null]");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneHist.undoStack.length"), "1");
+
+    // Moved and named, it keeps that; the file has it
+    prv_set_stepper(con, "scenePartX:value", "2");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"pivotX\":0.5") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "pivotZ") == NULL);
+    prv_click_button(con, "scenePivotMiddle");
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[null,null]");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneHist.undoStack.length"), "3");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A scene is renamed, copied and deleted, with its file and what cart.json lists
+static void test_scene_rename_copy_delete(void)
+{
+    const char    *names = "sceneFiles.sceneNames().join() + '|' + sceneFiles.sceneName()";
+    dtr_console_t *con;
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"scenes\": [\"yard.json\", \"hall.json\", "
+                      "\"plain.json\"]}");
+    prv_save("yard.json", SMALL_SCENE("yard"));
+    prv_save("hall.json", SMALL_SCENE("hall"));
+    prv_save("plain.json", "{\"parts\":[{\"size\":[1,1,1]}]}");
+    con = prv_open_written();
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "yard,hall,scene_2|yard");
+
+    // Renamed, with the edits it had: they can still be undone. Its file is the same
+    (void)prv_js(con, "sceneParts.putPlace([1, 0, 0, 0]); 0");
+    prv_click_button(con, "scenes:more");
+    prv_click_button(con, "scenes:more:menu:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('')"), "Give it a name");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('hall')"), "There is a scene hall");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('n'.repeat(64))"), "That name is too long");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('Lawn')"), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "Lawn,hall,scene_2|Lawn");
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"name\":\"Lawn\"") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"at\":[[1,0,0]]") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneDirty, sceneHist.undoStack.length].join()"), "false,1");
+
+    // A copy is a scene of its own, and the one that is shown
+    prv_click_button(con, "scenes:more");
+    prv_click_button(con, "scenes:more:menu:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "Lawn,hall,scene_2,Lawn_2|Lawn_2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "files.scenes.join()"),
+                      "yard.json,hall.json,plain.json,Lawn_2.json");
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"name\":\"Lawn\"") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("Lawn_2.json"), "\"name\":\"Lawn_2\"") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("cart.json"), "\"Lawn_2.json\"") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[0].left"), "1");
+
+    // Deleted once that is sure: the one after it is shown, and one with no name is called by its
+    // slot
+    (void)prv_js(con, "sceneFiles.showScene(0); 0");
+    prv_frames(con, 1);
+    prv_click_button(con, "scenes:more");
+    prv_click_button(con, "scenes:more:menu:3");
+    prv_click_button(con, "tabSure:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "Lawn,hall,scene_2,Lawn_2|Lawn");
+    prv_click_button(con, "scenes:more");
+    prv_click_button(con, "scenes:more:menu:3");
+    prv_click_button(con, "tabSure:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "hall,scene_1,Lawn_2|hall");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Deleted Lawn: the game starts in hall now");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sys.readFile('yard.json') ?? 'gone'"), "gone");
+    DTR_ASSERT(strstr(prv_json_file("cart.json"), "yard.json") == NULL);
+
+    // The last one too: the tab is as it is in a project that has none
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[1, 2, 3].map(() => sceneFiles.deleteScene(sceneFiles.sceneFile()))"
+                             ".concat(sceneFiles.deleteScene('')).join()"),
+                      "true,true,true,false");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.emptyShown().join()"), "This project has no 3D scene");
+    prv_press(con, "sceneNone");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "scene_0|scene_0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// cart.json changes on disk while it is asked whether to delete a scene: no other one is deleted
+static void test_scene_asked_about(void)
+{
+    static const char           both[]  = "{\"code\": \"dist/main.js\", \"scenes\": "
+                                          "[\"yard.json\", \"hall.json\"]}";
+    static const char           one[]   = "{\"code\": \"dist/main.js\", \"scenes\": "
+                                          "[\"hall.json\"]}";
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project(both);
+    prv_save("yard.json", SMALL_SCENE("yard"));
+    prv_save("hall.json", SMALL_SCENE("hall"));
+    prv_save("broken.json", "{\"parts\": 7}");
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    prv_host_ctrl(host, SDL_SCANCODE_5, false);
+    prv_host_frames(host, 2);
+    prv_host_click(host, "scenes:more");
+    prv_host_click(host, "scenes:more:menu:3");
+    prv_save("cart.json", one);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "sceneFiles.sceneName()"), "hall");
+    prv_host_click(host, "tabSure:1");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "The scene shown is another by now");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "sceneFiles.sceneNames().join()"), "hall");
+    DTR_ASSERT(strstr(prv_json_file("hall.json"), "\"hall\"") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"yard\"") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "sceneFiles.renameScene('yard.json', 'lawn')"),
+                      "The scene shown is another by now");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "sceneFiles.sceneName()"), "hall");
+    dtr_host_destroy(host);
+
+    // A double press on a scene that did not load does not rename the one that is shown
+    prv_save("cart.json",
+             "{\"code\": \"dist/main.js\", \"scenes\": [\"hall.json\", \"broken.json\"]}");
+    editor = prv_open_written();
+    prv_ctrl(editor, SDL_SCANCODE_5);
+    prv_frames(editor, 2);
+    prv_click_row(editor, "sceneList", 1);
+    prv_button_nth(editor, SDL_BUTTON_LEFT, true, 2);
+    prv_frames(editor, 1);
+    prv_button_nth(editor, SDL_BUTTON_LEFT, false, 2);
+    prv_frames(editor, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(tabAsk.shownForm())"), "null");
+    prv_click_row(editor, "sceneList", 0);
+    prv_button_nth(editor, SDL_BUTTON_LEFT, true, 2);
+    prv_frames(editor, 1);
+    prv_button_nth(editor, SDL_BUTTON_LEFT, false, 2);
+    prv_frames(editor, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "tabAsk.shownForm()?.name"), "hall");
+    prv_close(editor);
+    DTR_PASS();
+}
+
+// The view has the light of the game once that has run, until the palette is another
+static void test_scene_game_light(void)
+{
+    static const char cart[] = "{\"code\": \"dist/main.js\", \"scenes\": [\"yard.json\"]}";
+    const char       *light  = "gameShades(dev.palette())?.tints ?? 0";
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_console_t *game;
+
+    prv_write_project(cart);
+    prv_save("yard.json", SMALL_SCENE("yard"));
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 25);
+    DTR_ASSERT_EQ_STR(prv_js(editor, light), "0");
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    (void)prv_js(game, "gfx.makeShades([0xffffff, 0xff8000, 0x0080ff], 6); 0");
+    prv_host_frames(host, 25);
+    DTR_ASSERT_EQ_STR(prv_js(editor, light), "3");
+
+    // A palette that is changed under the game is not the one its light was made for
+    (void)prv_js(
+        editor,
+        "globalThis.colors = dev.palette(); "
+        "dev.setPalette(colors.map((c, i) => i === 3 ? c ^ 1 : c)); dev.push('palette'); 0");
+    prv_host_frames(host, 45);
+    DTR_ASSERT_EQ_STR(prv_js(editor, light), "0");
+    (void)prv_js(editor, "dev.setPalette(colors); dev.push('palette'); 0");
+    prv_host_frames(host, 25);
+    DTR_ASSERT_EQ_STR(prv_js(editor, light), "3");
+
+    // It stays once the game has stopped, and the view draws with it
+    (void)prv_js(editor, "dev.stop(); 0");
+    prv_host_frames(host, 25);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab = 4; dev.playing()"), "false");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, light), "3");
+    DTR_ASSERT_EQ_INT(editor->graphics->shades.tints, 3);
+    prv_host_tap(host, SDL_SCANCODE_L);
+    prv_host_frames(host, 1);
+    DTR_ASSERT(editor->graphics->shades.table == NULL);
+    prv_host_tap(host, SDL_SCANCODE_L);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_INT(editor->graphics->shades.tints, 3);
+    // A run that has none leaves none
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 25);
+    DTR_ASSERT_EQ_STR(prv_js(editor, light), "3");
+    (void)prv_js(editor, "dev.stop(); 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab = 4; gameShades(dev.palette())"), "null");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_INT(editor->graphics->shades.tints, 1);
+    dtr_host_destroy(host);
     DTR_PASS();
 }
 
@@ -24086,6 +27070,41 @@ int main(void)
     DTR_RUN_TEST(test_side_edges_drag);
     DTR_RUN_TEST(test_pointer_shapes);
     DTR_RUN_TEST(test_side_widths_are_kept);
+    DTR_RUN_TEST(test_scene_new);
+    DTR_RUN_TEST(test_scene_blocks);
+    DTR_RUN_TEST(test_scene_says_why);
+    DTR_RUN_TEST(test_scene_tiles);
+    DTR_RUN_TEST(test_scene_camera);
+    DTR_RUN_TEST(test_scene_parts);
+    DTR_RUN_TEST(test_scene_part_tool);
+    DTR_RUN_TEST(test_scene_part_list);
+    DTR_RUN_TEST(test_scene_objects);
+    DTR_RUN_TEST(test_scene_lamps);
+    DTR_RUN_TEST(test_scene_sky);
+    DTR_RUN_TEST(test_scene_files);
+    DTR_RUN_TEST(test_scene_odd_lists);
+    DTR_RUN_TEST(test_scene_list_keeps_edits);
+    DTR_RUN_TEST(test_scene_strokes);
+    DTR_RUN_TEST(test_scene_halves_and_turns);
+    DTR_RUN_TEST(test_scene_small_cubes);
+    DTR_RUN_TEST(test_scene_select);
+    DTR_RUN_TEST(test_scene_select_copies);
+    DTR_RUN_TEST(test_scene_select_fill);
+    DTR_RUN_TEST(test_scene_select_states);
+    DTR_RUN_TEST(test_scene_select_many_halves);
+    DTR_RUN_TEST(test_scene_flats);
+    DTR_RUN_TEST(test_scene_flat_chosen);
+    DTR_RUN_TEST(test_scene_flats_by_others);
+    DTR_RUN_TEST(test_scene_flats_turned);
+    DTR_RUN_TEST(test_scene_flats_held);
+    DTR_RUN_TEST(test_scene_flats_where);
+    DTR_RUN_TEST(test_scene_hides_above);
+    DTR_RUN_TEST(test_scene_flags_shown);
+    DTR_RUN_TEST(test_scene_walk);
+    DTR_RUN_TEST(test_scene_pivot);
+    DTR_RUN_TEST(test_scene_rename_copy_delete);
+    DTR_RUN_TEST(test_scene_asked_about);
+    DTR_RUN_TEST(test_scene_game_light);
     DTR_RUN_TEST(test_perf_report);
 
     SDL_Quit();

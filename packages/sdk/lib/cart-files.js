@@ -159,9 +159,9 @@ function checkFormat(cart) {
  * @returns {string[]}  As cart.json spells them
  */
 function missingFiles(cart, shipped) {
-    const { audio, display, fonts, maps, sprites } = cart;
+    const { audio, display, fonts, maps, scenes, sprites } = cart;
     const named = [display?.palette, sprites?.sheet, sprites?.flags, audio?.sfx, audio?.music];
-    for (const list of [maps, fonts]) if (Array.isArray(list)) named.push(...list);
+    for (const list of [maps, fonts, scenes]) if (Array.isArray(list)) named.push(...list);
     const files = new Set(shipped);
     return named.filter(
         (file) =>
@@ -354,7 +354,7 @@ function isRuntimeFile(cartDir, relPath) {
  * The cart format new projects and exports carry, and the newest this dithrkit
  * and the engine (CONSOLE_CART_FORMAT) open
  */
-const CART_FORMAT = 4;
+const CART_FORMAT = 5;
 
 /**
  * The text of cart.json as an export carries it: without its `editor`

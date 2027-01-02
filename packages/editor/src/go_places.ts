@@ -5,10 +5,11 @@
 // said why on the status bar.
 
 import { openFile } from './buffer.js';
-import { TAB_CODE, TAB_FONT, TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js';
+import { TAB_CODE, TAB_FONT, TAB_MUSIC, TAB_SCENE, TAB_SFX, TAB_SPRITES } from './config.js';
 import { chooseFont } from './font_data.js';
 import { choosePattern } from './music_play.js';
 import { goTo } from './outline_pane.js';
+import { showScene } from './scene_files.js';
 import { chooseSfx, settleSfx } from './sfx_data.js';
 import { stopSfx } from './sfx_play.js';
 import { showTab } from './shell.js';
@@ -22,6 +23,13 @@ export function goCode(path: string, line: number): boolean {
     // A file that could not be read is said so on the bar
     if (st.fname !== path) return false;
     if (line >= 0) goTo(line);
+    return true;
+}
+
+/** Show a scene on the 3D tab, by its slot; false when it is not loaded, or the one shown could not be saved. */
+export function goScene(slot: number): boolean {
+    if (!showScene(slot)) return false;
+    showTab(TAB_SCENE);
     return true;
 }
 

@@ -12,6 +12,7 @@
 #   keybreaker         - Space shooter that teaches touch typing
 #   knavefall          - Solo card game after Scoundrel, with a descent of three floors
 #   puppy_capers       - Top-down stealth: a museum heist against the clock
+#   curfew             - A small 3D adventure: a key, a lever and a gate
 #   spritemark         - Bunnymark-style sprite benchmark
 #   synth_demo         - Procedural sound synthesis with the synth API
 #   touch_demo         - Multi-touch input: finger trails and taps
@@ -29,6 +30,7 @@ install(DIRECTORY
     keybreaker
     knavefall
     puppy_capers
+    curfew
     spritemark
     synth_demo
     touch_demo

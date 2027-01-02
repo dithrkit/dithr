@@ -91,7 +91,7 @@ test("unpack makes a project from an exported cart file", (t) => {
         assert.equal(files[name], PROJECT[name]);
     }
     assert.match(files["dist/main.js"], /answer = 42/);
-    assert.equal(JSON.parse(files["cart.json"]).cartFormat, 4);
+    assert.equal(JSON.parse(files["cart.json"]).cartFormat, 5);
 
     // The project builds and exports again, to the same files
     result = run(out, "export", "--cart", "--source");
@@ -195,7 +195,7 @@ test("unpack refuses carts without their source, newer formats and broken files,
     const cases = [
         ['{"code":"main.js","cartFormat":1,"sealed":true}', /without its source/],
         ['{"code":"main.js","sealed":1}', /without its source/],
-        ['{"code":"main.js","cartFormat":5}', /newer dithrkit/],
+        ['{"code":"main.js","cartFormat":6}', /newer dithrkit/],
         ['{"code":"main.js","cartFormat":-1}', /newer dithrkit/],
         ['{"code":"main.js","cartFormat":"1"}', /newer dithrkit/],
         ['{"code":"main.js","cartFormat":null}', /newer dithrkit/],

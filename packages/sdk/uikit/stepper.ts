@@ -34,6 +34,8 @@ export interface StepperOpts extends ControlOpts {
     max: number;
     /** What a press adds or takes away. Default 1. */
     step?: number;
+    /** What a number typed is brought onto, where that is finer than a step, such as 0.1. */
+    grain?: number;
     /** Steps in a press with Shift held. Default 10. */
     big?: number;
     /**
@@ -87,9 +89,10 @@ export function stepperW(chars: number, unit = ''): number {
 
 /** A number brought onto one of a stepper's steps and within its limits. */
 function settle(value: number, opts: StepperOpts): number {
-    const step = opts.move ? 1 : (opts.step ?? 1);
+    const step = opts.grain ?? (opts.move ? 1 : (opts.step ?? 1));
     const onStep = opts.min + Math.round((value - opts.min) / step) * step;
-    return Math.max(opts.min, Math.min(opts.max, onStep));
+    // Without what adding parts of a whole leaves: 0.2 and 0.1 are 0.3, not 0.30000000000000004
+    return Math.max(opts.min, Math.min(opts.max, Number(onStep.toFixed(9))));
 }
 
 /** The number that typed text stands for, or `value` when it stands for none. */
@@ -104,11 +107,14 @@ interface Typing {
     cancelled: boolean;
 }
 
-/** Apply a frame's keys to the number being typed, between `least` and `most`. */
-function typeKeys(least: number, most: number): Typing {
+/** Apply a frame's keys to the number being typed, within a stepper's limits. */
+function typeKeys({ min, max, step, grain }: StepperOpts): Typing {
+    const fine = String(grain ?? step ?? 1);
+    // The point, and what comes after it
+    const after = fine.includes('.') ? fine.length - fine.indexOf('.') : 0;
     const limits: DithrUiTextFieldOpts = {
-        max: Math.max(String(least).length, String(most).length),
-        allow: least < 0 ? '-0123456789' : '0123456789',
+        max: Math.max(String(min).length, String(max).length) + after,
+        allow: `${min < 0 ? '-' : ''}0123456789${after > 0 ? '.' : ''}`,
     };
 
     if (modKey()) {
@@ -252,7 +258,7 @@ export function stepper(
     // Something lies over it now: the keys are no longer its own
     if ((opts.disabled || covered()) && focus() === valueId) endTyping(id);
     if (takesText(valueId) && typingId === valueId && !justGiven(valueId)) {
-        const edit = typeKeys(opts.min, opts.max);
+        const edit = typeKeys(opts);
         if (edit.submitted || edit.cancelled) {
             endTyping(id);
             typingId = '';

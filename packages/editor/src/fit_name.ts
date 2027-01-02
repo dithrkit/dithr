@@ -15,3 +15,24 @@ export function fitName(text: string, most: number): string {
     }
     return out;
 }
+
+/** The most digits of a number at the end of a name that is counted on from. */
+const ENDS_IN_NUMBER = /^(.*)_(\d{1,6})$/s;
+
+/**
+ * A name like another that is not taken: with a number after it, from `first` on, or from the one
+ * after its own if it has one. It fits in `most` bytes.
+ */
+export function numberedName(
+    name: string,
+    taken: readonly string[],
+    most: number,
+    first: number,
+): string {
+    const ends = ENDS_IN_NUMBER.exec(name);
+    const base = fitName(ends ? ends[1] : name, most - 8);
+    const has = new Set(taken);
+    let count = ends ? Number(ends[2]) + 1 : first;
+    while (has.has(`${base}_${count}`)) count++;
+    return `${base}_${count}`;
+}

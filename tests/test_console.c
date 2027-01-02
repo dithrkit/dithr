@@ -436,6 +436,412 @@ static void test_console_fonts(void)
 }
 
 // ------------------------------------------------------------------
+// The cart's 3D scenes: loaded from its files, drawn, and read again
+// ------------------------------------------------------------------
+
+/** What the cart's code gives for \p code, which must be a true or false of its own */
+static bool prv_js_true(dtr_console_t *con, const char *code)
+{
+    JSContext *ctx = con->runtime->ctx;
+    JSValue    val = JS_Eval(ctx, code, SDL_strlen(code), "<test>", JS_EVAL_TYPE_GLOBAL);
+    bool       res = JS_IsBool(val) && JS_ToBool(ctx, val) > 0;
+
+    if (JS_IsException(val)) {
+        JSValue     err  = JS_GetException(ctx);
+        const char *text = JS_ToCString(ctx, err);
+
+        fprintf(stderr, "  %s: %s\n", code, text == NULL ? "?" : text);
+        JS_FreeCString(ctx, text);
+        JS_FreeValue(ctx, err);
+    }
+    JS_FreeValue(ctx, val);
+    return res;
+}
+
+/** Save a scene: a floor of 4 by 4 cells, \p height high, with an object whose props say so */
+static void prv_save_scene(const char *path, const char *name, int32_t height)
+{
+    char json[1024];
+
+    (void)SDL_snprintf(json,
+                       sizeof(json),
+                       "{\"name\":\"%s\",\"blocks\":[[0,1,1,1,1,1,1]],"
+                       "\"parts\":[{\"size\":[4,1,4],\"at\":[[0,%d,0]],"
+                       "\"cells\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}],"
+                       "\"objects\":[{\"name\":\"start\",\"props\":{\"height\":%d}}]}",
+                       name,
+                       (int)height,
+                       (int)height);
+    DTR_ASSERT(SDL_SaveFile(path, json, SDL_strlen(json)));
+}
+
+static void test_console_scenes(void)
+{
+    static const char cart[] =
+        "{\"code\":\"main.js\",\"audio\":{\"enabled\":false},\"scenes\":["
+        "\"bad.json\",\"yard.json\",\"gone.json\",5,\"none.json\",\"cave.json\"]}";
+    static const char code[] =
+        "gfx.sheetCreate(8, 8, 8, 8); for (let i = 0; i < 64; i++) gfx.sset(i % 8, i >> 3, 9);"
+        // The colour in the middle of the screen, from above the floor at a height
+        "globalThis.seen = (h) => { gfx.cls(1); scene.look(2, h, 2, 0, -1.5); scene.draw();"
+        " return gfx.pget(160, 90); };";
+    dtr_console_t *con;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_scenes"));
+    DTR_ASSERT(SDL_SaveFile("test_console_scenes/cart.json", cart, sizeof(cart) - 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_scenes/main.js", code, sizeof(code) - 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_scenes/bad.json", "{", 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_scenes/none.json", "{}", 2));
+    prv_save_scene("test_console_scenes/yard.json", "yard", 0);
+    prv_save_scene("test_console_scenes/cave.json", "cave", 10);
+
+    // Files that cannot be used are left out, and the first place in the list is the one in use
+    con = dtr_console_create("test_console_scenes/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+    DTR_ASSERT_EQ_INT(con->cart->scene_count, 6);
+    DTR_ASSERT_NULL(con->cart->scenes[0]);
+    DTR_ASSERT(prv_js_true(con, "scene.list().join() === 'yard,scene_4,cave'"));
+    DTR_ASSERT(prv_js_true(con, "scene.current() === ''"));
+    DTR_ASSERT(prv_js_true(con, "seen(5) === 1"));
+
+    DTR_ASSERT(prv_js_true(con, "scene.load('yard') && scene.current() === 'yard'"));
+    DTR_ASSERT(prv_js_true(con, "seen(5) === 9"));
+    DTR_ASSERT(con->cart->scenes[1]->built);
+    // A name that no scene has changes nothing
+    DTR_ASSERT(prv_js_true(con, "!scene.load('attic') && !scene.load() && !scene.load(null)"));
+    DTR_ASSERT(prv_js_true(con, "scene.current() === 'yard'"));
+    // Only the one in use takes memory for its faces
+    DTR_ASSERT(prv_js_true(con, "scene.load('cave') && seen(5) === 1 && seen(15) === 9"));
+    DTR_ASSERT(!con->cart->scenes[1]->built);
+    DTR_ASSERT(con->cart->scenes[5]->built);
+
+    // A sprite stands in front of what is behind it only
+    DTR_ASSERT(prv_js_true(con,
+                           "gfx.cls(1); scene.look(2, 20.5, 8); scene.spr(0, 2, 20, 2);"
+                           "gfx.pget(160, 80) === 9 && gfx.pget(10, 80) === 1"));
+    DTR_ASSERT(prv_js_true(con,
+                           "gfx.cls(1); scene.look(2, 20.5, 8); scene.spr(0, 2, 20, 9);"
+                           "gfx.pget(160, 80) === 1"));
+
+    // A sheet with larger tiles: the blocks show all of them
+    DTR_ASSERT(prv_js_true(con,
+                           "gfx.sheetCreate(16, 16, 16, 16); for (let i = 0; i < 256; i++)"
+                           " gfx.sset(i % 16, i >> 4, i % 16 < 8 ? 9 : 10);"
+                           "gfx.cls(1); scene.look(1.75, 12, 2.5, 0, -1.5707963); scene.draw();"
+                           "gfx.pget(160, 90) === 10"));
+    DTR_ASSERT(prv_js_true(con,
+                           "gfx.sheetCreate(8, 8, 8, 8); for (let i = 0; i < 64; i++)"
+                           " gfx.sset(i % 8, i >> 3, 9); seen(15) === 9"));
+
+    // Numbers that are none, or too large, and calls with nothing
+    DTR_ASSERT(prv_js_true(
+        con,
+        "for (const bad of [NaN, Infinity, -1e300, 1e300, {}, 'x', undefined]) {"
+        " scene.look(bad, bad, bad, bad, bad, bad); scene.draw(); scene.spr(0, 2, 20, 2);"
+        " scene.look(2, 20, 8, 0, 0, bad); scene.draw();"
+        " scene.look(2, 20, 8, bad, bad); scene.draw();"
+        " scene.spr(bad, bad, bad, bad, bad, bad, bad, bad);"
+        " scene.spr(0, 2, 20, 2, bad, bad); scene.spr(0, bad, 20, 2); }"
+        "scene.look(); scene.draw(); scene.spr();"
+        "scene.spr(1e9, 2, 20, 2, 1e9, 1e9); scene.spr(-5, 2, 20, 2, -3, -3); true"));
+    // An argument whose code takes the scene away while the call reads it
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.look(2, 15, 2, 0, -1.5);"
+                           "scene.spr(0, { valueOf() { cart.reloadAssets(); return 2; } }, 12, 2);"
+                           "scene.draw(); scene.current() === 'cave'"));
+    // The height the camera works with is that of the screen it was placed for
+    DTR_ASSERT(prv_js_true(con, "seen(15) === 9"));
+    DTR_ASSERT(dtr_console_resize(con, 200, 100));
+    DTR_ASSERT(prv_js_true(con, "gfx.cls(1); scene.draw(); gfx.pget(100, 50) === 1"));
+    DTR_ASSERT(dtr_console_resize(con, 320, 180));
+
+    // Assets read again: the same scene is in use, as its file is now
+    prv_save_scene("test_console_scenes/cave.json", "cave", 2);
+    (void)dtr_console_reload_assets(con);
+    DTR_ASSERT(prv_js_true(con, "scene.current() === 'cave' && seen(5) === 9"));
+    // One with an error in it is not there until it is right again
+    DTR_ASSERT(SDL_SaveFile("test_console_scenes/cave.json", "{", 1));
+    (void)dtr_console_reload_assets(con);
+    DTR_ASSERT(prv_js_true(con, "scene.current() === '' && seen(5) === 1"));
+    prv_save_scene("test_console_scenes/cave.json", "cave", 2);
+    (void)dtr_console_reload_assets(con);
+    DTR_ASSERT(prv_js_true(con, "scene.current() === 'cave' && seen(5) === 9"));
+
+#if DEV_BUILD
+    // New code: the scene stays in use, and its props are values of the new runtime
+    DTR_ASSERT(dtr_console_reload(con));
+    DTR_ASSERT(prv_js_true(con, "scene.current() === 'cave' && seen(5) === 9"));
+    {
+        JSContext *ctx = con->runtime->ctx;
+        JSValue    val = JS_GetPropertyStr(ctx, con->cart->scenes[5]->objects[0].props, "height");
+        int32_t    num = 0;
+
+        DTR_ASSERT(JS_ToInt32(ctx, &num, val) == 0);
+        DTR_ASSERT_EQ_INT(num, 2);
+        JS_FreeValue(ctx, val);
+    }
+#endif
+    dtr_console_destroy(con);
+    (void)SDL_RemovePath("test_console_scenes/cave.json");
+    (void)SDL_RemovePath("test_console_scenes/yard.json");
+    (void)SDL_RemovePath("test_console_scenes/none.json");
+    (void)SDL_RemovePath("test_console_scenes/bad.json");
+    (void)SDL_RemovePath("test_console_scenes/main.js");
+    (void)SDL_RemovePath("test_console_scenes/cart.json");
+    (void)SDL_RemovePath("test_console_scenes");
+    DTR_PASS();
+}
+
+/** What a game asks of a 3D scene, and changes in it */
+static void test_console_scene_play(void)
+{
+    static const char cart[] = "{\"code\":\"main.js\",\"audio\":{\"enabled\":false},"
+                               "\"scenes\":[\"yard.json\"]}";
+    static const char yard[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,2,3,4,5,6],[0,7,7,7,7,7,7]],\"parts\":["
+        "{\"name\":\"ground\",\"size\":[4,3,4],\"cells\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,"
+        "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"
+        "{\"name\":\"gate\",\"size\":[1,2,1],\"cells\":[2,2],\"at\":[[2,1,1]],"
+        "\"pivotX\":0,\"pivotZ\":1}],"
+        "\"objects\":[{\"name\":\"start\",\"type\":\"spot\",\"x\":1.5,\"y\":1,\"z\":3.5},"
+        "{\"name\":\"key\",\"x\":3,\"y\":1,\"z\":2,\"tile\":8,\"h\":2,\"light\":90,"
+        "\"props\":{\"opens\":\"gate\",\"uses\":3}},"
+        "{\"name\":\"key\",\"type\":\"opens\",\"props\":{\"uses\":4}}]}";
+    static const char code[] = "gfx.sheetCreate(64, 8, 8, 8); for (let i = 0; i < 512; i++)"
+                               " gfx.sset(i % 64, i >> 6, 10 + ((i % 64) >> 3)); gfx.fset(6, 0, "
+                               "true); gfx.fset(2, 3, true);"
+                               "globalThis.near = (a, b) => Math.abs(a - b) < 0.001;";
+    dtr_console_t    *con;
+
+    DTR_ASSERT(SDL_CreateDirectory("test_console_play"));
+    DTR_ASSERT(SDL_SaveFile("test_console_play/cart.json", cart, sizeof(cart) - 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_play/main.js", code, sizeof(code) - 1));
+    DTR_ASSERT(SDL_SaveFile("test_console_play/yard.json", yard, sizeof(yard) - 1));
+    con = dtr_console_create("test_console_play/cart.json");
+    DTR_ASSERT_NOT_NULL(con);
+
+    // Objects, as on a map
+    DTR_ASSERT(
+        prv_js_true(con,
+                    "const all = scene.objects(); all.length === 3 && all[0].name === 'start'"
+                    " && all[0].type === 'spot' && all[0].x === 1.5 && all[0].z === 3.5"
+                    " && all[0].tile === 0 && Object.keys(all[0].props).length === 0"));
+    DTR_ASSERT(prv_js_true(con,
+                           "const key = scene.object('key'); key.tile === 8 && key.w === 1"
+                           " && key.h === 2 && key.light === 90 && key.reach === 6"
+                           " && key.lightY === 1.5 && key.tint === 0 && key.props.uses === 3"));
+    DTR_ASSERT(prv_js_true(con, "scene.objects('key').length === 2 && !scene.objects('x').length"));
+    DTR_ASSERT(prv_js_true(con, "scene.object('x') === undefined && scene.object() === undefined"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.objectsWith('opens').length === 2"
+                           " && scene.objectsWith('opens', 'gate').length === 1"
+                           " && scene.objectsWith('uses', 4)[0].type === 'opens'"
+                           " && scene.objectsWith('spot')[0].name === 'start'"
+                           " && !scene.objectsWith('none').length && !scene.objectsWith().length"));
+    // A property with a getter that takes the scene away
+    DTR_ASSERT(prv_js_true(con,
+                           "Object.defineProperty(scene.object('key').props, 'trap',"
+                           " { get() { cart.reloadAssets(); return 1; } });"
+                           "scene.objectsWith('trap').length === 1"
+                           " && scene.objectsWith('trap').length === 0"));
+
+    // Cells
+    DTR_ASSERT(prv_js_true(con, "scene.get(1, 0, 1) === 1 && scene.get(2.9, 1.5, 1.2) === 2"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.get(2, 1, 1, 'ground') === 0 && scene.get(2, 1, 1, 'x') === 0"
+                           " && scene.get(-1, 0, 0) === 0 && scene.get(NaN, 0, 0) === 0"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.tile(1, 0, 1, scene.RIGHT) === 1"
+                           " && scene.tile(1, 0, 1, scene.LEFT) === 2"
+                           " && scene.tile(1, 0, 1, scene.TOP) === 3"
+                           " && scene.tile(1, 0, 1, scene.BOTTOM) === 4"
+                           " && scene.tile(1, 0, 1, scene.FRONT) === 5"
+                           " && scene.tile(1, 0, 1, scene.BACK) === 6"
+                           " && scene.tile(1, 0, 1, 6) === 0 && scene.tile(1, 0, 1, -1) === 0"
+                           " && scene.tile(0, 1, 0, 0) === 0"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.flag(1, 0, 1, scene.TOP, 3) && !scene.flag(1, 0, 1, scene.TOP, 0)"
+                           " && !scene.flag(1, 0, 1, scene.LEFT, 3)"
+                           " && !scene.flag(1, 0, 1, scene.TOP, 99)"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.set(0, 1, 0, 2) && scene.get(0, 1, 0) === 2"
+                           " && scene.set(0, 1, 0, 0) && scene.get(0, 1, 0) === 0"
+                           " && !scene.set(0, 1, 0, 3) && !scene.set(0, 1, 0, -1)"
+                           " && !scene.set(9, 0, 0, 1) && !scene.set(0, 1, 0, 1, 'x')"
+                           " && !scene.set(0, 1, 0, 1, 'gate')"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.setTile(3, 0, 3, scene.TOP, 7) && scene.get(3, 0, 3) === 3"
+                           " && scene.tile(3, 0, 3, scene.TOP) === 7"
+                           " && scene.tile(3, 0, 3, scene.LEFT) === 2"
+                           " && !scene.setTile(3, 1, 3, scene.TOP, 7)"
+                           " && !scene.setTile(3, 0, 3, scene.TOP, -1)"
+                           " && !scene.setTile(3, 0, 3, scene.TOP, 1e6)"
+                           " && scene.setTile(3, 0, 3, scene.TOP, 3) && scene.get(3, 0, 3) === 1"));
+
+    // A number that is none, or is left out, changes nothing
+    DTR_ASSERT(
+        prv_js_true(con,
+                    "!scene.set(1, 0, 1, NaN) && !scene.set(1, 0, 1) && !scene.set(NaN, 0, 1, 0)"
+                    " && !scene.set(1, 0, 1, undefined, 'ground')"
+                    " && !scene.setTile(1, 0, 1, scene.TOP, NaN)"
+                    " && !scene.setTile(1, 0, 1, scene.TOP) && !scene.setTile(1, 0, 1, NaN, 5)"
+                    " && scene.get(1, 0, 1) === 1 && scene.tile(1, 0, 1) === 0"
+                    " && !scene.flag(1, 0, 1, scene.TOP) && !scene.flag(1, 0, 1, NaN, 3)"));
+    // A name that cannot be read is that of nothing
+    DTR_ASSERT(prv_js_true(con,
+                           "const odd = { toString() { throw 1; } };"
+                           "!scene.move(Symbol(), 0, 1, 0) && !scene.show(odd, false)"
+                           " && scene.get(1, 0, 1, odd) === 0 && scene.objects(odd).length === 0"
+                           " && scene.object(Symbol()) === undefined"
+                           " && scene.objectsWith(odd).length === 0"));
+    DTR_ASSERT(prv_js_true(con,
+                           "const long = 'a'.repeat(72); scene.object('key').props[long] = 1;"
+                           "scene.objectsWith(long).length === 1"));
+
+    // Boxes, and the gate that opens: x, y, z is the middle of the foot
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.hits(2.5, 1, 1.5, 0.6, 1.8, 0.6, 0)"
+                           " && !scene.hits(1.5, 1, 1.5, 0.6, 1.8, 0.6, 0)"
+                           " && !scene.hits(1.5, 1, 1.5, 1, 1.8, 1, 0)"
+                           " && scene.hits(1.5, 1, 1.5, 1.01, 1.8, 1, 0)"
+                           " && scene.hits(1.5, 0.99, 1.5, 1, 1, 1, 3)"
+                           " && !scene.hits(1.5, 1, 1.5, 1, 1, 1, 3)"
+                           " && !scene.hits(2.5, 1, 1.5, 1, 1, 1, 16)"
+                           " && !scene.hits(NaN, 1, 1.5, 1, 1, 1, 0)"
+                           " && scene.hits(2.5, 1.5, 1.5) && !scene.hits(1.5, 1, 1.5, 0, 0, 0, 3)"
+                           " && scene.hits(1.5, 0.999, 1.5, 0, 0, 0, 3)"));
+    DTR_ASSERT(
+        prv_js_true(con,
+                    "scene.move('gate', 0, 0.9, 0) && !scene.hits(2.5, 1, 1.5, 0.6, 0.8, 1, 0)"
+                    " && scene.hits(2.5, 1, 1.5, 0.6, 1, 1, 0)"));
+    // Round its corner at the front left, as a door: a quarter turn to the left takes it to the
+    // left
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.move('gate', 0, 0, 0, -Math.PI / 2)"
+                           " && !scene.hits(2.5, 1, 1.5, 0.9, 1, 0.9, 0)"
+                           " && scene.hits(2.5, 1, 2.5, 0.9, 1, 0.9, 0)"));
+    DTR_ASSERT(prv_js_true(con,
+                           "!scene.move('x', 0, 1, 0) && !scene.move() && !scene.show('x', true)"
+                           " && !scene.show() && !scene.move('gate', NaN, 0, 0)"
+                           " && !scene.move('gate', 0, 0, 0, Infinity)"
+                           " && scene.hits(2.5, 1, 2.5, 0.9, 1, 0.9, 0)"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.move('gate', 0, 0, 0) && scene.show('gate', false)"
+                           " && !scene.hits(2.5, 1, 1.5, 1, 1, 1, 0) && scene.show('gate')"
+                           " && scene.hits(2.5, 1, 1.5, 1, 1, 1, 0)"));
+
+    // Walking: into the gate, out of its way, and down from above
+    DTR_ASSERT(prv_js_true(con,
+                           "const walk = (...a) => { const s = scene.walk(...a); return ["
+                           "s.x, s.y, s.z, s.ground, s.wall, s.roof].map((v) => typeof v === "
+                           "'number' ? Math.round(v * 100) / 100 : +v).join(); };"
+                           "gfx.fset(2, 0, true);"
+                           "walk(1.5, 1, 1.5, 0.6, 1.8, 1, 0, 0) === '1.7,1,1.5,1,1,0'"));
+    DTR_ASSERT(prv_js_true(con,
+                           "walk(1.5, 1, 1.5, 0.6, 1.8, 1, -0.1, 0) === '1.7,1,1.5,1,1,0'"
+                           " && walk(1.5, 2, 1.5, 0.6, 1.8, 0, -5, 0) === '1.5,1,1.5,1,0,0'"
+                           " && walk(1.5, 1, 1.5, 0.6, 1.8, 0, -0.1, 1) === '1.5,1,2.5,1,0,0'"
+                           " && walk(2.5, 1, 3, 0.6, 1, 0, -0.1, -2, 2) === '2.5,3,1,1,0,0'"
+                           " && walk(1.5, 1, 1.5, 0.6, 1.8, 1, 0, 0, 0.5, 9) === '2.5,1,1.5,0,0,0'"
+                           " && walk(1.5, 1, 1.5, 0.6, 1.8, NaN, -0.1, 0) === '1.5,1,1.5,1,0,0'"
+                           " && walk() === '0,0,0,0,1,0'"
+                           " && walk(1.5, 1, 1.5, 0.6, 1.8, 0, -0.1, 1, { n: 0, valueOf() {"
+                           " return this.n++ ? 1e300 : 0; } }) === '1.5,1,2.5,1,0,0'"));
+
+    // Objects that change
+    DTR_ASSERT(prv_js_true(
+        con,
+        "const ids = scene.objects().map((o) => o.id).join(); const third = scene.objects()[2];"
+        "ids === '0,1,2' && scene.setObject('key', { x: 2.5, light: 50, tile: 0, type: 'gone' })"
+        " && scene.object('key').x === 2.5 && scene.object('key').light === 50"
+        " && scene.object('key').tile === 0 && scene.object('key').type === 'gone'"
+        " && scene.object('key').z === 2 && scene.object('key').props.uses === 3"
+        " && scene.setObject(third.id, { name: 'lid', props: { a: 1 } })"
+        " && scene.object('lid').props.a === 1 && scene.object('lid').props.uses === undefined"
+        " && scene.setObject(2, scene.object('start')) && scene.objects('start').length === 2"));
+    DTR_ASSERT(prv_js_true(
+        con,
+        "!scene.setObject('x', { x: 1 }) && !scene.setObject() && !scene.setObject('key')"
+        " && !scene.setObject(3, { x: 1 }) && !scene.setObject(-1, { x: 1 })"
+        " && !scene.setObject(NaN, { x: 1 }) && !scene.setObject(Symbol(), { x: 1 })"
+        " && !scene.setObject('key', { x: NaN, props: {} }) && !scene.setObject('key', { h: 0 })"
+        " && !scene.setObject('key', { tile: 1e12 }) && scene.object('key').props.uses === 3"
+        " && scene.setObject('key', { x: undefined, name: 5, light: Symbol() })"
+        " && scene.object('key').x === 2.5"));
+    // Getters that fail, or take the scene away
+    DTR_ASSERT(prv_js_true(
+        con,
+        "scene.setObject('key', { get x() { throw 1; }, y: 1.5 }) && scene.object('key').y === 1.5"
+        " && scene.setObject('key', { get props() { cart.reloadAssets(); return { b: 2 }; }, y: 2 "
+        "})"
+        " && scene.object('key').y === 2 && scene.object('key').props.b === 2"
+        " && scene.object('key').light === 90"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.shadow(1, 1, 1) === undefined && scene.shadow() === undefined"
+                           " && scene.shadow(NaN, 0, 0, 1) === undefined"));
+
+    // Lines
+    DTR_ASSERT(prv_js_true(
+        con,
+        "const hit = scene.ray(0.5, 1.5, 1.5, 2, 0, 0); near(hit.x, 2) && near(hit.y, 1.5)"
+        " && near(hit.dist, 1.5) && hit.nx === -1 && hit.ny === 0 && near(hit.cx, 2.5)"
+        " && near(hit.cy, 1.5) && near(hit.cz, 1.5) && hit.side === scene.LEFT && hit.tile === 7"
+        " && hit.part === 'gate' && near(hit.z, 1.5) && hit.nz === 0"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.ray(0.5, 1.5, 1.5, 2, 0, 0, 1.4) === undefined"
+                           " && scene.ray(0.5, 1.5, 1.5, 2, 0, 0, 9, 3) === undefined"
+                           " && scene.ray(0.5, 1.5, 1.5, 2, 0, 0, 9, 0).tile === 7"
+                           " && scene.ray(0.5, 3, 1.5, 0, -1, 0, undefined, 3).y === 1"
+                           " && scene.ray(0.5, 1.5, 1.5, 0, 0, 0) === undefined"
+                           " && scene.ray(0.5, 1.5, 1.5, NaN, 0, 0) === undefined"
+                           " && scene.ray(0.5, 1.5, 1.5, 1, 0, 0, NaN) === undefined"
+                           " && scene.ray(0.5, 1.5, 1.5, 1, 0, 0, -1) === undefined"
+                           " && scene.ray() === undefined"));
+
+    // The screen
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.pick(160, 90) === undefined"
+                           " && scene.project(1, 1, 1) === undefined"));
+    DTR_ASSERT(prv_js_true(
+        con,
+        "scene.look(2.5, 2, 6); const seen = scene.pick(160, 89.9); seen.part === 'gate'"
+        " && seen.side === scene.FRONT && near(seen.dist, 4) && near(seen.z, 2)"
+        " && scene.pick(0, 0) === undefined && scene.pick(-1, 0) === undefined"
+        " && scene.pick() === undefined"));
+    DTR_ASSERT(prv_js_true(con,
+                           "const at = scene.project(2.5, 3, 2); near(at.x, 160) && near(at.y, 45)"
+                           " && near(at.scale, 45) && scene.project(2.5, 2, 7) === undefined"
+                           " && scene.project(NaN, 2, 1) === undefined"));
+    // What is drawn is as it is now, with its light
+    DTR_ASSERT(prv_js_true(con,
+                           "gfx.cls(1); scene.draw(); gfx.pget(160, 80) === 16"
+                           " && scene.setTile(2, 2, 1, scene.FRONT, 8)"
+                           " && (gfx.cls(1), scene.look(2.5, 2, 6), scene.draw(),"
+                           " gfx.pget(160, 80) === 17)"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.show('gate', false); gfx.cls(1); scene.look(2.5, 2, 6);"
+                           "scene.draw(); gfx.pget(160, 80) === 1"));
+
+    // Arguments whose code takes the scene away
+    DTR_ASSERT(prv_js_true(
+        con,
+        "const bad = { valueOf() { cart.reloadAssets(); return 1; }, toString() {"
+        " cart.reloadAssets(); return 'gate'; } };"
+        "for (const call of ['get', 'set', 'tile', 'setTile', 'flag', 'hits', 'ray', 'pick',"
+        " 'project', 'move', 'show', 'objects', 'object', 'objectsWith'])"
+        " for (let n = 0; n < 9; n++) { const args = [1, 0, 1, 1, 1, 1, 1, 1]; args[n] = bad;"
+        " scene[call](...args.slice(0, n + 1)); scene[call](...args); }"
+        "scene.draw(); scene.current() === 'yard'"));
+
+    dtr_console_destroy(con);
+    (void)SDL_RemovePath("test_console_play/yard.json");
+    (void)SDL_RemovePath("test_console_play/main.js");
+    (void)SDL_RemovePath("test_console_play/cart.json");
+    (void)SDL_RemovePath("test_console_play");
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
 // reload: JS values held by the engine move to the new runtime
 // ------------------------------------------------------------------
 
@@ -2978,14 +3384,15 @@ static void test_console_refuses_cart_files(void)
     tzip_entry_t ents[2];
 
     // A newer format than this player runs
-    DTR_ASSERT_EQ_INT(CONSOLE_CART_FORMAT, 4);
-    ents[0] = tzip_text("cart.json", "{\"cartFormat\":5,\"code\":\"main.js\"}");
+    DTR_ASSERT_EQ_INT(CONSOLE_CART_FORMAT, 5);
+    ents[0] = tzip_text("cart.json", "{\"cartFormat\":6,\"code\":\"main.js\"}");
     ents[1] = tzip_text("main.js", "globalThis.x = 1;");
     DTR_ASSERT(prv_save_cart_file(ents, 2));
     DTR_ASSERT_NULL(dtr_console_create(TEST_CART_FILE));
     // ...while the formats it knows run
     {
-        const char *known[] = {"{\"cartFormat\":4,\"code\":\"main.js\"}",
+        const char *known[] = {"{\"cartFormat\":5,\"code\":\"main.js\"}",
+                               "{\"cartFormat\":4,\"code\":\"main.js\"}",
                                "{\"cartFormat\":2,\"code\":\"main.js\"}",
                                "{\"cartFormat\":1,\"code\":\"main.js\"}",
                                "{\"cartFormat\":0,\"code\":\"main.js\"}"};
@@ -3042,14 +3449,14 @@ static void test_console_refuses_cart_files(void)
         dtr_console_destroy(con);
 
         // A project of a newer format plays nowhere and opens in no editor
-        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":5}");
+        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":6}");
         DTR_ASSERT_NULL(dtr_console_open("test_console_folder.json", &options));
         DTR_ASSERT_NULL(dtr_console_create("test_console_folder.json"));
         // ...and one of the current format does both
-        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":4}");
+        prv_save_text("test_console_folder.json", "{\"code\":\"main.js\",\"cartFormat\":5}");
         con = dtr_console_open("test_console_folder.json", &options);
         DTR_ASSERT_NOT_NULL(con);
-        DTR_ASSERT_EQ_INT(con->cart->cart_format, 4);
+        DTR_ASSERT_EQ_INT(con->cart->cart_format, 5);
         dtr_console_destroy(con);
 
         // "sealed": false is an open cart
@@ -3715,6 +4122,8 @@ int main(void)
     DTR_RUN_TEST(test_console_reload_assets_empty);
     DTR_RUN_TEST(test_console_reload_roundtrip);
     DTR_RUN_TEST(test_console_fonts);
+    DTR_RUN_TEST(test_console_scenes);
+    DTR_RUN_TEST(test_console_scene_play);
     DTR_RUN_TEST(test_console_runs_cart_file);
     DTR_RUN_TEST(test_console_runs_picture);
     DTR_RUN_TEST(test_console_refuses_cart_files);

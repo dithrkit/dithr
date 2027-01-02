@@ -435,6 +435,17 @@ export const API_TEXT: Record<string, ApiPart> = {
                         text: '',
                     },
                     {
+                        name: 'makeShades',
+                        ways: [
+                            {
+                                args: ['tints?: number[]', 'levels?: number', 'bright?: number'],
+                                gives: 'Uint8Array',
+                                text: 'Work out a table for `shades` from the palette, and turn light on with it: each color becomes the nearest one of the palette in each light. `tints` are the colors of the light as `0xRRGGBB`, `[0xffffff]` unless given, and `levels` is 2 to 64, 16 unless given. `bright` is how strong the last level is: at 1, the default, white light leaves the colors as they are. Returns the table. Call it again after a change of the palette.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
                         name: 'light',
                         ways: [
                             {
@@ -1342,6 +1353,358 @@ export const API_TEXT: Record<string, ApiPart> = {
                         ],
                         text: '',
                     },
+                ],
+            },
+        ],
+    },
+    scene: {
+        text: 'The 3D scenes of the cart, made of blocks and flat tiles with sprites on them. A cell is 1 wide, high and deep. `x` goes right, `y` up, and `z` towards a camera that is not turned.',
+        groups: [
+            {
+                title: '',
+                entries: [
+                    {
+                        name: 'load',
+                        ways: [
+                            {
+                                args: ['name: string'],
+                                gives: 'boolean',
+                                text: 'Use the scene with this name from now on. It works out the light first, which takes some milliseconds in a large scene. Returns false if none has the name.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'list',
+                        ways: [
+                            {
+                                args: [],
+                                gives: 'string[]',
+                                text: "The names of the cart's scenes, in the order of `scenes` in cart.json.",
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'current',
+                        ways: [
+                            {
+                                args: [],
+                                gives: 'string',
+                                text: 'The name of the scene in use: the first, until `load`.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'look',
+                        ways: [
+                            {
+                                args: [
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'yaw?: number',
+                                    'pitch?: number',
+                                    'zoom?: number',
+                                ],
+                                gives: 'void',
+                                text: 'Put the camera at a point, and start a new picture: what is drawn from now on is not hidden by what was drawn before. `yaw` turns it to the left and `pitch` up, in radians. At 0 it looks along `-z`. `zoom` is 1 unless given: something 1 high then fills the screen from 1 away, and with 2 from 2 away. Call it before `draw` and `spr`.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'draw',
+                        ways: [
+                            {
+                                args: [],
+                                gives: 'void',
+                                text: 'Draw the scene in use, with the pictures of its objects, where the camera is. The light in it shows once `gfx.shades` has set a table. `gfx.clip`, `gfx.pal` and `gfx.palt` apply.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'spr',
+                        ways: [
+                            {
+                                args: [
+                                    'idx: number',
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'w?: number',
+                                    'h?: number',
+                                    'flipX?: boolean',
+                                    'flipY?: boolean',
+                                ],
+                                gives: 'void',
+                                text: 'Draw a sprite that stands in the scene and turns to the camera. `x, y, z` is the middle of its foot. `w` and `h` are its size in tiles, 1 unless given, and a tile is as large as a cell. It has the light of the place it stands at, and is hidden by what is in front.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'shadow',
+                        ways: [
+                            {
+                                args: ['x: number', 'y: number', 'z: number', 'r?: number'],
+                                gives: 'void',
+                                text: 'Draw a round shadow on the ground under a point, for something drawn with `spr` or in the air. `r` is its radius in cells, 0.5 unless given. It is weaker the lower it falls, and ends 4 below the point. It darkens what is drawn already, so call it after `draw` and before `spr`.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'move',
+                        ways: [
+                            {
+                                args: [
+                                    'part: string',
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'turn?: number',
+                                ],
+                                gives: 'boolean',
+                                text: 'Move a part away from where the file has it, by so many cells, and turn it to the left about its pivot by `turn`, in radians. It stays like that until the next `move`; `move(part, 0, 0, 0)` puts it back. What it stops and where its shadow falls move along. A part that stands in many places moves in all of them. Returns false if none has the name.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'show',
+                        ways: [
+                            {
+                                args: ['part: string', 'on?: boolean'],
+                                gives: 'boolean',
+                                text: 'Show a part, or hide it with false: then it is not drawn, throws no shadow and stops nothing. Returns false if none has the name.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'get',
+                        ways: [
+                            {
+                                args: ['x: number', 'y: number', 'z: number', 'part?: string'],
+                                gives: 'number',
+                                text: 'The block at a point: its number in `blocks` of the file, from 1 on, or 0 for none. Without `part` it is looked for in all parts that show, in the order of the file.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'set',
+                        ways: [
+                            {
+                                args: [
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'block: number',
+                                    'part?: string',
+                                ],
+                                gives: 'boolean',
+                                text: 'Put a block in the cell at a point, or 0 for none. It changes the part that has a block there, or else the first that reaches there, in all places it stands at. In place of half-size cubes it puts the whole block. Returns false if no part does, or there is no such block. It lasts until the cart is loaded again.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'tile',
+                        ways: [
+                            {
+                                args: [
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'side: number',
+                                    'part?: string',
+                                ],
+                                gives: 'number',
+                                text: 'The tile on a side of the block at a point, or 0. `side` is one such as `scene.TOP`.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'setTile',
+                        ways: [
+                            {
+                                args: [
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'side: number',
+                                    'tile: number',
+                                    'part?: string',
+                                ],
+                                gives: 'boolean',
+                                text: 'Change the tile on one side of the block at a point, or take it away with 0. Returns false if there is no block.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'flag',
+                        ways: [
+                            {
+                                args: [
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'side: number',
+                                    'f: number',
+                                    'part?: string',
+                                ],
+                                gives: 'boolean',
+                                text: 'Whether the tile on a side of the block at a point has a flag, 0 to 15.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'hits',
+                        ways: [
+                            {
+                                args: [
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'w?: number',
+                                    'h?: number',
+                                    'd?: number',
+                                    'f?: number',
+                                ],
+                                gives: 'boolean',
+                                text: "Whether a box touches a block or a loose face that has a flag on one of its tiles. `x, y, z` is the middle of the box's foot, and `w`, `h` and `d` are its width, height and depth, in cells. What only stands against it does not touch it. `f` is 0 unless given.",
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'walk',
+                        ways: [
+                            {
+                                args: [
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'w: number',
+                                    'h: number',
+                                    'dx: number',
+                                    'dy: number',
+                                    'dz: number',
+                                    'step?: number',
+                                    'f?: number',
+                                ],
+                                gives: 'DithrSceneWalk',
+                                text: "Move a player or a monster through the scene, and return where it comes to. It is a box: `x, y, z` is the middle of its foot, `w` its width and depth, and `h` its height. It goes by `dx, dy, dz` until something with flag `f`, 0 unless given, is in the way: it slides along walls, and while it stands it goes up and down slopes, and steps of up to `step` cells, 0.5 unless given. It falls by `dy`, so give it a little to fall even on the ground. Set the player's place to what is returned. It goes up to 64 cells in one call.",
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'ray',
+                        ways: [
+                            {
+                                args: [
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'dx: number',
+                                    'dy: number',
+                                    'dz: number',
+                                    'far?: number',
+                                    'f?: number',
+                                ],
+                                gives: 'DithrSceneHit | undefined',
+                                text: 'The first face that a line from a point in the direction `dx, dy, dz` meets, or undefined. `far` is how long the line is, in cells. With `f`, only tiles that have this flag stop it.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'pick',
+                        ways: [
+                            {
+                                args: ['sx: number', 'sy: number'],
+                                gives: 'DithrSceneHit | undefined',
+                                text: 'The face that is drawn at a pixel of the screen, as the camera is now, or undefined: for a click or a tap. Pictures of objects and sprites are not looked at.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'project',
+                        ways: [
+                            {
+                                args: ['x: number', 'y: number', 'z: number'],
+                                gives: '{ x: number; y: number; scale: number } | undefined',
+                                text: 'Where a point of the scene is on the screen, in pixels, and how many pixels a cell is there. Undefined if it is behind the camera. It can be past the edge of the screen, or hidden.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'objects',
+                        ways: [
+                            {
+                                args: ['name?: string'],
+                                gives: 'DithrSceneObject[]',
+                                text: 'Every object of the scene, or only those with a name.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'object',
+                        ways: [
+                            {
+                                args: ['name: string'],
+                                gives: 'DithrSceneObject | undefined',
+                                text: 'The first object with a name, or undefined.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'objectsWith',
+                        ways: [
+                            {
+                                args: ['prop: string', 'value?: string'],
+                                gives: 'DithrSceneObject[]',
+                                text: 'The objects of a type, or with a property named `prop`. With `value`, only those whose property is that.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'setObject',
+                        ways: [
+                            {
+                                args: [
+                                    'which: string | number',
+                                    'fields: Partial<DithrSceneObject>',
+                                ],
+                                gives: 'boolean',
+                                text: 'Change some fields of an object, by its name, the first that has it, or by its `id`. Those left out stay as they are, and new `props` take the place of all the old ones. A lamp that moves lights what it passes. It lasts until the cart is loaded again. Returns false, with nothing changed, if there is no such object or a number is out of range.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'RIGHT',
+                        ways: [],
+                        text: 'The sides of a block, as they are in the scene: `RIGHT` is `+x`, `TOP` `+y`, `FRONT` `+z`.',
+                    },
+                    { name: 'LEFT', ways: [], text: '' },
+                    { name: 'TOP', ways: [], text: '' },
+                    { name: 'BOTTOM', ways: [], text: '' },
+                    { name: 'FRONT', ways: [], text: '' },
+                    { name: 'BACK', ways: [], text: '' },
                 ],
             },
         ],
@@ -3157,10 +3520,10 @@ export const API_TEXT: Record<string, ApiPart> = {
                         ways: [
                             {
                                 args: [
-                                    'key: "fbWidth" | "fbHeight" | "paletteSize" | "maxSprites" | "maxMaps" | "maxMapSize" | "maxMapLayers" | "maxMapObjects" | "maxFonts" | "maxFontSize" | "maxFontLetters" | "maxChannels" | "maxDrawCmds" | "maxTweens" | "maxParticles" | "maxSaveKeys" | "maxSaveValue" | "jsHeapMB" | "jsStackKB"',
+                                    'key: "fbWidth" | "fbHeight" | "paletteSize" | "maxSprites" | "maxMaps" | "maxMapSize" | "maxMapLayers" | "maxMapObjects" | "maxScenes" | "maxFonts" | "maxFontSize" | "maxFontLetters" | "maxChannels" | "maxDrawCmds" | "maxTweens" | "maxParticles" | "maxSaveKeys" | "maxSaveValue" | "jsHeapMB" | "jsStackKB"',
                                 ],
                                 gives: 'number',
-                                text: 'One of dithr\'s limits, such as `"maxSprites"`, `"maxMaps"`, `"maxMapSize"`, `"maxMapLayers"`, `"maxMapObjects"`, `"maxFonts"`, `"paletteSize"`, or one that `usage` counts: `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"` or `"maxSaveValue"`.',
+                                text: 'One of dithr\'s limits, such as `"maxSprites"`, `"maxMaps"`, `"maxMapSize"`, `"maxMapLayers"`, `"maxMapObjects"`, `"maxScenes"`, `"maxFonts"`, `"paletteSize"`, or one that `usage` counts: `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"` or `"maxSaveValue"`.',
                             },
                         ],
                         text: '',
@@ -4167,6 +4530,72 @@ export const API_TYPES: Record<string, ApiType> = {
             { field: 'h: number', text: '' },
             { field: 'gid: number', text: 'The tile it is drawn with, or 0 for none.' },
             { field: 'props: Record<string, unknown>', text: 'What else is set on it, by name.' },
+        ],
+    },
+    DithrSceneObject: {
+        text: 'An object of a 3D scene: a point with a name, and maybe a picture or a light.',
+        fields: [
+            {
+                field: 'id: number',
+                text: 'Which one it is, for `scene.setObject`: its place in the file, from 0 on.',
+            },
+            { field: 'name: string', text: '' },
+            { field: 'type: string', text: 'What sort of thing it is, as you named it.' },
+            { field: 'x: number', text: 'Where it is, in cells.' },
+            { field: 'y: number', text: '' },
+            { field: 'z: number', text: '' },
+            {
+                field: 'tile: number',
+                text: "The tile of its picture, or 0 for none. It is one more than the sprite's number.",
+            },
+            { field: 'w: number', text: 'The size of the picture, in tiles.' },
+            { field: 'h: number', text: '' },
+            {
+                field: 'light: number',
+                text: 'The light it gives, 0 for none, and the tint of that.',
+            },
+            { field: 'tint: number', text: '' },
+            { field: 'reach: number', text: 'How far its light shines, in cells.' },
+            { field: 'lightY: number', text: 'How far above its point the light is.' },
+            { field: 'props: Record<string, unknown>', text: 'What else is set on it, by name.' },
+        ],
+    },
+    DithrSceneWalk: {
+        text: 'Where a walk in a 3D scene came to.',
+        fields: [
+            { field: 'x: number', text: "The middle of the box's foot, in cells." },
+            { field: 'y: number', text: '' },
+            { field: 'z: number', text: '' },
+            { field: 'ground: boolean', text: 'It stands on something.' },
+            { field: 'wall: boolean', text: 'Something was in its way to the side.' },
+            { field: 'roof: boolean', text: 'Something was in its way up.' },
+        ],
+    },
+    DithrSceneHit: {
+        text: 'What a line meets in a 3D scene.',
+        fields: [
+            { field: 'x: number', text: 'Where, in cells.' },
+            { field: 'y: number', text: '' },
+            { field: 'z: number', text: '' },
+            { field: 'dist: number', text: 'How far from the start of the line that is.' },
+            {
+                field: 'nx: number',
+                text: 'What the face is turned to: 1 long, so `ny` is 1 on a floor.',
+            },
+            { field: 'ny: number', text: '' },
+            { field: 'nz: number', text: '' },
+            {
+                field: 'cx: number',
+                text: 'The middle of the block, to use with `scene.get` and `scene.set`. Of a loose face, the point.',
+            },
+            { field: 'cy: number', text: '' },
+            { field: 'cz: number', text: '' },
+            {
+                field: 'side: number',
+                text: 'The side of the block, such as `scene.TOP`, or -1 for a loose face.',
+            },
+            { field: 'tile: number', text: 'The tile on it: one more than its sprite.' },
+            { field: 'part: string', text: 'The name of the part it belongs to.' },
         ],
     },
     DithrMapLayer: {

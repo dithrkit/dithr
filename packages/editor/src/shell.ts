@@ -1,7 +1,7 @@
 // ─── The shell: the top bar ──────────────────────────────────────────────────
 //
 // The bar across the top of every tab, in three parts that look unlike each
-// other. At the left the tabs: the six that edit, then GAME, set apart, with
+// other. At the left the tabs: the seven that edit, then GAME, set apart, with
 // RUN beside it, which is STOP while a game plays. At the right the commands,
 // as buttons: UNDO and REDO for the tab shown, SAVE ALL, then HELP and
 // SETTINGS. The other parts of the shell are the panel and its button on the
@@ -41,7 +41,16 @@ const ICON_W = 18;
 function unsaved(): boolean[] {
     const code = st.dirty || st.openFiles.some((file, at) => at !== st.fileIdx && file.dirty);
     const sprites = st.sprDirty || st.flagsDirty;
-    return [code, st.fontDirty, sprites, st.mapDirty, st.sfxDirty, st.musDirty, false];
+    return [
+        code,
+        st.fontDirty,
+        sprites,
+        st.mapDirty,
+        st.sceneDirty,
+        st.sfxDirty,
+        st.musDirty,
+        false,
+    ];
 }
 
 /** The mark the GAME tab's label carries, and its tip: the game plays, is paused, or failed. */

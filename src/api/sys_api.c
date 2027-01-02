@@ -526,6 +526,8 @@ static JSValue js_sys_limit(JSContext *ctx, JSValueConst this_val, int argc, JSV
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAP_LAYERS);
         } else if (SDL_strcmp(key, "maxMapObjects") == 0) { // NOLINT(bugprone-branch-clone)
             result = JS_NewInt32(ctx, CONSOLE_MAX_MAP_OBJECTS);
+        } else if (SDL_strcmp(key, "maxScenes") == 0) { // NOLINT(bugprone-branch-clone)
+            result = JS_NewInt32(ctx, CONSOLE_MAX_SCENES);
         } else if (SDL_strcmp(key, "maxFonts") == 0) {
             result = JS_NewInt32(ctx, CONSOLE_MAX_FONTS);
         } else if (SDL_strcmp(key, "maxFontSize") == 0) {

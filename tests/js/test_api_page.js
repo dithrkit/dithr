@@ -48,7 +48,7 @@ assertEq(
     ">print,textWidth,textHeight,printWrapped,textWrapHeight,font",
     "what goes with it",
 );
-assertEq(links(print, "chips").startsWith(">gfx,map,key,"), true, "every part, its own lit");
+assertEq(links(print, "chips").startsWith(">gfx,map,scene,key,"), true, "every part, its own lit");
 assertEq(links(print, "chips").endsWith(",particles,callbacks"), true, "the cart's own last");
 
 assertEq(page("sys", "fps")[1].lines.join(), "fps(): number", "one that takes nothing");
@@ -106,7 +106,11 @@ assertEq(ApiPage.inApi(at("constructor")), false, "what every object has");
 // ── Looking for something ──
 assertEq(found("").length, 0, "nothing for nothing");
 assertEq(found("  ").length, 0, "nor for spaces");
-assertEq(found("spr").slice(0, 2).join(), "gfx.spr,gfx.sprBatch", "its name, then those it starts");
+assertEq(
+    found("spr").slice(0, 3).join(),
+    "gfx.spr,scene.spr,gfx.sprBatch",
+    "its name, then those it starts",
+);
 assertEq(found("SPR")[0], "gfx.spr", "in any case");
 assertEq(found("gfx.ci").join(), "gfx.circ,gfx.circfill", "with the part before it");
 assertEq(found("map")[0], "map", "a part comes first");

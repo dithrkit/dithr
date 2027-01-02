@@ -5,7 +5,15 @@
 // how to read it, then the few keys that matter there: the list of them all is
 // help.ts. What changes in a tab is to be changed here too.
 
-import { TAB_CODE, TAB_FONT, TAB_MAP, TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js';
+import {
+    TAB_CODE,
+    TAB_FONT,
+    TAB_MAP,
+    TAB_MUSIC,
+    TAB_SCENE,
+    TAB_SFX,
+    TAB_SPRITES,
+} from './config.js';
 import type { TourStep } from './editui/tour.js';
 import { isShut } from './fold.js';
 import type { Side } from './fold.js';
@@ -18,6 +26,11 @@ import { isObjectLayer } from './map_history.js';
 import { mapShell } from './map_layout.js';
 import { musShell } from './music_layout.js';
 import { railUsed } from './rail.js';
+import { sceneShown } from './scene_files.js';
+import { sceneShell } from './scene_layout.js';
+import { flatChosen } from './scene_flats.js';
+import { objectChosen } from './scene_objects.js';
+import { TOOL_FLAT, TOOL_OBJECT, TOOL_PART, TOOL_SELECT, TOOL_TILE } from './scene_blocks.js';
 import { sfxBoard, sfxShell } from './sfx_layout.js';
 import { spriteShell } from './sprite_layout.js';
 import { st } from './state.js';
@@ -438,6 +451,248 @@ function mapCards(): TourStep[] {
     ];
 }
 
+/** What PART and OBJECT, in the place of BLOCK on the 3D tab, have. */
+function thingCard(rect: DithrRect, objects: boolean): TourStep {
+    if (!objects) {
+        return {
+            title: 'PART',
+            rect,
+            text: 'What the part chosen is called, where it stands and how it is turned. One part can stand in many places, as trees or towers do: + PLACE adds one, and what you build in one is in all. DUPLICATE makes a part of its own. Pivot is what scene.move turns it about: for a door, its hinge.',
+            keys: [
+                ['R', 'turn it a quarter'],
+                ['Delete', 'delete it'],
+            ],
+        };
+    }
+    if (!objectChosen()) {
+        return {
+            title: 'SKY AND SUN',
+            rect,
+            text: 'The light that is everywhere, and that of the sun, or of a moon. They show here while no object is chosen. From is the side the sun is at, and High how high it stands: low, it throws long shadows. The mark in the view points to it. Tint picks their color from those of gfx.makeShades in your code. DAY, DUSK and NIGHT are good to start from.',
+            keys: [
+                ['Esc', 'choose no object'],
+                ['L', 'light in the view'],
+            ],
+        };
+    }
+    return {
+        title: 'OBJECT',
+        rect,
+        text: 'The object chosen: its name, its type and where it stands. Your game finds it with scene.object. Its picture turns to the camera. With Light above 0 it is a lamp, and the scene around it lights up. Properties are yours to name: the game reads one as obj.props.speed.',
+        keys: [
+            ['Shift+click', 'a copy of it'],
+            ['Delete', 'delete it'],
+        ],
+    };
+}
+
+/** What FLAT, in the place of BLOCK on the 3D tab, has. */
+function flatCard(rect: DithrRect): TourStep {
+    return flatChosen()
+        ? {
+              title: 'FLAT TILE',
+              rect,
+              text: 'The flat tile chosen: the middle of its foot, in cells, to a sixteenth. Lower water a little, or move a sign off the wall. Esc chooses none, and the pane then says how the next one is placed.',
+              keys: [
+                  ['R', 'turn it a quarter'],
+                  ['Delete', 'take it away'],
+              ],
+          }
+        : {
+              title: 'FLAT',
+              rect,
+              text: 'How the next flat tile stands: against the side you press, as a banner or water, on the edge of a cell, as a fence, upright in it, as a sign, or as two that cross, as a plant. It is in the part chosen in PARTS, and moves with that.',
+              keys: [
+                  ['R', 'turn it'],
+                  [`${MOD}+E`, 'edit the tile on the Sprites tab'],
+              ],
+          };
+}
+
+function sceneCards(): TourStep[] {
+    if (!sceneShown()) {
+        return [
+            {
+                title: '3D',
+                rect: bodyRect(),
+                text: 'A scene is a place in 3D, made of blocks that have tiles of your sheet on their sides. Your game puts a camera in it with scene.look and draws it with scene.draw. This project has none. + NEW asks for its name and its size, and then the tab has the tools to build it with.',
+                keys: [],
+            },
+        ];
+    }
+    const { scenesPane, partsPane, view, levelBox, sheetPane, blockPane, leftShut, rightShut } =
+        sceneShell();
+    if (st.sceneWalker) {
+        return [
+            {
+                title: 'WALKING',
+                rect: view,
+                text: 'The scene as a player sees it, from in it. You walk as scene.walk moves a player: you slide along walls, and take steps of half a block. Nothing is changed while you walk, and then the view is where you stood.',
+                keys: [
+                    ['W A S D', 'walk'],
+                    ['Drag', 'look round'],
+                    ['Left and Right', 'turn'],
+                    ['Shift', 'run'],
+                    ['Space', 'jump, over one block'],
+                    ['Esc', 'done'],
+                ],
+            },
+            {
+                title: 'YOUR SIZE',
+                rect: sceneShell().walkBox,
+                text: 'How tall and wide you are, in cells, and the flag of the tiles that stop you: what your game gives scene.walk. Where no floor has the flag, a game would fall through, and here every block stops you.',
+                keys: [],
+            },
+        ];
+    }
+    const painting = st.sceneTool === TOOL_TILE;
+    const objects = st.sceneTool === TOOL_OBJECT;
+    const moving = objects || st.sceneTool === TOOL_PART;
+    const selects = st.sceneTool === TOOL_SELECT;
+    const flats = st.sceneTool === TOOL_FLAT;
+    return [
+        inColumn(TAB_SCENE, 'left', leftShut, {
+            title: 'SCENES',
+            rect: scenesPane,
+            text: 'The 3D scenes of the cart. Your game starts in the first one, and scene.load goes to another by its name. The menu at the top right renames, copies and deletes the one that is open.',
+            keys: [
+                ['Click', 'open a scene'],
+                ['Double-click', 'rename it'],
+                ['+ NEW', 'add a scene'],
+            ],
+        }),
+        inColumn(
+            TAB_SCENE,
+            'left',
+            leftShut,
+            objects
+                ? {
+                      title: 'OBJECTS',
+                      rect: partsPane,
+                      text: 'What stands in this scene, by name and type, after its sky and its sun. One that gives light has a lit dot. + NEW puts another in the middle of the view. With the other tools this pane is PARTS: what the scene is built of.',
+                      keys: [
+                          ['Click', 'choose an object, and see it'],
+                          [`${MOD}+Up and Down`, 'the object before, and after'],
+                      ],
+                  }
+                : {
+                      title: 'PARTS',
+                      rect: partsPane,
+                      text: 'What this scene is made of. A part is a box of cells, such as the ground or a house, and your game can move one, as a door. Blocks go only inside a part: SIZE makes it larger, and + NEW makes another. The dot hides a part here, not in the game, to get at what is behind it.',
+                      keys: [
+                          ['Click', 'choose a part: the grid is of that one'],
+                          [`${MOD}+Up and Down`, 'the part before, and after'],
+                      ],
+                  },
+        ),
+        {
+            title: 'TOOLS',
+            rect: railUsed(),
+            badge: 'below',
+            text: 'Block places blocks, and Flat stands a tile on the ground or hangs it on a wall. Tile paints one side of what is there, and Erase takes it away. Select takes many at once, to move, copy, fill or paint. Part moves and turns what you built, and Object places signs, keys, lamps and whatever else your game finds by its name. Under the line are the grid, Hide above, to see into a house, Flags, to see what is solid, the light of the scene, and Walk, to see it as a player does.',
+            keys: [
+                ['B T P E', 'block, flat, tile, erase'],
+                ['S M O', 'select, part, object'],
+                ['G H', 'the grid, hide above'],
+                ['Shift+F', 'the flags of the tiles'],
+                ['L', 'light'],
+                ['W', 'walk through the scene'],
+            ],
+        },
+        {
+            title: 'THE SCENE',
+            rect: view,
+            text: moving
+                ? `Drag ${objects ? 'an object' : 'a part'} to move it over its level, and with Alt up and down. With Shift a press puts ${objects ? 'a copy of the object chosen there, or a new one' : 'the part chosen there too'}.`
+                : selects
+                  ? 'Drag from one block to another to select the box between them, or over the grid. Drag what is selected to move it, and with Alt up and down. What it lies over comes back when you move it on.'
+                  : flats
+                    ? 'Press the grid or a block to place a flat tile, as the outline shows it, and drag for a row: a fence, or water. Press one that is there to choose it: then a drag moves it, and with Alt up and down. With Shift a press places one all the same.'
+                    : 'Press a side of a block to put another next to it, or the grid to put one there. A drag goes on in the same layer: a floor or a wall in one go. The outline shows where the next one goes.',
+            keys: [
+                ['Right-drag', 'turn the view'],
+                ['With Shift', 'move it instead'],
+                ['Wheel', 'nearer, and further'],
+                ...(selects
+                    ? ([
+                          ['Shift+click', 'select as far as there'],
+                          [`${MOD}+A`, 'all of the part'],
+                          ['Delete', 'take the blocks away'],
+                      ] as [string, string][])
+                    : []),
+                ...(moving || selects
+                    ? []
+                    : ([
+                          [
+                              'Right-click',
+                              painting
+                                  ? 'pick up the tile'
+                                  : `take a ${flats ? 'flat tile' : 'block'} away`,
+                          ],
+                          flats
+                              ? ['Delete', 'the one chosen']
+                              : ['Alt+click', 'pick up what is there'],
+                      ] as [string, string][])),
+            ],
+        },
+        {
+            title: 'LEVEL',
+            rect: levelBox,
+            text: 'How high the grid lies. Higher up it is a floor in the air that blocks stand on, for a roof or a bridge. With H nothing above the level shows: go down from the roof to build in the rooms. FIT shows all of the scene.',
+            keys: [
+                ['PageUp and PageDown', 'the grid higher, and lower'],
+                ['H', 'hide what is above, or show it'],
+                ['0', 'show all of the scene'],
+            ],
+        },
+        inColumn(TAB_SCENE, 'right', rightShut, {
+            title: 'SHEET',
+            rect: sheetPane,
+            text: objects
+                ? 'The sprites, the same as on the Sprites tab. The one you click is the picture of the object chosen. Drag over several for a larger one.'
+                : flats
+                  ? 'The sprites, the same as on the Sprites tab. The one you click is the next flat tile. Drag over several for a larger one, as a tree.'
+                  : 'The sprites, the same as on the Sprites tab. The one you click goes on the block you draw with.',
+            keys: [
+                ['Click', 'choose a tile'],
+                [`${MOD}+wheel`, 'zoom'],
+                ['Tab', 'the whole sheet'],
+            ],
+        }),
+        inColumn(
+            TAB_SCENE,
+            'right',
+            rightShut,
+            moving
+                ? thingCard(blockPane, objects)
+                : flats
+                  ? flatCard(blockPane)
+                  : selects
+                    ? {
+                          title: 'SELECT',
+                          rect: blockPane,
+                          text: 'Where the blocks selected are, and how many cells that is each way. FILL puts the block you draw with in every cell, and PAINT gives those that are there its tiles, on the sides that Paint says. PASTE puts a copy in the middle of the view, and with the key where the pointer is, also in another scene.',
+                          keys: [
+                              ['F', 'fill it'],
+                              ['R', 'turn the blocks'],
+                              [`${MOD}+C X V`, 'copy, cut, paste'],
+                          ],
+                      }
+                    : {
+                          title: painting ? 'TILE' : 'BLOCK',
+                          rect: blockPane,
+                          text: painting
+                              ? 'The tile that a side is painted with, and its flags. With the Block tool this pane is BLOCK: the shape and the tiles of what is placed.'
+                              : 'The block you draw with: a cube, a slope, a diagonal wall or a small cube, and its tiles. PAINT says which sides a press on the sheet is for. With the Tile tool this pane is TILE.',
+                          keys: [
+                              ['R', 'turn the shape'],
+                              [`${MOD}+E`, 'edit the tile on the Sprites tab'],
+                          ],
+                      },
+        ),
+    ];
+}
+
 function sfxCards(): TourStep[] {
     const { soundsPane, keysPane, head, board, brushPane, soundPane, leftShut, rightShut } =
         sfxShell();
@@ -638,10 +893,12 @@ export function tourCards(tab: number): TourStep[] {
                 ? spriteCards()
                 : tab === TAB_MAP
                   ? mapCards()
-                  : tab === TAB_SFX
-                    ? sfxCards()
-                    : tab === TAB_MUSIC
-                      ? musicCards()
-                      : gameCards();
+                  : tab === TAB_SCENE
+                    ? sceneCards()
+                    : tab === TAB_SFX
+                      ? sfxCards()
+                      : tab === TAB_MUSIC
+                        ? musicCards()
+                        : gameCards();
     return cards.filter(({ rect }) => rect.w > 0 && rect.h > 0);
 }

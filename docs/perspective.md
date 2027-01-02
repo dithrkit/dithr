@@ -17,45 +17,12 @@ track to copy, and what to know about light, sprites and speed.
 
 ![A brick room with pillars in first person. The tiles of the floor are bright near a lamp and dark in the shadow of a pillar](first-person/room.png)
 
-The arrow keys walk and turn. The game has two files and no assets: it draws its textures when it
+The arrow keys walk and turn. The game has one file and no assets: it draws its textures when it
 starts. It fills 320×180 pixels, so set `"scaleMode": "letterbox"` in `cart.json`: a new project's
-`"expand"` makes the screen larger in a window of another shape. The first file has a function to
-keep. It makes the table of colors that light needs, from any palette:
-
-```ts
-// src/light.ts
-/** For each of 2 or more levels of light, the palette color nearest to each color in that light */
-export function makeShades(palette: number[], levels: number, tints: number[]): Uint8Array {
-    const table = new Uint8Array(tints.length * levels * 256);
-    const parts = (rgb: number) => [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255];
-    const colors = palette.map(parts);
-    tints.map(parts).forEach((light, tint) => {
-        for (let level = 0; level < levels; level++) {
-            const power = level / (levels - 1);
-            colors.forEach((color, index) => {
-                let best = Infinity;
-                colors.forEach((other, i) => {
-                    let far = 0;
-                    for (let k = 0; k < 3; k++)
-                        far += (other[k] - (color[k] * light[k] * power) / 255) ** 2;
-                    if (far < best) {
-                        best = far;
-                        table[(tint * levels + level) * 256 + index] = i;
-                    }
-                });
-            });
-        }
-    });
-    return table;
-}
-```
-
-The second is the game:
+`"expand"` makes the screen larger in a window of another shape.
 
 ```ts
 // src/main.ts
-import { makeShades } from "./light";
-
 const ROOM = [
     "############",
     "#..........#",
@@ -115,7 +82,7 @@ export function _init(): void {
         }
     }
 
-    gfx.shades(makeShades(palette, 12, [0xffffff]), 12);
+    gfx.makeShades([0xffffff], 12);
 
     // The light on the floor, 8 points a cell, with the shadows of the walls
     for (let j = 0; j < SIZE * POINTS; j++) {
@@ -240,18 +207,16 @@ upright, which looks right for small angles.
 
 ## Light
 
-Light is a table and a number. `gfx.shades(table, levels)` says which color each color becomes in
-each level of light, and `gfx.light(level)` how much light there is, from 0 to 255. Only
+Light is a table and a number. The table says which color each color becomes in each level of light.
+`gfx.makeShades` makes one from the palette, and `gfx.shades(table, levels)` takes one of your own. Then `gfx.light(level)` how much light there is, from 0 to 255. Only
 `tline` is lit by it: for a scene of sprites and maps there is `gfx.relight`, in
 [Light for 2D Games](light.md).
 
-- **`makeShades` picks the nearest color in the palette.** So the palette needs dark shades of the
-  colors you use. Call it once, when the game starts. For a palette of 256 colors and 12 levels it takes
-  about 0.2 seconds on an M3 Pro, and as long again for each further tint. A phone may take several
-  times that, and a game that works for more than 5 seconds without a pause is stopped.
+- **`gfx.makeShades` picks the nearest color in the palette.** So the palette needs dark shades of the
+  colors you use. Call it once, when the game starts, and after a change of the palette.
 - **A light between two levels is a pattern of both.** With 10 to 16 levels the pattern shows, and the
   light looks smooth. With 64 you hardly see it, and the light falls off in bands.
-  `gfx.shades(table, levels, 1, false)` turns it off.
+  `gfx.shades(gfx.makeShades([0xffffff], 12), 12, 1, false)` turns it off.
 - **`gfx.light` is one light for the whole line.** That is enough for a column of wall.
 - **`gfx.lightMap` is a picture of the light**, for lines that cross light and shadow, as a row of floor
   does. `gfx.lightFrom(x, y, step)` places it: here the texture has 64 pixels a cell and
@@ -262,7 +227,7 @@ each level of light, and `gfx.light(level)` how much light there is, from 0 to 2
   neighbor shows along it.
 - **For a fire that flickers**, change the array and call `gfx.lightMap` again. That may be each frame.
 - **Light of another color is a tint.** Give `makeShades` several, such as `[0xffd0a0, 0xffffff, 0xa0c0ff]`
-  for warm, plain and cold, and `gfx.shades` their number. `gfx.light(level, 255)` is then cold.
+  for warm, plain and cold. `gfx.light(level, 255)` is then cold.
 
 A game may look at its own array to know how light a place is, as `lightAt` does here for the
 walls, or as an enemy may that sees you only in the light.

@@ -25,6 +25,9 @@ examples/gravebell/indoors.json
 examples/gravebell/barrow.json
 examples/gravebell/manor.json
 examples/gravebell/tower.json
+examples/curfew/music.json
+examples/curfew/scenes/
+examples/curfew/sfx.json
 examples/gravebell/music.json
 examples/gravebell/sfx.json
 examples/keybreaker/music.json

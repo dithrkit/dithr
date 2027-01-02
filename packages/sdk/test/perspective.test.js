@@ -13,9 +13,9 @@ function games() {
     const files = guideFiles("perspective.md");
     assert.deepEqual(
         files.map(([name]) => name),
-        ["src/light.ts", "src/main.ts", "src/main.ts"],
+        ["src/main.ts", "src/main.ts"],
     );
-    return { room: files.slice(0, 2), track: files.slice(2) };
+    return { room: files.slice(0, 1), track: files.slice(1) };
 }
 
 for (const [game, files] of Object.entries(games())) {
@@ -33,7 +33,7 @@ test("the guide's room covers the screen, lit, wherever the player goes", (t) =>
             palSet: (i, rgb) => (colors[i] = rgb),
             sheetCreate: () => {},
             sset: (x, y, c) => assert.ok(c > 0 && c < colors.length, `color ${c}`),
-            shades: (...args) => (given.shades = args),
+            makeShades: (...args) => (given.shades = [...args, colors.length]),
             lightMap: (...args) => (given.lightMap = args),
             tex: () => {},
             light: (level) => levels.add(level),
@@ -45,14 +45,11 @@ test("the guide's room covers the screen, lit, wherever the player goes", (t) =>
     vm.runInContext(bundle(t, games().room), world);
     vm.runInContext("_init()", world);
 
-    // The table: black at level 0, each color itself at the brightest, and never past the palette
-    const [table, count] = given.shades;
-    assert.equal(table.length, count * 256);
-    for (let i = 0; i < colors.length; i++) {
-        assert.equal(table[i], 0);
-        assert.equal(table[(count - 1) * 256 + i], i);
-    }
-    assert.ok(Math.max(...table) < colors.length);
+    // The light's table comes after the palette it is made from
+    const [tints, count, known] = given.shades;
+    assert.deepEqual([...tints], [0xffffff]);
+    assert.ok(count >= 2 && count <= 64);
+    assert.equal(known, 31);
     const [w, h, light] = given.lightMap;
     assert.equal(light.length, w * h);
     assert.ok(Math.max(...light) > 200);

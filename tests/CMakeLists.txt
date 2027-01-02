@@ -120,6 +120,12 @@ dtr_add_test(test_synth_json test_synth_json.c)
 target_compile_definitions(test_synth_json PRIVATE DTR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 dtr_add_test(test_font_json test_font_json.c)
 
+# --- 3D scene tests ---
+dtr_add_test(test_scene_json test_scene_json.c)
+dtr_add_test(test_scene test_scene.c)
+dtr_add_test(test_scene_play test_scene_play.c)
+dtr_add_test(test_scene_edit test_scene_edit.c)
+
 # --- Cart import tests (require host file I/O) ---
 if (NOT EMSCRIPTEN)
     dtr_add_test(test_cart_import test_cart_import.c)
@@ -359,7 +365,7 @@ endif()
 set(DTR_TEST_TARGETS
     test_input test_graphics test_graphics_ext test_graphics_extreme
     test_mouse_gamepad test_touch test_module_normalize test_audio test_map_json test_synth_json
-    test_font_json
+    test_font_json test_scene_json test_scene test_scene_play test_scene_edit
     test_col test_cam test_ui test_map test_synth test_tween test_particles
 )
 if (NOT EMSCRIPTEN)
@@ -378,12 +384,14 @@ set_tests_properties(${DTR_TEST_TARGETS}
         # DITHR_SAVE_DIR: saves the suites' carts write stay in the build folder
         ENVIRONMENT "${_test_env};DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/dithr_test_saves"
 )
+# Thousands of walks through a scene: under ASan on a CI runner it takes two minutes
+set_tests_properties(test_scene_play PROPERTIES TIMEOUT 300)
 if (DTR_EDITOR_UI_TESTS)
     # The whole editor, a frame at a time: under ASan on a CI runner a part
-    # takes six minutes or more, and more as the editor grows
+    # takes ten minutes, and more as the editor grows
     foreach (_name IN LISTS _editor_ui_targets)
         set_tests_properties(${_name} PROPERTIES
-            TIMEOUT 600
+            TIMEOUT 1200
             ENVIRONMENT "${_test_env};DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/editor_ui/${_name}_saves"
         )
     endforeach()

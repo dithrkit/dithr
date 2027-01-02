@@ -73,31 +73,6 @@ static int32_t prv_arg_place(JSContext *ctx, int argc, JSValueConst *argv, int i
     return dtr_gfx_pixel(prv_arg_float(ctx, argc, argv, idx, (double)dflt));
 }
 
-/*
- * Property writers for result objects. Defining (rather than setting) a
- * property never calls a setter, so a cart that installs setters on
- * Object.prototype or Array.prototype can't run code mid-loop. Nor can one
- * with no memory left: when the result object could not be made, defining a
- * property on it would throw a TypeError, and so call Error.prepareStackTrace.
- */
-static void prv_def_str(JSContext *ctx, JSValueConst obj, const char *key, JSValue val)
-{
-    if (!JS_IsObject(obj)) {
-        JS_FreeValue(ctx, val);
-        return;
-    }
-    JS_DefinePropertyValueStr(ctx, obj, key, val, JS_PROP_C_W_E);
-}
-
-static void prv_def_idx(JSContext *ctx, JSValueConst obj, uint32_t idx, JSValue val)
-{
-    if (!JS_IsObject(obj)) {
-        JS_FreeValue(ctx, val);
-        return;
-    }
-    JS_DefinePropertyValueUint32(ctx, obj, idx, val, JS_PROP_C_W_E);
-}
-
 /** String form of a primitive argument (free with JS_FreeCString), or NULL. */
 static const char *prv_arg_str(JSContext *ctx, JSValueConst val)
 {
@@ -440,7 +415,7 @@ static JSValue js_map_layers(JSContext *ctx, JSValueConst this_val, int argc, JS
 
     arr = JS_NewArray(ctx);
     for (int32_t idx = 0; idx < level->layer_count; ++idx) {
-        prv_def_idx(ctx, arr, (uint32_t)idx, JS_NewString(ctx, level->layers[idx].name));
+        dtr_api_def_idx(ctx, arr, (uint32_t)idx, JS_NewString(ctx, level->layers[idx].name));
     }
     return arr;
 }
@@ -462,7 +437,7 @@ static JSValue js_map_list(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 
     for (int32_t idx = 0; idx < con->cart->map_count; ++idx) {
         if (con->cart->maps[idx] != NULL) {
-            prv_def_idx(ctx, arr, (uint32_t)idx, JS_NewString(ctx, con->cart->maps[idx]->name));
+            dtr_api_def_idx(ctx, arr, (uint32_t)idx, JS_NewString(ctx, con->cart->maps[idx]->name));
         }
     }
     return arr;
@@ -526,41 +501,70 @@ static JSValue js_map_load(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 // map.objects(name?)
 // ------------------------------------------------------------------
 
+JSValue dtr_api_object_props(JSContext *ctx, JSValueConst props)
+{
+    JSContext *owner;
+    JSValue    copy;
+
+    if (JS_IsUndefined(props) || JS_IsNull(props)) {
+        return JS_NewObject(ctx);
+    }
+    /*
+     * props belong to the cart's context. While new code is evaluated during a
+     * hot reload that is another runtime: hand out a copy, never a shared value.
+     */
+    owner = dtr_api_get_console(ctx)->cart->ctx;
+    if (owner == ctx || owner == NULL) {
+        return JS_DupValue(ctx, props);
+    }
+    copy = dtr_cart_copy_json_value(owner, ctx, props);
+    return JS_IsUndefined(copy) ? JS_NewObject(ctx) : copy;
+}
+
+JSValue dtr_api_read_object_props(JSContext *ctx, JSValueConst jobj)
+{
+    JSContext *owner;
+    JSValue    val;
+    JSValue    copy;
+
+    if (!JS_IsObject(jobj)) {
+        return JS_UNDEFINED;
+    }
+    val = JS_GetPropertyStr(ctx, jobj, "props");
+    if (!JS_IsObject(val)) {
+        JS_FreeValue(ctx, val);
+        return JS_UNDEFINED;
+    }
+    owner = dtr_api_get_console(ctx)->cart->ctx;
+    if (owner == ctx || owner == NULL) {
+        return val;
+    }
+    copy = dtr_cart_copy_json_value(ctx, owner, val);
+    JS_FreeValue(ctx, val);
+    return copy;
+}
+
+void dtr_api_free_object_props(JSContext *ctx, JSValue props)
+{
+    JSContext *owner = dtr_api_get_console(ctx)->cart->ctx;
+
+    JS_FreeValue((owner != NULL) ? owner : ctx, props);
+}
+
 static JSValue prv_obj_to_js(JSContext *ctx, dtr_map_object_t *obj)
 {
     JSValue jobj;
 
     jobj = JS_NewObject(ctx);
-    prv_def_str(ctx, jobj, "name", JS_NewString(ctx, obj->name));
-    prv_def_str(ctx, jobj, "type", JS_NewString(ctx, obj->type));
-    prv_def_str(ctx, jobj, "x", JS_NewFloat64(ctx, obj->x));
-    prv_def_str(ctx, jobj, "y", JS_NewFloat64(ctx, obj->y));
-    prv_def_str(ctx, jobj, "w", JS_NewFloat64(ctx, obj->w));
-    prv_def_str(ctx, jobj, "h", JS_NewFloat64(ctx, obj->h));
-    prv_def_str(ctx, jobj, "gid", JS_NewInt32(ctx, obj->gid));
+    dtr_api_def_str(ctx, jobj, "name", JS_NewString(ctx, obj->name));
+    dtr_api_def_str(ctx, jobj, "type", JS_NewString(ctx, obj->type));
+    dtr_api_def_str(ctx, jobj, "x", JS_NewFloat64(ctx, obj->x));
+    dtr_api_def_str(ctx, jobj, "y", JS_NewFloat64(ctx, obj->y));
+    dtr_api_def_str(ctx, jobj, "w", JS_NewFloat64(ctx, obj->w));
+    dtr_api_def_str(ctx, jobj, "h", JS_NewFloat64(ctx, obj->h));
+    dtr_api_def_str(ctx, jobj, "gid", JS_NewInt32(ctx, obj->gid));
 
-    if (!JS_IsUndefined(obj->props) && !JS_IsNull(obj->props)) {
-        JSContext *owner;
-        JSValue    props;
-
-        /*
-         * props belong to the cart's context. While new code is evaluated during a
-         * hot reload that is another runtime: hand out a copy, never a shared value.
-         */
-        owner = dtr_api_get_console(ctx)->cart->ctx;
-        if (owner == ctx || owner == NULL) {
-            props = JS_DupValue(ctx, obj->props);
-        } else {
-            props = dtr_cart_copy_json_value(owner, ctx, obj->props);
-            if (JS_IsUndefined(props)) {
-                props = JS_NewObject(ctx);
-            }
-        }
-        prv_def_str(ctx, jobj, "props", props);
-    } else {
-        prv_def_str(ctx, jobj, "props", JS_NewObject(ctx));
-    }
-
+    dtr_api_def_str(ctx, jobj, "props", dtr_api_object_props(ctx, obj->props));
     return jobj;
 }
 
@@ -600,7 +604,7 @@ static JSValue js_map_objects(JSContext *ctx, JSValueConst this_val, int argc, J
                 continue;
             }
 
-            prv_def_idx(ctx, arr, out_idx, prv_obj_to_js(ctx, obj));
+            dtr_api_def_idx(ctx, arr, out_idx, prv_obj_to_js(ctx, obj));
             ++out_idx;
         }
     }
@@ -692,7 +696,7 @@ js_map_objects_in(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
             // AABB overlap test
             if (obj->x + obj->w > rx && obj->x < rx + rw && obj->y + obj->h > ry &&
                 obj->y < ry + rh) {
-                prv_def_idx(ctx, arr, out_idx, prv_obj_to_js(ctx, obj));
+                dtr_api_def_idx(ctx, arr, out_idx, prv_obj_to_js(ctx, obj));
                 ++out_idx;
             }
         }
@@ -705,18 +709,80 @@ js_map_objects_in(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 // map.objects_with(prop, value)
 // ------------------------------------------------------------------
 
+/* See api_common.h: frees or hands out all of cands */
+JSValue dtr_api_objects_with(JSContext   *ctx,
+                             JSValue     *cands,
+                             const bool  *direct,
+                             int32_t      count,
+                             const char  *prop,
+                             JSValueConst value)
+{
+    const bool  has_want = !JS_IsUndefined(value);
+    const char *want;
+    JSValue     arr;
+    uint32_t    out_idx;
+
+    want = has_want ? JS_ToCString(ctx, value) : NULL;
+    if (has_want && want == NULL) {
+        JS_FreeValue(ctx, JS_GetException(ctx));
+    }
+
+    arr     = JS_NewArray(ctx);
+    out_idx = 0;
+    for (int32_t ci = 0; ci < count; ++ci) {
+        bool match;
+
+        match = direct[ci];
+        if (!match) {
+            JSValue props;
+            JSValue pval;
+
+            props = JS_GetPropertyStr(ctx, cands[ci], "props");
+            pval  = JS_GetPropertyStr(ctx, props, prop);
+            if (JS_IsException(pval)) {
+                JS_FreeValue(ctx, JS_GetException(ctx));
+            } else if (!JS_IsUndefined(pval)) {
+                match = true;
+                if (has_want) {
+                    const char *got;
+
+                    got   = JS_ToCString(ctx, pval);
+                    match = want != NULL && got != NULL && SDL_strcmp(got, want) == 0;
+                    if (got != NULL) {
+                        JS_FreeCString(ctx, got);
+                    } else {
+                        JS_FreeValue(ctx, JS_GetException(ctx));
+                    }
+                }
+            }
+            JS_FreeValue(ctx, pval);
+            JS_FreeValue(ctx, props);
+        }
+
+        if (match) {
+            dtr_api_def_idx(ctx, arr, out_idx, cands[ci]);
+            ++out_idx;
+        } else {
+            JS_FreeValue(ctx, cands[ci]);
+        }
+    }
+
+    if (want != NULL) {
+        JS_FreeCString(ctx, want);
+    }
+    return arr;
+}
+
 static JSValue
 js_map_objects_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     dtr_map_level_t *level;
     const char      *prop;
-    const char      *want;
     JSValue         *cands;
     bool            *direct;
     int32_t          total;
     int32_t          cand_count;
     JSValue          arr;
-    uint32_t         out_idx;
     bool             has_want;
 
     (void)this_val;
@@ -781,54 +847,8 @@ js_map_objects_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueCons
     }
 
     // Phase 2: filter on props; cart code may run from here on
-    want = has_want ? JS_ToCString(ctx, argv[1]) : NULL;
-    if (has_want && want == NULL) {
-        JS_FreeValue(ctx, JS_GetException(ctx));
-    }
-
-    arr     = JS_NewArray(ctx);
-    out_idx = 0;
-    for (int32_t ci = 0; ci < cand_count; ++ci) {
-        bool match;
-
-        match = direct[ci];
-        if (!match) {
-            JSValue props;
-            JSValue pval;
-
-            props = JS_GetPropertyStr(ctx, cands[ci], "props");
-            pval  = JS_GetPropertyStr(ctx, props, prop);
-            if (JS_IsException(pval)) {
-                JS_FreeValue(ctx, JS_GetException(ctx));
-            } else if (!JS_IsUndefined(pval)) {
-                match = true;
-                if (has_want) {
-                    const char *got;
-
-                    got   = JS_ToCString(ctx, pval);
-                    match = want != NULL && got != NULL && SDL_strcmp(got, want) == 0;
-                    if (got != NULL) {
-                        JS_FreeCString(ctx, got);
-                    } else {
-                        JS_FreeValue(ctx, JS_GetException(ctx));
-                    }
-                }
-            }
-            JS_FreeValue(ctx, pval);
-            JS_FreeValue(ctx, props);
-        }
-
-        if (match) {
-            prv_def_idx(ctx, arr, out_idx, cands[ci]);
-            ++out_idx;
-        } else {
-            JS_FreeValue(ctx, cands[ci]);
-        }
-    }
-
-    if (want != NULL) {
-        JS_FreeCString(ctx, want);
-    }
+    arr = dtr_api_objects_with(
+        ctx, cands, direct, cand_count, prop, has_want ? argv[1] : JS_UNDEFINED);
     JS_FreeCString(ctx, prop);
     DTR_FREE(cands);
     DTR_FREE(direct);
@@ -1159,19 +1179,19 @@ JSValue dtr_map_level_to_js(JSContext *ctx, const dtr_map_level_t *level, bool t
     JSValue layer_arr;
 
     result = JS_NewObject(ctx);
-    prv_def_str(ctx, result, "name", JS_NewString(ctx, level->name));
-    prv_def_str(ctx, result, "width", JS_NewInt32(ctx, level->width));
-    prv_def_str(ctx, result, "height", JS_NewInt32(ctx, level->height));
+    dtr_api_def_str(ctx, result, "name", JS_NewString(ctx, level->name));
+    dtr_api_def_str(ctx, result, "width", JS_NewInt32(ctx, level->width));
+    dtr_api_def_str(ctx, result, "height", JS_NewInt32(ctx, level->height));
     if (tiles) {
         // For the game to know: they are the cart's, so a map file doesn't have them
         const dtr_cart_sprites_t *sprites = &dtr_api_get_console(ctx)->cart->sprites;
 
-        prv_def_str(ctx, result, "tileW", JS_NewInt32(ctx, sprites->tile_w));
-        prv_def_str(ctx, result, "tileH", JS_NewInt32(ctx, sprites->tile_h));
+        dtr_api_def_str(ctx, result, "tileW", JS_NewInt32(ctx, sprites->tile_w));
+        dtr_api_def_str(ctx, result, "tileH", JS_NewInt32(ctx, sprites->tile_h));
     }
     if (level->room_w > 0) {
-        prv_def_str(ctx, result, "roomW", JS_NewInt32(ctx, level->room_w));
-        prv_def_str(ctx, result, "roomH", JS_NewInt32(ctx, level->room_h));
+        dtr_api_def_str(ctx, result, "roomW", JS_NewInt32(ctx, level->room_w));
+        dtr_api_def_str(ctx, result, "roomH", JS_NewInt32(ctx, level->room_h));
     }
 
     layer_arr = JS_NewArray(ctx);
@@ -1181,11 +1201,11 @@ JSValue dtr_map_level_to_js(JSContext *ctx, const dtr_map_level_t *level, bool t
 
         layer = &level->layers[li];
         lobj  = JS_NewObject(ctx);
-        prv_def_str(ctx, lobj, "name", JS_NewString(ctx, layer->name));
-        prv_def_str(ctx,
-                    lobj,
-                    "type",
-                    JS_NewString(ctx, layer->is_tile_layer ? "tilelayer" : "objectgroup"));
+        dtr_api_def_str(ctx, lobj, "name", JS_NewString(ctx, layer->name));
+        dtr_api_def_str(ctx,
+                        lobj,
+                        "type",
+                        JS_NewString(ctx, layer->is_tile_layer ? "tilelayer" : "objectgroup"));
 
         if (layer->is_tile_layer && layer->tiles != NULL) {
             JSValue data;
@@ -1196,25 +1216,26 @@ JSValue dtr_map_level_to_js(JSContext *ctx, const dtr_map_level_t *level, bool t
                 cnt  = layer->width * layer->height;
                 data = JS_NewArray(ctx);
                 for (int32_t idx = 0; idx < cnt; ++idx) {
-                    prv_def_idx(ctx, data, (uint32_t)idx, JS_NewInt32(ctx, layer->tiles[idx]));
+                    dtr_api_def_idx(ctx, data, (uint32_t)idx, JS_NewInt32(ctx, layer->tiles[idx]));
                 }
             }
-            prv_def_str(ctx, lobj, "data", data);
-            prv_def_str(ctx, lobj, "width", JS_NewInt32(ctx, layer->width));
-            prv_def_str(ctx, lobj, "height", JS_NewInt32(ctx, layer->height));
+            dtr_api_def_str(ctx, lobj, "data", data);
+            dtr_api_def_str(ctx, lobj, "width", JS_NewInt32(ctx, layer->width));
+            dtr_api_def_str(ctx, lobj, "height", JS_NewInt32(ctx, layer->height));
         } else if (!layer->is_tile_layer) {
             JSValue objs;
 
             objs = JS_NewArray(ctx);
             for (int32_t oidx = 0; oidx < layer->object_count; ++oidx) {
-                prv_def_idx(ctx, objs, (uint32_t)oidx, prv_obj_to_js(ctx, &layer->objects[oidx]));
+                dtr_api_def_idx(
+                    ctx, objs, (uint32_t)oidx, prv_obj_to_js(ctx, &layer->objects[oidx]));
             }
-            prv_def_str(ctx, lobj, "objects", objs);
+            dtr_api_def_str(ctx, lobj, "objects", objs);
         }
 
-        prv_def_idx(ctx, layer_arr, (uint32_t)li, lobj);
+        dtr_api_def_idx(ctx, layer_arr, (uint32_t)li, lobj);
     }
-    prv_def_str(ctx, result, "layers", layer_arr);
+    dtr_api_def_str(ctx, result, "layers", layer_arr);
 
     return result;
 }
@@ -1332,8 +1353,8 @@ js_map_layer_objects(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
         JSValue jobj;
 
         jobj = prv_obj_to_js(ctx, &layer->objects[oidx]);
-        prv_def_str(ctx, jobj, "idx", JS_NewInt32(ctx, oidx));
-        prv_def_idx(ctx, arr, (uint32_t)oidx, jobj);
+        dtr_api_def_str(ctx, jobj, "idx", JS_NewInt32(ctx, oidx));
+        dtr_api_def_idx(ctx, arr, (uint32_t)oidx, jobj);
     }
 
     return arr;
@@ -1436,45 +1457,17 @@ static void prv_read_obj_fields(JSContext *ctx, JSValueConst jobj, prv_obj_field
     }
 }
 
-/*
- * Read the object's `props`, a JSON-like value kept with it. It becomes a
- * value of the cart's context, which owns every object's props. A getter can
- * run cart code here, so this is done with the other fields, before any map
- * pointer is looked up.
- */
+/** Read the object's props. This can run cart code: no map pointer is looked up before it */
 static void prv_read_obj_props(JSContext *ctx, JSValueConst jobj, prv_obj_fields_t *fields)
 {
-    JSValue    val;
-    JSContext *owner;
-
-    fields->val.props = JS_UNDEFINED;
-    if (!JS_IsObject(jobj)) {
-        return;
-    }
-    val = JS_GetPropertyStr(ctx, jobj, "props");
-    if (!JS_IsObject(val)) {
-        JS_FreeValue(ctx, val);
-        return;
-    }
-    owner = dtr_api_get_console(ctx)->cart->ctx;
-    if (owner == ctx || owner == NULL) {
-        fields->val.props = val;
-        return;
-    }
-    fields->val.props = dtr_cart_copy_json_value(ctx, owner, val);
-    JS_FreeValue(ctx, val);
+    fields->val.props = dtr_api_read_object_props(ctx, jobj);
 }
 
 // Release props read by prv_read_obj_props when the object is not added
 static void prv_free_fields_props(JSContext *ctx, prv_obj_fields_t *fields)
 {
-    JSContext *owner;
-
-    owner = dtr_api_get_console(ctx)->cart->ctx;
-    if (!JS_IsUndefined(fields->val.props)) {
-        JS_FreeValue(owner != NULL ? owner : ctx, fields->val.props);
-        fields->val.props = JS_UNDEFINED;
-    }
+    dtr_api_free_object_props(ctx, fields->val.props);
+    fields->val.props = JS_UNDEFINED;
 }
 
 // ------------------------------------------------------------------

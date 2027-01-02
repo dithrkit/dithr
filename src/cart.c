@@ -8,6 +8,7 @@
 #include "cart_fs.h"
 #include "cart_zip.h"
 #include "runtime.h"
+#include "scene_json.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -258,44 +259,49 @@ static int32_t prv_start_slot(const dtr_cart_t *cart, JSContext *ctx, JSValueCon
     return slot;
 }
 
-/** The files that fonts lists */
-static void prv_parse_fonts(dtr_cart_t *cart, JSContext *ctx, JSValueConst root)
+/** The files that a list of cart.json has. Returns how many, at most \p most */
+static int32_t prv_parse_files(JSContext   *ctx,
+                               JSValueConst root,
+                               const char  *key,
+                               int32_t      most,
+                               char (*paths)[512])
 {
-    JSValue fonts;
+    JSValue files;
     int64_t count;
 
     count = 0;
-    fonts = JS_GetPropertyStr(ctx, root, "fonts");
-    if (JS_IsArray(fonts)) {
-        JSValue length = JS_GetPropertyStr(ctx, fonts, "length");
+    files = JS_GetPropertyStr(ctx, root, key);
+    if (JS_IsArray(files)) {
+        JSValue length = JS_GetPropertyStr(ctx, files, "length");
 
         (void)JS_ToInt64(ctx, &count, length);
         JS_FreeValue(ctx, length);
-    } else if (!JS_IsUndefined(fonts) && !JS_IsNull(fonts)) {
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "fonts: expected a list of files");
+    } else if (!JS_IsUndefined(files) && !JS_IsNull(files)) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "%s: expected a list of files", key);
     }
-    if (count > CONSOLE_MAX_FONTS) {
+    if (count > most) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                    "fonts: a cart has at most %d, so the rest are not loaded",
-                    CONSOLE_MAX_FONTS);
-        count = CONSOLE_MAX_FONTS;
+                    "%s: a cart has at most %d, so the rest are not loaded",
+                    key,
+                    (int)most);
+        count = most;
     }
-    cart->font_count = (int32_t)count;
-    for (int32_t idx = 0; idx < cart->font_count; ++idx) {
-        JSValue elem = JS_GetPropertyUint32(ctx, fonts, (uint32_t)idx);
+    for (int32_t idx = 0; idx < (int32_t)count; ++idx) {
+        JSValue elem = JS_GetPropertyUint32(ctx, files, (uint32_t)idx);
 
-        cart->font_paths[idx][0] = '\0';
+        paths[idx][0] = '\0';
         if (JS_IsString(elem)) {
             const char *path = JS_ToCString(ctx, elem);
 
             if (path != NULL) {
-                SDL_strlcpy(cart->font_paths[idx], path, sizeof(cart->font_paths[idx]));
+                SDL_strlcpy(paths[idx], path, sizeof(paths[idx]));
                 JS_FreeCString(ctx, path);
             }
         }
         JS_FreeValue(ctx, elem);
     }
-    JS_FreeValue(ctx, fonts);
+    JS_FreeValue(ctx, files);
+    return (int32_t)count;
 }
 
 bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t len)
@@ -502,7 +508,8 @@ bool dtr_cart_parse(dtr_cart_t *cart, JSContext *ctx, const char *json, size_t l
         cart->current_map = prv_start_slot(cart, ctx, root);
     }
 
-    prv_parse_fonts(cart, ctx, root);
+    cart->font_count  = prv_parse_files(ctx, root, "fonts", CONSOLE_MAX_FONTS, cart->font_paths);
+    cart->scene_count = prv_parse_files(ctx, root, "scenes", CONSOLE_MAX_SCENES, cart->scene_paths);
 
     // --- input.mappings ---
     sub = JS_GetPropertyStr(ctx, root, "input");
@@ -1462,6 +1469,48 @@ void dtr_cart_free_map(dtr_cart_t *cart, int32_t idx)
     cart->maps[idx] = NULL;
 }
 
+// ------------------------------------------------------------------
+// Scenes
+// ------------------------------------------------------------------
+
+void dtr_cart_free_scene(dtr_cart_t *cart, int32_t idx)
+{
+    if (cart == NULL || idx < 0 || idx >= cart->scene_count) {
+        return;
+    }
+    dtr_scene_destroy(cart->scenes[idx], cart->ctx);
+    cart->scenes[idx] = NULL;
+}
+
+dtr_scene_t *dtr_cart_scene(dtr_cart_t *cart, int32_t tile_w, int32_t tile_h)
+{
+    dtr_scene_t *scene;
+
+    if (cart->current_scene < 0 || cart->current_scene >= cart->scene_count) {
+        return NULL;
+    }
+    scene = cart->scenes[cart->current_scene];
+    if (scene != NULL && (!scene->built || scene->tile_w != tile_w || scene->tile_h != tile_h)) {
+        (void)dtr_scene_build(scene, tile_w, tile_h);
+    }
+    return scene;
+}
+
+bool dtr_cart_use_scene(dtr_cart_t *cart, const char *name, int32_t tile_w, int32_t tile_h)
+{
+    for (int32_t idx = 0; idx < cart->scene_count; ++idx) {
+        if (cart->scenes[idx] != NULL && SDL_strcmp(cart->scenes[idx]->name, name) == 0) {
+            if (idx != cart->current_scene && cart->current_scene < cart->scene_count) {
+                dtr_scene_unbuild(cart->scenes[cart->current_scene]);
+            }
+            cart->current_scene = idx;
+            (void)dtr_cart_scene(cart, tile_w, tile_h);
+            return true;
+        }
+    }
+    return false;
+}
+
 // An array or object a copy is working through
 typedef struct {
     JSValue         src;      // What is read, held for the time it takes
@@ -1800,6 +1849,21 @@ JSValue dtr_cart_copy_json_value(JSContext *src, JSContext *dst, JSValueConst va
     return copy;
 }
 
+/** Move an object's props to another context. With no context to move them from they are gone */
+static void prv_rebind_props(JSContext *old_ctx, JSContext *new_ctx, JSValue *props)
+{
+    JSValue copy = JS_UNDEFINED;
+
+    if (JS_IsUndefined(*props)) {
+        return;
+    }
+    if (old_ctx != NULL) {
+        copy = dtr_cart_copy_json_value(old_ctx, new_ctx, *props);
+        JS_FreeValue(old_ctx, *props);
+    }
+    *props = copy;
+}
+
 void dtr_cart_rebind_ctx(dtr_cart_t *cart, JSContext *new_ctx)
 {
     if (cart == NULL || cart->ctx == new_ctx) {
@@ -1815,20 +1879,15 @@ void dtr_cart_rebind_ctx(dtr_cart_t *cart, JSContext *new_ctx)
         }
         for (int32_t li = 0; li < level->layer_count; ++li) {
             for (int32_t oi = 0; oi < level->layers[li].object_count; ++oi) {
-                dtr_map_object_t *obj;
-                JSValue           copy;
-
-                obj = &level->layers[li].objects[oi];
-                if (JS_IsUndefined(obj->props)) {
-                    continue;
-                }
-                copy = JS_UNDEFINED;
-                if (cart->ctx != NULL) {
-                    copy = dtr_cart_copy_json_value(cart->ctx, new_ctx, obj->props);
-                    JS_FreeValue(cart->ctx, obj->props);
-                }
-                obj->props = copy;
+                prv_rebind_props(cart->ctx, new_ctx, &level->layers[li].objects[oi].props);
             }
+        }
+    }
+    for (int32_t idx = 0; idx < cart->scene_count; ++idx) {
+        dtr_scene_t *scene = cart->scenes[idx];
+
+        for (int32_t oi = 0; scene != NULL && oi < scene->object_count; ++oi) {
+            prv_rebind_props(cart->ctx, new_ctx, &scene->objects[oi].props);
         }
     }
 
@@ -1985,6 +2044,72 @@ bool dtr_cart_copy_maps(dtr_cart_t *dst, const dtr_cart_t *src)
     return true;
 }
 
+// Move and hide the parts of a scene, not built yet, as those with their names are in another
+static void prv_pose_parts(dtr_scene_t *scene, const dtr_scene_t *was)
+{
+    for (int32_t idx = 0; idx < scene->part_count; ++idx) {
+        dtr_scene_part_t *part = &scene->parts[idx];
+        const int32_t     old  = dtr_scene_find_part(was, part->name);
+
+        if (old >= 0) {
+            part->hidden = was->parts[old].hidden;
+            part->turn   = was->parts[old].turn;
+            SDL_memcpy(part->move, was->parts[old].move, sizeof(part->move));
+        }
+    }
+}
+
+bool dtr_cart_copy_scenes(dtr_cart_t *dst, const dtr_cart_t *src)
+{
+    const int32_t used  = dst != NULL ? dst->current_scene : 0;
+    dtr_scene_t  *was   = NULL;
+    const int32_t count = dst != NULL ? dst->scene_count : 0;
+    bool          all   = true;
+    bool          kept  = false;
+
+    if (dst == NULL || src == NULL || dst == src) {
+        return false;
+    }
+    if (dst->current_scene >= 0 && dst->current_scene < dst->scene_count) {
+        was                             = dst->scenes[dst->current_scene];
+        dst->scenes[dst->current_scene] = NULL;
+    }
+    for (int32_t idx = 0; idx < dst->scene_count; ++idx) {
+        dtr_cart_free_scene(dst, idx);
+    }
+    dst->scene_count = src->scene_count;
+    if (dst->current_scene >= dst->scene_count) {
+        dst->current_scene = 0;
+    }
+    for (int32_t idx = 0; idx < src->scene_count; ++idx) {
+        size_t len  = 0;
+        char  *text = NULL;
+
+        if (src->scenes[idx] == NULL) {
+            continue;
+        }
+        // By way of its text: the props of its objects are of another JS context
+        text = dtr_scene_json_write(src->ctx, src->scenes[idx], &len);
+        if (text == NULL || !dtr_scene_json_parse(dst->ctx, text, len, &dst->scenes[idx])) {
+            all = false;
+        } else if (was != NULL && SDL_strcmp(dst->scenes[idx]->name, was->name) == 0 &&
+                   (!kept || idx == used)) {
+            // Of several with its name, the one in its slot
+            kept               = true;
+            dst->current_scene = idx;
+            prv_pose_parts(dst->scenes[idx], was);
+        }
+        DTR_FREE(text);
+    }
+    // None has its name, and as many parts are in its slot: it has another name now
+    if (was != NULL && !kept && dst->scene_count == count && dst->scenes[used] != NULL &&
+        dst->scenes[used]->part_count == was->part_count) {
+        prv_pose_parts(dst->scenes[used], was);
+    }
+    dtr_scene_destroy(was, dst->ctx);
+    return all;
+}
+
 void dtr_cart_destroy(dtr_cart_t *cart)
 {
     if (cart == NULL) {
@@ -1993,6 +2118,9 @@ void dtr_cart_destroy(dtr_cart_t *cart)
 
     for (int32_t idx = 0; idx < cart->map_count; ++idx) {
         dtr_cart_free_map(cart, idx);
+    }
+    for (int32_t idx = 0; idx < cart->scene_count; ++idx) {
+        dtr_cart_free_scene(cart, idx);
     }
 
     DTR_FREE(cart->sprite_rgba);

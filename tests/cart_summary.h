@@ -6,7 +6,7 @@
  * this with the summary.txt kept beside each one: a later version that reads
  * an old cart differently fails them. It covers what the engine keeps of a
  * cart: cart.json's settings, the palette, the sheet and its flags, the
- * sounds, the waves and the music, the maps and the fonts.
+ * sounds, the waves and the music, the maps, the fonts and the scenes.
  */
 
 #ifndef DTR_CART_SUMMARY_H
@@ -16,6 +16,7 @@
 #include "cart.h"
 #include "console.h"
 #include "graphics.h"
+#include "scene.h"
 #include "synth.h"
 
 #include <SDL3/SDL.h>
@@ -297,6 +298,116 @@ static void prv_summary_fonts(prv_summary_t *sum, const dtr_graphics_t *gfx)
     }
 }
 
+static void prv_summary_part(prv_summary_t *sum, const dtr_scene_part_t *part)
+{
+    size_t cells = (size_t)part->size[0] * (size_t)part->size[1] * (size_t)part->size[2];
+
+    prv_summary_add(
+        sum,
+        "  part \"%s\" %dx%dx%d %08x\n",
+        part->name,
+        (int)part->size[0],
+        (int)part->size[1],
+        (int)part->size[2],
+        (unsigned)prv_summary_hash(2166136261U, part->cells, cells * sizeof(part->cells[0])));
+    for (int32_t idx = 0; idx < part->half_count; ++idx) {
+        prv_summary_add(sum, "    halves");
+        for (int32_t at = 0; at < 8; ++at) {
+            prv_summary_add(sum, " %d", (int)part->halves[idx][at]);
+        }
+        prv_summary_add(sum, "\n");
+    }
+    for (int32_t idx = 0; idx < part->quad_count; ++idx) {
+        const dtr_scene_quad_t *quad = &part->quads[idx];
+
+        prv_summary_add(sum, "    face tile %d both %d", (int)quad->tile, (int)quad->both);
+        for (int32_t at = 0; at < 4; ++at) {
+            prv_summary_add(sum,
+                            " %d,%d,%d:%d,%d",
+                            (int)quad->pos[at][0],
+                            (int)quad->pos[at][1],
+                            (int)quad->pos[at][2],
+                            (int)quad->tex[at][0],
+                            (int)quad->tex[at][1]);
+        }
+        prv_summary_add(sum, "\n");
+    }
+    for (int32_t idx = 0; idx < part->place_count; ++idx) {
+        const dtr_scene_place_t *place = &part->places[idx];
+
+        prv_summary_add(sum,
+                        "    at %d %d %d turn %d\n",
+                        (int)place->pos[0],
+                        (int)place->pos[1],
+                        (int)place->pos[2],
+                        (int)place->turn);
+    }
+}
+
+// From format 5 on: nothing for a cart without scenes
+static void prv_summary_scenes(prv_summary_t *sum, const dtr_cart_t *cart)
+{
+    for (int32_t idx = 0; idx < cart->scene_count; ++idx) {
+        const dtr_scene_t *scene = cart->scenes[idx];
+
+        if (scene == NULL) {
+            prv_summary_add(sum, "scene %d none\n", (int)idx);
+            continue;
+        }
+        prv_summary_add(sum,
+                        "scene %d \"%s\" sky %g %g sun %g %g from %g %g\n",
+                        (int)idx,
+                        scene->name,
+                        (double)scene->sky.light,
+                        (double)scene->sky.tint,
+                        (double)scene->sky.sun,
+                        (double)scene->sky.sun_tint,
+                        (double)scene->sky.yaw,
+                        (double)scene->sky.pitch);
+        // The first block is not used
+        for (int32_t at = 1; at < scene->block_count; ++at) {
+            const dtr_scene_block_t *block = &scene->blocks[at];
+
+            prv_summary_add(sum,
+                            "  block %d shape %d tiles %d %d %d %d %d %d\n",
+                            (int)at,
+                            (int)block->shape,
+                            (int)block->tiles[DTR_SIDE_RIGHT],
+                            (int)block->tiles[DTR_SIDE_LEFT],
+                            (int)block->tiles[DTR_SIDE_TOP],
+                            (int)block->tiles[DTR_SIDE_BOTTOM],
+                            (int)block->tiles[DTR_SIDE_FRONT],
+                            (int)block->tiles[DTR_SIDE_BACK]);
+        }
+        for (int32_t at = 0; at < scene->part_count; ++at) {
+            prv_summary_part(sum, &scene->parts[at]);
+        }
+        for (int32_t at = 0; at < scene->object_count; ++at) {
+            const dtr_scene_object_t *one = &scene->objects[at];
+            JSValue     json  = JS_JSONStringify(cart->ctx, one->props, JS_UNDEFINED, JS_UNDEFINED);
+            const char *props = JS_ToCString(cart->ctx, json);
+
+            prv_summary_add(sum,
+                            "  object \"%s\" \"%s\" %g %g %g tile %d %dx%d light %g %g %g %g %s\n",
+                            one->name,
+                            one->type,
+                            (double)one->pos[0],
+                            (double)one->pos[1],
+                            (double)one->pos[2],
+                            (int)one->tile,
+                            (int)one->wid,
+                            (int)one->hgt,
+                            (double)one->light,
+                            (double)one->tint,
+                            (double)one->reach,
+                            (double)one->light_y,
+                            props == NULL ? "-" : props);
+            JS_FreeCString(cart->ctx, props);
+            JS_FreeValue(cart->ctx, json);
+        }
+    }
+}
+
 /**
  * \brief           A summary kept in a file, with the line ends git may have changed on Windows
  * \return          The text, to SDL_free, or NULL when the file can't be read
@@ -335,6 +446,7 @@ static const char *prv_cart_summary(const dtr_console_t *con)
     prv_summary_sounds(&sum, con->synth);
     prv_summary_maps(&sum, con->cart);
     prv_summary_fonts(&sum, con->graphics);
+    prv_summary_scenes(&sum, con->cart);
     return sum.text;
 }
 

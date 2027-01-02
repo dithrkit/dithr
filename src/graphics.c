@@ -191,6 +191,7 @@ void dtr_gfx_init_default_palette(dtr_graphics_t *gfx)
     }
     gfx->colors[1]     = 0xFFFFFFFFu;
     gfx->palette_count = 2;
+    gfx->set_count     = 0;
 }
 
 /** The value of a hex digit, or -1 if \p chr is not one. */
@@ -220,6 +221,7 @@ void dtr_gfx_copy_palette(dtr_graphics_t *dst, const dtr_graphics_t *src)
     }
     memcpy(dst->colors, src->colors, sizeof(dst->colors));
     dst->palette_count = src->palette_count;
+    dst->set_count     = src->set_count;
 }
 
 bool dtr_gfx_load_palette_hex(dtr_graphics_t *gfx, const char *text, size_t len)
@@ -301,6 +303,7 @@ bool dtr_gfx_load_palette_hex(dtr_graphics_t *gfx, const char *text, size_t len)
         }
     }
     gfx->palette_count = count;
+    gfx->set_count     = 0;
     gfx->color         = (uint8_t)lightest;
     return true;
 }
@@ -311,6 +314,7 @@ void dtr_gfx_pal_set(dtr_graphics_t *gfx, int32_t idx, uint32_t rgb)
         return;
     }
     gfx->colors[idx] = ((rgb & 0xFFFFFFu) << 8) | 0xFFu;
+    gfx->set_count   = (idx >= gfx->set_count) ? idx + 1 : gfx->set_count;
 }
 
 bool dtr_gfx_set_palette(dtr_graphics_t *gfx, const uint32_t *rgb, int32_t count)
@@ -322,6 +326,7 @@ bool dtr_gfx_set_palette(dtr_graphics_t *gfx, const uint32_t *rgb, int32_t count
         gfx->colors[idx] = (idx < count) ? (((rgb[idx] & 0xFFFFFFu) << 8) | 0xFFu) : 0x000000FFu;
     }
     gfx->palette_count = count;
+    gfx->set_count     = 0;
     if (gfx->color >= count) {
         gfx->color = (uint8_t)(count - 1);
     }

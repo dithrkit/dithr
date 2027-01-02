@@ -8,8 +8,22 @@ import type { Brush } from './map_tiles.js';
 import type { Pattern, Song } from './music_song.js';
 import type { FontStep, LetterClip } from './font_data.js';
 import type { Style } from './fonts.js';
+import type { Flat } from './scene_flats.js';
+import type { Vec } from './scene_view.js';
+import type { SceneWalker } from './scene_walk.js';
 import type { SfxStep } from './sfx_data.js';
 import type { SfxData, SfxNote } from './sfx_notes.js';
+
+/** A box of cells of a part that is selected, where the part stands in one of its places. */
+export interface SceneSelection {
+    part: number;
+    /** What the part is called: with another name it is another part. */
+    name: string;
+    place: number;
+    /** The lowest of its cells, and how many it has each way, as the part has them. */
+    low: Vec;
+    size: Vec;
+}
 
 export const st = {
     buf: [''], // line buffer
@@ -119,7 +133,7 @@ export const st = {
     mapGridOn: true,
     mapRooms: true, // show where the map's rooms end
     mapFlags: false, // mark the tiles whose sprite has a flag
-    mapFlagMask: 0xffff, // the flags that are marked, a bit each
+    mapFlagMask: 0xffff, // the flags that are marked, a bit each: on the 3D tab too
     // The tiles and stamps painted with last, the latest first: the top-left tile and the size in tiles
     mapRecent: [] as Brush[],
     /** The folders open in the code tab's FILES pane, by path. Kept with the editor's settings. */
@@ -134,6 +148,37 @@ export const st = {
     outlineShut: false,
     /** MAPS and LAYERS are folded away. Kept with the editor's settings. */
     mapSideShut: false,
+    // 3D tab state
+    sceneTool: 0, // place blocks, paint a side, take blocks away (scene_blocks.ts)
+    sceneShape: 0, // the shape of the block that is placed, as in the scene's file
+    sceneHalf: false, // it is a cube half as large, eight to a cell
+    sceneTiles: [1, 1, 1, 1, 1, 1], // its tiles: right, left, top, bottom, front, back
+    sceneSides: 0, // which of them a press on the sheet changes: all, top, sides, under
+    sceneTile: 1, // the tile a side is painted with
+    sceneFlatKind: 0, // how a flat tile stands (scene_flat_shape.ts)
+    sceneFlatTurn: 0, // ...and how it is turned, in eighths
+    sceneFlatTile: { tile: 1, w: 1, h: 1 }, // its picture: the first tile, and how many
+    sceneFlatBoth: true, // it shows from behind too
+    /** The flat tile chosen, facesNumber() when it was, and editNumber() when it was looked at last. */
+    sceneFlat: null as (Flat & { count: number; edit: number }) | null,
+    scenePart: 0, // the part chosen
+    scenePlace: 0, // ...and which of the places it stands at
+    /** The blocks selected (scene_select.ts). */
+    sceneSelected: null as SceneSelection | null,
+    sceneObject: -1, // the object chosen, by its id; -1 for none
+    sceneLevel: 0, // how high the grid lies
+    sceneGrid: true,
+    sceneCut: false, // what is above the level is hidden
+    sceneLight: true,
+    sceneFlags: false, // mark the tiles whose sprite has a flag: those of mapFlagMask
+    /** Who walks through the scene (scene_walk.ts): the view is from their eyes. */
+    sceneWalker: null as SceneWalker | null,
+    walkTall: 1.4, // how large they are, in cells
+    walkWide: 0.5,
+    walkFlag: 0, // the flag of the tiles that stop them
+    sceneDirty: false, // unsaved changes to the scene
+    /** SCENES and PARTS are folded away. Kept with the editor's settings. */
+    sceneSideShut: false,
     mapPickScrollX: 0, // the sheet's first column and row in the map tab
     mapPickScrollY: 0,
     mapZoom: 1, // zoom of the map view, a step of zoomRungs: MAP_ZOOM_LEAST to MAP_ZOOM_MAX; set from mapOpenZoom when a project opens

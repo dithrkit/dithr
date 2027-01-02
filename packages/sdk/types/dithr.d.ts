@@ -41,6 +41,71 @@ interface DithrMapObject {
     props: Record<string, unknown>;
 }
 
+/** An object of a 3D scene: a point with a name, and maybe a picture or a light. */
+interface DithrSceneObject {
+    /** Which one it is, for `scene.setObject`: its place in the file, from 0 on. */
+    readonly id: number;
+    name: string;
+    /** What sort of thing it is, as you named it. */
+    type: string;
+    /** Where it is, in cells. */
+    x: number;
+    y: number;
+    z: number;
+    /** The tile of its picture, or 0 for none. It is one more than the sprite's number. */
+    tile: number;
+    /** The size of the picture, in tiles. */
+    w: number;
+    h: number;
+    /** The light it gives, 0 for none, and the tint of that. */
+    light: number;
+    tint: number;
+    /** How far its light shines, in cells. */
+    reach: number;
+    /** How far above its point the light is. */
+    lightY: number;
+    /** What else is set on it, by name. */
+    props: Record<string, unknown>;
+}
+
+/** Where a walk in a 3D scene came to. */
+interface DithrSceneWalk {
+    /** The middle of the box's foot, in cells. */
+    x: number;
+    y: number;
+    z: number;
+    /** It stands on something. */
+    ground: boolean;
+    /** Something was in its way to the side. */
+    wall: boolean;
+    /** Something was in its way up. */
+    roof: boolean;
+}
+
+/** What a line meets in a 3D scene. */
+interface DithrSceneHit {
+    /** Where, in cells. */
+    x: number;
+    y: number;
+    z: number;
+    /** How far from the start of the line that is. */
+    dist: number;
+    /** What the face is turned to: 1 long, so `ny` is 1 on a floor. */
+    nx: number;
+    ny: number;
+    nz: number;
+    /** The middle of the block, to use with `scene.get` and `scene.set`. Of a loose face, the point. */
+    cx: number;
+    cy: number;
+    cz: number;
+    /** The side of the block, such as `scene.TOP`, or -1 for a loose face. */
+    side: number;
+    /** The tile on it: one more than its sprite. */
+    tile: number;
+    /** The name of the part it belongs to. */
+    part: string;
+}
+
 interface DithrMapLayer {
     name: string;
     type: string;
@@ -328,6 +393,14 @@ interface DithrGfx {
      * a game starts.
      */
     shades(table?: Uint8Array, levels?: number, tints?: number, dither?: boolean): void;
+    /**
+     * Work out a table for `shades` from the palette, and turn light on with it: each color becomes
+     * the nearest one of the palette in each light. `tints` are the colors of the light as
+     * `0xRRGGBB`, `[0xffffff]` unless given, and `levels` is 2 to 64, 16 unless given. `bright` is
+     * how strong the last level is: at 1, the default, white light leaves the colors as they are.
+     * Returns the table. Call it again after a change of the palette.
+     */
+    makeShades(tints?: number[], levels?: number, bright?: number): Uint8Array;
     /**
      * Light the lines from here on evenly. `level` is 0 to 255, from the darkest level of `shades`
      * to the brightest, which is what it is when a game starts. `tint` is 0 unless given, and 255
@@ -707,6 +780,165 @@ interface DithrMap {
     ): boolean;
     /** All of the map, its tiles and its objects, to save it. Null if there is no such map. */
     data(slot?: number): DithrMapData | null;
+}
+
+// ---------------------------------------------------------------------------
+// scene — 3D scenes
+// ---------------------------------------------------------------------------
+
+/**
+ * The 3D scenes of the cart, made of blocks and flat tiles with sprites on them. A cell is 1 wide,
+ * high and deep. `x` goes right, `y` up, and `z` towards a camera that is not turned.
+ */
+interface DithrScene {
+    /**
+     * Use the scene with this name from now on. It works out the light first, which takes some
+     * milliseconds in a large scene. Returns false if none has the name.
+     */
+    load(name: string): boolean;
+    /** The names of the cart's scenes, in the order of `scenes` in cart.json. */
+    list(): string[];
+    /** The name of the scene in use: the first, until `load`. */
+    current(): string;
+    /**
+     * Put the camera at a point, and start a new picture: what is drawn from now on is not hidden
+     * by what was drawn before. `yaw` turns it to the left and `pitch` up, in radians. At 0 it
+     * looks along `-z`. `zoom` is 1 unless given: something 1 high then fills the screen from
+     * 1 away, and with 2 from 2 away. Call it before `draw` and `spr`.
+     */
+    look(x: number, y: number, z: number, yaw?: number, pitch?: number, zoom?: number): void;
+    /**
+     * Draw the scene in use, with the pictures of its objects, where the camera is. The light in
+     * it shows once `gfx.shades` has set a table. `gfx.clip`, `gfx.pal` and `gfx.palt` apply.
+     */
+    draw(): void;
+    /**
+     * Draw a sprite that stands in the scene and turns to the camera. `x, y, z` is the middle of
+     * its foot. `w` and `h` are its size in tiles, 1 unless given, and a tile is as large as a
+     * cell. It has the light of the place it stands at, and is hidden by what is in front.
+     */
+    spr(
+        idx: number,
+        x: number,
+        y: number,
+        z: number,
+        w?: number,
+        h?: number,
+        flipX?: boolean,
+        flipY?: boolean,
+    ): void;
+    /**
+     * Draw a round shadow on the ground under a point, for something drawn with `spr` or in the air.
+     * `r` is its radius in cells, 0.5 unless given. It is weaker the lower it falls, and ends 4 below
+     * the point. It darkens what is drawn already, so call it after `draw` and before `spr`.
+     */
+    shadow(x: number, y: number, z: number, r?: number): void;
+
+    /**
+     * Move a part away from where the file has it, by so many cells, and turn it to the left about
+     * its pivot by `turn`, in radians. It stays like that until the next `move`; `move(part, 0, 0,
+     * 0)` puts it back. What it stops and where its shadow falls move along. A part that stands in
+     * many places moves in all of them. Returns false if none has the name.
+     */
+    move(part: string, x: number, y: number, z: number, turn?: number): boolean;
+    /**
+     * Show a part, or hide it with false: then it is not drawn, throws no shadow and stops nothing.
+     * Returns false if none has the name.
+     */
+    show(part: string, on?: boolean): boolean;
+    /**
+     * The block at a point: its number in `blocks` of the file, from 1 on, or 0 for none. Without
+     * `part` it is looked for in all parts that show, in the order of the file.
+     */
+    get(x: number, y: number, z: number, part?: string): number;
+    /**
+     * Put a block in the cell at a point, or 0 for none. It changes the part that has a block there,
+     * or else the first that reaches there, in all places it stands at. In place of half-size cubes it
+     * puts the whole block. Returns false if no part does, or there is no such block. It lasts until the cart is loaded again.
+     */
+    set(x: number, y: number, z: number, block: number, part?: string): boolean;
+    /** The tile on a side of the block at a point, or 0. `side` is one such as `scene.TOP`. */
+    tile(x: number, y: number, z: number, side: number, part?: string): number;
+    /**
+     * Change the tile on one side of the block at a point, or take it away with 0. Returns false if
+     * there is no block.
+     */
+    setTile(x: number, y: number, z: number, side: number, tile: number, part?: string): boolean;
+    /** Whether the tile on a side of the block at a point has a flag, 0 to 15. */
+    flag(x: number, y: number, z: number, side: number, f: number, part?: string): boolean;
+    /**
+     * Whether a box touches a block or a loose face that has a flag on one of its tiles. `x, y, z`
+     * is the middle of the box's foot, and `w`, `h` and `d` are its width, height and depth, in
+     * cells. What only stands against it does not touch it. `f` is 0 unless given.
+     */
+    hits(x: number, y: number, z: number, w?: number, h?: number, d?: number, f?: number): boolean;
+    /**
+     * Move a player or a monster through the scene, and return where it comes to. It is a box: `x, y,
+     * z` is the middle of its foot, `w` its width and depth, and `h` its height. It goes by `dx, dy,
+     * dz` until something with flag `f`, 0 unless given, is in the way: it slides along walls, and
+     * while it stands it goes up and down slopes, and steps of up to `step` cells, 0.5 unless given.
+     * It falls by `dy`, so give it a little to fall even on the ground. Set the player's place to what
+     * is returned. It goes up to 64 cells in one call.
+     */
+    walk(
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        dx: number,
+        dy: number,
+        dz: number,
+        step?: number,
+        f?: number,
+    ): DithrSceneWalk;
+    /**
+     * The first face that a line from a point in the direction `dx, dy, dz` meets, or undefined.
+     * `far` is how long the line is, in cells. With `f`, only tiles that have this flag stop it.
+     */
+    ray(
+        x: number,
+        y: number,
+        z: number,
+        dx: number,
+        dy: number,
+        dz: number,
+        far?: number,
+        f?: number,
+    ): DithrSceneHit | undefined;
+    /**
+     * The face that is drawn at a pixel of the screen, as the camera is now, or undefined: for a
+     * click or a tap. Pictures of objects and sprites are not looked at.
+     */
+    pick(sx: number, sy: number): DithrSceneHit | undefined;
+    /**
+     * Where a point of the scene is on the screen, in pixels, and how many pixels a cell is there.
+     * Undefined if it is behind the camera. It can be past the edge of the screen, or hidden.
+     */
+    project(x: number, y: number, z: number): { x: number; y: number; scale: number } | undefined;
+    /** Every object of the scene, or only those with a name. */
+    objects(name?: string): DithrSceneObject[];
+    /** The first object with a name, or undefined. */
+    object(name: string): DithrSceneObject | undefined;
+    /**
+     * The objects of a type, or with a property named `prop`. With `value`, only those whose
+     * property is that.
+     */
+    objectsWith(prop: string, value?: string): DithrSceneObject[];
+    /**
+     * Change some fields of an object, by its name, the first that has it, or by its `id`. Those left
+     * out stay as they are, and new `props` take the place of all the old ones. A lamp that moves
+     * lights what it passes. It lasts until the cart is loaded again. Returns false, with nothing
+     * changed, if there is no such object or a number is out of range.
+     */
+    setObject(which: string | number, fields: Partial<DithrSceneObject>): boolean;
+    /** The sides of a block, as they are in the scene: `RIGHT` is `+x`, `TOP` `+y`, `FRONT` `+z`. */
+    readonly RIGHT: number;
+    readonly LEFT: number;
+    readonly TOP: number;
+    readonly BOTTOM: number;
+    readonly FRONT: number;
+    readonly BACK: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1428,7 +1660,7 @@ interface DithrSys {
     config(path?: string): unknown;
     /**
      * One of dithr's limits, such as `"maxSprites"`, `"maxMaps"`, `"maxMapSize"`,
-     * `"maxMapLayers"`, `"maxMapObjects"`, `"maxFonts"`, `"paletteSize"`, or one that
+     * `"maxMapLayers"`, `"maxMapObjects"`, `"maxScenes"`, `"maxFonts"`, `"paletteSize"`, or one that
      * `usage` counts: `"maxDrawCmds"`, `"maxTweens"`, `"maxParticles"`, `"maxSaveKeys"` or
      * `"maxSaveValue"`.
      */
@@ -1527,7 +1759,8 @@ type DithrFontStyle = "regular" | "bold" | "italic" | "bold italic";
 // prettier-ignore
 type DithrLimit =
     | "fbWidth" | "fbHeight" | "paletteSize" | "maxSprites" | "maxMaps" | "maxMapSize"
-    | "maxMapLayers" | "maxMapObjects" | "maxFonts" | "maxFontSize" | "maxFontLetters" | "maxChannels"
+    | "maxMapLayers" | "maxMapObjects" | "maxScenes" | "maxFonts" | "maxFontSize" | "maxFontLetters"
+    | "maxChannels"
     | "maxDrawCmds" | "maxTweens" | "maxParticles" | "maxSaveKeys" | "maxSaveValue"
     | "jsHeapMB" | "jsStackKB";
 
@@ -2117,6 +2350,7 @@ interface DithrParticles {
 
 declare const gfx: DithrGfx;
 declare const map: DithrMap;
+declare const scene: DithrScene;
 declare const key: DithrKey;
 declare const mouse: DithrMouse;
 declare const touch: DithrTouch;

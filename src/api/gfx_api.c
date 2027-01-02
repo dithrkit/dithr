@@ -791,6 +791,79 @@ static JSValue js_gfx_shades(JSContext *ctx, JSValueConst this_val, int argc, JS
     return JS_UNDEFINED;
 }
 
+/** Read the colours of gfx.makeShades. Returns how many there are, or 0 with the exception pending
+ */
+static int32_t prv_read_tints(JSContext *ctx, JSValueConst val, uint32_t *tints)
+{
+    int64_t len = 0;
+
+    if (!JS_IsArray(val)) {
+        (void)JS_ThrowTypeError(ctx, "gfx.makeShades: tints must be an array of colours");
+        return 0;
+    }
+    if (JS_GetLength(ctx, val, &len) < 0) {
+        return 0;
+    }
+    if (len < 1 || len > DTR_MAX_LIGHT_TINTS) {
+        (void)JS_ThrowRangeError(
+            ctx, "gfx.makeShades: there must be from 1 to %d tints", DTR_MAX_LIGHT_TINTS);
+        return 0;
+    }
+    for (int64_t idx = 0; idx < len; ++idx) {
+        JSValue    item = JS_GetPropertyInt64(ctx, val, idx);
+        int32_t    num  = 0;
+        const bool read = !JS_IsException(item) && JS_ToInt32(ctx, &num, item) == 0;
+
+        JS_FreeValue(ctx, item);
+        if (!read) {
+            return 0;
+        }
+        tints[idx] = (uint32_t)num & 0xFFFFFFu;
+    }
+    return (int32_t)len;
+}
+
+static JSValue
+js_gfx_make_shades(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    uint32_t tints[DTR_MAX_LIGHT_TINTS] = {0xFFFFFFu};
+    int32_t  count                      = 1;
+    int32_t  levels;
+    double   bright;
+    JSValue  buf;
+    JSValue  table;
+
+    (void)this_val;
+    if (dtr_api_has_arg(argc, argv, 0)) {
+        count = prv_read_tints(ctx, argv[0], tints);
+        if (count == 0) {
+            return JS_EXCEPTION;
+        }
+    }
+    if (!dtr_api_arg_int(ctx, argc, argv, 1, 16, &levels)) {
+        return JS_EXCEPTION;
+    }
+    bright = dtr_api_opt_float(ctx, argc, argv, 2, 1.0);
+    if (levels < 2 || levels > DTR_MAX_LIGHT_LEVELS) {
+        return JS_ThrowRangeError(
+            ctx, "gfx.makeShades: levels must be from 2 to %d", DTR_MAX_LIGHT_LEVELS);
+    }
+    if (!(bright > 0.0 && bright <= 16.0)) {
+        return JS_ThrowRangeError(ctx, "gfx.makeShades: bright must be more than 0, and up to 16");
+    }
+    if (!dtr_gfx_make_shades(GFX(ctx), tints, count, levels, bright)) {
+        return JS_ThrowOutOfMemory(ctx);
+    }
+    buf = JS_NewArrayBufferCopy(
+        ctx, GFX(ctx)->shades.table, (size_t)levels * (size_t)count * CONSOLE_PALETTE_SIZE);
+    if (JS_IsException(buf)) {
+        return JS_EXCEPTION;
+    }
+    table = JS_NewTypedArray(ctx, 1, (JSValueConst *)&buf, JS_TYPED_ARRAY_UINT8);
+    JS_FreeValue(ctx, buf);
+    return table;
+}
+
 static JSValue js_gfx_light_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     const uint8_t *levels;
@@ -1782,6 +1855,7 @@ static const JSCFunctionListEntry js_gfx_funcs[] = {
     JS_CFUNC_DEF("texMap", 2, js_gfx_tex_map),
     JS_CFUNC_DEF("tline", 8, js_gfx_tline),
     JS_CFUNC_DEF("shades", 4, js_gfx_shades),
+    JS_CFUNC_DEF("makeShades", 3, js_gfx_make_shades),
     JS_CFUNC_DEF("light", 2, js_gfx_light),
     JS_CFUNC_DEF("lightMap", 4, js_gfx_light_map),
     JS_CFUNC_DEF("lightFrom", 3, js_gfx_light_from),

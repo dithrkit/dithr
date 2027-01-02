@@ -4,7 +4,7 @@
 type DevLayer = 'ui' | 'content';
 
 /** An asset dev.push copies from the editor into the game. */
-type DevAsset = 'sheet' | 'flags' | 'map' | 'sfx' | 'music' | 'palette' | 'font';
+type DevAsset = 'sheet' | 'flags' | 'map' | 'scene' | 'sfx' | 'music' | 'palette' | 'font';
 
 /** What the start of a PNG says of it. */
 interface DevPngInfo {
@@ -108,6 +108,91 @@ interface DevMessage {
     clear?: true;
 }
 
+/** Where a part stands: x, y, z and quarters to the left, 0 to 3. */
+type DevScenePlace = [x: number, y: number, z: number, turn: number];
+
+/** What a part turns about in scene.move, in cells from its corner; null for its middle. */
+type DevScenePivot = [x: number | null, z: number | null];
+
+/** The light a game has: what gfx.shades takes. */
+interface DevShades {
+    table: Uint8Array;
+    levels: number;
+    tints: number;
+    dither: boolean;
+}
+
+/** The light that is everywhere in a 3D scene, and its sun's, as `light` of its file. */
+interface DevSceneSky {
+    sky: number;
+    skyTint: number;
+    sun: number;
+    sunTint: number;
+    /** Where the sun stands: a camera turned so, in radians, looks at it. */
+    sunYaw: number;
+    sunPitch: number;
+}
+
+/** A part of the 3D scene in use: its name, its size in cells, and what it has. */
+interface DevScenePart {
+    name: string;
+    w: number;
+    h: number;
+    d: number;
+    /** How many loose faces it has. */
+    faces: number;
+    /** Where it stands: its lowest corner there, and quarters to the left it is turned. */
+    places: DevScenePlace[];
+    pivot: DevScenePivot;
+    /** scene.show has hidden it. */
+    hidden: boolean;
+    /** The box round all the places it stands in, in the scene. */
+    left: number;
+    right: number;
+    bottom: number;
+    top: number;
+    back: number;
+    front: number;
+}
+
+/** A cell of a part. */
+interface DevSceneCell {
+    /** The part's number, and the cell in it: the numbers setSceneCell takes. */
+    part: number;
+    x: number;
+    y: number;
+    z: number;
+    /** Which of its eight half-size cubes is there, or -1 when it has none. */
+    half: number;
+    /** Which of those the point would be in, also of a cell that has none. */
+    corner: number;
+    /** How many quarters to the left the part is turned there. */
+    turn: number;
+    /** The number of its block, 0 for none, or those of its eight half-size cubes. */
+    blocks: number[];
+}
+
+/** What is in a box of cells: along x first, then z, then y. */
+interface DevSceneBlocks {
+    /** The number of each cell's block, 0 for none; 0x8000 and more is a place in `halves`. */
+    cells: Uint16Array;
+    /** The half-size cubes of those cells, eight for each. */
+    halves: Uint16Array;
+}
+
+/** A kind of block, as it is in the scene: its shape, and its tiles from the right to the back. */
+interface DevSceneBlock {
+    shape: number;
+    tiles: number[];
+}
+
+/** A loose face under a pixel: its part, which of that part's places it is at, and its number there. */
+interface DevSceneFace {
+    part: number;
+    place: number;
+    face: number;
+}
+
 declare const dev: {
     /**
      * The layer shapes and text are drawn into: 'ui', the interface layer in
@@ -197,6 +282,164 @@ declare const dev: {
      * large one does not fit in the editor's memory. Throws for a path that is not allowed.
      */
     saveMap(path: string, slot?: number, name?: string): boolean;
+    /**
+     * Replace the 3D scene in a slot (the first) with the project file at path.
+     * false, keeping the scene, if a cart can have no such slot or the file
+     * could not be read.
+     */
+    loadScene(path: string, slot?: number): boolean;
+    /**
+     * Take the scene in a slot out of the project in memory: the ones after it
+     * move down a slot. The last one can go too. No file is touched.
+     */
+    removeScene(slot: number): boolean;
+    /**
+     * Save the scene in a slot (the one in use) to a project file. Kinds of block
+     * that were added since it was loaded and that no cell has are left out.
+     * Throws for a path that is not allowed.
+     */
+    saveScene(path: string, slot?: number): boolean;
+    /** The names of the scenes, by slot; null for one that is not loaded. */
+    sceneSlots(): (string | null)[];
+    /** The slot of the scene in use, once that in `slot` is if it is given; -1 when none is loaded there. */
+    sceneSlot(slot?: number): number;
+    /** Give the scene in use another name, at most 63 bytes; false if it cannot have it. */
+    nameScene(name: string): boolean;
+    /** The parts of the scene in use, in the order of its file. */
+    sceneParts(): DevScenePart[];
+    /**
+     * Give a part another size. Returns 0 when it has it, -1 when it cannot,
+     * and otherwise how many of its blocks are past the new edge: nothing is
+     * changed then, unless `force` is true.
+     */
+    resizeScenePart(part: number, w: number, h: number, d: number, force?: boolean): number;
+    /**
+     * Give a part a name that no other has, and say where it stands and, if `pivot`
+     * is given, what it turns about. false, with nothing changed, if the scene
+     * cannot have that.
+     */
+    setScenePart(
+        part: number,
+        name: string,
+        places: readonly DevScenePlace[],
+        pivot?: DevScenePivot,
+    ): boolean;
+    /** All of a part, for addScenePart of the same scene: the numbers of its blocks are this scene's. */
+    scenePartText(part: number): string | null;
+    /**
+     * Add a part: what scenePartText gave, or `name`, `size` and `at` as a scene
+     * file has them. It goes before the part with the number `at`, or after all,
+     * and gets `name` in place of its own. Returns its number, -1 when it cannot be.
+     */
+    addScenePart(text: string, at?: number, name?: string): number;
+    /** Take a part out of the scene: those after it have a number less. */
+    removeScenePart(part: number): boolean;
+    /**
+     * Add an object, for scene.setObject to fill in, before the one with the id
+     * `at` or after all. Returns its id, -1 when the scene has as many as it can.
+     */
+    addSceneObject(at?: number): number;
+    /** Take an object out of the scene: those after it have an id less. */
+    removeSceneObject(id: number): boolean;
+    /**
+     * The cell at a point of the scene, of the part with a number. Without one
+     * it is of the first part that has a block there, or else of the first that
+     * reaches there, and hidden parts are passed over. null where none reaches.
+     */
+    sceneCell(x: number, y: number, z: number, part?: number): DevSceneCell | null;
+    /** Put a block in a cell of a part, or its eight half-size cubes; false if it cannot. */
+    setSceneCell(part: number, x: number, y: number, z: number, blocks: readonly number[]): boolean;
+    /** All that is in a box of a part, by its lowest cell and its size; null if it is not inside the part. */
+    sceneBox(
+        part: number,
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        d: number,
+    ): DevSceneBlocks | null;
+    /**
+     * Put blocks in a box of a part, in place of all that is there. false, with
+     * nothing changed, if they cannot be there.
+     */
+    setSceneBox(
+        part: number,
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        d: number,
+        cells: Uint16Array,
+        halves: Uint16Array,
+    ): boolean;
+    /**
+     * The number of the kind of block with this shape and these six tiles, as
+     * it is in the scene in a part that is turned by `turn`. It is added if the
+     * scene has none like it; 0 when it has no room for one.
+     */
+    sceneBlock(shape: number, tiles: readonly number[], turn?: number): number;
+    /** What the block with a number is like in the scene, in a part that is turned so. */
+    sceneBlockAt(block: number, turn?: number): DevSceneBlock | null;
+    /**
+     * Loose faces of a part, `count` from the number `at` on or all of them: 22
+     * numbers for each, as in the scene's file. null without such a part, or so many.
+     */
+    sceneFaces(part: number, at?: number, count?: number): Int32Array | null;
+    /**
+     * Put loose faces in a part in place of `less` of those it has from `at` on:
+     * those after them have other numbers then. false, with nothing changed, if
+     * they cannot be there.
+     */
+    setSceneFaces(part: number, at: number, less: number, faces: Int32Array): boolean;
+    /** The loose face that shows at a pixel; null for a block, or nothing. */
+    sceneFaceAt(sx: number, sy: number): DevSceneFace | null;
+    /** Have the camera of scene.look look at the middle of a part of the screen, as large as fits it. */
+    sceneView(x: number, y: number, w: number, h: number): void;
+    /**
+     * Leave out what is from a height on when the scene is drawn, lit and picked, with tops on the
+     * blocks that are cut off; null for all of it. It holds until the scene is another.
+     */
+    sceneCut(height: number | null): void;
+    /**
+     * Mark the blocks and flat tiles of the scene, as scene.draw has just drawn it, that have a flag
+     * of `shown`, a bit each: with a line round each side in the color that `inks` has for the flag,
+     * 16 in all, and dots in it for flags 0 to 7. A block has the flags of all its tiles, as for
+     * scene.hits. A side with several is divided among them. It is drawn into the layer in use.
+     */
+    sceneMarks(shown: number, inks: readonly number[]): void;
+    /** Draw a line between two points of the scene into the layer in use, where nothing hides it. */
+    sceneLine(
+        x0: number,
+        y0: number,
+        z0: number,
+        x1: number,
+        y1: number,
+        z1: number,
+        col: number,
+    ): void;
+    /** The way a pixel of the screen looks: 1 long along the camera's own way. null before scene.look. */
+    sceneWay(sx: number, sy: number): [number, number, number] | null;
+    /** The sky and the sun of the scene in use; null without one. */
+    sceneSky(): DevSceneSky | null;
+    /** Change what is given of them; false, with nothing changed, if a number cannot be that. */
+    setSceneSky(sky: Partial<DevSceneSky>): boolean;
+    /**
+     * scene.walk with steps of half a cell, where a tile with `flag` is in the way, or with -1
+     * every tile. null without a scene.
+     */
+    sceneWalk(
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        dx: number,
+        dy: number,
+        dz: number,
+        flag: number,
+    ): DithrSceneWalk | null;
     /**
      * The name a map file gives its map: '' if it gives none, null if the file
      * is not JSON, undefined if it cannot be read.
@@ -318,6 +561,8 @@ declare const dev: {
     stop(): void;
     /** Whether a game is playing. */
     playing(): boolean;
+    /** The light that the game has set with gfx.shades; null when none is playing, or it has none. */
+    gameShades(): DevShades | null;
     /**
      * Whether the game has the keyboard. Give true to give it to a game in its
      * panel; one in a window of its own has it while that window does.

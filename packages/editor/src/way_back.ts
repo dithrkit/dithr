@@ -23,17 +23,20 @@ import {
     TAB_MAP,
     TAB_MUSIC,
     TAB_NAMES,
+    TAB_SCENE,
     TAB_SFX,
     TAB_SPRITES,
 } from './config.js';
 import { fileExists } from './fileio.js';
 import { fontList } from './font_data.js';
-import { goCode, goFont, goPattern, goSound, goSprite } from './go_places.js';
+import { goCode, goFont, goPattern, goScene, goSound, goSprite } from './go_places.js';
 import { clamp, ensureVisible, modKey, status } from './helpers.js';
 import { chooseLayer } from './map_layers.js';
 import { shownSlot } from './map_files.js';
 import { canFit, clampCam } from './map_view.js';
 import { musNames } from './music_data.js';
+import { files } from './project.js';
+import { sceneFile, sceneNames } from './scene_files.js';
 import { sfxNames, sfxNumber } from './sfx_data.js';
 import { showTab } from './shell.js';
 import { charText } from './stand_in.js';
@@ -55,6 +58,7 @@ export type Mark =
           layer: number;
           obj: number;
       }
+    | { tab: typeof TAB_SCENE; path: string }
     | { tab: typeof TAB_SFX; sound: number }
     | { tab: typeof TAB_MUSIC; pattern: number }
     | { tab: typeof TAB_GAME };
@@ -90,6 +94,8 @@ export function here(): Mark {
                 layer: st.mapLayer,
                 obj: st.mapObjSel,
             };
+        case TAB_SCENE:
+            return { tab: TAB_SCENE, path: sceneFile() };
         case TAB_SFX:
             return { tab: TAB_SFX, sound: st.sfxSel };
         case TAB_MUSIC:
@@ -129,6 +135,11 @@ export function watchWay(): void {
     before = here();
 }
 
+/** The name of the scene in a file, or '' when it has none. */
+function sceneNameOf(path: string): string {
+    return sceneNames()[files.scenes.indexOf(path)] ?? '';
+}
+
 /** What a mark is, for a tip and the status bar: `CODE main.ts:12`. */
 export function markName(mark: Mark): string {
     const tab = TAB_NAMES[mark.tab];
@@ -143,6 +154,8 @@ export function markName(mark: Mark): string {
             return `${tab} sprite ${mark.sprite}`;
         case TAB_MAP:
             return mark.name ? `${tab} ${mark.name}` : tab;
+        case TAB_SCENE:
+            return `${tab} ${sceneNameOf(mark.path)}`.trimEnd();
         case TAB_SFX:
             return `${tab} ${sfxNames[mark.sound] || `sound ${sfxNumber(mark.sound)}`}`;
         case TAB_MUSIC:
@@ -210,6 +223,16 @@ function goFontMark(mark: Extract<Mark, { tab: typeof TAB_FONT }>): Went {
     return 'there';
 }
 
+function goSceneMark(mark: Extract<Mark, { tab: typeof TAB_SCENE }>): Went {
+    if (!mark.path) {
+        showTab(TAB_SCENE);
+        return 'there';
+    }
+    const slot = files.scenes.indexOf(mark.path);
+    if (slot < 0 || sceneNames()[slot] === null) return 'gone';
+    return goScene(slot) ? 'there' : 'refused';
+}
+
 /** Go to a mark. */
 function goMark(mark: Mark): Went {
     switch (mark.tab) {
@@ -222,6 +245,8 @@ function goMark(mark: Mark): Went {
             return 'there';
         case TAB_MAP:
             return goMap(mark);
+        case TAB_SCENE:
+            return goSceneMark(mark);
         case TAB_SFX:
             goSound(mark.sound);
             return 'there';
@@ -358,6 +383,8 @@ function markLine(mark: Mark): { label: string; key: string } {
                 label: tab + mark.name,
                 key: mark.name ? `x ${Math.round(mark.camX)}, y ${Math.round(mark.camY)}` : '',
             };
+        case TAB_SCENE:
+            return { label: (tab + sceneNameOf(mark.path)).trimEnd(), key: '' };
         case TAB_SFX: {
             const num = `sound ${sfxNumber(mark.sound)}`;
             const name = sfxNames[mark.sound];

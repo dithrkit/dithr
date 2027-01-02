@@ -2,8 +2,47 @@
 
 ## Unreleased
 
+### Migrating from 0.18
+
+The cart format is 5. The editor saves a project as format 5, and dithr 0.18 and earlier refuse to
+open one. Update everyone who works on the project with
+`npm install --save-dev @dithrkit/sdk@latest`. Older projects and carts open as before.
+
 ### Added
 
+- **3D scenes.** A cart can have scenes of blocks, half-size blocks, slopes, diagonal walls and flat tiles,
+  with your sprites on them. `scene.look` places a camera, `scene.draw` draws the scene and `scene.spr` a
+  sprite that stands in it, each hidden by what is in front. Light comes from the sky, the sun and up to 128
+  lamps, and blocks throw shadows. [Scenes](docs/cart-format.md#scenes) says what is in a scene's file. A
+  scene of 9,184 faces takes 2 to 4 ms a frame in the web player at 640×360, in Chrome on a Mac.
+- **What a game needs to play in a 3D scene.** `scene.hits` says whether a box touches a wall, `scene.ray`
+  what a line meets, `scene.pick` what is at a pixel and `scene.project` where a point is on the screen.
+  `scene.move` and `scene.show` move, turn and hide parts, and `scene.set` and `scene.setTile` change blocks
+  while the game runs. Only the light near a change is worked out again: 1.2 ms for a block in that scene,
+  where all of it takes 47 ms. `scene.objects`, `object` and `objectsWith` are as on `map`.
+- **Walking, lamps and shadows in a 3D scene.** `scene.walk` moves a player through the scene in one call: along
+  walls, up and down slopes and steps, and down when nothing holds them. `scene.setObject` moves and changes the
+  objects of a scene, also a lamp: a lantern of reach 3 takes about 0.7 ms a frame on an M3 Pro. `scene.shadow` draws a
+  round shadow under a sprite.
+- **A 3D tab in the editor** builds scenes. Press the grid or the side of a block to place the next one, drag
+  for a wall or a floor, and paint each side with a tile of the sheet. Blocks are
+  cubes, slopes, diagonal walls and half-size cubes. Make parts, move and turn them, say what a door turns about,
+  and have one part stand in many places. Select many blocks at once to move, turn, copy, fill, paint or delete them. Place objects and lamps, with names and properties for your code, and
+  see their light as you move them, in the game's own colors once it has run. Set its sky and its
+  sun, from noon to a moonlit night. Walk through the scene to see it
+  as a player does, and what would stop one. Rename, copy and delete scenes. It
+  has undo and saving as the other tabs do. Stand flat tiles on the ground or hang
+  them on walls, for fences, plants, signs and water. Hide what is above a level, to build in a house
+  under its roof. Mark what has a flag, to see what is solid.
+  SFX, MUSIC and GAME are now Ctrl+6, Ctrl+7 and Ctrl+8.
+  [3D](docs/editor.md#3d) says how it works.
+- **A stepper of the control kit takes numbers with a point** when its `step` has one, and `grain` lets a typed
+  number be finer than a step.
+- **`gfx.makeShades` makes the light's table from your palette**, for 3D scenes, lit lines and `gfx.relight`.
+- **Curfew, a new example**: a small adventure in a 3D scene. The gate shut at dusk, the inn is behind it, and the
+  key to its lever is somewhere in the village, among moths as large as your head. It plays with keys, a gamepad,
+  a mouse or two thumbs. `make/village.js` builds its scene, block by block. Its code is under the MIT License,
+  its art, scene and sound under CC BY-NC 4.0.
 - **Puppy Capers, a new example**: a stealth game seen from above. Ruby, a cavapoo with a pink bow, robs a
   French museum while her cousin Mavee, a corgi, waits in the car for three minutes, and cousin Rory, a guard,
   looks the other way. Guards see as far as their lamps shine, hear her run, and can be lured with a baguette. Its code is

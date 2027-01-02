@@ -173,6 +173,9 @@ Every control takes these options too:
 - `disabled: true` draws it dim and lets nothing press it.
 - `tip` is a line about it, shown once the pointer or the focus has rested on it.
 
+A stepper goes by ones, or by `step`. With a `step` such as 0.5 you can type a point, and `grain`
+says what a typed number is rounded to where that is finer: `{ min: 0, max: 8, step: 0.5, grain: 0.1 }`.
+
 `buttonW`, `choiceW`, `stepperW` and `tabsW` give the width a control needs for its
 text. Your code editor shows what each function and each option is for.
 

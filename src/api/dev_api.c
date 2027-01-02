@@ -1113,6 +1113,35 @@ static JSValue js_dev_playing(JSContext *ctx, JSValueConst this_val, int argc, J
     return JS_NewBool(ctx, dtr_host_game(prv_host(ctx)) != NULL);
 }
 
+// The table of light that the game has, as gfx.shades takes it: { table, levels, tints, dither },
+// or null when none is playing or it has no light
+static JSValue
+js_dev_game_shades(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_console_t *game   = dtr_host_game(prv_host(ctx));
+    const dtr_shades_t  *shades = (game != NULL) ? &game->graphics->shades : NULL;
+    JSValue              obj;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    if (shades == NULL || shades->table == NULL) {
+        return JS_NULL;
+    }
+    obj = JS_NewObject(ctx);
+    dtr_api_def_str(ctx,
+                    obj,
+                    "table",
+                    JS_NewUint8ArrayCopy(ctx,
+                                         shades->table,
+                                         (size_t)shades->levels * (size_t)shades->tints *
+                                             CONSOLE_PALETTE_SIZE));
+    dtr_api_def_str(ctx, obj, "levels", JS_NewInt32(ctx, shades->levels));
+    dtr_api_def_str(ctx, obj, "tints", JS_NewInt32(ctx, shades->tints));
+    dtr_api_def_str(ctx, obj, "dither", JS_NewBool(ctx, shades->dither));
+    return obj;
+}
+
 /*
  * Whether the game has the keyboard. true gives it to a game in its panel; one
  * in a window of its own has it while that window does.
@@ -2197,6 +2226,7 @@ static JSValue js_dev_push(JSContext *ctx, JSValueConst this_val, int argc, JSVa
         {"music", DTR_ASSET_MUSIC},
         {"palette", DTR_ASSET_PALETTE},
         {"font", DTR_ASSET_FONT},
+        {"scene", DTR_ASSET_SCENE},
     };
     const char *name;
     uint32_t    kind;
@@ -2215,7 +2245,9 @@ static JSValue js_dev_push(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     JS_FreeCString(ctx, name);
     if (kind == 0) {
         return JS_ThrowTypeError(
-            ctx, "dev.push: expected 'sheet', 'flags', 'map', 'sfx', 'music', 'palette' or 'font'");
+            ctx,
+            "dev.push: expected 'sheet', 'flags', 'map', 'sfx', 'music', 'palette', 'font' "
+            "or 'scene'");
     }
     dtr_host_push(prv_host(ctx), kind);
     return JS_UNDEFINED;
@@ -2662,6 +2694,7 @@ static const JSCFunctionListEntry js_dev_funcs[] = {
     JS_CFUNC_DEF("play", 0, js_dev_play),
     JS_CFUNC_DEF("stop", 0, js_dev_stop),
     JS_CFUNC_DEF("playing", 0, js_dev_playing),
+    JS_CFUNC_DEF("gameShades", 0, js_dev_game_shades),
     JS_CFUNC_DEF("gameFocused", 1, js_dev_game_focused),
     JS_CFUNC_DEF("pause", 1, js_dev_pause),
     JS_CFUNC_DEF("step", 0, js_dev_step),
@@ -2697,6 +2730,7 @@ void dtr_dev_api_register(JSContext *ctx, JSValue global)
 
     ns = JS_NewObject(ctx);
     dtr_api_set_functions(ctx, ns, js_dev_funcs, (int32_t)countof(js_dev_funcs));
+    dtr_dev_scene_api_register(ctx, ns);
     JS_SetPropertyStr(ctx, global, "dev", ns);
 }
 

@@ -58,7 +58,7 @@
 #define CONSOLE_MAX_CART_ENTRIES 4096u // Entries in a cart file, folders included
 #endif
 #ifndef CONSOLE_CART_FORMAT
-#define CONSOLE_CART_FORMAT 4 // Newest cartFormat this player runs
+#define CONSOLE_CART_FORMAT 5 // Newest cartFormat this player runs
 #endif
 
 // Sprites
@@ -81,6 +81,14 @@
 #ifndef CONSOLE_MAX_MAP_OBJECTS
 #define CONSOLE_MAX_MAP_OBJECTS 2048
 #endif
+
+// 3D scenes
+#define CONSOLE_MAX_SCENES        32
+#define CONSOLE_MAX_SCENE_SIDE    64    // Width and depth, in cells
+#define CONSOLE_MAX_SCENE_HEIGHT  32    // In cells
+#define CONSOLE_MAX_SCENE_FACES   16384 // That can show
+#define CONSOLE_MAX_SCENE_OBJECTS 1024
+#define CONSOLE_MAX_SCENE_LIGHTS  128 // Objects that give light
 
 // A cart's fonts. A letter's row is 32 bits, so neither is a build option
 #define CONSOLE_MAX_FONTS        16
@@ -172,5 +180,7 @@ typedef struct dtr_runtime        dtr_runtime_t;
 typedef struct dtr_tween          dtr_tween_t;
 typedef struct dtr_synth_store    dtr_synth_store_t;
 typedef struct dtr_tween_promises dtr_tween_promises_t;
+typedef struct dtr_scene          dtr_scene_t;
+typedef struct dtr_scene_view     dtr_scene_view_t;
 
 #endif // DTR_CONSOLE_DEFS_H

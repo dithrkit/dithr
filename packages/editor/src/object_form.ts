@@ -74,10 +74,10 @@ let draft: {
  */
 let wants: { owner: string; id: string } | null = null;
 
-/** Every object of the cart's maps, as last read, and the frame it was read in. */
+/** Every object of the cart's maps and of the scene shown, as last read, and the frame it was read in. */
 let known: { at: number; list: PropsOwner[] } | null = null;
 
-/** Every object of the cart's maps. Read again every half second, not every frame. */
+/** Every object of the cart's maps and of the scene shown. Read again every half second, not every frame. */
 function cartObjects(): readonly PropsOwner[] {
     const frame = sys.frame();
 
@@ -87,6 +87,8 @@ function cartObjects(): readonly PropsOwner[] {
         map.list().forEach((name, slot) => {
             if (name) shapesOf(map.objects(undefined, slot), shapes);
         });
+        // Of the 3D scenes, those of the one that is shown
+        shapesOf(scene.objects(), shapes);
         known = { at: frame, list: [...shapes.values()] };
     }
     return known.list;
@@ -259,7 +261,7 @@ export function drawProps(
                     valueText(value),
                     { kind: 'dim' },
                 );
-                kit.tipOver(valueRect, 'Kept as it is', 'Change it in the file of the map');
+                kit.tipOver(valueRect, 'Kept as it is', 'Change it in the file');
             } else {
                 // A value put back by an undo is not the one being typed
                 if (typed(row, 'value') !== null && parseValue(draft?.text ?? '') !== value) {

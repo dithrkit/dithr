@@ -188,6 +188,61 @@ static inline const char *dtr_api_get_string(JSContext *ctx, JSValueConst val)
     return JS_ToCString(ctx, val);
 }
 
+/*
+ * Property writers for result objects. Defining (rather than setting) a
+ * property never calls a setter, so a cart that installs setters on
+ * Object.prototype or Array.prototype can't run code mid-loop. Nor can one
+ * with no memory left: when the result object could not be made, defining a
+ * property on it would throw a TypeError, and so call Error.prepareStackTrace.
+ */
+static inline void dtr_api_def_str(JSContext *ctx, JSValueConst obj, const char *key, JSValue val)
+{
+    if (!JS_IsObject(obj)) {
+        JS_FreeValue(ctx, val);
+        return;
+    }
+    JS_DefinePropertyValueStr(ctx, obj, key, val, JS_PROP_C_W_E);
+}
+
+static inline void dtr_api_def_idx(JSContext *ctx, JSValueConst obj, uint32_t idx, JSValue val)
+{
+    if (!JS_IsObject(obj)) {
+        JS_FreeValue(ctx, val);
+        return;
+    }
+    JS_DefinePropertyValueUint32(ctx, obj, idx, val, JS_PROP_C_W_E);
+}
+
+/** \brief The \c props of an object of a map or a scene, for the cart: an empty object if none */
+JSValue dtr_api_object_props(JSContext *ctx, JSValueConst props);
+
+/**
+ * \brief           The \c props of an object from the cart, to keep with one of a map or a scene
+ *
+ * It becomes a value of the cart's context, which owns the props of all objects. A getter can run
+ * cart code: hold no pointer into a map or a scene.
+ * \return          An object, or undefined if it has none
+ */
+JSValue dtr_api_read_object_props(JSContext *ctx, JSValueConst jobj);
+
+/** \brief Free props of dtr_api_read_object_props, or of an object of a map or a scene */
+void dtr_api_free_object_props(JSContext *ctx, JSValue props);
+
+/**
+ * \brief           Those of some objects that have a property, as an array
+ *
+ * Getters in the props can run cart code: hold no pointer into a map or a scene.
+ * \param[in,out]   cands: The objects. Each is freed, or in the array
+ * \param[in]       direct: Which of them are in it whatever their props are
+ * \param[in]       value: What the property must be as a string, or undefined for anything
+ */
+JSValue dtr_api_objects_with(JSContext   *ctx,
+                             JSValue     *cands,
+                             const bool  *direct,
+                             int32_t      count,
+                             const char  *prop,
+                             JSValueConst value);
+
 /**
  * \brief           The object map.data() returns for a level
  * \param[in]       tiles: Whether each tile layer's \c data holds its tiles. If
@@ -248,6 +303,7 @@ void dtr_api_warn_old(JSContext *ctx, dtr_api_old_call_t call);
 // Per-namespace registration functions
 void dtr_gfx_api_register(JSContext *ctx, JSValue global);
 void dtr_map_api_register(JSContext *ctx, JSValue global);
+void dtr_scene_api_register(JSContext *ctx, JSValue global);
 void dtr_sfx_api_register(JSContext *ctx, JSValue global);
 void dtr_mus_api_register(JSContext *ctx, JSValue global);
 void dtr_key_api_register(JSContext *ctx, JSValue global);
@@ -268,6 +324,7 @@ void dtr_particles_api_register(JSContext *ctx, JSValue global);
 #if DEV_BUILD
 /** \brief The editor's dev namespace (dev runtime only) */
 void dtr_dev_api_register(JSContext *ctx, JSValue global);
+void dtr_dev_scene_api_register(JSContext *ctx, JSValueConst dev);
 #endif
 
 /**

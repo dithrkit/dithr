@@ -27,6 +27,7 @@ const namespaceTypes = new Map([
     ["mus", "DithrMus"],
     ["pad", "DithrPad"],
     ["particles", "DithrParticles"],
+    ["scene", "DithrScene"],
     ["sfx", "DithrSfx"],
     ["synth", "DithrSynth"],
     ["sys", "DithrSys"],

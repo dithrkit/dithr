@@ -17,6 +17,9 @@
 // `hints` the status bar: the hint, and what it showed; `status` and `statusError` say news and errors on it. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `fontData`, `fonts`, `fontLayout` and `fontView` are the FONT tab's, `shownNewFont` its pop-up for a new one, `shownAdd` the one that adds letters, `fontUsed` those that the code uses, `fold` which side columns are folded away (fold.ts), `paneWidth` how wide they are (pane_width.ts), `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
+// `sceneEditor`, `sceneView`, `sceneFiles`, `sceneFlats`, `sceneBlocks`, `sceneParts`, `sceneSelect`, `sceneWalk` and `sceneObjects` are the 3D tab's
+// modules, `sceneShell` its layout,
+// `sceneHist` its undo history and `clearSceneHistory` forgets that, `gameShades` the light the view has from the game, and `shownSizes` the pop-up that asks for a size in three directions.
 // `completion` is the list of names under the caret, `completionAt` where it was drawn (complete_list.ts),
 // and `callHint` the arguments of the call the caret is in (call_hint.ts). `apiShown` is what the API HELP column shows (api_pane.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
@@ -113,6 +116,19 @@ import * as mapObjects from "../../packages/editor/src/map_objects.js";
 import { flagText } from "../../packages/editor/src/map_panes.js";
 import * as mapTiles from "../../packages/editor/src/map_tiles.js";
 import * as mapView from "../../packages/editor/src/map_view.js";
+import { gameShades } from "../../packages/editor/src/game_shades.js";
+import * as sceneBlocks from "../../packages/editor/src/scene_blocks.js";
+import * as sceneEditor from "../../packages/editor/src/scene_editor.js";
+import * as sceneFiles from "../../packages/editor/src/scene_files.js";
+import * as sceneFlats from "../../packages/editor/src/scene_flats.js";
+import { clearSceneHistory, sceneHist } from "../../packages/editor/src/scene_history.js";
+import * as sceneObjects from "../../packages/editor/src/scene_objects.js";
+import * as sceneParts from "../../packages/editor/src/scene_parts.js";
+import * as sceneSelect from "../../packages/editor/src/scene_select.js";
+import { sceneShell } from "../../packages/editor/src/scene_layout.js";
+import { shownSizes } from "../../packages/editor/src/scene_new.js";
+import * as sceneView from "../../packages/editor/src/scene_view.js";
+import * as sceneWalk from "../../packages/editor/src/scene_walk.js";
 import * as live from "../../packages/editor/src/live.js";
 import { saveMapToDisk } from "../../packages/editor/src/map_editor.js";
 import * as mapFiles from "../../packages/editor/src/map_files.js";
@@ -257,6 +273,20 @@ Object.assign(globalThis, {
     mapObjects,
     mapTiles,
     mapView,
+    gameShades,
+    sceneBlocks,
+    sceneEditor,
+    sceneFiles,
+    sceneFlats,
+    clearSceneHistory,
+    sceneHist,
+    sceneObjects,
+    sceneParts,
+    sceneSelect,
+    sceneShell,
+    sceneView,
+    sceneWalk,
+    shownSizes,
     live,
     whereText,
     mapFlags,

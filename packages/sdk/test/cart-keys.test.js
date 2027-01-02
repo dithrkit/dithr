@@ -115,7 +115,7 @@ test("a key dithr knows, or an old name, is no strange key", () => {
         input: { mappings: { jump: ["KEY_Z"], Whatever: [] }, default_mappings: {} },
         audio: { channels: 4 },
         sprites: { sheetW: 128 },
-        cartFormat: 4,
+        cartFormat: 5,
     };
     assert.deepEqual(strangeKeys(cart), []);
 });

@@ -335,6 +335,7 @@ struct dtr_graphics {
 
     // Slots 0..palette_count-1 hold the palette; PNG sheets quantise to these
     int32_t palette_count;
+    int32_t set_count; /**< Just past the last colour of dtr_gfx_pal_set since; 0: none */
 
     // Transparency flags (one per palette slot)
     bool transparent[CONSOLE_PALETTE_SIZE];
@@ -378,6 +379,11 @@ struct dtr_graphics {
     dtr_light_map_t light_map;
     dtr_light_t     light;
     dtr_tex_t       tex;
+
+    // What each colour is in a shadow, and the palette that was worked out for
+    uint8_t  dark[CONSOLE_PALETTE_SIZE];
+    uint32_t dark_from[CONSOLE_PALETTE_SIZE];
+    int32_t  dark_count; /**< 0: it is not worked out yet */
 
     // Custom font (loaded from sprite sheet region); while active, it is used
     // in place of the built-in font
@@ -859,6 +865,26 @@ bool dtr_gfx_shades(dtr_graphics_t *gfx,
                     int32_t         levels,
                     int32_t         tints,
                     bool            dither);
+
+/**
+ * \brief           Work out a table for dtr_gfx_shades from the palette, and turn light on with it
+ *
+ * Each colour becomes the one of the palette that is nearest to it in the light. Colours past the
+ * palette stay as they are.
+ * \param[in]       tints: The colour of each light as 0xRRGGBB, \p count of them
+ * \param[in]       levels: Levels of light, 2 to DTR_MAX_LIGHT_LEVELS, from none to all of it
+ * \param[in]       bright: How strong the last level is. At 1 a white light leaves the colours as
+ *                      they are
+ * \return          false, with nothing changed, for sizes out of range or without memory
+ */
+bool dtr_gfx_make_shades(dtr_graphics_t *gfx,
+                         const uint32_t *tints,
+                         int32_t         count,
+                         int32_t         levels,
+                         double          bright);
+
+/** \brief The colour of the palette each colour is in a shadow: CONSOLE_PALETTE_SIZE of them */
+const uint8_t *dtr_gfx_dark_colors(dtr_graphics_t *gfx);
 
 /** \brief          Turn light off, as it is at the start */
 void dtr_gfx_shades_reset(dtr_graphics_t *gfx);

@@ -120,6 +120,7 @@ code editors, such as VS Code, complete and check every call:
 | ----------- | ------------------------------- |
 | `gfx`       | Drawing (sprites, shapes, text) |
 | `map`       | Tilemaps                        |
+| `scene`     | 3D scenes                       |
 | `key`       | Keyboard input                  |
 | `mouse`     | Mouse input                     |
 | `pad`       | Gamepad input                   |

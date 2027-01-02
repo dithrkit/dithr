@@ -25,6 +25,7 @@ export const CART_KEYS: Record<string, string[]> = {
         'maps',
         'startMap',
         'fonts',
+        'scenes',
         'cartFormat',
         'sealed',
         'buildCommand',
