@@ -387,6 +387,16 @@ bool dtr_map_level_move_layer(dtr_map_level_t *level, int32_t from, int32_t to);
 bool dtr_cart_copy_maps(dtr_cart_t *dst, const dtr_cart_t *src);
 
 /**
+ * \brief           Replace every 3D scene of dst with a copy of src's
+ *
+ * The one in use stays the one of its name, as for maps, and its parts stay moved and hidden as
+ * they were.
+ *
+ * \return          false if one could not be copied; its slot then has none
+ */
+bool dtr_cart_copy_scenes(dtr_cart_t *dst, const dtr_cart_t *src);
+
+/**
  * \brief           Fill cart with compiled defaults
  */
 void dtr_cart_defaults(dtr_cart_t *cart);

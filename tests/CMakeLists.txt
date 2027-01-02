@@ -124,6 +124,7 @@ dtr_add_test(test_font_json test_font_json.c)
 dtr_add_test(test_scene_json test_scene_json.c)
 dtr_add_test(test_scene test_scene.c)
 dtr_add_test(test_scene_play test_scene_play.c)
+dtr_add_test(test_scene_edit test_scene_edit.c)
 
 # --- Cart import tests (require host file I/O) ---
 if (NOT EMSCRIPTEN)
@@ -364,7 +365,7 @@ endif()
 set(DTR_TEST_TARGETS
     test_input test_graphics test_graphics_ext test_graphics_extreme
     test_mouse_gamepad test_touch test_module_normalize test_audio test_map_json test_synth_json
-    test_font_json test_scene_json test_scene test_scene_play
+    test_font_json test_scene_json test_scene test_scene_play test_scene_edit
     test_col test_cam test_ui test_map test_synth test_tween test_particles
 )
 if (NOT EMSCRIPTEN)

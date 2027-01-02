@@ -324,6 +324,7 @@ void dtr_particles_api_register(JSContext *ctx, JSValue global);
 #if DEV_BUILD
 /** \brief The editor's dev namespace (dev runtime only) */
 void dtr_dev_api_register(JSContext *ctx, JSValue global);
+void dtr_dev_scene_api_register(JSContext *ctx, JSValueConst dev);
 #endif
 
 /**

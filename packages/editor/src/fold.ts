@@ -9,7 +9,15 @@
 // This is which columns are folded; fold_pane.ts draws the arrows that fold
 // them and the strips they leave.
 
-import { TAB_CODE, TAB_FONT, TAB_MAP, TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js';
+import {
+    TAB_CODE,
+    TAB_FONT,
+    TAB_MAP,
+    TAB_MUSIC,
+    TAB_SCENE,
+    TAB_SFX,
+    TAB_SPRITES,
+} from './config.js';
 import { st } from './state.js';
 import * as kit from '../../sdk/uikit/index.js';
 
@@ -20,10 +28,11 @@ export type Side = 'left' | 'right';
 export const NARROW_W = 800;
 
 /** The columns that fold on a wide screen too, and the setting that keeps it. */
-type Kept = 'sideShut' | 'apiShut' | 'mapSideShut' | 'musSongShut';
+type Kept = 'sideShut' | 'apiShut' | 'mapSideShut' | 'sceneSideShut' | 'musSongShut';
 const KEPT: Record<number, Partial<Record<Side, Kept>>> = {
     [TAB_CODE]: { left: 'sideShut', right: 'apiShut' },
     [TAB_MAP]: { left: 'mapSideShut' },
+    [TAB_SCENE]: { left: 'sceneSideShut' },
     [TAB_MUSIC]: { left: 'musSongShut' },
 };
 
@@ -33,6 +42,7 @@ const FIRST: Record<number, Side> = {
     [TAB_FONT]: 'right',
     [TAB_SPRITES]: 'left',
     [TAB_MAP]: 'right',
+    [TAB_SCENE]: 'right',
     [TAB_SFX]: 'right',
     [TAB_MUSIC]: 'right',
 };

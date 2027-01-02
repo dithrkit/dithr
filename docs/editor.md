@@ -22,12 +22,12 @@ Press **F1**, or HELP, for a tour of the tab you are on.
 
 ## The window
 
-- **The top bar** has the tabs at its left (Ctrl+1 to Ctrl+7): the six that
-  edit, then GAME, with **RUN** beside it. A dot on a tab says that something in
+- **The top bar** has the tabs at its left (Ctrl+1 to Ctrl+8): the seven
+  that edit, then GAME, with **RUN** beside it. A dot on a tab says that something in
   it is not saved. At its right are undo and redo for the tab shown, SAVE ALL,
   HELP and SETTINGS.
 - **The window's title** is the game's, with a `*` before it while something is not
-  saved: code with edits, or a sprite sheet, a map or another asset whose file cannot be
+  saved: code with edits, or a sprite sheet, a map, a scene or another asset whose file cannot be
   written. What you draw saves itself a moment later, and brings no `*`.
 - **The window opens where you left it** in this project, at the same size, and
   maximized if it was. If its title bar would be out of reach, as after a monitor is
@@ -50,7 +50,7 @@ drags, and four while you pan the map. A game that hides the pointer hides it ov
 alone.
 
 A project opens as you left it: on the tab you were on, with the sprite, the
-map, the sound and the pattern that you had chosen.
+map, the scene, the sound and the pattern that you had chosen.
 
 **In a narrow window** the text keeps its size, and the editor makes room: beside
 what you work on there is one side of panes, and the other is folded away to a
@@ -155,7 +155,7 @@ is. **STEP** (F7) then runs one frame at a time, to look at an animation or a
 jump. Hold a key of the game while you step, and the frame sees it: click the
 game first, so that it has the keyboard. The status bar counts the frames.
 
-While the game has the keyboard, F5, Shift+F5, F6 and Ctrl+1 to Ctrl+7 still
+While the game has the keyboard, F5, Shift+F5, F6 and Ctrl+1 to Ctrl+8 still
 work, and so do F7 while it is paused and F11, which fills the screen. All other
 keys are the game's.
 
@@ -410,6 +410,41 @@ Each is a [JSON file](cart-format.md#fonts) that `cart.json` lists.
 ![The flags of the tiles shown on the map, with the list of them open](editor/map-flags.png)
 
 ![An object with three properties, and the names the other object has](editor/map-object.png)
+
+## 3D
+
+![The 3D tab: scenes and parts, a village seen from above, and the sheet over the block that is drawn with](editor/scene.png)
+
+A scene is a place in 3D, built of blocks with tiles of your sheet on their sides. Your
+code puts a camera in it with `scene.look` and draws it with `scene.draw`. A project with no
+scene has none until you press `+ NEW` and give it a name and a size.
+
+- **Place blocks.** Choose a tile in SHEET, then press the grid to stand a block on it, or a
+  side of a block to put another next to that. A drag goes on in the same layer, for a floor
+  or a wall in one go. The white outline shows where the next block goes.
+- **Take them away** with the right button, or with Erase (E) and a drag. Alt+click picks up
+  the block that is there, to place more of the same.
+- **Look around** with a drag of the right or the middle button, and with Shift to move
+  instead. The wheel goes nearer. The arrow keys move over the ground, and with Shift turn
+  the view. **FIT** (0) shows the whole scene, and Home does so from the front.
+- **BLOCK** has the shape: a cube, a slope for a roof or a ramp, or a wall that is cut off
+  at a corner. R turns the last two. **Paint** says which sides the next tile you choose is
+  for, so that grass can lie on top of earth.
+- **Paint** one side of the blocks that are there with the Tile tool (P). Its right button
+  picks up the tile of a side.
+- **Level** (PageUp and PageDown) is how high the grid lies. Higher up, it is a floor in the
+  air to stand blocks on, for a bridge or a roof. G hides it.
+- **Light** (L) shows the scene in the light of its sun, its sky and its lamps, all of them
+  white here. Without it every tile has the colors of the sheet.
+- **PARTS** has what the scene is made of. Each part is a box of cells, such as the ground or
+  a house, that your code can move or hide by its name. Blocks go only inside a part:
+  `SIZE…` makes one larger. The dot hides a part while you work behind it, and the game still
+  shows it.
+
+Objects, lamps, loose faces and half-size blocks show here, and are kept when the scene is
+saved, but they cannot be made or changed here yet. Saving writes the whole file
+anew, without what the engine does not know, such as a key of your own. [Scenes](cart-format.md#scenes) says how
+the file has them.
 
 ## Sound effects
 

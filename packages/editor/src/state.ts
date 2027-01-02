@@ -134,6 +134,19 @@ export const st = {
     outlineShut: false,
     /** MAPS and LAYERS are folded away. Kept with the editor's settings. */
     mapSideShut: false,
+    // 3D tab state
+    sceneTool: 0, // place blocks, paint a side, take blocks away (scene_blocks.ts)
+    sceneShape: 0, // the shape of the block that is placed, as in the scene's file
+    sceneTiles: [1, 1, 1, 1, 1, 1], // its tiles: right, left, top, bottom, front, back
+    sceneSides: 0, // which of them a press on the sheet changes: all, top, sides, under
+    sceneTile: 1, // the tile a side is painted with
+    scenePart: 0, // the part chosen
+    sceneLevel: 0, // how high the grid lies
+    sceneGrid: true,
+    sceneLight: true,
+    sceneDirty: false, // unsaved changes to the scene
+    /** SCENES and PARTS are folded away. Kept with the editor's settings. */
+    sceneSideShut: false,
     mapPickScrollX: 0, // the sheet's first column and row in the map tab
     mapPickScrollY: 0,
     mapZoom: 1, // zoom of the map view, a step of zoomRungs: MAP_ZOOM_LEAST to MAP_ZOOM_MAX; set from mapOpenZoom when a project opens

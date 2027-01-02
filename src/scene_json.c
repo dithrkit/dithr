@@ -137,6 +137,7 @@ static bool prv_parse_blocks(JSContext *ctx, JSValueConst root, dtr_scene_t *sce
     }
     scene->blocks      = DTR_CALLOC((size_t)rows.count + 1, sizeof(*scene->blocks));
     scene->block_count = rows.count + 1;
+    scene->file_blocks = scene->block_count;
     valid              = scene->blocks != NULL;
     for (int32_t idx = 0; idx < rows.count && valid; ++idx) {
         dtr_scene_block_t *block = &scene->blocks[idx + 1];
@@ -390,14 +391,20 @@ static bool prv_parse_parts(JSContext *ctx, JSValueConst root, dtr_scene_t *scen
         if (!valid) {
             SDL_Log("scene: part %d must be an object with a name", (int)idx);
         }
-        valid = valid && prv_name_part(scene, idx) && prv_parse_size(ctx, src, part) &&
-                prv_parse_places(ctx, src, part);
-        // It turns about its middle unless the file says otherwise
-        part->pivot[0] = (float)part->size[0] * 0.5f;
-        part->pivot[1] = (float)part->size[2] * 0.5f;
+        valid          = valid && prv_name_part(scene, idx) && prv_parse_size(ctx, src, part) &&
+                         prv_parse_places(ctx, src, part);
+        part->pivot[0] = NAN;
+        part->pivot[1] = NAN;
         valid = valid &&
                 prv_number(ctx, src, "pivotX", DTR_SCENE_MAX_DIST, true, &part->pivot[0]) &&
                 prv_number(ctx, src, "pivotZ", DTR_SCENE_MAX_DIST, true, &part->pivot[1]);
+        // It turns about its middle unless the file says otherwise
+        for (int32_t axis = 0; axis < 2; ++axis) {
+            part->pivot_own[axis] = !isnan(part->pivot[axis]);
+            if (!part->pivot_own[axis]) {
+                part->pivot[axis] = (float)part->size[(size_t)axis * 2u] * 0.5f;
+            }
+        }
         if (valid) {
             int64_t own = (int64_t)part->size[0] * part->size[1] * part->size[2];
 

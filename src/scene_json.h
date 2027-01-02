@@ -27,6 +27,19 @@ extern "C" {
  */
 bool dtr_scene_json_parse(JSContext *ctx, const char *json, size_t len, dtr_scene_t **out_scene);
 
+/**
+ * \brief           Write a scene as a JSON document, laid out to be read: a line for each row of
+ * cells
+ *
+ * What a game did with scene.move and scene.show is not in it. Blocks that were added since the
+ * scene was loaded and are not used are left out.
+ *
+ * \param[out]      out_len: Receives its length in bytes, without the NUL after it
+ * \return          The document, to be freed with DTR_FREE, or NULL when out of memory or an
+ *                  object's props can't be written
+ */
+char *dtr_scene_json_write(JSContext *ctx, const dtr_scene_t *scene, size_t *out_len);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus

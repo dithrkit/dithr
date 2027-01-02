@@ -2639,6 +2639,47 @@ bool dtr_console_remove_map(dtr_console_t *con, int32_t slot)
     return true;
 }
 
+bool dtr_console_reload_scene(dtr_console_t *con, const char *path, int32_t slot)
+{
+    dtr_scene_t *scene;
+
+    if (con == NULL || con->cart == NULL || path == NULL || !dtr_cart_fs_path_ok(path) ||
+        slot < 0 || slot >= CONSOLE_MAX_SCENES) {
+        return false;
+    }
+    // The scene in use stays if the file cannot be read
+    scene = prv_parse_scene_file(con, path, slot);
+    if (scene == NULL) {
+        return false;
+    }
+    dtr_cart_free_scene(con->cart, slot);
+    con->cart->scene_count  = SDL_max(con->cart->scene_count, slot + 1);
+    con->cart->scenes[slot] = scene;
+    return true;
+}
+
+bool dtr_console_remove_scene(dtr_console_t *con, int32_t slot)
+{
+    dtr_cart_t *cart;
+
+    if (con == NULL || con->cart == NULL || slot < 0 || slot >= con->cart->scene_count) {
+        return false;
+    }
+    cart = con->cart;
+    dtr_cart_free_scene(cart, slot);
+    for (int32_t idx = slot; idx < cart->scene_count - 1; ++idx) {
+        cart->scenes[idx] = cart->scenes[idx + 1];
+    }
+    --cart->scene_count;
+    cart->scenes[cart->scene_count] = NULL;
+    // The one in use stays in use; when it is the one removed, the next is, or the last
+    if (cart->current_scene > slot ||
+        (cart->current_scene >= cart->scene_count && cart->current_scene > 0)) {
+        --cart->current_scene;
+    }
+    return true;
+}
+
 // ------------------------------------------------------------------
 // Assets pushed from another program (the editor's live edits)
 // ------------------------------------------------------------------
@@ -2671,6 +2712,9 @@ void dtr_console_push_assets(dtr_console_t *dst, const dtr_console_t *src, uint3
     }
     if ((kinds & DTR_ASSET_MAP) != 0u && !dtr_cart_copy_maps(dst->cart, src->cart)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "push: out of memory copying the maps");
+    }
+    if ((kinds & DTR_ASSET_SCENE) != 0u && !dtr_cart_copy_scenes(dst->cart, src->cart)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "push: out of memory copying the scenes");
     }
     if ((kinds & DTR_ASSET_FONT) != 0u &&
         !dtr_gfx_set_fonts(dst->graphics, src->graphics->fonts, src->graphics->font_count)) {

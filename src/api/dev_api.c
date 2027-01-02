@@ -2197,6 +2197,7 @@ static JSValue js_dev_push(JSContext *ctx, JSValueConst this_val, int argc, JSVa
         {"music", DTR_ASSET_MUSIC},
         {"palette", DTR_ASSET_PALETTE},
         {"font", DTR_ASSET_FONT},
+        {"scene", DTR_ASSET_SCENE},
     };
     const char *name;
     uint32_t    kind;
@@ -2215,7 +2216,9 @@ static JSValue js_dev_push(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     JS_FreeCString(ctx, name);
     if (kind == 0) {
         return JS_ThrowTypeError(
-            ctx, "dev.push: expected 'sheet', 'flags', 'map', 'sfx', 'music', 'palette' or 'font'");
+            ctx,
+            "dev.push: expected 'sheet', 'flags', 'map', 'sfx', 'music', 'palette', 'font' "
+            "or 'scene'");
     }
     dtr_host_push(prv_host(ctx), kind);
     return JS_UNDEFINED;
@@ -2697,6 +2700,7 @@ void dtr_dev_api_register(JSContext *ctx, JSValue global)
 
     ns = JS_NewObject(ctx);
     dtr_api_set_functions(ctx, ns, js_dev_funcs, (int32_t)countof(js_dev_funcs));
+    dtr_dev_scene_api_register(ctx, ns);
     JS_SetPropertyStr(ctx, global, "dev", ns);
 }
 

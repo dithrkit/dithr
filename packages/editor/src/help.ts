@@ -16,6 +16,7 @@ import {
     TAB_MAP,
     TAB_MUSIC,
     TAB_NAMES,
+    TAB_SCENE,
     TAB_SFX,
     TAB_SPRITES,
 } from './config.js';
@@ -96,6 +97,14 @@ function unseen(tab: number): KeyLine[] {
             ['F2', 'Rename the layer'],
             [`${MOD}+D`, 'Duplicate the layer'],
             [`${MOD}+Shift+O`, 'A new object layer'],
+            [`${MOD}+E`, 'The tile on the Sprites tab'],
+        ];
+    }
+    if (tab === TAB_SCENE) {
+        return [
+            ['PageDown and PageUp', 'The grid lower · higher'],
+            ['0', 'Show all of the scene'],
+            ['R', 'Turn the shape'],
             [`${MOD}+E`, 'The tile on the Sprites tab'],
         ];
     }
@@ -243,6 +252,37 @@ function tables(tab: number): HelpBox[] {
                 lines: [
                     ['Drag', 'Move one, or draw one on an empty place'],
                     ['Shift+click', 'A copy of the one chosen'],
+                ],
+            },
+        ];
+    }
+    if (tab === TAB_SCENE) {
+        return [
+            {
+                title: 'THE SCENE',
+                lines: [
+                    ['Click · Drag', 'What the tool does, on one block or on a row'],
+                    ['Right-click', 'Take a block away. With Tile, pick up the tile'],
+                    ['Alt+click', 'Pick up the block, or with Tile the tile'],
+                    ['Esc', 'Give up the drag'],
+                ],
+            },
+            {
+                title: 'THE VIEW',
+                lines: [
+                    ['Right-drag · Middle drag', 'Turn it. Space+drag too'],
+                    ['Shift+right-drag', 'Move it'],
+                    ['Arrows · Shift+arrows', 'Move over the ground · turn'],
+                    ['Wheel · - and =', 'Nearer and further'],
+                    ['Home', 'The view as it opens'],
+                ],
+            },
+            {
+                title: 'THE SHEET AND THE PARTS',
+                lines: [
+                    ['Click a tile', 'Put it on the sides that PAINT names'],
+                    ['Tab', 'The whole sheet'],
+                    [`${MOD}+Up and Down`, 'The part before · after'],
                 ],
             },
         ];

@@ -1,10 +1,10 @@
 // ─── The sheet ───────────────────────────────────────────────────────────────
 //
 // The sprite sheet, to pick sprites and tiles from, in the SHEET pane at the
-// right of the sprite tab and of the map tab. It shows the sheet as it is, at a
+// right of the sprite tab, of the map tab and of the 3D tab. It shows the sheet as it is, at a
 // whole-number zoom, and scrolls both ways when the sheet is larger than its
 // room. Ctrl+wheel over it and the stepper in the pane's title change the zoom,
-// which is the same in both tabs and a setting of the project's, kept in
+// which is the same in all of them and a setting of the project's, kept in
 // .dithr/editor.json. Each tab keeps its own scroll position.
 //
 // The sprite under the pointer is outlined, and shown enlarged with its number
@@ -14,7 +14,7 @@
 // (sys.limit('maxSprites')). The cells past that are shaded, and the box of
 // one says it is not drawn.
 //
-// Tab opens the sheet view in either tab: the sheet alone, filling the tab,
+// Tab opens the sheet view in any of them: the sheet alone, filling the tab,
 // at a zoom that shows the whole sheet when one does. A sprite chosen there
 // closes it; so do Tab and Esc. It has a scroll position of its own
 // (viewScroll), so the pane is where it was when the view closes.
@@ -33,6 +33,7 @@ import {
     SCROLLFG,
     TAB_H,
     TAB_MAP,
+    TAB_SCENE,
     TAB_SPRITES,
     WIDE_W,
 } from './config.js';
@@ -122,7 +123,7 @@ function mostSheetW(): number {
 const BESIDE_W = STRIP_BAR_W + 2 * size.inner;
 
 /**
- * The column the SHEET pane is in, on both tabs that have it, with one width.
+ * The column the SHEET pane is in, on every tab that has it, with one width.
  * It starts at what the sheet takes at the zoom that the strip chooses, so that
  * a wide screen gives the pane no more than shows the sheet larger. A zoom
  * chosen by hand does not move the pane's edge.
@@ -136,7 +137,7 @@ export const sheetColumn: ColumnSpec = {
 
 /** The tab whose column the sheet is in. */
 function sheetTab(): number {
-    return st.activeTab === TAB_MAP ? TAB_MAP : TAB_SPRITES;
+    return st.activeTab === TAB_MAP || st.activeTab === TAB_SCENE ? st.activeTab : TAB_SPRITES;
 }
 
 /** The room for the sheet across its pane. */
@@ -407,6 +408,11 @@ function emptyCells(): boolean[] {
     emptyTw = tw;
     emptyTh = th;
     return empty;
+}
+
+/** Whether a sprite has nothing drawn, or is past the end of the sheet. */
+export function isEmptySprite(spr: number): boolean {
+    return emptyCells()[spr] ?? true;
 }
 
 /**

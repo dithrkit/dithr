@@ -414,6 +414,15 @@ reference.
 | `dev.setLayerTiles(layer, tiles, w)`        | Put back tiles that `dev.layerTiles` gave                                                                     |
 | `dev.tilesOver(layer, most, slot?)`         | The first cell of a layer whose tile is past a number, and how many are; the tiles stay out of the JS heap    |
 | `dev.tilesWith(layer, tiles, slot?, most?)` | The cells of a layer that hold one of a list of tiles: how many, and the first ones, 4096 at the most         |
+| `dev.loadScene(path, slot?)`, `saveScene`   | Replace the scene in a slot with a project file, or write one to a file; `removeScene` takes one out          |
+| `dev.sceneSlots()`, `dev.sceneSlot(slot?)`  | The name of the scene in each slot, and which slot is in use; `slot` has the editor use that one              |
+| `dev.sceneParts()`                          | The parts of the scene in use, with their size and the room they take                                         |
+| `dev.resizeScenePart(part, w, h, d, …)`     | Give a part another size, or say how many blocks that would lose                                              |
+| `dev.sceneCell(x, y, z, part?)`             | The cell at a point of the scene, with its blocks; `dev.setSceneCell` puts others there                       |
+| `dev.sceneBlock(shape, tiles, turn?)`       | The number of a kind of block, added if there is none like it; `dev.sceneBlockAt` gives its shape and tiles   |
+| `dev.sceneView(x, y, w, h)`                 | Have the 3D camera look at the middle of a part of the screen                                                 |
+| `dev.sceneLine(x0, …, z1, col)`             | A line in the scene, hidden by what is in front of it                                                         |
+| `dev.sceneWay(sx, sy)`                      | Which way a pixel of the screen looks                                                                         |
 | `dev.removeMap(slot)`                       | Take a map out of the project in memory; the ones after it move down a slot                                   |
 | `dev.moveLayer(from, to)`                   | Put a layer of the map in use at another place in its stack                                                   |
 | `dev.roomSize(slot?)`                       | The room size of a map, the one in use unless given, as `{ w, h }` in tiles, zeroes for one with no rooms     |
@@ -551,7 +560,7 @@ The editor's screen is its shell around the tab shown
 (`packages/editor/src/`):
 
 - **The top bar** (`shell.ts`, 20 pixels): BACK and FORWARD (`way_back.ts`), which
-  go to where you were before a jump, and then three parts: the six tabs that
+  go to where you were before a jump, and then three parts: the seven tabs that
   edit; GAME, set apart, with RUN beside it, which is STOP while a game plays;
   and at the right undo and redo for the tab shown, SAVE ALL, HELP and
   SETTINGS. SAVE, for the file shown, is at the end of the code tab's row of
@@ -576,8 +585,8 @@ The editor's screen is its shell around the tab shown
   its two columns start, and the least and the most they are dragged to. The middle
   keeps 380 pixels: on a smaller screen both columns give back what was added to
   them, in proportion, and have it again when there is room. The widths are kept in
-  `.dithr/editor.json` as `paneW`, by the column's name; the Sprites and Map tabs
-  share that of the sheet.
+  `.dithr/editor.json` as `paneW`, by the column's name; the Sprites, Map and 3D
+  tabs share that of the sheet.
 - **Problems** (`problems.ts`) are the errors and warnings among the
   console's `build` and `types` messages, so a new build or check replaces
   the last one's, after one for each file that `cart.json` names and the
@@ -721,7 +730,7 @@ The editor's screen is its shell around the tab shown
   of it. Which sprites are an animation's frames, and the order they play in,
   is `sprite_frames.ts`, which knows nothing of the editor and is tested by
   `tests/js/test_sprite_frames.js`. The sheet is drawn and pressed by
-  `sheet_strip.ts`, in the SHEET pane of both this tab and the map tab.
+  `sheet_strip.ts`, in the SHEET pane of this tab, the map tab and the 3D tab.
 - **The map tab** is panes too: MAPS over LAYERS, which fold away together, the rail, the
   view, and SHEET over TILE. `map_layout.ts` has their rects, and what goes
   when the panel is dragged up: MAPS, TILE, the minimap. The minimap goes too
@@ -744,6 +753,16 @@ The editor's screen is its shell around the tab shown
   and the edits of the OBJECT pane, and `map_editor.ts` the other tools, the keys,
   and what the panes ask. Which of the two buttons has the map, or the sprite's
   canvas, is `buttons.ts`.
+- **The 3D tab** is laid out as the map tab: SCENES over PARTS, the rail, the view, and SHEET
+  over BLOCK (`scene_layout.ts`, `scene_panes.ts`). The engine has the scene that is edited, and
+  says what is under the pointer as it does for a game: `scene_view.ts` has the camera and asks
+  `scene.pick` and `dev.sceneWay`, and draws the grid and the outlines with `dev.sceneLine`, which
+  the scene's depth hides. `scene_editor.ts` has the tools: a drag stays in the layer of cells it
+  began in. `scene_blocks.ts` is what they draw with. What is done is undone cell by cell
+  (`scene_history.ts`), by the part's own cells, so a part that stands in many places is edited in all
+  of them. `scene_files.ts` makes, shows and saves scenes, each in the slot that `cart.json` lists its
+  file at; the engine writes the file (`dtr_scene_json_write` in `scene_edit.c`), with the objects and
+  loose faces that the tab does not change yet.
 - **The SFX tab** is panes: SOUNDS over KEYS, the rail, the board, and BRUSH over
   SOUND. `sfx_layout.ts` has their rects and the board's rows (the loop, the
   pitches, the volumes, the values), and what goes when the panel is dragged
@@ -891,7 +910,7 @@ dropped.
   watcher hot-reloads it when `dithrkit dev` rebuilds the code.
 - **Keys.** While the game has the keyboard the host still gives the editor F5,
   Shift+F5, F6, F7 while the game is paused, and, with the game on its tab,
-  Ctrl+1 to Ctrl+7 (`prv_editor_key`). Esc takes the keyboard from a game on
+  Ctrl+1 to Ctrl+8 (`prv_editor_key`). Esc takes the keyboard from a game on
   its tab, which goes on; in its own window Esc is the game's. A game that
   starts or goes on on its tab has the keyboard.
 - **Stopping.** Shift+F5, Ctrl+. in the editor or the Stop button destroys the game program. Only its copies changed, so nothing
@@ -967,11 +986,11 @@ for what `cart.json` says of the game, with EXPORT (`cart_export.ts`). Both writ
 `cart.json` with a text edit that leaves the rest of the file as it was
 (`json_edit.ts`):
 
-| Whose                   | Settings                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Where                                                                                                                                                                                      |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Personal, per project   | Last tab, what was chosen on each tab (the sprite, the map and its layer, the sound, the SFX brush, the pattern), the sheet's zoom, the map's zoom, the tiles painted with lately, the size of the palette's swatches, the animation folded away, the panel, the game's scale, its own window, the FILES pane's open folders, the code tab's and the map tab's column and the Music tab's SONG folded away, the side columns' widths, API HELP and OUTLINE folded away, the FONT tab's text to try and its scale, where the game's window and the editor's were | `.dithr/editor.json` in the project                                                                                                                                                        |
-| Personal, everywhere    | UI scale, the theme, the code's text size                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
-| Shared with the project | Indent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
+| Whose                   | Settings                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Where                                                                                                                                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Personal, per project   | Last tab, what was chosen on each tab (the sprite, the map and its layer, the scene, the sound, the SFX brush, the pattern), the sheet's zoom, the map's zoom, the tiles painted with lately, the size of the palette's swatches, the animation folded away, the panel, the game's scale, its own window, the FILES pane's open folders, the code tab's, the map tab's and the 3D tab's column and the Music tab's SONG folded away, the side columns' widths, API HELP and OUTLINE folded away, the FONT tab's text to try and its scale, where the game's window and the editor's were | `.dithr/editor.json` in the project                                                                                                                                                        |
+| Personal, everywhere    | UI scale, the theme, the code's text size                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `dithr/editor.json` in the user settings folder (`SDL_GetPrefPath(NULL, "dithr")`, beside the games' saves), through `dev.settings`; the `settings_dir` console option moves it, for tests |
+| Shared with the project | Indent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | The `editor` section of `cart.json`, which exports leave out                                                                                                                               |
 
 When the main program is the editor, the host creates the project's `.dithr/`
 folder, where the editor keeps its own settings for the project, and watches the project folder
@@ -1304,6 +1323,7 @@ src/
 ├── scene_play.c        What a game asks of a scene, and the cells it changes
 ├── scene_walk.c        Moving a player through a scene
 ├── scene_json.c/h      Reading scene files
+├── scene_edit.c        What the editor does to a scene: its cells, a part's size, and writing its file
 ├── json_read.c/h       Shared helpers for reading those JSON files
 ├── font.h              Built-in bitmap font data, written by tools/build-font.js
 ├── font_stand_in.h     The letters past ASCII in the editor's text, written by the same script
@@ -1314,6 +1334,7 @@ src/
     ├── gfx_api.c       gfx.* namespace
     ├── map_api.c       map.* namespace
     ├── scene_api.c     scene.* namespace
+    ├── dev_scene_api.c The part of the editor's dev namespace that edits scenes
     ├── key_api.c       key.* namespace
     ├── mouse_api.c     mouse.* namespace
     ├── touch_api.c     touch.* namespace

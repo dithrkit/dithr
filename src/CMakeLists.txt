@@ -31,6 +31,7 @@ set(DITHR_CORE_SOURCES
     scene_draw.c
     scene_play.c
     scene_walk.c
+    scene_edit.c
     scene_json.c
     json_read.c
     synth_json.c
@@ -53,6 +54,7 @@ set(DITHR_CORE_SOURCES
     api/ui_api.c
     api/tween_api.c
     api/dev_api.c
+    api/dev_scene_api.c
     api/synth_api.c
     synth.c
     touch.c

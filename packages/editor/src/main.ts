@@ -8,6 +8,7 @@ import {
     TAB_FONT,
     TAB_SPRITES,
     TAB_MAP,
+    TAB_SCENE,
     TAB_SFX,
     TAB_MUSIC,
     TAB_GAME,
@@ -91,6 +92,8 @@ import { openGoto } from './goto_pop.js';
 import { updateWayKeys, watchWay, wayArrowsTaken, wayListOpen } from './way_back.js';
 import { showLoaded } from './map_files.js';
 import { updateMapEditor, drawMapEditor, loadFirstMap, settleMap } from './map_editor.js';
+import { drawSceneEditor, restScene, updateSceneEditor } from './scene_editor.js';
+import { alignScenes, showLoadedScene, sceneShown, unloadedScenes } from './scene_files.js';
 import { listFonts } from './font_data.js';
 import { drawFontEditor, leaveFonts, updateFontEditor } from './font_editor.js';
 import { loadSfxFromDisk } from './sfx_data.js';
@@ -266,6 +269,9 @@ function initEditor(): void {
         files.maps.forEach((path, slot) => {
             if (levels[slot] === undefined && holdsSomething(path)) notLoaded(path);
         });
+        alignScenes();
+        for (const path of unloadedScenes()) notLoaded(path);
+        if (!sceneShown()) showLoadedScene();
         // The one the game starts on did not load, and another may have
         if (map.width() === 0) showLoaded();
         // Of two maps of one name the first is the one edited, as its file is found by the name
@@ -325,6 +331,12 @@ export function _save() {
         mapGhostLayers: st.mapGhostLayers,
         mapLayerVis: st.mapLayerVis,
         mapMinimap: st.mapMinimap,
+        sceneTool: st.sceneTool,
+        sceneShape: st.sceneShape,
+        sceneTiles: st.sceneTiles,
+        sceneTile: st.sceneTile,
+        sceneGrid: st.sceneGrid,
+        sceneLight: st.sceneLight,
         fontPath: st.fontPath,
         fontChar: st.fontChar,
         fontStyle: st.fontStyle,
@@ -424,6 +436,12 @@ export function _restore(s: any): void {
     st.mapGhostLayers = s.mapGhostLayers || false;
     st.mapLayerVis = s.mapLayerVis || [];
     st.mapMinimap = s.mapMinimap !== undefined ? s.mapMinimap : true;
+    st.sceneTool = s.sceneTool || 0;
+    st.sceneShape = s.sceneShape || 0;
+    st.sceneTiles = s.sceneTiles || [1, 1, 1, 1, 1, 1];
+    st.sceneTile = s.sceneTile || 1;
+    st.sceneGrid = s.sceneGrid ?? true;
+    st.sceneLight = s.sceneLight ?? true;
     st.fontPath = s.fontPath || '';
     st.fontChar = s.fontChar || 'A';
     st.fontStyle = s.fontStyle || 0;
@@ -467,6 +485,7 @@ function restTab(dt: number): void {
     st.sprHoverY = -1;
     st.mapHoverX = -1;
     st.mapHoverY = -1;
+    restScene();
     if (st.activeTab === TAB_SPRITES) stepAnim(dt);
     if (st.activeTab === TAB_MUSIC) watchMusic();
 }
@@ -482,6 +501,7 @@ function updateEditor(dt: number): void {
     if (st.activeTab !== shownTab) {
         if (shownTab === TAB_SPRITES) leaveSprites();
         else if (shownTab === TAB_MAP) settleMap();
+        else if (shownTab === TAB_SCENE) restScene();
         else if (shownTab === TAB_FONT) leaveFonts();
         closeSheetView();
         // The tree of files is read again when its tab is shown
@@ -573,7 +593,7 @@ function updateEditor(dt: number): void {
     // Back and forward, from every tab (Alt+Left, Alt+Right)
     if (updateWayKeys()) return;
 
-    // Tab switching (Ctrl+1 to 7) — handled once here for all tabs
+    // Tab switching (Ctrl+1 to 8) — handled once here for all tabs
     if (handleTabSwitch()) {
         mouse.show(); // restore cursor when leaving sprite editor
         return;
@@ -621,6 +641,10 @@ function updateEditor(dt: number): void {
     }
     if (st.activeTab === TAB_MAP) {
         updateMapEditor();
+        return;
+    }
+    if (st.activeTab === TAB_SCENE) {
+        updateSceneEditor();
         return;
     }
     if (st.activeTab === TAB_SFX) {
@@ -673,6 +697,8 @@ function drawTabScreen(): void {
         drawSpriteEditor(off);
     } else if (st.activeTab === TAB_MAP) {
         drawMapEditor(off);
+    } else if (st.activeTab === TAB_SCENE) {
+        drawSceneEditor(off);
     } else if (st.activeTab === TAB_SFX) {
         drawSfxEditor(off);
     } else if (st.activeTab === TAB_MUSIC) {

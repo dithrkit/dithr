@@ -4,7 +4,15 @@
 // title, and a column folded away is a strip with an arrow that opens it.
 // Which are folded is in fold.ts.
 
-import { SIDE_SHUT_W, TAB_FONT, TAB_MAP, TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js';
+import {
+    SIDE_SHUT_W,
+    TAB_FONT,
+    TAB_MAP,
+    TAB_MUSIC,
+    TAB_SCENE,
+    TAB_SFX,
+    TAB_SPRITES,
+} from './config.js';
 import { askShut, canFold, isShut } from './fold.js';
 import type { Side } from './fold.js';
 import * as kit from '../../sdk/uikit/index.js';
@@ -34,6 +42,7 @@ const NAMES: Record<number, Record<Side, string>> = {
     [TAB_FONT]: { left: 'Fonts', right: 'Letters' },
     [TAB_SPRITES]: { left: 'Palette', right: 'Sheet and sprite' },
     [TAB_MAP]: { left: 'Maps and layers', right: 'Sheet and tile' },
+    [TAB_SCENE]: { left: 'Scenes and parts', right: 'Sheet and block' },
     [TAB_SFX]: { left: 'Sounds and keys', right: 'Brush and sound' },
     [TAB_MUSIC]: { left: 'Song', right: 'Sounds and pattern' },
 };

@@ -1,0 +1,467 @@
+/**
+ * \file            dev_scene_api.c
+ * \brief           JS dev namespace — what the editor does to the project's 3D scenes
+ *
+ * All of them but those for files are about the scene in use. As in scene_api.c, a binding reads
+ * its arguments before it looks up the scene.
+ */
+
+#include "../cart.h"
+#include "../cart_fs.h"
+#include "../scene.h"
+#include "../scene_json.h"
+#include "api_common.h"
+
+#include <math.h>
+
+#if DEV_BUILD
+
+/** The scene in a slot of the project, or NULL */
+static dtr_scene_t *prv_scene_at(const dtr_cart_t *cart, int32_t slot)
+{
+    return (slot >= 0 && slot < cart->scene_count) ? cart->scenes[slot] : NULL;
+}
+
+/** The scene in use, built, or NULL */
+static dtr_scene_t *prv_scene(JSContext *ctx)
+{
+    const dtr_console_t      *con   = dtr_api_get_console(ctx);
+    const dtr_sprite_sheet_t *sheet = &con->graphics->sheet;
+
+    return dtr_cart_scene(con->cart,
+                          (sheet->pixels != NULL) ? sheet->tile_w : con->cart->sprites.tile_w,
+                          (sheet->pixels != NULL) ? sheet->tile_h : con->cart->sprites.tile_h);
+}
+
+/** Read whole numbers from \p idx on. What is left out is -1, which is no cell, part or size */
+static void prv_ints(JSContext *ctx, int argc, JSValueConst *argv, int idx, int count, int32_t *out)
+{
+    for (int at = 0; at < count; ++at) {
+        out[at] = dtr_api_opt_int(ctx, argc, argv, idx + at, -1);
+    }
+}
+
+/** Read points from \p idx on. false if a number is not finite, or further than any scene goes */
+static bool prv_floats(JSContext *ctx, int argc, JSValueConst *argv, int idx, int count, float *out)
+{
+    bool valid = true;
+
+    for (int at = 0; at < count; ++at) {
+        const double val = dtr_api_opt_float(ctx, argc, argv, idx + at, 0.0);
+
+        valid   = valid && fabs(val) < 1e5;
+        out[at] = valid ? (float)val : 0.0f;
+    }
+    return valid;
+}
+
+static void prv_def_int(JSContext *ctx, JSValueConst obj, const char *key, int32_t num)
+{
+    dtr_api_def_str(ctx, obj, key, JS_NewInt32(ctx, num));
+}
+
+static JSValue prv_list_to_js(JSContext *ctx, const uint16_t *nums, int32_t count)
+{
+    JSValue arr = JS_NewArray(ctx);
+
+    for (int32_t idx = 0; idx < count; ++idx) {
+        dtr_api_def_idx(ctx, arr, (uint32_t)idx, JS_NewInt32(ctx, nums[idx]));
+    }
+    return arr;
+}
+
+/** Read a list of up to \p most numbers. How many there are, or -1 if it is not one */
+static int32_t prv_read_list(JSContext *ctx, JSValueConst list, uint16_t *out, int32_t most)
+{
+    int64_t len = -1;
+
+    if (!JS_IsArray(list) || JS_GetLength(ctx, list, &len) < 0 || len > most) {
+        dtr_api_drop_exception(ctx);
+        return -1;
+    }
+    for (int32_t idx = 0; idx < (int32_t)len; ++idx) {
+        JSValue item = JS_GetPropertyUint32(ctx, list, (uint32_t)idx);
+        int32_t num  = -1;
+
+        if (JS_ToInt32(ctx, &num, item) < 0) {
+            dtr_api_drop_exception(ctx);
+        }
+        JS_FreeValue(ctx, item);
+        if (num < 0 || num > UINT16_MAX) {
+            return -1;
+        }
+        out[idx] = (uint16_t)num;
+    }
+    return (int32_t)len;
+}
+
+// ------------------------------------------------------------------
+// Files: dev.loadScene(path, slot?), dev.removeScene(slot), dev.saveScene(path, slot?),
+// dev.sceneSlots(), dev.sceneSlot(slot?)
+// ------------------------------------------------------------------
+
+// Replace the scene in a slot (the first) with the project file
+static JSValue
+js_dev_load_scene(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t slot = dtr_api_opt_int(ctx, argc, argv, 1, 0);
+    const char   *path = (argc >= 1) ? dtr_api_get_string(ctx, argv[0]) : NULL;
+    bool          loaded;
+
+    (void)this_val;
+    if (path == NULL) {
+        return (argc >= 1) ? JS_EXCEPTION : JS_FALSE;
+    }
+    loaded = dtr_console_reload_scene(dtr_api_get_console(ctx), path, slot);
+    JS_FreeCString(ctx, path);
+    return JS_NewBool(ctx, loaded);
+}
+
+// Take a scene out of the project, the ones after it moving down a slot
+static JSValue
+js_dev_remove_scene(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t slot = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+
+    (void)this_val;
+    return JS_NewBool(ctx, dtr_console_remove_scene(dtr_api_get_console(ctx), slot));
+}
+
+// Write the scene in a slot (the one in use) to a project file
+static JSValue
+js_dev_save_scene(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_cart_t  *cart  = dtr_api_get_console(ctx)->cart;
+    const int32_t      slot  = dtr_api_opt_int(ctx, argc, argv, 1, cart->current_scene);
+    const char        *path  = (argc >= 1) ? dtr_api_get_string(ctx, argv[0]) : NULL;
+    const dtr_scene_t *scene = prv_scene_at(cart, slot);
+    char              *text;
+    size_t             len;
+    JSValue            res = JS_FALSE;
+
+    (void)this_val;
+    if (path == NULL) {
+        return (argc >= 1) ? JS_EXCEPTION : JS_FALSE;
+    }
+    text = (scene != NULL) ? dtr_scene_json_write(ctx, scene, &len) : NULL;
+    if (text != NULL) {
+        res = dtr_api_save_file(ctx, "saveScene", path, text, len);
+        DTR_FREE(text);
+    }
+    JS_FreeCString(ctx, path);
+    return res;
+}
+
+// The name of the scene in each slot, and null for a slot whose file did not load
+static JSValue
+js_dev_scene_slots(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_cart_t *cart = dtr_api_get_console(ctx)->cart;
+    JSValue           arr  = JS_NewArray(ctx);
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    for (int32_t idx = 0; idx < cart->scene_count; ++idx) {
+        const dtr_scene_t *scene = cart->scenes[idx];
+
+        dtr_api_def_idx(
+            ctx, arr, (uint32_t)idx, (scene == NULL) ? JS_NULL : JS_NewString(ctx, scene->name));
+    }
+    return arr;
+}
+
+// Use the scene in a slot, if one is given. Gives back the slot of the one in use, -1 for none
+static JSValue
+js_dev_scene_slot(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_cart_t   *cart = dtr_api_get_console(ctx)->cart;
+    const int32_t slot = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+
+    (void)this_val;
+    if (prv_scene_at(cart, slot) != NULL) {
+        cart->current_scene = slot;
+    }
+    return JS_NewInt32(
+        ctx, (prv_scene_at(cart, cart->current_scene) != NULL) ? cart->current_scene : -1);
+}
+
+// ------------------------------------------------------------------
+// dev.sceneParts(), dev.resizeScenePart(part, w, h, d, force?)
+// ------------------------------------------------------------------
+
+static JSValue prv_part_to_js(JSContext *ctx, const dtr_scene_t *scene, int32_t part)
+{
+    static const char *const LOWS[3]  = {"left", "bottom", "back"};
+    static const char *const HIGHS[3] = {"right", "top", "front"};
+    const dtr_scene_part_t  *what     = &scene->parts[part];
+    JSValue                  obj      = JS_NewObject(ctx);
+    bool                     first    = true;
+    float                    low[3]   = {0.0f, 0.0f, 0.0f};
+    float                    high[3]  = {0.0f, 0.0f, 0.0f};
+
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        const dtr_scene_stand_t *stand = &scene->stands[idx];
+
+        if (stand->part != part) {
+            continue;
+        }
+        for (int32_t axis = 0; axis < 3; ++axis) {
+            low[axis]  = first ? stand->low[axis] : fminf(low[axis], stand->low[axis]);
+            high[axis] = first ? stand->high[axis] : fmaxf(high[axis], stand->high[axis]);
+        }
+        first = false;
+    }
+    dtr_api_def_str(ctx, obj, "name", JS_NewString(ctx, what->name));
+    prv_def_int(ctx, obj, "w", what->size[0]);
+    prv_def_int(ctx, obj, "h", what->size[1]);
+    prv_def_int(ctx, obj, "d", what->size[2]);
+    prv_def_int(ctx, obj, "faces", what->quad_count);
+    prv_def_int(ctx, obj, "places", what->place_count);
+    dtr_api_def_str(ctx, obj, "hidden", JS_NewBool(ctx, what->hidden));
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        dtr_api_def_str(ctx, obj, LOWS[axis], JS_NewFloat64(ctx, (double)low[axis]));
+        dtr_api_def_str(ctx, obj, HIGHS[axis], JS_NewFloat64(ctx, (double)high[axis]));
+    }
+    return obj;
+}
+
+static JSValue
+js_dev_scene_parts(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_scene_t *scene = prv_scene(ctx);
+    JSValue            arr   = JS_NewArray(ctx);
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    for (int32_t idx = 0; scene != NULL && idx < scene->part_count; ++idx) {
+        dtr_api_def_idx(ctx, arr, (uint32_t)idx, prv_part_to_js(ctx, scene, idx));
+    }
+    return arr;
+}
+
+/*
+ * Give a part another size: 0 when it has it, -1 when it can't, and otherwise how many of its
+ * cells would be lost, with nothing changed unless `force` is true
+ */
+static JSValue
+js_dev_resize_scene_part(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const bool   force = argc >= 5 && JS_ToBool(ctx, argv[4]) > 0;
+    int32_t      nums[4];
+    int32_t      lost;
+    dtr_scene_t *scene;
+
+    (void)this_val;
+    prv_ints(ctx, argc, argv, 0, 4, nums);
+    scene = prv_scene(ctx);
+    if (scene == NULL || nums[0] < 0 || nums[0] >= scene->part_count) {
+        return JS_NewInt32(ctx, -1);
+    }
+    lost = force ? 0 : dtr_scene_cells_beyond(scene, nums[0], &nums[1]);
+    if (lost == 0 && !dtr_scene_resize_part(scene, nums[0], &nums[1])) {
+        lost = -1;
+    }
+    return JS_NewInt32(ctx, lost);
+}
+
+// ------------------------------------------------------------------
+// dev.sceneCell(x, y, z, part?), dev.setSceneCell(part, x, y, z, blocks),
+// dev.sceneBlock(shape, tiles, turn?), dev.sceneBlockAt(block, turn?)
+// ------------------------------------------------------------------
+
+/*
+ * The cell at a point of the scene, of a part by its number or else as dtr_scene_cell_at finds it:
+ * { part, x, y, z, half, turn, blocks }, or null
+ */
+static JSValue
+js_dev_scene_cell(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    float              pos[3];
+    const bool         valid = prv_floats(ctx, argc, argv, 0, 3, pos);
+    const int32_t      part  = dtr_api_opt_int(ctx, argc, argv, 3, -1);
+    const dtr_scene_t *scene = prv_scene(ctx);
+    dtr_scene_cell_t   cell;
+    uint16_t           blocks[DTR_SCENE_CELL_BLOCKS];
+    int32_t            count;
+    JSValue            obj;
+
+    (void)this_val;
+    if (scene == NULL || !valid) {
+        return JS_NULL;
+    }
+    cell = dtr_scene_cell_at(scene, pos, part);
+    if (cell.stand == NULL) {
+        return JS_NULL;
+    }
+    count = dtr_scene_read_cell(scene, cell.stand->part, cell.pos, blocks);
+    obj   = JS_NewObject(ctx);
+    prv_def_int(ctx, obj, "part", cell.stand->part);
+    prv_def_int(ctx, obj, "x", cell.pos[0]);
+    prv_def_int(ctx, obj, "y", cell.pos[1]);
+    prv_def_int(ctx, obj, "z", cell.pos[2]);
+    prv_def_int(ctx, obj, "half", cell.half);
+    prv_def_int(ctx, obj, "turn", (int32_t)dtr_scene_stand_turns(cell.stand));
+    dtr_api_def_str(ctx, obj, "blocks", prv_list_to_js(ctx, blocks, count));
+    return obj;
+}
+
+// Put blocks in a cell of a part: the one of it, or those of its eight half-size cubes
+static JSValue
+js_dev_set_scene_cell(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    int32_t      nums[4];
+    uint16_t     blocks[DTR_SCENE_CELL_BLOCKS];
+    int32_t      count;
+    dtr_scene_t *scene;
+
+    (void)this_val;
+    prv_ints(ctx, argc, argv, 0, 4, nums);
+    count = (argc >= 5) ? prv_read_list(ctx, argv[4], blocks, DTR_SCENE_CELL_BLOCKS) : -1;
+    scene = prv_scene(ctx);
+    return JS_NewBool(ctx,
+                      scene != NULL && count > 0 &&
+                          dtr_scene_write_cell(scene, nums[0], &nums[1], blocks, count));
+}
+
+/** Quarter turns to the left in an argument, 0 if it is left out */
+static uint32_t prv_turns(JSContext *ctx, int argc, JSValueConst *argv, int idx)
+{
+    return (uint32_t)dtr_api_opt_int(ctx, argc, argv, idx, 0) & 3u;
+}
+
+/*
+ * The number of the kind of block that has this shape and these tiles where a part is turned so,
+ * which is added if there is none like it; 0 if there can't be one
+ */
+static JSValue
+js_dev_scene_block(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t     shape = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    const uint32_t    back  = 4u - prv_turns(ctx, argc, argv, 2);
+    uint16_t          tiles[DTR_SIDE_COUNT];
+    dtr_scene_block_t block = {0};
+    bool              valid;
+    dtr_scene_t      *scene;
+
+    (void)this_val;
+    valid = argc >= 2 && shape >= 0 && shape < DTR_SHAPE_COUNT &&
+            prv_read_list(ctx, argv[1], tiles, DTR_SIDE_COUNT) == DTR_SIDE_COUNT;
+    for (int32_t side = 0; side < DTR_SIDE_COUNT && valid; ++side) {
+        valid                                                 = tiles[side] <= CONSOLE_MAX_SPRITES;
+        block.tiles[dtr_scene_turn_side((uint8_t)side, back)] = tiles[side];
+    }
+    scene = prv_scene(ctx);
+    if (scene == NULL || !valid) {
+        return JS_NewInt32(ctx, 0);
+    }
+    block.shape = dtr_scene_turn_shape((uint8_t)shape, back);
+    return JS_NewInt32(ctx, dtr_scene_block_like(scene, &block));
+}
+
+// The { shape, tiles } that a block has where a part is turned so, or null
+static JSValue
+js_dev_scene_block_at(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t      num   = dtr_api_opt_int(ctx, argc, argv, 0, 0);
+    const uint32_t     turns = prv_turns(ctx, argc, argv, 1);
+    const dtr_scene_t *scene = prv_scene(ctx);
+    uint16_t           tiles[DTR_SIDE_COUNT];
+    JSValue            obj;
+
+    (void)this_val;
+    if (scene == NULL || num < 1 || num >= scene->block_count) {
+        return JS_NULL;
+    }
+    for (int32_t side = 0; side < DTR_SIDE_COUNT; ++side) {
+        tiles[dtr_scene_turn_side((uint8_t)side, turns)] = scene->blocks[num].tiles[side];
+    }
+    obj = JS_NewObject(ctx);
+    prv_def_int(ctx, obj, "shape", dtr_scene_turn_shape(scene->blocks[num].shape, turns));
+    dtr_api_def_str(ctx, obj, "tiles", prv_list_to_js(ctx, tiles, DTR_SIDE_COUNT));
+    return obj;
+}
+
+// ------------------------------------------------------------------
+// The view: dev.sceneView(x, y, w, h), dev.sceneLine(x0, y0, z0, x1, y1, z1, col),
+// dev.sceneWay(sx, sy)
+// ------------------------------------------------------------------
+
+// Have the camera look at the middle of a part of the screen, until the next scene.look
+static JSValue
+js_dev_scene_view(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_console_t *con = dtr_api_get_console(ctx);
+    int32_t              nums[4];
+
+    (void)this_val;
+    prv_ints(ctx, argc, argv, 0, 4, nums);
+    if (con->scene_view != NULL) {
+        dtr_scene_view_within(con->scene_view, nums[0], nums[1], nums[2], nums[3]);
+    }
+    return JS_UNDEFINED;
+}
+
+// Draw a line of the scene into the layer in use, where nothing hides it
+static JSValue
+js_dev_scene_line(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_console_t *con = dtr_api_get_console(ctx);
+    float                pos[6];
+    const bool           valid = prv_floats(ctx, argc, argv, 0, 6, pos);
+    const uint8_t        col   = dtr_api_opt_u8(ctx, argc, argv, 6, 0);
+
+    (void)this_val;
+    if (valid) {
+        dtr_scene_line(con->scene_view, dtr_api_draw_target(ctx), &pos[0], &pos[3], col);
+    }
+    return JS_UNDEFINED;
+}
+
+// Which way a pixel of the screen looks: [x, y, z], not of length 1, or null without a camera
+static JSValue js_dev_scene_way(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t           x    = dtr_api_opt_pixel(ctx, argc, argv, 0, 0);
+    const int32_t           y    = dtr_api_opt_pixel(ctx, argc, argv, 1, 0);
+    const dtr_scene_view_t *view = dtr_api_get_console(ctx)->scene_view;
+    float                   way[3];
+    JSValue                 arr;
+
+    (void)this_val;
+    if (view == NULL) {
+        return JS_NULL;
+    }
+    dtr_scene_way(view, x, y, way);
+    arr = JS_NewArray(ctx);
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        dtr_api_def_idx(ctx, arr, (uint32_t)axis, JS_NewFloat64(ctx, (double)way[axis]));
+    }
+    return arr;
+}
+
+// ---- Function list ----------------------------------------------------
+
+static const JSCFunctionListEntry js_dev_scene_funcs[] = {
+    JS_CFUNC_DEF("loadScene", 1, js_dev_load_scene),
+    JS_CFUNC_DEF("removeScene", 1, js_dev_remove_scene),
+    JS_CFUNC_DEF("saveScene", 2, js_dev_save_scene),
+    JS_CFUNC_DEF("sceneSlots", 0, js_dev_scene_slots),
+    JS_CFUNC_DEF("sceneSlot", 1, js_dev_scene_slot),
+    JS_CFUNC_DEF("sceneParts", 0, js_dev_scene_parts),
+    JS_CFUNC_DEF("resizeScenePart", 5, js_dev_resize_scene_part),
+    JS_CFUNC_DEF("sceneCell", 4, js_dev_scene_cell),
+    JS_CFUNC_DEF("setSceneCell", 5, js_dev_set_scene_cell),
+    JS_CFUNC_DEF("sceneBlock", 3, js_dev_scene_block),
+    JS_CFUNC_DEF("sceneBlockAt", 2, js_dev_scene_block_at),
+    JS_CFUNC_DEF("sceneView", 4, js_dev_scene_view),
+    JS_CFUNC_DEF("sceneLine", 7, js_dev_scene_line),
+    JS_CFUNC_DEF("sceneWay", 2, js_dev_scene_way),
+};
+
+void dtr_dev_scene_api_register(JSContext *ctx, JSValueConst dev)
+{
+    dtr_api_set_functions(ctx, dev, js_dev_scene_funcs, (int32_t)countof(js_dev_scene_funcs));
+}
+
+#endif // DEV_BUILD

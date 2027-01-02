@@ -439,6 +439,12 @@ bool dtr_console_reload_map(dtr_console_t *con, const char *path, int32_t slot);
  */
 bool dtr_console_remove_map(dtr_console_t *con, int32_t slot);
 
+/** \brief The same as dtr_console_reload_map for a 3D scene */
+bool dtr_console_reload_scene(dtr_console_t *con, const char *path, int32_t slot);
+
+/** \brief Take a 3D scene out of the cart; the ones after it move down a slot. The last can go */
+bool dtr_console_remove_scene(dtr_console_t *con, int32_t slot);
+
 #if DEV_BUILD
 /**
  * \brief           Note that the cart wrote or deleted a file itself
@@ -476,7 +482,8 @@ typedef enum dtr_asset_kind {
     DTR_ASSET_MUSIC   = 1 << 4, /**< Music patterns */
     DTR_ASSET_PALETTE = 1 << 5, /**< Palette colours */
     DTR_ASSET_FONT    = 1 << 6, /**< Every font of the cart */
-    DTR_ASSET_ALL     = (1 << 7) - 1
+    DTR_ASSET_SCENE   = 1 << 7, /**< Every 3D scene */
+    DTR_ASSET_ALL     = (1 << 8) - 1
 } dtr_asset_kind_t;
 
 /**

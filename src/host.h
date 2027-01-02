@@ -43,7 +43,7 @@ extern "C" {
  */
 #define DTR_HOST_GAME_ASSETS                                                                       \
     (DTR_ASSET_PALETTE | DTR_ASSET_SHEET | DTR_ASSET_FLAGS | DTR_ASSET_MAP | DTR_ASSET_SFX |       \
-     DTR_ASSET_MUSIC | DTR_ASSET_FONT)
+     DTR_ASSET_MUSIC | DTR_ASSET_FONT | DTR_ASSET_SCENE)
 
 /**
  * \brief           Where and how a program other than the main one is shown

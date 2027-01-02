@@ -8,6 +8,7 @@
 #include "cart_fs.h"
 #include "cart_zip.h"
 #include "runtime.h"
+#include "scene_json.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -2041,6 +2042,66 @@ bool dtr_cart_copy_maps(dtr_cart_t *dst, const dtr_cart_t *src)
         dst->current_map = 0;
     }
     return true;
+}
+
+// Move and hide the parts of a scene, not built yet, as those with their names are in another
+static void prv_pose_parts(dtr_scene_t *scene, const dtr_scene_t *was)
+{
+    for (int32_t idx = 0; idx < scene->part_count; ++idx) {
+        dtr_scene_part_t *part = &scene->parts[idx];
+        const int32_t     old  = dtr_scene_find_part(was, part->name);
+
+        if (old >= 0) {
+            part->hidden = was->parts[old].hidden;
+            part->turn   = was->parts[old].turn;
+            SDL_memcpy(part->move, was->parts[old].move, sizeof(part->move));
+        }
+    }
+}
+
+bool dtr_cart_copy_scenes(dtr_cart_t *dst, const dtr_cart_t *src)
+{
+    const int32_t used = dst != NULL ? dst->current_scene : 0;
+    dtr_scene_t  *was  = NULL;
+    bool          all  = true;
+    bool          kept = false;
+
+    if (dst == NULL || src == NULL || dst == src) {
+        return false;
+    }
+    if (dst->current_scene >= 0 && dst->current_scene < dst->scene_count) {
+        was                             = dst->scenes[dst->current_scene];
+        dst->scenes[dst->current_scene] = NULL;
+    }
+    for (int32_t idx = 0; idx < dst->scene_count; ++idx) {
+        dtr_cart_free_scene(dst, idx);
+    }
+    dst->scene_count = src->scene_count;
+    if (dst->current_scene >= dst->scene_count) {
+        dst->current_scene = 0;
+    }
+    for (int32_t idx = 0; idx < src->scene_count; ++idx) {
+        size_t len  = 0;
+        char  *text = NULL;
+
+        if (src->scenes[idx] == NULL) {
+            continue;
+        }
+        // By way of its text: the props of its objects are of another JS context
+        text = dtr_scene_json_write(src->ctx, src->scenes[idx], &len);
+        if (text == NULL || !dtr_scene_json_parse(dst->ctx, text, len, &dst->scenes[idx])) {
+            all = false;
+        } else if (was != NULL && SDL_strcmp(dst->scenes[idx]->name, was->name) == 0 &&
+                   (!kept || idx == used)) {
+            // Of several with its name, the one in its slot
+            kept               = true;
+            dst->current_scene = idx;
+            prv_pose_parts(dst->scenes[idx], was);
+        }
+        DTR_FREE(text);
+    }
+    dtr_scene_destroy(was, dst->ctx);
+    return all;
 }
 
 void dtr_cart_destroy(dtr_cart_t *cart)

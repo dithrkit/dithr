@@ -58,6 +58,8 @@ import {
 } from './sprite_editor.js';
 import { currentLevelFile, engineLevelName, resetLevelFiles, setLevelFile } from './levels.js';
 import { clearMapHistory, mapFloating, saveMapToDisk, settleMap } from './map_editor.js';
+import { reloadScene, saveSceneToDisk, sceneFile, scenesListed, showScene } from './scene_files.js';
+import { sceneHist, settleScene } from './scene_history.js';
 import {
     fontClash,
     isFontFile,
@@ -88,13 +90,14 @@ export const AUTOSAVE_DELAY = 0.5;
 /** The editor's settings for this project; .dithr/ is never shared. */
 export const PREFS_FILE = '.dithr/editor.json';
 
-/** The assets the editor saves, one file each: of the maps and the fonts, the one shown. */
-type SaveKind = 'palette' | 'font' | 'sheet' | 'flags' | 'map' | 'sfx' | 'music';
+/** The assets the editor saves, one file each: of the maps, the scenes and the fonts, the one shown. */
+type SaveKind = 'palette' | 'font' | 'sheet' | 'flags' | 'map' | 'scene' | 'sfx' | 'music';
 
-const KINDS: SaveKind[] = ['palette', 'font', 'sheet', 'flags', 'map', 'sfx', 'music'];
+const KINDS: SaveKind[] = ['palette', 'font', 'sheet', 'flags', 'map', 'scene', 'sfx', 'music'];
 
-/** The file of an asset; '' when no font is chosen. */
+/** The file of an asset; '' when no font is chosen, or there is no scene. */
 function fileOf(kind: SaveKind): string {
+    if (kind === 'scene') return sceneFile();
     return kind === 'font' ? st.fontPath : files[kind];
 }
 
@@ -110,6 +113,8 @@ function isDirty(kind: SaveKind): boolean {
             return st.flagsDirty;
         case 'map':
             return st.mapDirty;
+        case 'scene':
+            return st.sceneDirty;
         case 'sfx':
             return st.sfxDirty;
         case 'music':
@@ -123,6 +128,7 @@ function setClean(kind: SaveKind): void {
     else if (kind === 'sheet') st.sprDirty = false;
     else if (kind === 'flags') st.flagsDirty = false;
     else if (kind === 'map') st.mapDirty = false;
+    else if (kind === 'scene') st.sceneDirty = false;
     else if (kind === 'sfx') st.sfxDirty = false;
     else st.musDirty = false;
 }
@@ -130,6 +136,7 @@ function setClean(kind: SaveKind): void {
 /** Save an asset to its file, or a copy to \p path. */
 function saveKind(kind: SaveKind, quiet: boolean, path?: string): boolean {
     if (kind === 'map') return saveMapToDisk(quiet, path);
+    if (kind === 'scene') return saveSceneToDisk(quiet, path);
     path ??= fileOf(kind);
     if (kind === 'palette') return savePaletteToDisk(quiet, path);
     if (kind === 'font') return saveFontToDisk(quiet, path);
@@ -156,6 +163,7 @@ const dirtySince: Record<SaveKind, number | null> = {
     sheet: null,
     flags: null,
     map: null,
+    scene: null,
     sfx: null,
     music: null,
 };
@@ -179,16 +187,21 @@ function waiting(kind: SaveKind): boolean {
     return conflicts.some((path) => assetOf(path) === kind && holdsEdits(kind, path));
 }
 
+/** Whether the project can have several assets of a kind, of which one is edited. */
+function isOneOfMany(kind: SaveKind): boolean {
+    return kind === 'map' || kind === 'scene' || kind === 'font';
+}
+
 /**
  * Whether the editor's unsaved edits of an asset are to the file at a path. The
  * map editor holds one level, so edits to it are to that level's file only; and
- * of the fonts only the one shown has any.
+ * of the scenes and the fonts only the one shown has any.
  */
 function holdsEdits(kind: SaveKind, path: string): boolean {
     if (!isDirty(kind)) return false;
-    if (kind !== 'map' && kind !== 'font') return true;
-    const own = kind === 'map' ? currentLevelFile() : st.fontPath;
-    return own !== null && isFileAt(own, path);
+    if (!isOneOfMany(kind)) return true;
+    const own = kind === 'map' ? currentLevelFile() : fileOf(kind);
+    return own !== null && own !== '' && isFileAt(own, path);
 }
 
 /** Whether the project file at a path is an asset with edits that are not saved. */
@@ -221,6 +234,8 @@ export function autosave(): void {
         // down) rather than putting it down: that would drop it under the pointer mid-drag.
         // Save, Play, quit and leaving the tab settle it first.
         if ((kind === 'sheet' && spritesFloating()) || (kind === 'map' && mapFloating())) continue;
+        // Half a stroke is not written either
+        if (kind === 'scene' && sceneHist.pending.length > 0) continue;
         if (dirtySince[kind] === null) dirtySince[kind] = now;
         const since = Math.max(lastEditOf(kind), dirtySince[kind] ?? now);
         if (now - since >= AUTOSAVE_DELAY) due.push(kind);
@@ -368,15 +383,17 @@ export function saveAssets(quitting = false, missing = false): boolean {
     // A selection being moved is put down first, or it would be saved lifted
     settleSprites();
     settleMap();
+    settleScene();
     settleFont();
     checkFiles(true);
     for (const kind of inSaveOrder(KINDS)) {
         if (!isDirty(kind)) {
-            // A cart may have no palette.hex: one is not made for it, nor a font, nor a map
-            // file before there is a map
+            // A cart may have no palette.hex: one is not made for it, nor a font, nor a scene,
+            // nor a map file before there is a map
             const wanted =
                 kind !== 'palette' &&
                 kind !== 'font' &&
+                kind !== 'scene' &&
                 (kind !== 'map' || map.width() > 0) &&
                 !wasDeleted(ownFile(kind));
             if (missing && wanted && !fileExists(ownFile(kind)) && !saveKind(kind, true)) {
@@ -437,6 +454,7 @@ function prefsJson(): string {
         sprite: st.sprSel,
         map: map.width() > 0 ? map.current() : '',
         mapLayer: st.mapLayer,
+        scene: sceneFile(),
         sound: st.sfxSel,
         brush: [st.sfxWave, st.sfxVol, st.sfxFx],
         pattern: patternKept,
@@ -447,6 +465,7 @@ function prefsJson(): string {
         swatch: st.sprSwatch,
         animShut: st.animShut,
         mapSideShut: st.mapSideShut,
+        sceneSideShut: st.sceneSideShut,
         musSongShut: st.musSongShut,
         // The game's own window: whether it is used, and where it was last
         popOut: dev.popOut(),
@@ -481,6 +500,8 @@ function loadChosen(prefs: Record<string, unknown>): void {
         [st.sfxWave, st.sfxVol, st.sfxFx] = brush;
     }
     if (isUpTo(prefs.pattern, NUM_PATTERNS - 1)) st.musSel = prefs.pattern;
+    const scene = files.scenes.indexOf(prefs.scene as string);
+    if (scene >= 0) showScene(scene);
     // The layer is one of the map that was shown: with another map it is the first
     const name = prefs.map;
     if (typeof name !== 'string' || name === '' || !map.list().includes(name)) return;
@@ -576,6 +597,7 @@ export function loadPrefs(): void {
         if ([0, 1, 2, 3].includes(prefs.swatch)) st.sprSwatch = prefs.swatch;
         if (typeof prefs.animShut === 'boolean') st.animShut = prefs.animShut;
         if (typeof prefs.mapSideShut === 'boolean') st.mapSideShut = prefs.mapSideShut;
+        if (typeof prefs.sceneSideShut === 'boolean') st.sceneSideShut = prefs.sceneSideShut;
         if (typeof prefs.musSongShut === 'boolean') st.musSongShut = prefs.musSongShut;
         // Where the game's window was, before it is opened
         if (isPlace(prefs.gameWindow)) dev.gameWindow(prefs.gameWindow);
@@ -598,9 +620,10 @@ export function savePrefs(): void {
 
 // ─── Files changed on disk ───────────────────────────────────────────────────
 
-/** The asset a project file holds, if it is one: any of its maps is, and any of its fonts. */
+/** The asset a project file holds, if it is one: any of its maps, its scenes and its fonts is. */
 function assetOf(path: string): SaveKind | null {
     if (files.maps.some((mapPath) => isFileAt(mapPath, path))) return 'map';
+    if (files.scenes.some((own) => isFileAt(own, path))) return 'scene';
     if (isFontFile(path)) return 'font';
     return KINDS.find((kind) => isFileAt(fileOf(kind), path)) ?? null;
 }
@@ -637,6 +660,8 @@ function loadKind(kind: SaveKind, text: string, path: string): boolean {
             return gfx.flagsLoad(text);
         case 'map':
             return loadLevel(text, path);
+        case 'scene':
+            return reloadScene(path);
         case 'sfx':
             return loadSfxFromDisk(true);
         case 'music':
@@ -710,8 +735,7 @@ function reloadAsset(
     // (syncMusic pushes the music, and a font is pushed as it is read)
     if (kind !== 'music' && kind !== 'font') pushAsset(kind);
     // The edits of a level or a font other than the one reloaded are still to be saved
-    if ((kind !== 'map' && kind !== 'font') || holdsEdits(kind, path) || !isDirty(kind))
-        setClean(kind);
+    if (!isOneOfMany(kind) || holdsEdits(kind, path) || !isDirty(kind)) setClean(kind);
     st.invalidateCaches();
     status(`Loaded ${path}: ${why}`);
     // A PNG sheet is quantised to the palette: load it again with the new colours,
@@ -875,6 +899,17 @@ export function cartChanged(): void {
         Object.assign(files, now);
     }
     resetLevelFiles();
+    if (was.scenes.join('\n') !== now.scenes.join('\n')) {
+        // The edits are to the file the scene shown had, and go there
+        files.scenes = was.scenes;
+        settleScene();
+        const shown = sceneFile();
+        const left = shown === '' || leaveFile('scene', kept);
+        if (left) {
+            files.scenes = now.scenes;
+            scenesListed(shown);
+        }
+    }
     for (const kind of other) {
         const path = normalPath(files[kind]);
         if (!fileThere(path)) continue;
@@ -953,8 +988,8 @@ export function codeSaved(path: string): void {
 export function whenDeleted(path: string): () => void {
     const kind = assetOf(path);
     const edited = kind !== null && holdsEdits(kind, path);
-    const named = [...files.maps, ...files.fonts, ...KINDS.map(fileOf)].filter((own) =>
-        isFileAt(own, path),
+    const named = [...files.maps, ...files.scenes, ...files.fonts, ...KINDS.map(fileOf)].filter(
+        (own) => isFileAt(own, path),
     );
 
     return () => {

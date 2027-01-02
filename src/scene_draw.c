@@ -88,6 +88,13 @@ void dtr_scene_view_destroy(dtr_scene_view_t *view)
     DTR_FREE(view);
 }
 
+void dtr_scene_view_within(dtr_scene_view_t *view, int32_t x, int32_t y, int32_t wid, int32_t hgt)
+{
+    view->mid[0] = (float)x + ((float)wid * 0.5f);
+    view->mid[1] = (float)y + ((float)hgt * 0.5f);
+    view->tall   = (hgt > 1) ? (float)hgt : 1.0f;
+}
+
 /** Memory for the depth of the screen as it is now */
 static bool prv_view_fit(dtr_scene_view_t *view, const dtr_graphics_t *gfx)
 {
@@ -114,6 +121,7 @@ static bool prv_view_fit(dtr_scene_view_t *view, const dtr_graphics_t *gfx)
     }
     view->width  = gfx->width;
     view->height = gfx->height;
+    dtr_scene_view_within(view, 0, 0, gfx->width, gfx->height);
     return true;
 }
 
@@ -531,11 +539,11 @@ prv_target_start(prv_target_t *target, const dtr_scene_view_t *view, dtr_graphic
     target->top         = (gfx->clip_y > 0) ? gfx->clip_y : 0;
     target->right       = (right < gfx->width) ? right : gfx->width;
     target->foot        = (foot < gfx->height) ? foot : gfx->height;
-    target->mid_x       = (float)gfx->width * 0.5f;
-    target->mid_y       = (float)gfx->height * 0.5f;
-    target->scale       = view->zoom * (float)gfx->height;
-    target->wide        = target->mid_x / target->scale;
-    target->high        = target->mid_y / target->scale;
+    target->mid_x       = view->mid[0];
+    target->mid_y       = view->mid[1];
+    target->scale       = view->zoom * view->tall;
+    target->wide        = fmaxf(target->mid_x, (float)gfx->width - target->mid_x) / target->scale;
+    target->high        = fmaxf(target->mid_y, (float)gfx->height - target->mid_y) / target->scale;
     target->fill        = (int64_t)gfx->width * gfx->height * DTR_SCENE_MAX_FILL;
     target->level_scale = 0.0f;
     target->tint_scale  = 0.0f;
@@ -752,7 +760,7 @@ void dtr_scene_draw(const dtr_scene_t *scene, const dtr_scene_view_t *view, dtr_
 
 bool dtr_scene_project(const dtr_scene_view_t *view, const float pos[3], float out[3])
 {
-    const float  scale = view->zoom * (float)view->height;
+    const float  scale = view->zoom * view->tall;
     prv_corner_t corner;
 
     prv_see(view, pos, &corner);
@@ -760,9 +768,20 @@ bool dtr_scene_project(const dtr_scene_view_t *view, const float pos[3], float o
         return false;
     }
     out[2] = scale / corner.z;
-    out[0] = ((float)view->width * 0.5f) + (corner.x * out[2]);
-    out[1] = ((float)view->height * 0.5f) - (corner.y * out[2]);
+    out[0] = view->mid[0] + (corner.x * out[2]);
+    out[1] = view->mid[1] - (corner.y * out[2]);
     return true;
+}
+
+void dtr_scene_way(const dtr_scene_view_t *view, int32_t x, int32_t y, float way[3])
+{
+    const float scale = view->zoom * view->tall;
+    const float aside = ((float)x + 0.5f - view->mid[0]) / scale;
+    const float above = (view->mid[1] - (float)y - 0.5f) / scale;
+
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        way[axis] = view->ahead[axis] + (view->right[axis] * aside) + (view->up[axis] * above);
+    }
 }
 
 bool dtr_scene_pick(const dtr_scene_t      *scene,
@@ -772,9 +791,6 @@ bool dtr_scene_pick(const dtr_scene_t      *scene,
                     int32_t                 y,
                     dtr_scene_hit_t        *hit)
 {
-    const float         scale   = view->zoom * (float)view->height;
-    const float         aside   = ((float)x + 0.5f - ((float)view->width * 0.5f)) / scale;
-    const float         above   = (((float)view->height * 0.5f) - (float)y - 0.5f) / scale;
     dtr_scene_through_t through = {0};
     float               way[3];
 
@@ -782,10 +798,107 @@ bool dtr_scene_pick(const dtr_scene_t      *scene,
         return false;
     }
     through.gfx = gfx;
-    for (int32_t axis = 0; axis < 3; ++axis) {
-        way[axis] = view->ahead[axis] + (view->right[axis] * aside) + (view->up[axis] * above);
-    }
+    dtr_scene_way(view, x, y, way);
     return dtr_scene_ray(scene, view->eye, way, DTR_SCENE_NEAR, 1e6f, &through, hit);
+}
+
+// ------------------------------------------------------------------
+// Lines
+// ------------------------------------------------------------------
+
+/** A line is in front of what is nearer than it by no more than this part of the distance */
+#define PRV_LINE_NEARER 1.01f
+
+/** Keep what of a line has a value from 0 on, which changes evenly along it. false if none has */
+static bool prv_line_keep(float first, float last, float *from, float *end)
+{
+    const float step = last - first;
+
+    if (first < 0.0f && last < 0.0f) {
+        return false;
+    }
+    if (first < 0.0f) {
+        *from = fmaxf(*from, -first / step);
+    } else if (last < 0.0f) {
+        *end = fminf(*end, -first / step);
+    }
+    return *from < *end;
+}
+
+void dtr_scene_line(const dtr_scene_view_t *view,
+                    dtr_graphics_t         *gfx,
+                    const float             from[3],
+                    const float             end[3],
+                    uint8_t                 col)
+{
+    prv_corner_t  one;
+    prv_corner_t  two;
+    float         ends[2][3]; /**< x and y on the screen, and 1 / distance */
+    float         way[3];
+    float         first = 0.0f;
+    float         last  = 1.0f;
+    int32_t       lead;     /**< The axis it is longer along on the screen */
+    int32_t       reach[2]; /**< Its first and last pixel along that */
+    const int32_t low[2]  = {(gfx->clip_x > 0) ? gfx->clip_x : 0,
+                             (gfx->clip_y > 0) ? gfx->clip_y : 0};
+    const int32_t high[2] = {
+        (gfx->clip_x + gfx->clip_w < gfx->width) ? gfx->clip_x + gfx->clip_w : gfx->width,
+        (gfx->clip_y + gfx->clip_h < gfx->height) ? gfx->clip_y + gfx->clip_h : gfx->height};
+
+    if (view == NULL || view->width != gfx->width || view->height != gfx->height) {
+        return;
+    }
+    prv_see(view, from, &one);
+    prv_see(view, end, &two);
+    if (!prv_line_keep(one.z - DTR_SCENE_NEAR, two.z - DTR_SCENE_NEAR, &first, &last)) {
+        return;
+    }
+    for (int32_t idx = 0; idx < 2; ++idx) {
+        const float at    = (idx == 0) ? first : last;
+        const float near  = 1.0f / fmaxf(one.z + ((two.z - one.z) * at), DTR_SCENE_NEAR);
+        const float scale = view->zoom * view->tall * near;
+
+        ends[idx][0] = view->mid[0] + ((one.x + ((two.x - one.x) * at)) * scale);
+        ends[idx][1] = view->mid[1] - ((one.y + ((two.y - one.y) * at)) * scale);
+        ends[idx][2] = near;
+    }
+    // What is in the clip
+    first = 0.0f;
+    last  = 1.0f;
+    for (int32_t axis = 0; axis < 2; ++axis) {
+        const float from_low = (float)low[axis];
+        const float to_high  = (float)high[axis];
+
+        if (!prv_line_keep(ends[0][axis] - from_low, ends[1][axis] - from_low, &first, &last) ||
+            !prv_line_keep(to_high - ends[0][axis], to_high - ends[1][axis], &first, &last)) {
+            return;
+        }
+    }
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        way[axis] = ends[1][axis] - ends[0][axis];
+    }
+    // One step to a pixel, along the way that is longer, at the middle of each pixel
+    lead = (fabsf(way[0]) >= fabsf(way[1])) ? 0 : 1;
+    if (fabsf(way[lead]) < 1e-6f) {
+        way[lead] = 1e-6f;
+    }
+    reach[0] = (int32_t)floorf(ends[0][lead] + (way[lead] * first));
+    reach[1] = (int32_t)floorf(ends[0][lead] + (way[lead] * last));
+    for (int32_t step = (reach[0] < reach[1]) ? reach[0] : reach[1];
+         step <= ((reach[0] < reach[1]) ? reach[1] : reach[0]);
+         ++step) {
+        const float   at    = (((float)step + 0.5f) - ends[0][lead]) / way[lead];
+        const float   kept  = (at < first) ? first : ((at > last) ? last : at);
+        const int32_t other = (int32_t)floorf(ends[0][1 - lead] + (way[1 - lead] * kept));
+        const int32_t x     = (lead == 0) ? step : other;
+        const int32_t y     = (lead == 0) ? other : step;
+        const float   near  = (ends[0][2] + (way[2] * kept)) * PRV_LINE_NEARER;
+
+        if (x >= low[0] && y >= low[1] && x < high[0] && y < high[1] &&
+            near >= view->depth[((ptrdiff_t)y * view->width) + x]) {
+            gfx->framebuffer[((ptrdiff_t)y * gfx->width) + x] = gfx->draw_pal[col];
+        }
+    }
 }
 
 // ------------------------------------------------------------------

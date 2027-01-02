@@ -3,7 +3,7 @@
 // has already loaded the project's palette, sprite sheet, maps and sounds.
 // The editor saves back to the files the project's cart.json names.
 
-import { readText } from './fileio.js';
+import { normalPath, readText } from './fileio.js';
 
 /** Project files the editor loads and saves, relative to the project folder. */
 export interface ProjectFiles {
@@ -17,6 +17,8 @@ export interface ProjectFiles {
     maps: string[];
     /** The one of them that cart.json has the game start on, or '' when it does not say. */
     startMap: string;
+    /** The 3D scene files cart.json lists, in order. */
+    scenes: string[];
     /** The font files cart.json lists, in order. */
     fonts: string[];
     /** The names of the sprites' flags, in the order of their numbers; '' for one with none. */
@@ -36,6 +38,7 @@ const DEFAULT_FILES: ProjectFiles = {
     music: 'music.json',
     maps: ['map.json'],
     startMap: '',
+    scenes: [],
     fonts: [],
     flagNames: [],
 };
@@ -44,6 +47,7 @@ const DEFAULT_FILES: ProjectFiles = {
 export const files: ProjectFiles = {
     ...DEFAULT_FILES,
     maps: [...DEFAULT_FILES.maps],
+    scenes: [],
     fonts: [],
     flagNames: [],
 };
@@ -57,6 +61,16 @@ function pathsIn(list: unknown): string[] {
     return Array.isArray(list)
         ? list.filter((path: unknown): path is string => typeof path === 'string' && path !== '')
         : [];
+}
+
+/**
+ * The paths of the scenes a cart.json lists. One that is listed twice counts once: the editor
+ * would have it in two places, each with edits that the other does not know.
+ */
+function scenesIn(list: unknown): string[] {
+    const paths = pathsIn(list);
+    const names = paths.map(normalPath);
+    return paths.filter((_, at) => names.indexOf(names[at]) === at);
 }
 
 /** What a cart.json text holds; null when it is not the object it should be. */
@@ -81,6 +95,7 @@ export function projectFilesFrom(cartJson: string | null): ProjectFiles {
         map: stringOr(Array.isArray(cart?.maps) ? cart.maps[0] : undefined, DEFAULT_FILES.map),
         maps: listed.length > 0 ? listed : [...DEFAULT_FILES.maps],
         startMap: stringOr(cart?.startMap, ''),
+        scenes: scenesIn(cart?.scenes),
         fonts: pathsIn(cart?.fonts),
         sfx: stringOr(cart?.audio?.sfx, DEFAULT_FILES.sfx),
         music: stringOr(cart?.audio?.music, DEFAULT_FILES.music),

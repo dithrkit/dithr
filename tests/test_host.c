@@ -2344,6 +2344,9 @@ static const char *const WATCH_FILES[] = {
     WATCH_PROJECT "/main.js",
     WATCH_PROJECT "/sprites.hex",
     WATCH_PROJECT "/map.json",
+    WATCH_PROJECT "/yard.json",
+    WATCH_PROJECT "/hall.json",
+    WATCH_PROJECT "/out.json",
     WATCH_PROJECT "/.dithr/editor.json",
     WATCH_PROJECT "/.dithr",
     WATCH_PROJECT,
@@ -2357,6 +2360,193 @@ static void prv_remove_watch_files(void)
     for (size_t idx = 0; idx < SDL_arraysize(WATCH_FILES); ++idx) {
         (void)SDL_RemovePath(WATCH_FILES[idx]);
     }
+}
+
+/** A host on the project in WATCH_PROJECT, whose cart.json is the text given, with an editor */
+static dtr_host_t *prv_watch_host(const char *cart)
+{
+    static const char     editor[] = "{\"audio\":{\"channels\":0},\"code\":\"editor.js\"}";
+    static const char     code[]   = "export function _update() {}\n";
+    dtr_console_options_t options  = {.mute = true};
+    dtr_host_t           *host;
+    char                 *cwd;
+    char                  path[1024];
+    char                  editor_dir[1024];
+
+    DTR_ASSERT(SDL_CreateDirectory(WATCH_EDITOR));
+    DTR_ASSERT(SDL_SaveFile(WATCH_PROJECT "/cart.json", cart, SDL_strlen(cart)));
+    DTR_ASSERT(SDL_SaveFile(WATCH_PROJECT "/main.js", code, sizeof(code) - 1));
+    DTR_ASSERT(SDL_SaveFile(WATCH_EDITOR "/cart.json", editor, sizeof(editor) - 1));
+    DTR_ASSERT(SDL_SaveFile(WATCH_EDITOR "/editor.js", code, sizeof(code) - 1));
+    cwd = SDL_GetCurrentDirectory();
+    DTR_ASSERT_NOT_NULL(cwd);
+    SDL_snprintf(path, sizeof(path), "%s%s/cart.json", cwd, WATCH_PROJECT);
+    SDL_snprintf(editor_dir, sizeof(editor_dir), "%s%s", cwd, WATCH_EDITOR);
+    SDL_free(cwd);
+    options.editor_dir = editor_dir;
+    host               = dtr_host_create(path, &options);
+    DTR_ASSERT_NOT_NULL(host);
+    return host;
+}
+
+// What the editor's 3D tab does to scenes, and how the game that plays gets them
+static void test_host_scenes(void)
+{
+    static const char project[] = "{\"display\":{\"width\":160,\"height\":90},"
+                                  "\"audio\":{\"channels\":0},\"code\":\"main.js\","
+                                  "\"scenes\":[\"yard.json\",\"gone.json\"]}";
+    // A part that is turned a quarter to the left where it stands, and one with a loose face
+    static const char yard[] = "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+                               "{\"name\":\"ground\",\"size\":[2,2,2],\"cells\":[1,0,0,0,0,0,0,0]},"
+                               "{\"name\":\"door\",\"size\":[1,1,3],\"at\":[[4,0,0,1]],"
+                               "\"faces\":[[1,2,0,0,0,0,0,8,0,0,8,0,8,8,0,8,8,0,8,0,0,8]]}]}";
+    static const char hall[] =
+        "{\"name\":\"hall\",\"parts\":[{\"name\":\"floor\",\"size\":[1,1,1]}]}";
+    dtr_host_t    *host;
+    dtr_console_t *main_con;
+    dtr_console_t *game;
+
+    prv_remove_watch_files();
+    DTR_ASSERT(SDL_CreateDirectory(WATCH_PROJECT));
+    DTR_ASSERT(SDL_SaveFile(WATCH_PROJECT "/yard.json", yard, sizeof(yard) - 1));
+    DTR_ASSERT(SDL_SaveFile(WATCH_PROJECT "/hall.json", hall, sizeof(hall) - 1));
+    host     = prv_watch_host(project);
+    main_con = dtr_host_main(host);
+
+    // A slot for each file, and nothing in that of one that did not load
+    DTR_ASSERT(prv_true(main_con, "JSON.stringify(dev.sceneSlots()) === '[\"yard\",null]'"));
+    DTR_ASSERT(prv_true(main_con, "dev.sceneSlot() === 0 && dev.sceneSlot(1) === 0"));
+    DTR_ASSERT(
+        prv_true(main_con, "dev.loadScene('hall.json', 1) && dev.sceneSlots().length === 2"));
+    DTR_ASSERT(prv_true(main_con, "dev.sceneSlot(1) === 1 && dev.sceneSlot(7) === 1"));
+    DTR_ASSERT(prv_true(main_con, "scene.current() === 'hall' && dev.sceneSlot(0) === 0"));
+    DTR_ASSERT(prv_true(main_con,
+                        "!dev.loadScene('main.js') && !dev.loadScene('../x.json') && "
+                        "!dev.loadScene() && !dev.loadScene('hall.json', sys.limit('maxScenes'))"));
+    DTR_ASSERT(prv_true(main_con, "dev.sceneSlots().join() === 'yard,hall'"));
+
+    // Its parts, with the room they take in the scene
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "(() => { const [ground, door] = dev.sceneParts(); return ground.name === "
+                 "'ground' && ground.w === 2 && ground.right === 2 && ground.top === 2 && "
+                 "!ground.hidden && door.faces === 1 && door.places === 1 && door.d === 3 && "
+                 "door.right - door.left === 3 && door.front - door.back === 1; })()"));
+
+    // A cell of it by a point, its block, and another block put there
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "(() => { const c = dev.sceneCell(0.5, 0.5, 0.5); return c.part === 0 && "
+                 "c.x === 0 && c.half === -1 && c.turn === 0 && c.blocks.join() === '1'; })()"));
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.sceneCell(1.5, 0.5, 0.5).blocks.join() === '0' && "
+                        "dev.sceneCell(1.5, 0.5, 0.5, 0).blocks.join() === '0' && "
+                        "dev.sceneCell(NaN, 0, 0) === null && dev.sceneCell(9, 9, 9, 0) === null"));
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.sceneBlock(0, [1, 1, 1, 1, 1, 1]) === 1 && "
+                        "dev.sceneBlock(1, [2, 3, 4, 5, 6, 7]) === 2 && "
+                        "dev.sceneBlock(99, [1, 1, 1, 1, 1, 1]) === 0 && "
+                        "dev.sceneBlock(0, [1, 1]) === 0 && dev.sceneBlock(0, 'x') === 0 && "
+                        "dev.sceneBlock(0, [1, 1, 1, 1, 1, 99999]) === 0"));
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "JSON.stringify(dev.sceneBlockAt(2)) === "
+                 "'{\"shape\":1,\"tiles\":[2,3,4,5,6,7]}' && dev.sceneBlockAt(0) === null && "
+                 "dev.sceneBlockAt(3) === null"));
+    // Of a part that is turned the block is the one that looks so where the part stands
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "(() => { const c = dev.sceneCell(dev.sceneParts()[1].left + 0.5, 0.5, "
+                 "dev.sceneParts()[1].back + 0.5, 1); globalThis.turned = c; "
+                 "const made = dev.sceneBlock(3, [2, 3, 4, 5, 6, 7], c.turn); "
+                 "const seen = dev.sceneBlockAt(made, c.turn), own = dev.sceneBlockAt(made); "
+                 "return c.turn === 1 && seen.shape === 3 && seen.tiles.join() === "
+                 "'2,3,4,5,6,7' && own.shape !== 3 && own.tiles.join() !== '2,3,4,5,6,7' && "
+                 "dev.setSceneCell(1, c.x, c.y, c.z, [made]); })()"));
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "dev.setSceneCell(0, 1, 0, 0, [1]) && !dev.setSceneCell(0, 2, 0, 0, [1]) && "
+                 "!dev.setSceneCell(0, 1, 0, 0, []) && !dev.setSceneCell(0, 1, 0, 0) && "
+                 "!dev.setSceneCell(0, 1, 0, 0, [70000]) && "
+                 "scene.get(1.5, 0.5, 0.5) === 1"));
+
+    // Sizes: what would be lost is counted first
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "dev.resizeScenePart(0, 1, 2, 2) === 1 && dev.sceneParts()[0].w === 2 && "
+                 "dev.resizeScenePart(0, 3, 2, 2) === 0 && dev.sceneParts()[0].w === 3 && "
+                 "dev.resizeScenePart(0, 1, 1, 1, true) === 0 && dev.sceneParts()[0].w === 1 && "
+                 "dev.resizeScenePart(0, 65, 1, 1) === -1 && dev.resizeScenePart(9, 1, 1, 1) "
+                 "=== -1 && dev.resizeScenePart() === -1"));
+
+    // The view: what is in the middle of it is straight ahead
+    DTR_ASSERT(prv_true(main_con, "dev.sceneWay(0, 0) === null"));
+    DTR_ASSERT(prv_true(main_con,
+                        "(() => { scene.look(0.5, 0.5, 5, 0, 0); dev.sceneView(100, 20, 40, 20); "
+                        "dev.sceneLine(0, 0, 1, 1, 1, 1, 7); dev.sceneLine(NaN, 0, 1, 1, 1, 1, 7); "
+                        "const way = dev.sceneWay(120, 30); return Math.abs(way[0]) < 0.1 && "
+                        "Math.abs(way[1]) < 0.1 && way[2] < 0; })()"));
+
+    {
+        const dtr_graphics_t *gfx    = main_con->graphics;
+        const int32_t         pixels = gfx->width * gfx->height;
+        int32_t               drawn  = 0;
+        int32_t               off    = 0;
+
+        DTR_ASSERT(prv_true(main_con,
+                            "dev.layer('content'), gfx.cls(0), dev.layer('ui'), gfx.cls(0), "
+                            "dev.sceneLine(0.5, 0, 3, 0.5, 1, 3, 7), true"));
+        for (int32_t idx = 0; idx < pixels; ++idx) {
+            const bool lit = gfx->framebuffer[idx] == 7 ||
+                             (gfx->overlay != NULL && gfx->overlay->framebuffer[idx] == 7);
+
+            drawn += lit ? 1 : 0;
+            off += (lit && SDL_abs((idx % gfx->width) - 120) > 1) ? 1 : 0;
+        }
+        DTR_ASSERT(drawn >= 8);
+        DTR_ASSERT_EQ_INT(off, 0);
+    }
+
+    // The game gets what was edited, in the scene it is in, and keeps what it did to the parts
+    (void)dtr_host_play(host);
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    DTR_ASSERT(prv_true(
+        game,
+        "scene.load('yard') && (scene.show('door', false), scene.move('door', 1, 2, 3), true)"));
+    DTR_ASSERT(
+        prv_true(main_con, "dev.setSceneCell(0, 0, 0, 0, [2]) && dev.push('scene') === undefined"));
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(prv_true(game, "scene.current() === 'yard' && scene.list().join() === 'yard,hall'"));
+    DTR_ASSERT(prv_true(game, "scene.get(0.5, 0.5, 0.5) === 2"));
+    DTR_ASSERT(game->cart->scenes[0]->parts[1].hidden);
+    DTR_ASSERT(game->cart->scenes[0]->parts[1].move[1] == 2.0f);
+
+    // Saved, it loads as it is; the slots after one that is taken out move down
+    DTR_ASSERT(prv_true(main_con, "dev.saveScene('out.json')"));
+    DTR_ASSERT(prv_true(main_con, "!dev.saveScene('out.json', 5)"));
+    DTR_ASSERT(prv_eval(main_con, "dev.saveScene('../out.json')") == -999);
+    DTR_ASSERT(prv_true(main_con, "!dev.saveScene()"));
+    DTR_ASSERT(prv_true(main_con,
+                        "JSON.parse(sys.readFile('out.json')).parts[0].size.join() === '1,1,1'"));
+    DTR_ASSERT(prv_true(main_con, "dev.loadScene('out.json', 2) && dev.sceneSlot(2) === 2"));
+    DTR_ASSERT(prv_true(main_con, "dev.removeScene(1) && dev.sceneSlots().join() === 'yard,yard'"));
+    DTR_ASSERT(
+        prv_true(main_con, "dev.sceneSlot() === 1 && !dev.removeScene(2) && !dev.removeScene()"));
+    DTR_ASSERT(
+        prv_true(main_con, "dev.removeScene(1) && dev.removeScene(0) && dev.sceneSlot() === -1"));
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "dev.sceneParts().length === 0 && dev.sceneCell(0, 0, 0) === null && "
+                 "dev.sceneBlock(0, [1, 1, 1, 1, 1, 1]) === 0 && !dev.saveScene('out.json') && "
+                 "dev.resizeScenePart(0, 1, 1, 1) === -1"));
+    DTR_ASSERT(prv_true(main_con, "dev.push('scene') === undefined"));
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(prv_true(game, "scene.list().length === 0"));
+
+    dtr_host_destroy(host);
+    prv_remove_watch_files();
+    DTR_PASS();
 }
 
 // Code saved while the game is paused is loaded at once, and the game stays paused
@@ -3241,6 +3431,7 @@ int main(void)
     DTR_RUN_TEST(test_host_console_messages);
     DTR_RUN_TEST(test_host_paused_game_reloads_code);
     DTR_RUN_TEST(test_host_watch_project);
+    DTR_RUN_TEST(test_host_scenes);
     DTR_RUN_TEST(test_host_game_frames);
 #endif
 

@@ -4,7 +4,7 @@
 type DevLayer = 'ui' | 'content';
 
 /** An asset dev.push copies from the editor into the game. */
-type DevAsset = 'sheet' | 'flags' | 'map' | 'sfx' | 'music' | 'palette' | 'font';
+type DevAsset = 'sheet' | 'flags' | 'map' | 'scene' | 'sfx' | 'music' | 'palette' | 'font';
 
 /** What the start of a PNG says of it. */
 interface DevPngInfo {
@@ -108,6 +108,47 @@ interface DevMessage {
     clear?: true;
 }
 
+/** A part of the 3D scene in use: its name, its size in cells, and what it has. */
+interface DevScenePart {
+    name: string;
+    w: number;
+    h: number;
+    d: number;
+    /** How many loose faces it has, and in how many places it stands. */
+    faces: number;
+    places: number;
+    /** scene.show has hidden it. */
+    hidden: boolean;
+    /** The box round all the places it stands in, in the scene. */
+    left: number;
+    right: number;
+    bottom: number;
+    top: number;
+    back: number;
+    front: number;
+}
+
+/** A cell of a part. */
+interface DevSceneCell {
+    /** The part's number, and the cell in it: the numbers setSceneCell takes. */
+    part: number;
+    x: number;
+    y: number;
+    z: number;
+    /** Which of its eight half-size cubes is there, or -1 when it has none. */
+    half: number;
+    /** How many quarters to the left the part is turned there. */
+    turn: number;
+    /** The number of its block, 0 for none, or those of its eight half-size cubes. */
+    blocks: number[];
+}
+
+/** A kind of block, as it is in the scene: its shape, and its tiles from the right to the back. */
+interface DevSceneBlock {
+    shape: number;
+    tiles: number[];
+}
+
 declare const dev: {
     /**
      * The layer shapes and text are drawn into: 'ui', the interface layer in
@@ -197,6 +238,65 @@ declare const dev: {
      * large one does not fit in the editor's memory. Throws for a path that is not allowed.
      */
     saveMap(path: string, slot?: number, name?: string): boolean;
+    /**
+     * Replace the 3D scene in a slot (the first) with the project file at path.
+     * false, keeping the scene, if a cart can have no such slot or the file
+     * could not be read.
+     */
+    loadScene(path: string, slot?: number): boolean;
+    /**
+     * Take the scene in a slot out of the project in memory: the ones after it
+     * move down a slot. The last one can go too. No file is touched.
+     */
+    removeScene(slot: number): boolean;
+    /**
+     * Save the scene in a slot (the one in use) to a project file. Kinds of block
+     * that were added since it was loaded and that no cell has are left out.
+     * Throws for a path that is not allowed.
+     */
+    saveScene(path: string, slot?: number): boolean;
+    /** The names of the scenes, by slot; null for one that is not loaded. */
+    sceneSlots(): (string | null)[];
+    /** The slot of the scene in use, once that in `slot` is if it is given; -1 when none is loaded there. */
+    sceneSlot(slot?: number): number;
+    /** The parts of the scene in use, in the order of its file. */
+    sceneParts(): DevScenePart[];
+    /**
+     * Give a part another size. Returns 0 when it has it, -1 when it cannot,
+     * and otherwise how many of its blocks are past the new edge: nothing is
+     * changed then, unless `force` is true.
+     */
+    resizeScenePart(part: number, w: number, h: number, d: number, force?: boolean): number;
+    /**
+     * The cell at a point of the scene, of the part with a number. Without one
+     * it is of the first part that has a block there, or else of the first that
+     * reaches there, and hidden parts are passed over. null where none reaches.
+     */
+    sceneCell(x: number, y: number, z: number, part?: number): DevSceneCell | null;
+    /** Put a block in a cell of a part, or its eight half-size cubes; false if it cannot. */
+    setSceneCell(part: number, x: number, y: number, z: number, blocks: readonly number[]): boolean;
+    /**
+     * The number of the kind of block with this shape and these six tiles, as
+     * it is in the scene in a part that is turned by `turn`. It is added if the
+     * scene has none like it; 0 when it has no room for one.
+     */
+    sceneBlock(shape: number, tiles: readonly number[], turn?: number): number;
+    /** What the block with a number is like in the scene, in a part that is turned so. */
+    sceneBlockAt(block: number, turn?: number): DevSceneBlock | null;
+    /** Have the camera of scene.look look at the middle of a part of the screen, as large as fits it. */
+    sceneView(x: number, y: number, w: number, h: number): void;
+    /** Draw a line between two points of the scene into the layer in use, where nothing hides it. */
+    sceneLine(
+        x0: number,
+        y0: number,
+        z0: number,
+        x1: number,
+        y1: number,
+        z1: number,
+        col: number,
+    ): void;
+    /** The way a pixel of the screen looks: 1 long along the camera's own way. null before scene.look. */
+    sceneWay(sx: number, sy: number): [number, number, number] | null;
     /**
      * The name a map file gives its map: '' if it gives none, null if the file
      * is not JSON, undefined if it cannot be read.

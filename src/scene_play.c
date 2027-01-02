@@ -112,8 +112,7 @@ int32_t dtr_scene_cell_tile(const dtr_scene_t *scene, const dtr_scene_cell_t *ce
     return scene->blocks[cell->block].tiles[prv_own_side(cell, side)];
 }
 
-/** The number of a kind of block, which is added if there is none like it. 0 if it can't be */
-static uint16_t prv_find_block(dtr_scene_t *scene, const dtr_scene_block_t *block)
+uint16_t dtr_scene_block_like(dtr_scene_t *scene, const dtr_scene_block_t *block)
 {
     dtr_scene_block_t *blocks;
 
@@ -156,7 +155,7 @@ bool dtr_scene_set_cell_tile(dtr_scene_t            *scene,
         return true;
     }
     block.tiles[side] = tile;
-    made              = prv_find_block(scene, &block);
+    made              = dtr_scene_block_like(scene, &block);
     if (made == 0) {
         return false;
     }

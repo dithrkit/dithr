@@ -5,7 +5,15 @@
 // how to read it, then the few keys that matter there: the list of them all is
 // help.ts. What changes in a tab is to be changed here too.
 
-import { TAB_CODE, TAB_FONT, TAB_MAP, TAB_MUSIC, TAB_SFX, TAB_SPRITES } from './config.js';
+import {
+    TAB_CODE,
+    TAB_FONT,
+    TAB_MAP,
+    TAB_MUSIC,
+    TAB_SCENE,
+    TAB_SFX,
+    TAB_SPRITES,
+} from './config.js';
 import type { TourStep } from './editui/tour.js';
 import { isShut } from './fold.js';
 import type { Side } from './fold.js';
@@ -18,6 +26,9 @@ import { isObjectLayer } from './map_history.js';
 import { mapShell } from './map_layout.js';
 import { musShell } from './music_layout.js';
 import { railUsed } from './rail.js';
+import { sceneShown } from './scene_files.js';
+import { sceneShell } from './scene_layout.js';
+import { TOOL_TILE } from './scene_blocks.js';
 import { sfxBoard, sfxShell } from './sfx_layout.js';
 import { spriteShell } from './sprite_layout.js';
 import { st } from './state.js';
@@ -438,6 +449,95 @@ function mapCards(): TourStep[] {
     ];
 }
 
+function sceneCards(): TourStep[] {
+    if (!sceneShown()) {
+        return [
+            {
+                title: '3D',
+                rect: bodyRect(),
+                text: 'A scene is a place in 3D, made of blocks that have tiles of your sheet on their sides. Your game puts a camera in it with scene.look and draws it with scene.draw. This project has none. + NEW asks for its name and its size, and then the tab has the tools to build it with.',
+                keys: [],
+            },
+        ];
+    }
+    const { scenesPane, partsPane, view, levelBox, sheetPane, blockPane, leftShut, rightShut } =
+        sceneShell();
+    const painting = st.sceneTool === TOOL_TILE;
+    return [
+        inColumn(TAB_SCENE, 'left', leftShut, {
+            title: 'SCENES',
+            rect: scenesPane,
+            text: 'The 3D scenes of the cart. Your game starts in the first one, and scene.load goes to another by its name.',
+            keys: [
+                ['Click', 'open a scene'],
+                ['+ NEW', 'add a scene'],
+            ],
+        }),
+        inColumn(TAB_SCENE, 'left', leftShut, {
+            title: 'PARTS',
+            rect: partsPane,
+            text: 'What this scene is made of. A part is a box of cells, such as the ground or a house, and your game can move one, as a door. Blocks go only inside a part: SIZE makes it larger. The dot hides a part here, not in the game, to get at what is behind it.',
+            keys: [
+                ['Click', 'choose a part: the grid is of that one'],
+                [`${MOD}+Up and Down`, 'the part before, and after'],
+            ],
+        }),
+        {
+            title: 'TOOLS',
+            rect: railUsed(),
+            badge: 'below',
+            text: 'Block places blocks, Tile paints one side of a block that is there, and Erase takes blocks away. Under the line are the grid and the light of the scene.',
+            keys: [
+                ['B P E', 'block, tile, erase'],
+                ['G', 'the grid'],
+                ['L', 'light'],
+            ],
+        },
+        {
+            title: 'THE SCENE',
+            rect: view,
+            text: 'Press a side of a block to put another next to it, or the grid to put one there. A drag goes on in the same layer: a floor or a wall in one go. The outline shows where the next one goes.',
+            keys: [
+                ['Right-drag', 'turn the view'],
+                ['With Shift', 'move it instead'],
+                ['Wheel', 'nearer, and further'],
+                ['Right-click', painting ? 'pick up the tile' : 'take a block away'],
+                ['Alt+click', 'pick up what is there'],
+            ],
+        },
+        {
+            title: 'LEVEL',
+            rect: levelBox,
+            text: 'How high the grid lies. Higher up it is a floor in the air that blocks stand on, for a roof or a bridge. FIT shows all of the scene.',
+            keys: [
+                ['PageUp and PageDown', 'the grid higher, and lower'],
+                ['0', 'show all of the scene'],
+            ],
+        },
+        inColumn(TAB_SCENE, 'right', rightShut, {
+            title: 'SHEET',
+            rect: sheetPane,
+            text: 'The sprites, the same as on the Sprites tab. The one you click goes on the block you draw with.',
+            keys: [
+                ['Click', 'choose a tile'],
+                [`${MOD}+wheel`, 'zoom'],
+                ['Tab', 'the whole sheet'],
+            ],
+        }),
+        inColumn(TAB_SCENE, 'right', rightShut, {
+            title: painting ? 'TILE' : 'BLOCK',
+            rect: blockPane,
+            text: painting
+                ? 'The tile that a side is painted with, and its flags. With the Block tool this pane is BLOCK: the shape and the tiles of what is placed.'
+                : 'The block you draw with: a cube, a slope or a diagonal wall, and its tiles. PAINT says which sides a press on the sheet is for. With the Tile tool this pane is TILE.',
+            keys: [
+                ['R', 'turn the shape'],
+                [`${MOD}+E`, 'edit the tile on the Sprites tab'],
+            ],
+        }),
+    ];
+}
+
 function sfxCards(): TourStep[] {
     const { soundsPane, keysPane, head, board, brushPane, soundPane, leftShut, rightShut } =
         sfxShell();
@@ -638,10 +738,12 @@ export function tourCards(tab: number): TourStep[] {
                 ? spriteCards()
                 : tab === TAB_MAP
                   ? mapCards()
-                  : tab === TAB_SFX
-                    ? sfxCards()
-                    : tab === TAB_MUSIC
-                      ? musicCards()
-                      : gameCards();
+                  : tab === TAB_SCENE
+                    ? sceneCards()
+                    : tab === TAB_SFX
+                      ? sfxCards()
+                      : tab === TAB_MUSIC
+                        ? musicCards()
+                        : gameCards();
     return cards.filter(({ rect }) => rect.w > 0 && rect.h > 0);
 }

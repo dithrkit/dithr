@@ -124,7 +124,8 @@ typedef struct dtr_scene_part {
     int32_t            quad_count;
     dtr_scene_place_t *places;
     int32_t            place_count;
-    float              pivot[2]; /**< What it turns about, x and z, in cells from its corner */
+    float              pivot[2];     /**< What it turns about, x and z, in cells from its corner */
+    bool               pivot_own[2]; /**< The file says so: it is not the middle by default */
 
     // What the game says: see dtr_scene_move and dtr_scene_show
     bool  hidden;
@@ -205,6 +206,7 @@ struct dtr_scene {
     dtr_scene_sky_t     sky;
     dtr_scene_block_t  *blocks; /**< The first is not used: 0 in a cell is an empty one */
     int32_t             block_count;
+    int32_t             file_blocks; /**< How many of them the file has: a game may know those */
     dtr_scene_part_t   *parts;
     int32_t             part_count;
     dtr_scene_object_t *objects;
@@ -240,6 +242,8 @@ struct dtr_scene_view {
     size_t  rows;
     int32_t width;
     int32_t height;
+    float   mid[2]; /**< The pixel that it looks at */
+    float   tall;   /**< What is as high as the screen, in pixels: see zoom */
 };
 
 /** Free a scene. \p ctx owns the objects' props */
@@ -416,6 +420,41 @@ bool dtr_scene_set_cell_tile(dtr_scene_t            *scene,
                              uint8_t                 side,
                              uint16_t                tile);
 
+/** The number of a kind of block, which is added if there is none like it. 0 if it can't be */
+uint16_t dtr_scene_block_like(dtr_scene_t *scene, const dtr_scene_block_t *block);
+
+/** Blocks in a cell at most: of one of half-size cubes */
+#define DTR_SCENE_CELL_BLOCKS 8
+
+/**
+ * \brief           All that is in a cell of a part
+ * \param[out]      blocks: The number of its block, or of its half-size cubes in their order
+ * \return          How many there are, 1 or 8, or 0 if the part has no such cell
+ */
+int32_t dtr_scene_read_cell(const dtr_scene_t *scene,
+                            int32_t            part,
+                            const int32_t      cell[3],
+                            uint16_t           blocks[DTR_SCENE_CELL_BLOCKS]);
+
+/** \brief Put back what dtr_scene_read_cell gave, or other blocks. false if they can't be there */
+bool dtr_scene_write_cell(dtr_scene_t    *scene,
+                          int32_t         part,
+                          const int32_t   cell[3],
+                          const uint16_t *blocks,
+                          int32_t         count);
+
+/**
+ * How many cells of a part have something in them and are outside another size for it, or -1 if
+ * it can't have that size
+ */
+int32_t dtr_scene_cells_beyond(const dtr_scene_t *scene, int32_t part, const int32_t size[3]);
+
+/**
+ * \brief           Give a part another size. Its lowest corner stays, and what is outside is gone
+ * \return          false, with nothing changed, if it can't have that size where it stands
+ */
+bool dtr_scene_resize_part(dtr_scene_t *scene, int32_t part, const int32_t size[3]);
+
 /**
  * \brief           Whether a box touches a block or a loose face with a flag on one of its tiles
  *
@@ -461,6 +500,9 @@ bool dtr_scene_ray(const dtr_scene_t         *scene,
                    float                      far,
                    const dtr_scene_through_t *through,
                    dtr_scene_hit_t           *hit);
+
+/** Which way a pixel of the screen looks. One length of it is 1 ahead of the camera */
+void dtr_scene_way(const dtr_scene_view_t *view, int32_t x, int32_t y, float way[3]);
 
 /** The face that is drawn at a pixel of the screen. false if there is none */
 bool dtr_scene_pick(const dtr_scene_t      *scene,
@@ -539,6 +581,14 @@ dtr_scene_view_t *dtr_scene_look(dtr_scene_view_t     *view,
                                  double                pitch,
                                  double                zoom);
 
+/**
+ * \brief           Have the camera look at the middle of a part of the screen, as if that were all
+ *                  of it
+ *
+ * Until dtr_scene_look places the camera again. What is drawn outside is left to the clip.
+ */
+void dtr_scene_view_within(dtr_scene_view_t *view, int32_t x, int32_t y, int32_t wid, int32_t hgt);
+
 /** Free a camera */
 void dtr_scene_view_destroy(dtr_scene_view_t *view);
 
@@ -550,6 +600,18 @@ void dtr_scene_view_destroy(dtr_scene_view_t *view);
  * dtr_scene_look.
  */
 void dtr_scene_draw(const dtr_scene_t *scene, const dtr_scene_view_t *view, dtr_graphics_t *gfx);
+
+/**
+ * \brief           Draw a line between two points of the scene, where nothing that is drawn hides
+ * it
+ *
+ * One that lies on a face shows. It is a pixel wide and has the clip and the draw palette.
+ */
+void dtr_scene_line(const dtr_scene_view_t *view,
+                    dtr_graphics_t         *gfx,
+                    const float             from[3],
+                    const float             end[3],
+                    uint8_t                 col);
 
 /** What dtr_scene_spr draws */
 typedef struct dtr_scene_spr {

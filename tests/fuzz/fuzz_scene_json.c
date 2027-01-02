@@ -5,6 +5,7 @@
  * A scene that loads is built and drawn from a few places: from outside, from inside, and from a
  * point that its first object gives. The screen is small to keep runs fast. Then the bytes of the
  * file choose cells to change and parts to move, and questions to ask, and it is drawn again.
+ * What the editor writes of it then has to load.
  */
 
 #include "console_defs.h"
@@ -67,6 +68,9 @@ static void prv_draw(const dtr_scene_t *scene)
         dtr_scene_light_at(scene, spr.pos, spr.lit);
         dtr_scene_spr(&spr, view, gfx);
         dtr_scene_shadow(view, gfx, spr.pos, 1.5f);
+        dtr_scene_view_within(view, 8 * idx, 4, 40, 30);
+        dtr_scene_draw(scene, view, gfx);
+        dtr_scene_line(view, gfx, spr.pos, (const float[3]){(float)pos[2][0], 0.0f, 9.0f}, 3);
     }
     dtr_scene_view_destroy(view);
     dtr_gfx_destroy(gfx);
@@ -143,6 +147,39 @@ static void prv_play(dtr_scene_t *scene, const uint8_t *data, size_t size)
     }
 }
 
+/** Change it as the editor does, and write its file, which has to be one that loads */
+static void prv_edit(JSContext *ctx, dtr_scene_t *scene, const uint8_t *data, size_t size)
+{
+    prv_bytes_t  bytes = {data, size, size / 3};
+    dtr_scene_t *back  = NULL;
+    size_t       len   = 0;
+    char        *text;
+
+    for (int32_t idx = 0; idx < 8 && scene->part_count > 0; ++idx) {
+        const int32_t part      = idx % scene->part_count;
+        const int32_t cell[3]   = {(int32_t)prv_next(&bytes, 4.0f),
+                                   (int32_t)prv_next(&bytes, 4.0f),
+                                   (int32_t)prv_next(&bytes, 4.0f)};
+        const int32_t to[3]     = {cell[1], cell[2], cell[0]};
+        const int32_t sides[3]  = {cell[0] + 1, cell[1] + 1, cell[2] + 1};
+        uint16_t      blocks[8] = {0};
+        const int32_t count     = dtr_scene_read_cell(scene, part, cell, blocks);
+
+        blocks[idx] = (uint16_t)prv_next(&bytes, 4.0f);
+        (void)dtr_scene_write_cell(scene, part, to, blocks, count);
+        if (idx == 6) {
+            (void)dtr_scene_cells_beyond(scene, part, sides);
+            (void)dtr_scene_resize_part(scene, part, sides);
+        }
+    }
+    text = dtr_scene_json_write(ctx, scene, &len);
+    if (text == NULL || !dtr_scene_json_parse(ctx, text, len, &back)) {
+        __builtin_trap();
+    }
+    dtr_scene_destroy(back, ctx);
+    DTR_FREE(text);
+}
+
 // libFuzzer entry point
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
@@ -166,6 +203,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             prv_play(scene, data, size);
             prv_draw(scene);
         }
+        prv_edit(runtime->ctx, scene, data, size);
         dtr_scene_destroy(scene, runtime->ctx);
     }
 

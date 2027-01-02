@@ -22,12 +22,15 @@ import {
     TAB_MAP,
     TAB_MUSIC,
     TAB_NAMES,
+    TAB_SCENE,
     TAB_SFX,
     TAB_SPRITES,
 } from './config.js';
 import { projectFiles } from './files_pane.js';
 import { fontList } from './font_data.js';
-import { goCode, goFont, goPattern, goSound, goSprite } from './go_places.js';
+import { files as cart } from './project.js';
+import { sceneNames } from './scene_files.js';
+import { goCode, goFont, goPattern, goScene, goSound, goSprite } from './go_places.js';
 import { Grouped, Named, Row, countOf, findNamed, matchAt, numberIn, rowsOf } from './goto_find.js';
 import { tileH, tileW } from './helpers.js';
 import { sheetTileCount } from './map_tiles.js';
@@ -231,6 +234,23 @@ function mapPlaces(): Place[] {
     return places;
 }
 
+/** Each 3D scene. */
+function scenePlaces(): Place[] {
+    return sceneNames().flatMap((name, slot) =>
+        name === null
+            ? []
+            : [
+                  {
+                      id: `scene:${cart.scenes[slot]}`,
+                      tab: TAB_SCENE,
+                      name,
+                      where: 'scene',
+                      go: () => goScene(slot),
+                  },
+              ],
+    );
+}
+
 function soundPlaces(): Place[] {
     const places: Place[] = [];
     sfxNames.forEach((name, slot) => {
@@ -347,7 +367,13 @@ function layOut(): void {
 function find(keep = false): void {
     // Nothing but the files can change the names while the pop-up is open
     if (!named || textStamp() !== stamp) {
-        named = [...codePlaces(), ...fontPlaces(), ...mapPlaces(), ...soundPlaces()];
+        named = [
+            ...codePlaces(),
+            ...fontPlaces(),
+            ...mapPlaces(),
+            ...scenePlaces(),
+            ...soundPlaces(),
+        ];
         stamp = textStamp();
     }
     found =

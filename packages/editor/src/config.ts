@@ -161,9 +161,10 @@ export const TAB_CODE = 0;
 export const TAB_FONT = 1;
 export const TAB_SPRITES = 2;
 export const TAB_MAP = 3;
-export const TAB_SFX = 4;
-export const TAB_MUSIC = 5;
-export const TAB_GAME = 6;
+export const TAB_SCENE = 4;
+export const TAB_SFX = 5;
+export const TAB_MUSIC = 6;
+export const TAB_GAME = 7;
 
 /** The largest zoom of the map view. */
 export const MAP_ZOOM_MAX = 4;
@@ -179,7 +180,7 @@ export const MAP_RECENT_MAX = 12;
 
 /** How many open folders of the FILES pane are read back from the editor's settings. */
 export const FILES_OPEN_MAX = 256;
-export const TAB_NAMES = ['CODE', 'FONT', 'SPRITES', 'MAP', 'SFX', 'MUSIC', 'GAME'];
+export const TAB_NAMES = ['CODE', 'FONT', 'SPRITES', 'MAP', '3D', 'SFX', 'MUSIC', 'GAME'];
 
 // ─── Bracket / auto-close tables ─────────────────────────────────────────────
 
