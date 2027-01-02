@@ -21,6 +21,8 @@ import { askMap, askName, askSure } from './tab_ask.js';
 import {
     MAP_NAME_MAX,
     NEW_MAP_SIZE,
+    askAboutShown,
+    askedProblem,
     deleteMap,
     duplicateMap,
     newMap,
@@ -629,6 +631,7 @@ function askNewMap(): void {
 
 /** Ask for the name and the size of the map shown. */
 function askSettings(): void {
+    const asked = askAboutShown();
     askMap({
         title: 'MAP SETTINGS',
         go: 'APPLY',
@@ -637,10 +640,10 @@ function askSettings(): void {
         size: { w: map.width(), h: map.height() },
         rooms: { size: dev.roomSize(), shift: { x: 0, y: 0 } },
         starts: startOfShown(),
-        note: `Kept in ${currentLevelFile() ?? 'no file yet'}`,
+        note: `Kept in ${asked.path ?? 'no file yet'}`,
         run: (name, w, h, starts, rooms) =>
             roomTrouble(rooms?.size) ||
-            renameMap(name) ||
+            renameMap(asked, name) ||
             (rooms ? resizeMap(w, h, rooms.size, rooms.shift) : '') ||
             startOn(starts),
     });
@@ -652,13 +655,15 @@ function doMaps(ask: MapsAsk): void {
     else if (ask === 'new') askNewMap();
     else if (ask === 'settings') askSettings();
     else if (ask === 'rename') {
-        askName('RENAME MAP', map.current(), MAP_NAME_MAX, renameMap);
+        const asked = askAboutShown();
+        askName('RENAME MAP', asked.name, MAP_NAME_MAX, (name) => renameMap(asked, name));
     } else if (ask === 'duplicate') duplicateMap();
     else if (ask === 'delete') {
+        const asked = askAboutShown();
         askSure(
-            `Delete the map ${map.current()} and its file ${currentLevelFile() ?? ''}? ` +
+            `Delete the map ${asked.name} and its file ${asked.path ?? ''}? ` +
                 'They cannot be brought back.',
-            deleteMap,
+            () => deleteMap(asked),
         );
     }
 }
@@ -666,7 +671,13 @@ function doMaps(ask: MapsAsk): void {
 /** Ask for another name for the layer chosen. */
 function askLayerName(): void {
     const name = map.layers()[st.mapLayer] || `Layer ${st.mapLayer}`;
-    askName('RENAME LAYER', name, LAYER_NAME_MAX, renameLayer);
+    const asked = askAboutShown();
+    askName(
+        'RENAME LAYER',
+        name,
+        LAYER_NAME_MAX,
+        (text) => askedProblem(asked) || renameLayer(text),
+    );
 }
 
 /** Do what a press on LAYERS asked for. */
@@ -683,7 +694,13 @@ function doLayers(ask: LayersAsk): void {
     else if (ask.kind === 'duplicate') duplicateLayer();
     else if (ask.kind === 'delete') {
         const name = map.layers()[st.mapLayer];
+        const asked = askAboutShown();
         askSure(`Delete the layer ${name} and all that is on it?`, () => {
+            const other = askedProblem(asked);
+            if (other) {
+                status(other, 4);
+                return;
+            }
             settleMap();
             deleteLayer();
         });
