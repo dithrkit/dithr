@@ -215,6 +215,10 @@ struct dtr_scene {
     dtr_scene_object_t *objects;
     int32_t             object_count;
 
+    // What the editor says: see dtr_scene_cut
+    bool    cuts;
+    int32_t cut; /**< Cells from this height on are left out */
+
     // What dtr_scene_build makes
     bool               built;
     int32_t            tile_w; /**< The tiles it was built for, in pixels */
@@ -408,6 +412,17 @@ void dtr_scene_move(dtr_scene_t *scene, int32_t part, const float move[3], float
 
 /** Hide a part of a built scene, or show it again */
 void dtr_scene_show(dtr_scene_t *scene, int32_t part, bool shown);
+
+/**
+ * \brief           Leave out what is above a height, as when a scene is built: to see what is under
+ * it
+ *
+ * Blocks there have no faces and stop no light, and those under them show their tops. They are
+ * still in their cells. A loose face is left out by its lowest corner, and a picture by its foot.
+ * \param[in]       cuts: false to have all of it again
+ * \param[in]       height: In cells of the scene, for parts that are not moved
+ */
+void dtr_scene_cut(dtr_scene_t *scene, bool cuts, int32_t height);
 
 /** A cell of a part that stands somewhere */
 typedef struct dtr_scene_cell {

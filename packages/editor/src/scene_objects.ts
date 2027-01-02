@@ -9,7 +9,7 @@ import { clamp, status } from './helpers.js';
 import { editObject, noteObject, settleScene, specOf } from './scene_history.js';
 import type { ObjectSpec } from './scene_history.js';
 import { beginMove } from './scene_move.js';
-import { distanceTo, drawBox, lookAxis, lookTo, pointOn } from './scene_view.js';
+import { distanceTo, drawBox, isAbove, levelTo, lookAxis, lookTo, pointOn } from './scene_view.js';
 import type { Vec } from './scene_view.js';
 import { st } from './state.js';
 import * as kit from '../../sdk/uikit/index.js';
@@ -169,7 +169,7 @@ export function objectUnder(px: number, py: number): number {
     let best = -1;
     let least = Infinity;
     for (const obj of sceneObjects()) {
-        const rect = rectOf(obj);
+        const rect = isAbove(obj.y) ? null : rectOf(obj);
         if (!rect || px < rect.x - 2 || px > rect.x + rect.w + 2) continue;
         if (py < rect.y - 2 || py > rect.y + rect.h + 2) continue;
         const far = distanceTo([obj.x, obj.y, obj.z]);
@@ -201,6 +201,7 @@ export function takeObject(px: number, py: number, up: boolean): void {
 export function showObject(id: number, view: DithrRect): void {
     const obj = sceneObjects()[id];
     if (!obj) return;
+    levelTo(obj.y);
     const at = scene.project(obj.x, obj.y, obj.z);
     const inside =
         at && at.x > view.x && at.x < view.x + view.w && at.y > view.y && at.y < view.y + view.h;
@@ -222,6 +223,7 @@ export function drawObjectMarks(view: DithrRect, under: number): void {
     const colOf = (id: number): number =>
         id === st.sceneObject ? kit.theme.mark1 : id === under ? kit.theme.text : kit.theme.mark5;
     const near = sceneObjects()
+        .filter((obj) => obj.id === st.sceneObject || !isAbove(obj.y))
         .map((obj) => ({ obj, far: distanceTo([obj.x, obj.y, obj.z]) }))
         .sort((a, b) => a.far - b.far)
         .slice(0, MOST_BOXES)

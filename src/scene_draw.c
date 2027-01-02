@@ -741,7 +741,7 @@ void dtr_scene_draw(const dtr_scene_t *scene, const dtr_scene_view_t *view, dtr_
     for (int32_t idx = 0; idx < scene->object_count; ++idx) {
         const dtr_scene_object_t *obj = &scene->objects[idx];
 
-        if (obj->tile > 0) {
+        if (obj->tile > 0 && !(scene->cuts && obj->pos[1] >= (float)scene->cut)) {
             dtr_scene_spr_t spr = {0};
 
             spr.sprite = obj->tile - 1;

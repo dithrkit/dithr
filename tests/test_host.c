@@ -2514,6 +2514,16 @@ static void test_host_scenes(void)
         "dev.sceneParts()[1].faces === 0 && dev.setSceneFaces(1, 0, 0, was) && "
         "dev.sceneFaces(1).join() === was.join() && dev.sceneFaceAt(1, 1) === null"));
 
+    // Cut off at a height there is nothing over it to see, but it is still in its cells
+    DTR_ASSERT(prv_true(
+        main_con,
+        "(() => { const ray = () => scene.ray(0.5, 9, 0.5, 0, -1, 0); const was = ray(); "
+        "const parts = JSON.stringify(dev.sceneParts()); dev.sceneCut(0); const cut = ray(); "
+        "const same = JSON.stringify(dev.sceneParts()) === parts && scene.get(0.5, 0.5, 0.5) === "
+        "1; "
+        "dev.sceneCut(1); const over = ray(); dev.sceneCut(null); "
+        "return was.y === 1 && !cut && same && over.y === 1 && ray().y === 1; })()"));
+
     // The sky and the sun: what is left out stays
     DTR_ASSERT(prv_true(
         main_con,

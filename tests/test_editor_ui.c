@@ -26002,6 +26002,119 @@ static void test_scene_flats_where(void)
     DTR_PASS();
 }
 
+/** What shows at a point of the scene on the screen: its part, and the height of it there */
+static const char *prv_scene_seen(dtr_console_t *con, double pos_x, double pos_y, double pos_z)
+{
+    char code[256];
+    int  pixel[2];
+
+    prv_scene_pixel(con, pos_x, pos_y, pos_z, pixel);
+    snprintf(code,
+             sizeof(code),
+             "(() => { const hit = scene.pick(%d, %d); "
+             "return hit ? `${hit.part} ${Math.round(hit.y * 10) / 10}` : 'none'; })()",
+             pixel[0],
+             pixel[1]);
+    return prv_js(con, code);
+}
+
+// What is above the level is hidden, and nothing is placed there unseen
+static void test_scene_hides_above(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"objects\":["
+        "{\"name\":\"flag\",\"x\":3.5,\"y\":4,\"z\":3.5,\"tile\":1},{\"name\":\"bed\",\"x\":3.5,"
+        "\"y\":1,\"z\":3.5,\"tile\":1}],\"parts\":[{\"name\":\"ground\",\"size\":[8,1,8],\"at\":"
+        "[[0,0,0]],\"cells\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,"
+        "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]},"
+        "{\"name\":\"house\",\"size\":[3,4,3],\"at\":[[2,1,2]],\"cells\":["
+        "1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0]}]}";
+    dtr_console_t *con = prv_open_yard(YARD);
+
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 3.5, 4.0, 3.5), "house 4");
+    (void)prv_js(con, "st.sceneLevel = 1; st.scenePart = 1; 0");
+    prv_tap(con, SDL_SCANCODE_H);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneCut, sceneView.gridLevel()].join()"), "true,1");
+    // The roof is gone, and the post that is cut off has a top
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 4.5, 1.0, 4.5), "ground 1");
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 2.5, 2.0, 2.5), "house 2");
+    // On that a block would not show, nor a flat tile or an object
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 2.0, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " SCENE_STEPS "].join()"),
+                      "That is above the level, and hidden: PageUp goes up to it,0|0");
+    (void)prv_js(con, "st.msg = ''; st.sceneTool = 6; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 2.0, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " SCENE_STEPS "].join()"),
+                      "That is above the level, and hidden: PageUp goes up to it,0|0");
+    (void)prv_js(con, "st.msg = ''; st.sceneTool = 4; 0");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 2.0, 2.5);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " SCENE_STEPS "].join()"),
+                      "That is above the level, and hidden: PageUp goes up to it,0|0");
+    // A drag up the post ends where that is cut off
+    (void)prv_js(con, "st.sceneTool = 0; 0");
+    {
+        static const double FROM[3] = {2.5, 1.5, 3.0};
+        static const double DEST[3] = {2.5, 3.5, 3.0};
+
+        prv_scene_drag(con, FROM, DEST);
+    }
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[" SCENE_STEPS ", dev.sceneCell(2.5, 1.5, 3.5, 1).blocks[0], "
+                             "dev.sceneCell(2.5, 2.5, 3.5, 1).blocks[0]].join()"),
+                      "1|0,1,0");
+
+    // A part that is lower is chosen and built on, and the level stays
+    prv_scene_click(con, SDL_BUTTON_LEFT, 7.5, 1.0, 7.5);
+    (void)prv_js(con, "st.scenePart = 0; st.sceneLevel = 2; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneView.gridLevel(), st.sceneLevel].join()"), "2,2");
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 4.5, 1.0, 4.5), "ground 1");
+    prv_tap(con, SDL_SCANCODE_PAGEUP);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 3.5, 4.0, 3.5), "house 4");
+
+    // An object that is hidden is not under the pointer, until the list shows it
+    (void)prv_js(con, "st.sceneTool = 4; 0");
+    prv_frames(con, 1);
+    {
+        char code[128];
+        int  pixel[2];
+
+        prv_scene_pixel(con, 3.5, 4.5, 3.5, pixel);
+        snprintf(code, sizeof(code), "sceneObjects.objectUnder(%d, %d)", pixel[0], pixel[1]);
+        DTR_ASSERT_EQ_STR(prv_js(con, code), "-1");
+        prv_ctrl(con, SDL_SCANCODE_DOWN);
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneObject, st.sceneLevel].join()"), "0,4");
+        prv_scene_pixel(con, 3.5, 4.5, 3.5, pixel);
+        snprintf(code, sizeof(code), "sceneObjects.objectUnder(%d, %d)", pixel[0], pixel[1]);
+        DTR_ASSERT_EQ_STR(prv_js(con, code), "0");
+    }
+
+    // Who walks sees all of it, and it stays so when the scene is loaded again
+    (void)prv_js(con, "st.sceneTool = 0; st.sceneLevel = 1; 0");
+    prv_frames(con, 1);
+    prv_tap(con, SDL_SCANCODE_W);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneWalker !== null, sceneView.isAbove(9)].join()"),
+                      "true,false");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneView.isAbove(2)"), "true");
+    prv_tap(con, SDL_SCANCODE_H);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 3.5, 4.0, 3.5), "house 4");
+    (void)prv_js(con, "st.sceneCut = true; sceneFiles.reloadScene(sceneFiles.sceneFile()); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneCut"), "true");
+    DTR_ASSERT_EQ_STR(prv_scene_seen(con, 4.5, 1.0, 4.5), "ground 1");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // Numbers typed one after the other, another part chosen, and a scene loaded again under a press
 static void test_scene_select_states(void)
 {
@@ -26892,6 +27005,7 @@ int main(void)
     DTR_RUN_TEST(test_scene_flats_turned);
     DTR_RUN_TEST(test_scene_flats_held);
     DTR_RUN_TEST(test_scene_flats_where);
+    DTR_RUN_TEST(test_scene_hides_above);
     DTR_RUN_TEST(test_scene_walk);
     DTR_RUN_TEST(test_scene_pivot);
     DTR_RUN_TEST(test_scene_rename_copy_delete);

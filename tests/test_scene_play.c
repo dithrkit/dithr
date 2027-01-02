@@ -113,18 +113,21 @@ static void prv_move(dtr_scene_t *scene, const char *name, float x, float y, flo
 /** Whether the faces and the light are as they would be from scratch */
 static void prv_same_as_new(dtr_scene_t *scene)
 {
-    dtr_scene_stand_t *was   = scene->stands;
-    const int32_t      count = scene->stand_count;
-    const int32_t      faces = scene->face_count;
-    uint8_t            lit[2];
+    dtr_scene_stand_t *was    = scene->stands;
+    const int32_t      count  = scene->stand_count;
+    const int32_t      faces  = scene->face_count;
+    const bool         sign   = scene->object_count > 2;
+    uint8_t            lit[2] = {0, 0};
 
-    SDL_memcpy(lit, scene->objects[2].lit, sizeof(lit));
+    if (sign) {
+        SDL_memcpy(lit, scene->objects[2].lit, sizeof(lit));
+    }
     scene->stands      = NULL;
     scene->stand_count = 0;
     DTR_ASSERT(dtr_scene_build(scene, 8, 8));
     DTR_ASSERT_EQ_INT(scene->stand_count, count);
     DTR_ASSERT_EQ_INT(scene->face_count, faces);
-    DTR_ASSERT(SDL_memcmp(lit, scene->objects[2].lit, sizeof(lit)) == 0);
+    DTR_ASSERT(!sign || SDL_memcmp(lit, scene->objects[2].lit, sizeof(lit)) == 0);
     for (int32_t idx = 0; idx < count; ++idx) {
         const dtr_scene_stand_t *now = &scene->stands[idx];
 
@@ -244,6 +247,84 @@ static void test_change_quads(void)
     dtr_scene_unbuild(scene);
     DTR_ASSERT(dtr_scene_change_quads(scene, 0, 0, 0, quads, 2));
     DTR_ASSERT(!scene->built);
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+/** What is over a cut has no faces and no shadow, and what is under it shows its top */
+static void test_cut(void)
+{
+    static const char column[] =
+        "{\"light\":{\"sky\":20,\"sun\":120,\"sunPitch\":80},\"blocks\":[[0,1,1,1,1,1,1]],"
+        "\"parts\":[{\"name\":\"a\",\"size\":[3,%d,1],\"at\":[[0,1,0]],\"cells\":[1,1,1,1,0,0%s]%s}"
+        "]}";
+    static const char faces[] = ",\"faces\":[[6,2,0,40,8,0,0,16,40,8,8,0,16,25,8,8,8,0,25,8,0,8],"
+                                "[6,2,0,40,8,0,0,16,40,8,8,0,16,24,8,8,8,0,24,8,0,8]]";
+    char              json[512];
+    dtr_scene_t      *scene;
+    dtr_scene_t      *less;
+
+    // Three high, standing at 1, with a roof over an empty cell: cut at 3 it is as one of two high
+    SDL_snprintf(json, sizeof(json), column, 3, ",1,1,1", faces);
+    scene = prv_scene(json);
+    SDL_snprintf(json, sizeof(json), column, 2, "", "");
+    less = prv_scene(json);
+    dtr_scene_cut(scene, true, 3);
+    dtr_scene_refresh(scene);
+    // Of the loose faces the one that is over half a cell up in the lower cells goes too
+    DTR_ASSERT_EQ_INT(scene->stands[0].block_faces, less->stands[0].face_count);
+    DTR_ASSERT_EQ_INT(scene->stands[0].face_count, scene->stands[0].block_faces + 1);
+    DTR_ASSERT_EQ_INT(scene->stands[0].faces[scene->stands[0].block_faces].cell[0], 1);
+    for (int32_t idx = 0; idx < scene->stands[0].block_faces; ++idx) {
+        const dtr_scene_face_t *one = &scene->stands[0].faces[idx];
+        const dtr_scene_face_t *two = &less->stands[0].faces[idx];
+
+        DTR_ASSERT(SDL_memcmp(one->pos, two->pos, sizeof(one->pos)) == 0);
+        DTR_ASSERT(SDL_memcmp(one->lit, two->lit, sizeof(one->lit)) == 0);
+    }
+    // It takes up as much as before, and its blocks are in their cells
+    DTR_ASSERT_EQ_INT((int32_t)scene->stands[0].high[1], 4);
+    DTR_ASSERT_EQ_INT(dtr_scene_part_cell(&scene->parts[0], 1, 2, 0), 1);
+    dtr_scene_cut(scene, false, 0);
+    dtr_scene_refresh(scene);
+    DTR_ASSERT(scene->stands[0].face_count > less->stands[0].face_count + 2);
+    prv_same_as_new(scene);
+    // Lower than all of it, and higher
+    dtr_scene_cut(scene, true, INT32_MIN);
+    DTR_ASSERT_EQ_INT(scene->face_count, 0);
+    dtr_scene_cut(scene, true, INT32_MAX);
+    dtr_scene_refresh(scene);
+    prv_same_as_new(scene);
+    dtr_scene_destroy(less, s_ctx);
+    dtr_scene_destroy(scene, s_ctx);
+
+    // By chance, with changes on both sides of it: always as if it was built so
+    scene = prv_mixed();
+    for (int32_t round = 0; round < 60; ++round) {
+        const float      pos[3] = {prv_dice(11.0f), prv_dice(5.0f), prv_dice(11.0f)};
+        dtr_scene_cell_t cell   = dtr_scene_cell_at(scene, pos, (int32_t)prv_dice(4.0f) - 1);
+
+        (void)dtr_scene_set_cell(scene, &cell, (int32_t)prv_dice(11.0f));
+        if (round % 5 == 0) {
+            prv_move(scene, "b", prv_dice(3.0f), prv_dice(2.0f), prv_dice(3.0f), prv_dice(6.0f));
+        }
+        dtr_scene_cut(scene, prv_dice(1.0f) < 0.8f, (int32_t)prv_dice(7.0f) - 1);
+        DTR_ASSERT(scene->built);
+        dtr_scene_refresh(scene);
+        prv_same_as_new(scene);
+    }
+
+    // One that is not built is so when it is next asked for
+    dtr_scene_cut(scene, false, 0);
+    dtr_scene_unbuild(scene);
+    dtr_scene_cut(scene, true, 1);
+    DTR_ASSERT(!scene->built);
+    DTR_ASSERT(dtr_scene_build(scene, 8, 8));
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        for (int32_t at = 0; at < scene->stands[idx].face_count; ++at) {
+            DTR_ASSERT(scene->stands[idx].faces[at].pos[0][1] <= 1.0f);
+        }
+    }
     dtr_scene_destroy(scene, s_ctx);
     DTR_PASS();
 }
@@ -619,6 +700,27 @@ static dtr_scene_view_t *prv_picture(const dtr_scene_t *scene, const double pos[
     dtr_gfx_cls(s_gfx, 1);
     dtr_scene_draw(scene, view, s_gfx);
     return view;
+}
+
+/** The picture of an object is cut off with what it stands on, by its foot */
+static void test_cut_pictures(void)
+{
+    const double pos[3] = {0.5, 6.0, 6.0};
+    dtr_scene_t *scene  = prv_scene("{\"objects\":[{\"x\":0.5,\"y\":3,\"z\":0.5,\"tile\":6}],"
+                                    "\"parts\":[{\"size\":[1,1,1],\"cells\":[0]}]}");
+
+    for (int32_t cut = 2; cut < 5; ++cut) {
+        int32_t count = 0;
+
+        dtr_scene_cut(scene, true, cut);
+        dtr_scene_view_destroy(prv_picture(scene, pos, 0.0));
+        for (int32_t idx = 0; idx < SIDE * SIDE; ++idx) {
+            count += (s_gfx->framebuffer[idx] != 1) ? 1 : 0;
+        }
+        DTR_ASSERT((count > 0) == (cut == 4));
+    }
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
 }
 
 /** A part the game moves by whole cells and quarter turns is as one the file puts there */
@@ -1686,9 +1788,11 @@ int main(void)
 
     PRV_RUN(test_changes);
     PRV_RUN(test_change_quads);
+    PRV_RUN(test_cut);
     PRV_RUN(test_change_limits);
     PRV_RUN(test_change_at_face_limit);
     PRV_RUN(test_cells);
+    PRV_RUN(test_cut_pictures);
     PRV_RUN(test_move_as_placed);
     PRV_RUN(test_show);
     PRV_RUN(test_hits_shapes);

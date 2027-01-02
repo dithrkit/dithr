@@ -140,6 +140,7 @@ import {
     turnSelected,
 } from './scene_select.js';
 import {
+    ABOVE,
     aimCamera,
     axisOf,
     camera,
@@ -151,6 +152,8 @@ import {
     forgetCamera,
     glideCamera,
     gridLevel,
+    isAbove,
+    levelTo,
     panCamera,
     partChosen,
     partsChanged,
@@ -414,6 +417,12 @@ function endStroke(): void {
     settleScene();
 }
 
+/** Where the block that is drawn with goes, or why nowhere: what would be hidden is not placed. */
+function blockSpot(px: number, py: number): ReturnType<typeof spotAt> {
+    const spot = spotAt(px, py);
+    return typeof spot !== 'string' && isAbove(spot.low[1]) ? ABOVE : spot;
+}
+
 /** Begin a stroke of a tool where the pointer is. */
 function beginStroke(tool: number, px: number, py: number): void {
     const from: Omit<Stroke, 'part' | 'axis' | 'plane' | 'middle' | 'grain' | 'side'> = {
@@ -428,7 +437,7 @@ function beginStroke(tool: number, px: number, py: number): void {
     if (tool === TOOL_BLOCK) {
         // Nobody would see it, or what to press to take it away again
         if (handEmpty()) return;
-        const spot = spotAt(px, py);
+        const spot = blockSpot(px, py);
         if (typeof spot === 'string') {
             if (spot) status(spot);
             return;
@@ -459,10 +468,11 @@ function pressFlat(px: number, py: number, over: boolean, up: boolean): void {
         return;
     }
     chooseFlat(null);
-    const why = flatTrouble();
-    const spot = why ? null : flatSpot(px, py);
-    if (why) status(why);
-    if (!spot) return;
+    const spot = flatTrouble() || flatSpot(px, py);
+    if (typeof spot === 'string') {
+        if (spot) status(spot);
+        return;
+    }
     st.scenePlace = spot.place;
     stroke = {
         tool: TOOL_FLAT,
@@ -499,6 +509,8 @@ function strokeCells(now: Stroke, px: number, py: number): void {
         at[now.axis] = now.middle;
         at[one] = (across + 0.5) / grain;
         at[two] = (along + 0.5) / grain;
+        // Up a wall it ends where that is cut off
+        if (isAbove(at[1])) return;
         if (now.flat) {
             const { low } = now.flat;
             placeFlat(now.flat, at.map((value, axis) => Math.floor(value) - low[axis]) as Vec);
@@ -567,8 +579,9 @@ function takeThing(px: number, py: number, shift: boolean, alt: boolean): void {
     const isPart = st.sceneTool === TOOL_PART;
     if (shift) {
         const at = standAt(px, py);
-        if (!at) status('Nothing to stand on: press the grid or a block');
-        else if (isPart) standPart(at);
+        if (typeof at === 'string') {
+            status(at || 'Nothing to stand on: press the grid or a block');
+        } else if (isPart) standPart(at);
         else addObject([at[0] + 0.5, at[1], at[2] + 0.5], specOf(st.sceneObject));
         return;
     }
@@ -713,8 +726,10 @@ function doParts(ask: PartsAsk): void {
     }
     const part = sceneParts()[ask.at];
     if (!part) return;
-    if (ask.kind === 'choose') choosePart(ask.at);
-    else scene.show(part.name, ask.kind === 'show');
+    if (ask.kind === 'choose') {
+        choosePart(ask.at);
+        if (!part.hidden) levelTo(part.bottom);
+    } else scene.show(part.name, ask.kind === 'show');
     partsChanged();
 }
 
@@ -723,7 +738,8 @@ function newObject(): void {
     const { view } = sceneShell();
     const at = standAt(view.x + (view.w >> 1), view.y + (view.h >> 1));
     const cam = camera();
-    const [x, y, z] = at ?? [Math.floor(cam.x), gridLevel(), Math.floor(cam.z)];
+    const mid: Vec = [Math.floor(cam.x), gridLevel(), Math.floor(cam.z)];
+    const [x, y, z] = typeof at === 'string' ? mid : at;
     addObject([x + 0.5, y, z + 0.5], null);
 }
 
@@ -812,6 +828,14 @@ function railSwitches(): RailButton[] {
             on: st.sceneGrid,
         },
         {
+            id: 'above',
+            icon: ICONS.above,
+            name: 'Hide above',
+            key: 'H',
+            tip: 'Nothing above the level shows, as to build in a house under its roof',
+            on: st.sceneCut,
+        },
+        {
             id: 'light',
             icon: ICONS.lamp,
             name: 'Light',
@@ -840,7 +864,10 @@ function pressRail(id: string): void {
         endStroke();
         startWalk(null);
     } else if (id === 'grid') st.sceneGrid = !st.sceneGrid;
-    else st.sceneLight = !st.sceneLight;
+    else if (id === 'above') {
+        endStroke();
+        st.sceneCut = !st.sceneCut;
+    } else st.sceneLight = !st.sceneLight;
 }
 
 /** Undo, or redo. */
@@ -974,13 +1001,14 @@ function updateView(shell: Shell, shift: boolean): void {
 
     // ── What the next press would do ──
     if (st.sceneTool === TOOL_BLOCK && !alt) {
-        const spot = spotAt(px, py);
+        const spot = blockSpot(px, py);
         if (typeof spot === 'string') trouble = spot;
         else pointed = { spot, face: null, takes: false };
     } else if (taking && shift) {
         // A cell to stand in, as a block would
         const low = standAt(px, py);
-        if (low)
+        if (typeof low === 'string') trouble = low;
+        else
             pointed = {
                 spot: { low, size: 1, axis: 1, plane: low[1], part: -1, onGrid: false },
                 face: null,
@@ -992,9 +1020,10 @@ function updateView(shell: Shell, shift: boolean): void {
         pointed = { spot: cellAt(px, py), face: null, takes: false };
     } else if (st.sceneTool === TOOL_FLAT) {
         const there = shift ? null : flatUnder(px, py);
-        if (!there) trouble = flatTrouble();
-        const spot = there || trouble ? null : flatSpot(px, py);
-        pointed.outlines = there ? outlinesOf(there.flat) : spot ? nextOutlines(spot) : [];
+        const spot = there ? '' : flatTrouble() || flatSpot(px, py);
+        pointed.outlines = there ? outlinesOf(there.flat) : [];
+        if (typeof spot === 'string') trouble = spot;
+        else pointed.outlines = nextOutlines(spot);
     } else {
         const face = faceAt(px, py);
         const flat = flatAt(face);
@@ -1093,7 +1122,7 @@ export function updateSceneEditor(dt: number): void {
     if (justOpened(TAB_SCENE, 'right')) showChosen(shell);
 
     hintOver(view, `${buttonsText()}  Right-drag: turn  Shift+right-drag: move  Wheel: zoom`);
-    hintOver(levelBox, 'PageUp and PageDown: the grid higher, lower');
+    hintOver(levelBox, 'PageUp and PageDown: the grid higher, lower  H: hide what is above');
     const listed =
         st.sceneTool === TOOL_OBJECT ? 'Click: choose' : 'Click: choose  Dot: show or hide';
     hintOver(shell.partsPane, listed);
@@ -1131,6 +1160,7 @@ export function updateSceneEditor(dt: number): void {
         if (tapped(key.T)) pressRail('flat');
         if (tapped(key.F) && st.sceneTool === TOOL_SELECT && selection()) doSelected('fill');
         if (tapped(key.G)) pressRail('grid');
+        if (tapped(key.H)) pressRail('above');
         if (tapped(key.L)) pressRail('light');
         if (tapped(key.W)) {
             const [px, py] = [mouse.x(), mouse.y()];

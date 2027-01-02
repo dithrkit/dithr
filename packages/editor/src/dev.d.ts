@@ -397,6 +397,11 @@ declare const dev: {
     sceneFaceAt(sx: number, sy: number): DevSceneFace | null;
     /** Have the camera of scene.look look at the middle of a part of the screen, as large as fits it. */
     sceneView(x: number, y: number, w: number, h: number): void;
+    /**
+     * Leave out what is from a height on when the scene is drawn, lit and picked, with tops on the
+     * blocks that are cut off; null for all of it. It holds until the scene is another.
+     */
+    sceneCut(height: number | null): void;
     /** Draw a line between two points of the scene into the layer in use, where nothing hides it. */
     sceneLine(
         x0: number,

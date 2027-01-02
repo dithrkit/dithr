@@ -458,6 +458,12 @@ scene has none until you press `+ NEW` and give it a name and a size.
   not take them, so they stay where they are when you move blocks.
 - **Level** (PageUp and PageDown) is how high the grid lies. Higher up, it is a floor in the
   air to stand blocks on, for a bridge or a roof. G hides it.
+- **Hide above** (H) leaves out everything over the level, so that you can build in a house under
+  its roof: PageDown takes off one floor after another, and PageUp puts them back. Walls that are
+  cut off show the tops of their blocks, and rooms are lit as if they were open. At the highest
+  level all of the scene shows. What is hidden is still there, for the game, the file and Walk, and
+  nothing is placed where you would not see it. A flat tile or an object goes by its foot: a tree
+  that stands on the level shows whole.
 - **Light** (L) shows the scene in the light of its sun, its sky and its lamps. It is white
   until you RUN the game: its colors are in your code, as `gfx.makeShades` or `gfx.shades` sets
   them, and from then on the tab has those. A change to the palette makes it white until the
@@ -496,6 +502,8 @@ scene has none until you press `+ NEW` and give it a name and a size.
   view points to it. Tint is as for a lamp. **DAY**, **DUSK** and **NIGHT** give you light to
   start from. What is behind the scene is not in its file: your code draws that before
   `scene.draw`.
+
+![A house with what is above level 2 hidden: its roof is off, and its rooms are open](editor/scene-above.png)
 
 ![The Select tool: part of a house that is selected, and what can be done to it](editor/scene-select.png)
 

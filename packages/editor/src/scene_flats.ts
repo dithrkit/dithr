@@ -21,10 +21,12 @@ import { changeFaces, editNumber, facesNumber, settleScene, takeBack } from './s
 import { beginMove } from './scene_move.js';
 import { fromPlace, inPlace, nearestPlace, placeChosen } from './scene_parts.js';
 import {
+    ABOVE,
     axisOf,
     eye,
     faceAt,
     gridSpot,
+    isAbove,
     nextTo,
     partChosen,
     pointOn,
@@ -322,8 +324,8 @@ function placeAt(face: Face | null, [x, y, z]: Vec): number {
     return nearestPlace(part, [x + 0.5, y + 0.5, z + 0.5], placeChosen());
 }
 
-/** Where a flat tile goes for a press on a pixel; null for nothing there. */
-export function flatSpot(px: number, py: number): FlatSpot | null {
+/** Where a flat tile goes for a press on a pixel. A text says why it cannot be there, or is '' for nothing there. */
+export function flatSpot(px: number, py: number): FlatSpot | string {
     const face = faceAt(px, py);
     const grid = gridSpot(px, py, face);
     const from = eye();
@@ -333,7 +335,7 @@ export function flatSpot(px: number, py: number): FlatSpot | null {
         const place = placeAt(null, grid.low);
         return { low: grid.low, axis: 1, to: 1, at, normal: [0, 1, 0], edge, eye: from, place };
     }
-    if (!face) return null;
+    if (!face) return '';
     const { hit } = face;
     const at: Vec = [hit.x, hit.y, hit.z];
     const normal: Vec = [hit.nx, hit.ny, hit.nz];
@@ -347,6 +349,7 @@ export function flatSpot(px: number, py: number): FlatSpot | null {
         to = normal[axis] < 0 ? -1 : 1;
         low = at.map((value, way) => Math.floor(value + normal[way] * 0.01)) as Vec;
     }
+    if (isAbove(low[1])) return ABOVE;
     return {
         low,
         axis,
@@ -484,9 +487,10 @@ export function flatUnder(px: number, py: number, through = false): FlatHit | nu
         return { flat, at: [face.hit.x, face.hit.y, face.hit.z] };
     }
     const part = partChosen();
-    const spot = part?.hidden ? null : flatSpot(px, py);
-    const place = spot && part?.places[spot.place];
-    if (!part || !place) return null;
+    const spot = part?.hidden ? '' : flatSpot(px, py);
+    if (!part || typeof spot === 'string') return null;
+    const place = part.places[spot.place];
+    if (!place) return null;
     const [corners] = flatShape(spot, look());
     const face = sameCorners(st.scenePart, rowFor(part, place, corners));
     if (face < 0) return null;

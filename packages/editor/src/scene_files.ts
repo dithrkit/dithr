@@ -88,6 +88,7 @@ function showFresh(): void {
     st.sceneDirty = false;
     st.scenePart = 0;
     st.sceneLevel = 0;
+    st.sceneCut = false;
 }
 
 /** Write the scene shown to its file before another is, if it has edits; false if that failed. */

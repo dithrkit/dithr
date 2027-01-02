@@ -103,6 +103,7 @@ function unseen(tab: number): KeyLine[] {
     if (tab === TAB_SCENE) {
         return [
             ['PageDown and PageUp', 'The grid lower · higher'],
+            ['H', 'Hide what is above the level, or show it'],
             ['0', 'Show all of the scene'],
             ['R', 'Turn the shape, the flat tile or the part'],
             ['Delete', 'Delete the flat tile, the part or the object'],

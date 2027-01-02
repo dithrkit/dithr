@@ -27,7 +27,7 @@ import {
 } from './scene_blocks.js';
 import { sceneName, sceneNames, sceneRoom, sceneSlot } from './scene_files.js';
 import { sceneObjects } from './scene_objects.js';
-import { gridBox, gridLevel, sceneParts } from './scene_view.js';
+import { gridLevel, levelRange, sceneParts } from './scene_view.js';
 import { sheetCols } from './sheet_strip.js';
 import { st } from './state.js';
 import * as kit from '../../sdk/uikit/index.js';
@@ -295,8 +295,8 @@ export interface LevelAsk {
 
 /** Draw the box over the view: the level of the grid, and FIT. */
 export function drawLevelBox({ levelBox }: Shell, disabled: boolean): LevelAsk {
-    const box = gridBox();
-    const low = Math.floor(box?.bottom ?? 0);
+    const range = levelRange();
+    const [low, high] = range ?? [0, 0];
     const fitW = kit.buttonW('FIT');
     const wide = kit.stepperW(2);
     const row = { ...levelBox, y: levelBox.y + 2, h: kit.size.ctrl };
@@ -311,12 +311,12 @@ export function drawLevelBox({ levelBox }: Shell, disabled: boolean): LevelAsk {
         gridLevel(),
         {
             min: low,
-            max: Math.max(low, Math.ceil(box?.top ?? 1) - 1),
+            max: high,
             name: 'Level of the grid',
             key: 'PageDown and PageUp',
             does: 'The grid lower · higher',
-            tip: 'How high the grid lies: blocks can stand on it',
-            disabled: disabled || !st.sceneGrid || !box,
+            tip: 'How high the grid lies: blocks can stand on it. H hides what is above',
+            disabled: disabled || !(st.sceneGrid || st.sceneCut) || !range,
         },
     );
     if (level.changed) ask.level = level.value;

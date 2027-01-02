@@ -123,12 +123,42 @@ export function gridBox(): Box | null {
     return part?.hidden ? null : part;
 }
 
-/** The height of the grid, within its box. */
-export function gridLevel(): number {
-    const box = gridBox();
-    if (!box) return 0;
+/**
+ * The levels the grid may lie at, the lowest and the highest; null for no grid. While what is above
+ * is hidden they are those of the whole scene: another part chosen hides and shows nothing.
+ */
+export function levelRange(): [number, number] | null {
+    const box = st.sceneCut ? wholeBox() : gridBox();
+    if (!box) return null;
     const low = Math.floor(box.bottom);
-    return clamp(st.sceneLevel, low, Math.max(low, Math.ceil(box.top) - 1));
+    return [low, Math.max(low, Math.ceil(box.top) - 1)];
+}
+
+/** The height of the grid. */
+export function gridLevel(): number {
+    const range = levelRange();
+    return range ? clamp(st.sceneLevel, ...range) : 0;
+}
+
+/** The height that the scene is hidden from, or null: at the highest level it all shows. */
+function cutHeight(): number | null {
+    const range = st.sceneCut && !st.sceneWalker ? levelRange() : null;
+    const level = gridLevel();
+    return range && level < range[1] ? level + 1 : null;
+}
+
+/** Whether what stands at a height is hidden, as it is above the level. */
+export function isAbove(y: number): boolean {
+    const cut = cutHeight();
+    return cut !== null && y >= cut;
+}
+
+/** Why nothing is placed there. */
+export const ABOVE = 'That is above the level, and hidden: PageUp goes up to it';
+
+/** Have what stands at a height show. */
+export function levelTo(y: number): void {
+    if (isAbove(y)) st.sceneLevel = Math.floor(y);
 }
 
 /** The camera that shows every part, turned as `like` is. */
@@ -291,6 +321,7 @@ export function aimCamera(): void {
     if (who) scene.look(x, y, z, who.yaw, who.pitch, WALK_ZOOM);
     else scene.look(x, y, z, cam.yaw, cam.pitch, ZOOM);
     dev.sceneView(view.x, view.y, view.w, view.h);
+    dev.sceneCut(cutHeight());
 }
 
 // ─── What is under the pointer ───────────────────────────────────────────────
@@ -449,15 +480,16 @@ export function cellAt(px: number, py: number): Spot | null {
 /**
  * Where something stands for a press on a pixel, by the lowest corner of its
  * cell: on the grid, or on or next to what is there. Unlike a block it may be past
- * the edge of every part. null for nothing there.
+ * the edge of every part. A text says why it cannot be there, or is '' for nothing there.
  */
-export function standAt(px: number, py: number): Vec | null {
+export function standAt(px: number, py: number): Vec | string {
     const face = faceAt(px, py);
     const onGrid = gridSpot(px, py, face);
     if (onGrid) return onGrid.low;
-    if (!face) return null;
-    if (!face.cell) return [face.hit.x, face.hit.y, face.hit.z].map(Math.floor) as Vec;
-    return nextTo(face, 1);
+    if (!face) return '';
+    const { x, y, z } = face.hit;
+    const low = face.cell ? nextTo(face, 1) : ([x, y, z].map(Math.floor) as Vec);
+    return isAbove(low[1]) ? ABOVE : low;
 }
 
 // ─── Drawing ─────────────────────────────────────────────────────────────────
@@ -544,9 +576,11 @@ function drawGrid(): void {
     const [left, back] = [Math.floor(box.left), Math.floor(box.back)];
     const [right, front] = [Math.ceil(box.right), Math.ceil(box.front)];
     const level = gridLevel();
+    drawBox([left, bottom, back], [right, top, front], kit.theme.edge);
+    // The level is one of the whole scene while what is above is hidden
+    if (level < Math.floor(bottom) || level >= Math.ceil(top)) return;
     for (let x = left; x <= right; x++) dev.sceneLine(x, level, back, x, level, front, GRIDC);
     for (let z = back; z <= front; z++) dev.sceneLine(left, level, z, right, level, z, GRIDC);
-    drawBox([left, bottom, back], [right, top, front], kit.theme.edge);
     const around: Vec[] = [
         [left, level, back],
         [right, level, back],

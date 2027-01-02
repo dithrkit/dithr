@@ -168,6 +168,7 @@ export const st = {
     sceneObject: -1, // the object chosen, by its id; -1 for none
     sceneLevel: 0, // how high the grid lies
     sceneGrid: true,
+    sceneCut: false, // what is above the level is hidden
     sceneLight: true,
     /** Who walks through the scene (scene_walk.ts): the view is from their eyes. */
     sceneWalker: null as SceneWalker | null,

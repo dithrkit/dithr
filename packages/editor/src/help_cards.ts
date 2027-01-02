@@ -589,11 +589,11 @@ function sceneCards(): TourStep[] {
             title: 'TOOLS',
             rect: railUsed(),
             badge: 'below',
-            text: 'Block places blocks, and Flat stands a tile on the ground or hangs it on a wall. Tile paints one side of what is there, and Erase takes it away. Select takes many at once, to move, copy, fill or paint. Part moves and turns what you built, and Object places signs, keys, lamps and whatever else your game finds by its name. Under the line are the grid, the light of the scene, and Walk, to see it as a player does.',
+            text: 'Block places blocks, and Flat stands a tile on the ground or hangs it on a wall. Tile paints one side of what is there, and Erase takes it away. Select takes many at once, to move, copy, fill or paint. Part moves and turns what you built, and Object places signs, keys, lamps and whatever else your game finds by its name. Under the line are the grid, Hide above, to see into a house, the light of the scene, and Walk, to see it as a player does.',
             keys: [
                 ['B T P E', 'block, flat, tile, erase'],
                 ['S M O', 'select, part, object'],
-                ['G', 'the grid'],
+                ['G H', 'the grid, hide above'],
                 ['L', 'light'],
                 ['W', 'walk through the scene'],
             ],
@@ -637,9 +637,10 @@ function sceneCards(): TourStep[] {
         {
             title: 'LEVEL',
             rect: levelBox,
-            text: 'How high the grid lies. Higher up it is a floor in the air that blocks stand on, for a roof or a bridge. FIT shows all of the scene.',
+            text: 'How high the grid lies. Higher up it is a floor in the air that blocks stand on, for a roof or a bridge. With H nothing above the level shows: go down from the roof to build in the rooms. FIT shows all of the scene.',
             keys: [
                 ['PageUp and PageDown', 'the grid higher, and lower'],
+                ['H', 'hide what is above, or show it'],
                 ['0', 'show all of the scene'],
             ],
         },

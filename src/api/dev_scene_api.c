@@ -878,8 +878,8 @@ js_dev_scene_face_at(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
 }
 
 // ------------------------------------------------------------------
-// The view: dev.sceneView(x, y, w, h), dev.sceneLine(x0, y0, z0, x1, y1, z1, col),
-// dev.sceneWay(sx, sy)
+// The view: dev.sceneView(x, y, w, h), dev.sceneCut(height), dev.sceneLine(x0, y0, z0, x1, y1, z1,
+// col), dev.sceneWay(sx, sy)
 // ------------------------------------------------------------------
 
 // Have the camera look at the middle of a part of the screen, until the next scene.look
@@ -893,6 +893,21 @@ js_dev_scene_view(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     prv_ints(ctx, argc, argv, 0, 4, nums);
     if (con->scene_view != NULL) {
         dtr_scene_view_within(con->scene_view, nums[0], nums[1], nums[2], nums[3]);
+    }
+    return JS_UNDEFINED;
+}
+
+// Leave out what is above a height, until it is another or the scene is: null has all of it
+static JSValue js_dev_scene_cut(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_scene_t *scene = prv_scene(ctx);
+    const bool   cuts  = argc > 0 && !JS_IsNull(argv[0]) && !JS_IsUndefined(argv[0]);
+    int32_t      height;
+
+    (void)this_val;
+    prv_ints(ctx, argc, argv, 0, 1, &height);
+    if (scene != NULL) {
+        dtr_scene_cut(scene, cuts, cuts ? height : 0);
     }
     return JS_UNDEFINED;
 }
@@ -1045,6 +1060,7 @@ static const JSCFunctionListEntry js_dev_scene_funcs[] = {
     JS_CFUNC_DEF("setSceneFaces", 4, js_dev_set_scene_faces),
     JS_CFUNC_DEF("sceneFaceAt", 2, js_dev_scene_face_at),
     JS_CFUNC_DEF("sceneView", 4, js_dev_scene_view),
+    JS_CFUNC_DEF("sceneCut", 1, js_dev_scene_cut),
     JS_CFUNC_DEF("sceneLine", 7, js_dev_scene_line),
     JS_CFUNC_DEF("sceneWay", 2, js_dev_scene_way),
     JS_CFUNC_DEF("sceneWalk", 9, js_dev_scene_walk),
