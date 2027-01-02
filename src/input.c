@@ -450,11 +450,13 @@ void dtr_input_update(dtr_input_state_t   *inp,
     for (int32_t idx = 0; idx < inp->action_count; ++idx) {
         dtr_input_action_t *act;
         bool                pressed;
+        bool                tapped; // Pressed in this frame, though it may be up again
         float               axis_val;
 
         act           = &inp->actions[idx];
         act->previous = act->current;
         pressed       = false;
+        tapped        = false;
         axis_val      = 0.0f;
 
         for (int32_t bnd = 0; bnd < act->bind_count; ++bnd) {
@@ -466,11 +468,13 @@ void dtr_input_update(dtr_input_state_t   *inp,
                     if (dtr_key_btn(keys, (dtr_key_t)bind->code)) {
                         pressed = true;
                     }
+                    tapped = tapped || dtr_key_btnp(keys, (dtr_key_t)bind->code);
                     break;
 
                 case DTR_BIND_PAD_BTN:
-                    if (pads != NULL && dtr_gamepad_btn(pads, (dtr_pad_btn_t)bind->code, 0)) {
-                        pressed = true;
+                    if (pads != NULL) {
+                        pressed = pressed || dtr_gamepad_btn(pads, (dtr_pad_btn_t)bind->code, 0);
+                        tapped  = tapped || dtr_gamepad_btnp(pads, (dtr_pad_btn_t)bind->code, 0);
                     }
                     break;
 
@@ -488,15 +492,15 @@ void dtr_input_update(dtr_input_state_t   *inp,
                 }
 
                 case DTR_BIND_MOUSE_BTN:
-                    if (mouse != NULL && dtr_mouse_btn(mouse, (dtr_mouse_btn_t)bind->code)) {
-                        pressed = true;
+                    if (mouse != NULL) {
+                        pressed = pressed || dtr_mouse_btn(mouse, (dtr_mouse_btn_t)bind->code);
+                        tapped  = tapped || dtr_mouse_btnp(mouse, (dtr_mouse_btn_t)bind->code);
                     }
                     break;
 
                 case DTR_BIND_TOUCH:
-                    if (touch != NULL && dtr_touch_active(touch, bind->code)) {
-                        pressed = true;
-                    }
+                    pressed = pressed || dtr_touch_active(touch, bind->code);
+                    tapped  = tapped || dtr_touch_pressed(touch, bind->code);
                     break;
 
                 default:
@@ -507,8 +511,9 @@ void dtr_input_update(dtr_input_state_t   *inp,
         act->current    = pressed;
         act->axis_value = axis_val;
 
-        // Stamp frame and latch pending press on rising edge
-        if (pressed && !act->previous) {
+        // Stamp frame and latch pending press on rising edge. A key that went down and up between
+        // two frames is not held now, but it was pressed
+        if ((pressed || tapped) && !act->previous) {
             act->press_frame   = inp->frame;
             act->pending_press = true;
         }

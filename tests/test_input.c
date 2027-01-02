@@ -720,6 +720,94 @@ static void test_input_btnp_frame_stable(void)
     DTR_PASS();
 }
 
+/** An action, once in each frame: whether it was pressed, and whether it is held */
+static void prv_expect_action(dtr_input_state_t   *inp,
+                              dtr_key_state_t     *keys,
+                              dtr_gamepad_state_t *pads,
+                              dtr_mouse_state_t   *mouse,
+                              dtr_touch_state_t   *touch,
+                              bool                 pressed)
+{
+    dtr_input_update(inp, keys, pads, mouse, touch);
+    DTR_ASSERT(dtr_input_btnp(inp, "act") == pressed);
+    DTR_ASSERT(!dtr_input_btn(inp, "act"));
+    dtr_key_update(keys, 0.016f);
+    dtr_mouse_update(mouse);
+    dtr_touch_update(touch);
+    dtr_gamepad_update(pads);
+}
+
+static void test_input_btnp_quick_press(void)
+{
+    dtr_input_state_t   *inp   = dtr_input_create();
+    dtr_key_state_t     *keys  = dtr_key_create();
+    dtr_gamepad_state_t *pads  = dtr_gamepad_create();
+    dtr_mouse_state_t   *mouse = dtr_mouse_create();
+    dtr_touch_state_t   *touch = dtr_touch_create(320, 180);
+    dtr_binding_t        binds[4];
+
+    binds[0] = (dtr_binding_t){DTR_BIND_KEY, DTR_KEY_Z, 0.0f};
+    binds[1] = (dtr_binding_t){DTR_BIND_MOUSE_BTN, DTR_MOUSE_LEFT, 0.0f};
+    binds[2] = (dtr_binding_t){DTR_BIND_TOUCH, 0, 0.0f};
+    binds[3] = (dtr_binding_t){DTR_BIND_PAD_BTN, DTR_PAD_A, 0.0f};
+    dtr_input_map(inp, "act", binds, 4);
+    prv_expect_action(inp, keys, pads, mouse, touch, false);
+
+    // Down and up before the frame: pressed in that frame and no other
+    dtr_key_set(keys, DTR_KEY_Z, true);
+    dtr_key_set(keys, DTR_KEY_Z, false);
+    prv_expect_action(inp, keys, pads, mouse, touch, true);
+    prv_expect_action(inp, keys, pads, mouse, touch, false);
+
+    mouse->btn_current[DTR_MOUSE_LEFT] = false;
+    mouse->btn_pressed[DTR_MOUSE_LEFT] = true;
+    prv_expect_action(inp, keys, pads, mouse, touch, true);
+    prv_expect_action(inp, keys, pads, mouse, touch, false);
+
+    dtr_touch_on_down(touch, 7, 0.5f, 0.5f, 1.0f);
+    dtr_touch_on_up(touch, 7);
+    prv_expect_action(inp, keys, pads, mouse, touch, true);
+    prv_expect_action(inp, keys, pads, mouse, touch, false);
+
+    pads->pads[0].connected              = true;
+    pads->pads[0].btn_pressed[DTR_PAD_A] = true;
+    prv_expect_action(inp, keys, pads, mouse, touch, true);
+    // dtr_gamepad_update does this for a pad that is really there
+    pads->pads[0].btn_pressed[DTR_PAD_A] = false;
+    prv_expect_action(inp, keys, pads, mouse, touch, false);
+
+    dtr_touch_destroy(touch);
+    dtr_mouse_destroy(mouse);
+    dtr_gamepad_destroy(pads);
+    dtr_key_destroy(keys);
+    dtr_input_destroy(inp);
+    DTR_PASS();
+}
+
+static void test_input_quick_press_reaches_fixed_step(void)
+{
+    dtr_input_state_t *inp  = dtr_input_create();
+    dtr_key_state_t   *keys = dtr_key_create();
+    dtr_binding_t      bind = {DTR_BIND_KEY, DTR_KEY_Z, 0.0f};
+
+    dtr_input_map(inp, "act", &bind, 1);
+    dtr_key_set(keys, DTR_KEY_Z, true);
+    dtr_key_set(keys, DTR_KEY_Z, false);
+    dtr_input_update(inp, keys, NULL, NULL, NULL);
+    dtr_key_update(keys, 0.004f);
+    dtr_input_update(inp, keys, NULL, NULL, NULL);
+
+    // The first fixed step comes a frame later, and still reads it
+    inp->in_fixed_update = true;
+    DTR_ASSERT(dtr_input_btnp(inp, "act"));
+    dtr_input_consume_presses(inp);
+    DTR_ASSERT(!dtr_input_btnp(inp, "act"));
+
+    dtr_key_destroy(keys);
+    dtr_input_destroy(inp);
+    DTR_PASS();
+}
+
 // ------------------------------------------------------------------
 // Fixed-update pending press tests
 // ------------------------------------------------------------------
@@ -1037,6 +1125,8 @@ int main(int argc, char *argv[])
     // Frame-stable btnp
     DTR_RUN_TEST(test_key_btnp_frame_stable);
     DTR_RUN_TEST(test_input_btnp_frame_stable);
+    DTR_RUN_TEST(test_input_btnp_quick_press);
+    DTR_RUN_TEST(test_input_quick_press_reaches_fixed_step);
 
     // Fixed-update pending press
     DTR_RUN_TEST(test_key_btnp_pending_survives_frame);

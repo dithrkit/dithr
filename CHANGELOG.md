@@ -32,6 +32,8 @@
 
 ### Fixed
 
+- **`input.btnp` no longer misses a quick press.** A key, a button or a tap that went down and up between two
+  frames was lost for actions, more often the lower the frame rate. `key.btnp` and the others already had it.
 - **`synth.playNote` plays on the channel it is given.** All channels shared one note, so each note cut off the
   one before it. In Keybreaker, an explosion no longer cuts off the note of a key, nor a key an explosion.
   `synth.stop(channel)` also stops the note on that channel.
