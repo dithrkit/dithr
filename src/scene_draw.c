@@ -101,7 +101,7 @@ static bool prv_view_fit(dtr_scene_view_t *view, const dtr_graphics_t *gfx)
     const size_t pixels = (size_t)gfx->width * (size_t)gfx->height;
     const size_t rows   = (size_t)gfx->height;
 
-    if (view->pixels < pixels) {
+    if (view->depth == NULL || view->pixels < pixels) {
         float *depth = DTR_REALLOC(view->depth, pixels * sizeof(*depth));
 
         if (depth == NULL) {
@@ -110,7 +110,7 @@ static bool prv_view_fit(dtr_scene_view_t *view, const dtr_graphics_t *gfx)
         view->depth  = depth;
         view->pixels = pixels;
     }
-    if (view->rows < rows) {
+    if (view->edges == NULL || view->rows < rows) {
         float *edges = DTR_REALLOC(view->edges, rows * 2 * sizeof(*edges));
 
         if (edges == NULL) {
