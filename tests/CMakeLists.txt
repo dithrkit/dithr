@@ -384,12 +384,14 @@ set_tests_properties(${DTR_TEST_TARGETS}
         # DITHR_SAVE_DIR: saves the suites' carts write stay in the build folder
         ENVIRONMENT "${_test_env};DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/dithr_test_saves"
 )
+# Thousands of walks through a scene: under ASan on a CI runner it takes two minutes
+set_tests_properties(test_scene_play PROPERTIES TIMEOUT 300)
 if (DTR_EDITOR_UI_TESTS)
     # The whole editor, a frame at a time: under ASan on a CI runner a part
-    # takes six minutes or more, and more as the editor grows
+    # takes ten minutes, and more as the editor grows
     foreach (_name IN LISTS _editor_ui_targets)
         set_tests_properties(${_name} PROPERTIES
-            TIMEOUT 600
+            TIMEOUT 1200
             ENVIRONMENT "${_test_env};DITHR_SAVE_DIR=${CMAKE_CURRENT_BINARY_DIR}/editor_ui/${_name}_saves"
         )
     endforeach()

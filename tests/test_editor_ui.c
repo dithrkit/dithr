@@ -25981,18 +25981,30 @@ static void test_scene_flats_where(void)
     prv_scene_click(con, SDL_BUTTON_LEFT, 4.5, -0.125, 5.5);
     DTR_ASSERT_EQ_STR(prv_js(con, "sceneFlats.flatPlace().join()"), "4,-0.125,4");
 
-    // Of two that cross there is not one alone when the part is full
-    (void)prv_js(con,
-                 "const one = dev.sceneFaces(1), all = new Int32Array(16383 * 22); "
+    // Of two that cross there is not one alone when the part is full. All in one frame, as so many
+    // take seconds to draw under ASan, and the message is gone by then
+    {
+        char code[768];
+        int  pixel[2];
+
+        prv_scene_pixel(con, 4.5, 0.0, 5.5, pixel);
+        snprintf(code,
+                 sizeof(code),
+                 "(() => { const one = dev.sceneFaces(1), all = new Int32Array(16383 * 22); "
                  "for (let at = 0; at < 16383; at++) all.set(one, at * 22); "
-                 "dev.setSceneFaces(1, 0, 1, all); clearSceneHistory(); st.sceneFlatKind = 3; 0");
-    prv_key(con, SDL_SCANCODE_LSHIFT, true);
-    prv_scene_click(con, SDL_BUTTON_LEFT, 4.5, 0.0, 5.5);
-    prv_key(con, SDL_SCANCODE_LSHIFT, false);
-    DTR_ASSERT_EQ_STR(
-        prv_js(con, "[st.msg, dev.sceneParts()[1].faces].join()"),
-        "A flat tile cannot be there: it is too far from ground, or one too many,16383");
-    (void)prv_js(con, "dev.setSceneFaces(1, 0, 16383, new Int32Array(0)); clearSceneHistory(); 0");
+                 "st.sceneFlatKind = 3; sceneView.aimCamera(); "
+                 "const spot = sceneFlats.flatSpot(%d, %d); "
+                 "dev.setSceneFaces(1, 0, 1, all); clearSceneHistory(); "
+                 "sceneFlats.placeFlat(spot, [0, 0, 0]); "
+                 "const out = [st.msg, dev.sceneParts()[1].faces].join(); "
+                 "dev.setSceneFaces(1, 0, 16383, new Int32Array(0)); clearSceneHistory(); "
+                 "return out; })()",
+                 pixel[0],
+                 pixel[1]);
+        DTR_ASSERT_EQ_STR(
+            prv_js(con, code),
+            "A flat tile cannot be there: it is too far from ground, or one too many,16383");
+    }
 
     // A part made for them leaves the tool as it is
     prv_click_button(con, "scenePartAdd");
