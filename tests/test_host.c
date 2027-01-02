@@ -2490,6 +2490,18 @@ static void test_host_scenes(void)
         "dev.setSceneBox(0, 0, 0, 0, 2, 1, 1, was.cells, was.halves) && "
         "dev.sceneCell(1.5, 0.5, 0.5, 0).blocks.join() === '1'"));
 
+    // The sky and the sun: what is left out stays
+    DTR_ASSERT(prv_true(
+        main_con,
+        "(() => { const was = dev.sceneSky(); "
+        "const put = dev.setSceneSky({ sky: 30, sunTint: 7, sunYaw: -1 }), now = dev.sceneSky(); "
+        "return put && now.sky === 30 && now.sunTint === 7 && now.sunYaw === -1 && "
+        "now.sun === was.sun && now.sunPitch === was.sunPitch && "
+        "!dev.setSceneSky({ sky: -1 }) && !dev.setSceneSky({ sky: 'x' }) && "
+        "!dev.setSceneSky({ sun: NaN }) && !dev.setSceneSky() && !dev.setSceneSky(3) && "
+        "dev.sceneSky().sky === 30 && dev.setSceneSky(was) && "
+        "JSON.stringify(dev.sceneSky()) === JSON.stringify(was); })()"));
+
     // A walk, where no tile has a flag: all of them are in the way, or none
     DTR_ASSERT(
         prv_true(main_con,

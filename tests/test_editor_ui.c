@@ -24793,6 +24793,117 @@ static void test_scene_lamps(void)
     DTR_PASS();
 }
 
+/** The light of the sky and the sun, and how many steps back there are */
+#define SCENE_SKY                                                                                  \
+    "(() => { const now = dev.sceneSky(); return [now.sky, now.skyTint, now.sun, now.sunTint, "    \
+    "Math.round(now.sunYaw * 1000), Math.round(now.sunPitch * 1000), "                             \
+    "sceneHist.undoStack.length].join(); })()"
+
+// The sky and the sun: first in the list of objects, and in the pane while none is chosen
+static void test_scene_sky(void)
+{
+    dtr_console_t *con = prv_open_scene();
+    int            slide[4];
+    int            view[4];
+
+    DTR_ASSERT(dtr_console_resize(con, 960, 500));
+    (void)prv_js(con, "sceneObjects.addObject([2.5, 1, 2.5], null); st.sceneTool = 4; 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "120,0,120,0,2500,900,1");
+
+    // Chosen in the list, before the objects, and by the keys
+    prv_ctrl(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneObject"), "-1");
+    prv_ctrl(con, SDL_SCANCODE_UP);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneObject"), "-1");
+    prv_ctrl(con, SDL_SCANCODE_DOWN);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneObject"), "0");
+    prv_area(con, "sceneObjectList", view);
+    prv_click(con, view[0] + 40, view[1] + 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneObject"), "-1");
+
+    // Each is a step, and with the light put out it comes on, to be seen
+    (void)prv_js(con, "st.sceneLight = false; 0");
+    prv_press(con, "sceneSky:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneLight, st.sceneDirty, " SCENE_SKY "].join()"),
+                      "true,true,115,0,120,0,2500,900,2");
+    prv_press(con, "sceneSunTint:plus");
+    // (two typed one after the other are a step together)
+    prv_set_stepper(con, "sceneSkyTint:value", "40");
+    prv_set_stepper(con, "sceneSunPitch:value", "30");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "115,40,120,5,2500,524,4");
+
+    // Past the last degree it goes on from the first
+    prv_set_stepper(con, "sceneSunYaw:value", "355");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    prv_press(con, "sceneSunYaw:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "115,40,120,5,0,524,6");
+    prv_press(con, "sceneSunYaw:minus");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "115,40,120,5,6196,524,7");
+
+    // A drag over the slider is one step, and Esc takes what was typed back
+    prv_area(con, "sceneSunPitchSlide", slide);
+    prv_drag(con,
+             slide[0] + slide[2] / 3,
+             slide[1] + slide[3] / 2,
+             slide[0] + slide[2] - 1,
+             slide[1] + slide[3] / 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "115,40,120,5,6196,1571,8");
+    prv_set_stepper(con, "sceneSky:value", "7");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneSky().sky"), "7");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "115,40,120,5,6196,1571,8");
+
+    // A time of the day leaves the tints and the side. Undone and made again it is in the file
+    prv_click_button(con, "sceneSky:NIGHT");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_SKY), "30,40,35,5,6196,900,9");
+    (void)prv_js(con, "sceneObjects.chooseObject(0); 0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneObject, " SCENE_SKY "].join()"),
+                      "-1,115,40,120,5,6196,1571,8");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneDirty"), "false");
+    DTR_ASSERT(strstr(prv_json_file("scenes/yard.json"),
+                      "\"light\":{\"sky\":30,\"skyTint\":40,\"sun\":35,\"sunTint\":5,"
+                      "\"sunYaw\":6.1959") != NULL);
+
+    // A name half typed for an object, and then the sky: each its own step
+    (void)prv_js(con,
+                 "sceneObjects.chooseObject(0); sceneObjects.changeObject({ name: 'sign' }); "
+                 "st.sceneObject = -1; 0");
+    prv_press(con, "sceneSun:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[scene.objects()[0].name, " SCENE_SKY "].join()"),
+                      "sign,30,40,40,5,6196,900,11");
+
+    // With no sun there is nothing to turn
+    (void)prv_js(con, "dev.setSceneSky({ sun: 0 }); 0");
+    prv_frames(con, 1);
+    prv_press(con, "sceneSunYaw:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "Math.round(dev.sceneSky().sunYaw * 1000)"), "6196");
+
+    // In a low tab too, all of it is in the pane
+    for (int high = 260; high <= 420; high += 20) {
+        DTR_ASSERT(dtr_console_resize(con, 960, high));
+        prv_frames(con, 2);
+        if (strcmp(prv_js(con, "sceneShell().blockPane.h > 0"), "true") == 0) {
+            DTR_ASSERT_EQ_STR(prv_js(con,
+                                     "(() => { const pane = sceneShell().blockPane, at = "
+                                     "areas['sceneSky:NIGHT']; return at.y >= pane.y && "
+                                     "at.y + at.h <= pane.y + pane.h; })()"),
+                              "true");
+        }
+    }
+    prv_close(con);
+    DTR_PASS();
+}
+
 /** A scene with one part, and a block at its near left corner */
 #define SMALL_SCENE(name)                                                                          \
     "{\"name\":\"" name "\",\"blocks\":[[0,1,1,1,1,1,1]],"                                         \
@@ -26294,6 +26405,7 @@ int main(void)
     DTR_RUN_TEST(test_scene_part_list);
     DTR_RUN_TEST(test_scene_objects);
     DTR_RUN_TEST(test_scene_lamps);
+    DTR_RUN_TEST(test_scene_sky);
     DTR_RUN_TEST(test_scene_files);
     DTR_RUN_TEST(test_scene_odd_lists);
     DTR_RUN_TEST(test_scene_list_keeps_edits);

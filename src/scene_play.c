@@ -518,6 +518,29 @@ bool dtr_scene_set_object(dtr_scene_t *scene, int32_t idx, const dtr_scene_objec
     return true;
 }
 
+bool dtr_scene_set_sky(dtr_scene_t *scene, const dtr_scene_sky_t *now)
+{
+    const bool valid = prv_within(now->light, 0.0f, DTR_SCENE_MAX_LIGHT) &&
+                       prv_within(now->tint, 0.0f, DTR_SCENE_MAX_LIGHT) &&
+                       prv_within(now->sun, 0.0f, DTR_SCENE_MAX_LIGHT) &&
+                       prv_within(now->sun_tint, 0.0f, DTR_SCENE_MAX_LIGHT) &&
+                       prv_within(now->yaw, -DTR_SCENE_MAX_DIST, DTR_SCENE_MAX_DIST) &&
+                       prv_within(now->pitch, -DTR_SCENE_MAX_DIST, DTR_SCENE_MAX_DIST);
+
+    if (!valid) {
+        return false;
+    }
+    scene->sky = *now;
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        scene->stands[idx].stale = true;
+    }
+    for (int32_t idx = 0; idx < scene->object_count; ++idx) {
+        scene->objects[idx].stale = true;
+    }
+    scene->stale = true;
+    return true;
+}
+
 // ------------------------------------------------------------------
 // Lines
 // ------------------------------------------------------------------

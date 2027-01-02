@@ -62,6 +62,21 @@ const RING = [
     [1, 4, 3],
 ];
 
+/** The sun, for the row of the sky in the list of objects. */
+const SKY = [
+    [3, 0, 1],
+    [1, 1, 1],
+    [5, 1, 1],
+    [2, 2, 3],
+    [0, 3, 1],
+    [2, 3, 3],
+    [6, 3, 1],
+    [2, 4, 3],
+    [1, 5, 1],
+    [5, 5, 1],
+    [3, 6, 1],
+];
+
 /** The column of SCENES and PARTS. */
 const LEFT: Column = { tab: TAB_SCENE, side: 'left' };
 
@@ -217,7 +232,7 @@ export function drawPartsPane(rect: DithrRect, alone: boolean, disabled: boolean
     return asked;
 }
 
-/** Draw OBJECTS, in the place of PARTS with the Object tool: those of the scene shown. */
+/** Draw OBJECTS, in the place of PARTS with the Object tool: the sky and the sun, then those of the scene shown. */
 export function drawObjectsPane(
     rect: DithrRect,
     alone: boolean,
@@ -232,10 +247,16 @@ export function drawObjectsPane(
     const list = kit.list(
         'sceneObjectList',
         listRect(body),
-        objects.length,
-        st.sceneObject,
+        objects.length + 1,
+        st.sceneObject + 1,
         (row, box, state) => {
-            const { name, type, light } = objects[row];
+            if (row === 0) {
+                const col = state.chosen ? kit.theme.onText : kit.theme.focus;
+                kit.drawRuns(SKY, box.x + 2, box.y + ((box.h - 7) >> 1), col);
+                drawRow(box, 'Sky and sun', '', state.chosen, false);
+                return;
+            }
+            const { name, type, light } = objects[row - 1];
             // A lamp's dot is lit
             kit.drawRuns(
                 light > 0 ? DOT : RING,
@@ -247,7 +268,7 @@ export function drawObjectsPane(
         },
         { disabled },
     );
-    if (list.changed) asked = { kind: 'object', at: list.chosen };
+    if (list.changed) asked = { kind: 'object', at: list.chosen - 1 };
     if (kit.focus() === 'sceneObjectList') kit.setFocus(null);
 
     const add = kit.button(

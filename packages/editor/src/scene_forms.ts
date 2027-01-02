@@ -411,14 +411,7 @@ export function drawObjectPane(rect: DithrRect, disabled: boolean): boolean {
     const step = high + kit.size.gap;
     let top = body.y;
 
-    if (!obj) {
-        drawLines(body, [
-            'None chosen. Press one in the scene to',
-            'choose it, or press with Shift to put',
-            'a new one there.',
-        ]);
-        return false;
-    }
+    if (!obj) return false;
     const row = (label: string): DithrRect => {
         const line = kit.formRow(paneRow(body, top), label, LABEL_W);
         top += step;
@@ -472,7 +465,7 @@ export function drawObjectPane(rect: DithrRect, disabled: boolean): boolean {
 }
 
 /** A letter or a word, and a stepper after it. */
-function numberAt(
+export function numberAt(
     id: string,
     box: DithrRect,
     label: string,

@@ -479,9 +479,18 @@ scene has none until you press `+ NEW` and give it a name and a size.
   its place the light is, and Tint its color in the game, as `gfx.makeShades` sets them. The
   scene lights up as you move it. Delete takes away the part or the object that is chosen.
 
+- **Sky and sun** is first in the list of the Object tool, and is shown while no object is
+  chosen. Sky is the light that is everywhere, and Sun that of the sun or a moon, which throws
+  shadows. **From** is the side it is at and **High** how high it stands: a yellow mark in the
+  view points to it. Tint is as for a lamp. **DAY**, **DUSK** and **NIGHT** give you light to
+  start from. What is behind the scene is not in its file: your code draws that before
+  `scene.draw`.
+
 ![The Select tool: part of a house that is selected, and what can be done to it](editor/scene-select.png)
 
 ![Walking through the village: a stair up to the castle's gate, seen from the ground](editor/scene-walk.png)
+
+![The sky and the sun of the village: a low sun from the right, with long shadows](editor/scene-sky.png)
 
 ![The Object tool: the objects of the village with their names, and the lamp that is chosen](editor/scene-objects.png)
 

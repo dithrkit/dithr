@@ -122,6 +122,17 @@ interface DevShades {
     dither: boolean;
 }
 
+/** The light that is everywhere in a 3D scene, and its sun's, as `light` of its file. */
+interface DevSceneSky {
+    sky: number;
+    skyTint: number;
+    sun: number;
+    sunTint: number;
+    /** Where the sun stands: a camera turned so, in radians, looks at it. */
+    sunYaw: number;
+    sunPitch: number;
+}
+
 /** A part of the 3D scene in use: its name, its size in cells, and what it has. */
 interface DevScenePart {
     name: string;
@@ -378,6 +389,10 @@ declare const dev: {
     ): void;
     /** The way a pixel of the screen looks: 1 long along the camera's own way. null before scene.look. */
     sceneWay(sx: number, sy: number): [number, number, number] | null;
+    /** The sky and the sun of the scene in use; null without one. */
+    sceneSky(): DevSceneSky | null;
+    /** Change what is given of them; false, with nothing changed, if a number cannot be that. */
+    setSceneSky(sky: Partial<DevSceneSky>): boolean;
     /**
      * scene.walk with steps of half a cell, where a tile with `flag` is in the way, or with -1
      * every tile. null without a scene.

@@ -28,6 +28,7 @@ import { musShell } from './music_layout.js';
 import { railUsed } from './rail.js';
 import { sceneShown } from './scene_files.js';
 import { sceneShell } from './scene_layout.js';
+import { objectChosen } from './scene_objects.js';
 import { TOOL_OBJECT, TOOL_PART, TOOL_SELECT, TOOL_TILE } from './scene_blocks.js';
 import { sfxBoard, sfxShell } from './sfx_layout.js';
 import { spriteShell } from './sprite_layout.js';
@@ -462,6 +463,17 @@ function thingCard(rect: DithrRect, objects: boolean): TourStep {
             ],
         };
     }
+    if (!objectChosen()) {
+        return {
+            title: 'SKY AND SUN',
+            rect,
+            text: 'The light that is everywhere, and that of the sun, or of a moon. They show here while no object is chosen. From is the side the sun is at, and High how high it stands: low, it throws long shadows. The mark in the view points to it. Tint picks their color from those of gfx.makeShades in your code. DAY, DUSK and NIGHT are good to start from.',
+            keys: [
+                ['Esc', 'choose no object'],
+                ['L', 'light in the view'],
+            ],
+        };
+    }
     return {
         title: 'OBJECT',
         rect,
@@ -532,7 +544,7 @@ function sceneCards(): TourStep[] {
                 ? {
                       title: 'OBJECTS',
                       rect: partsPane,
-                      text: 'What stands in this scene, by name and type. One that gives light has a lit dot. + NEW puts another in the middle of the view. With the other tools this pane is PARTS: what the scene is built of.',
+                      text: 'What stands in this scene, by name and type, after its sky and its sun. One that gives light has a lit dot. + NEW puts another in the middle of the view. With the other tools this pane is PARTS: what the scene is built of.',
                       keys: [
                           ['Click', 'choose an object, and see it'],
                           [`${MOD}+Up and Down`, 'the object before, and after'],

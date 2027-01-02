@@ -8,6 +8,7 @@
 
 #include "../cart.h"
 #include "../cart_fs.h"
+#include "../json_read.h"
 #include "../scene.h"
 #include "../scene_json.h"
 #include "api_common.h"
@@ -803,6 +804,53 @@ static JSValue js_dev_scene_way(JSContext *ctx, JSValueConst this_val, int argc,
     return arr;
 }
 
+// ------------------------------------------------------------------
+// dev.sceneSky(), dev.setSceneSky(sky)
+// ------------------------------------------------------------------
+
+static JSValue js_dev_scene_sky(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_scene_t *scene = prv_scene(ctx);
+    JSValue            obj;
+
+    (void)this_val;
+    (void)argc;
+    (void)argv;
+    if (scene == NULL) {
+        return JS_NULL;
+    }
+    obj = JS_NewObject(ctx);
+    dtr_api_def_str(ctx, obj, "sky", JS_NewFloat64(ctx, (double)scene->sky.light));
+    dtr_api_def_str(ctx, obj, "skyTint", JS_NewFloat64(ctx, (double)scene->sky.tint));
+    dtr_api_def_str(ctx, obj, "sun", JS_NewFloat64(ctx, (double)scene->sky.sun));
+    dtr_api_def_str(ctx, obj, "sunTint", JS_NewFloat64(ctx, (double)scene->sky.sun_tint));
+    dtr_api_def_str(ctx, obj, "sunYaw", JS_NewFloat64(ctx, (double)scene->sky.yaw));
+    dtr_api_def_str(ctx, obj, "sunPitch", JS_NewFloat64(ctx, (double)scene->sky.pitch));
+    return obj;
+}
+
+// What is left out stays as it is
+static JSValue
+js_dev_set_scene_sky(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_scene_t    *scene = prv_scene(ctx);
+    dtr_scene_sky_t sky;
+
+    (void)this_val;
+    if (scene == NULL || argc < 1 || !dtr_json_is_object(argv[0])) {
+        return JS_FALSE;
+    }
+    sky = scene->sky;
+    return JS_NewBool(ctx,
+                      dtr_json_opt_float(ctx, argv[0], "sky", &sky.light) &&
+                          dtr_json_opt_float(ctx, argv[0], "skyTint", &sky.tint) &&
+                          dtr_json_opt_float(ctx, argv[0], "sun", &sky.sun) &&
+                          dtr_json_opt_float(ctx, argv[0], "sunTint", &sky.sun_tint) &&
+                          dtr_json_opt_float(ctx, argv[0], "sunYaw", &sky.yaw) &&
+                          dtr_json_opt_float(ctx, argv[0], "sunPitch", &sky.pitch) &&
+                          dtr_scene_set_sky(scene, &sky));
+}
+
 // dev.sceneWalk(x, y, z, w, h, dx, dy, dz, flag): scene.walk, where every tile can be in the way
 static JSValue
 js_dev_scene_walk(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -867,6 +915,8 @@ static const JSCFunctionListEntry js_dev_scene_funcs[] = {
     JS_CFUNC_DEF("sceneLine", 7, js_dev_scene_line),
     JS_CFUNC_DEF("sceneWay", 2, js_dev_scene_way),
     JS_CFUNC_DEF("sceneWalk", 9, js_dev_scene_walk),
+    JS_CFUNC_DEF("sceneSky", 0, js_dev_scene_sky),
+    JS_CFUNC_DEF("setSceneSky", 1, js_dev_set_scene_sky),
 };
 
 void dtr_dev_scene_api_register(JSContext *ctx, JSValueConst dev)

@@ -1,7 +1,7 @@
 // ─── The scene's undo history ────────────────────────────────────────────────
 //
 // What can be undone on the scene shown: blocks put in cells, a part's size, name
-// and places, parts and objects that come and go, and what an object is. The
+// and places, parts and objects that come and go, what an object is, and the sky. The
 // cells are those of a part, by its own numbers, so that a part that stands in
 // many places is edited in all of them at once.
 //
@@ -79,7 +79,13 @@ interface BoxOp {
     otherSelected: SceneSelection | null;
 }
 
-export type SceneOp = CellOp | SizeOp | StandOp | PartOp | ObjectOp | BoxOp;
+/** The light of the sky and the sun. */
+interface SkyOp {
+    sky: DevSceneSky;
+    other: DevSceneSky;
+}
+
+export type SceneOp = CellOp | SizeOp | StandOp | PartOp | ObjectOp | BoxOp | SkyOp;
 
 /** The most the history keeps in all, in cells. */
 const MOST_CELLS = 100000;
@@ -96,7 +102,11 @@ export const sceneHist: StrokeHistory<SceneOp> = createHistory<SceneOp>(100, MOS
 });
 
 /** The edit that goes on: whose it is, and what that was before it. */
-let edit: { part: number; was: Stand } | { object: number; was: ObjectSpec } | null = null;
+let edit:
+    | { part: number; was: Stand }
+    | { object: number; was: ObjectSpec }
+    | { wasSky: DevSceneSky }
+    | null = null;
 
 /** How many times the history was cleared: a stroke of another number is of a scene that is gone. */
 let cleared = 0;
@@ -152,7 +162,8 @@ export function dropPending(): void {
     edit = null;
     dropTyped();
     if (now) {
-        if ('part' in now) setStand(now.part, now.was);
+        if ('wasSky' in now) dev.setSceneSky(now.wasSky);
+        else if ('part' in now) setStand(now.part, now.was);
         else scene.setObject(now.object, now.was);
         objectsChanged();
         sceneChanged();
@@ -174,6 +185,11 @@ export function settleScene(): void {
     edit = null;
     if (!done) {
         // A stroke at most
+    } else if ('wasSky' in done) {
+        const now = dev.sceneSky();
+        if (now && JSON.stringify(now) !== JSON.stringify(done.wasSky)) {
+            record(sceneHist, { sky: done.wasSky, other: now });
+        }
     } else if ('part' in done) {
         const now = standOf(done.part);
         if (now && JSON.stringify(now) !== JSON.stringify(done.was)) {
@@ -244,6 +260,16 @@ export function editObject(to: Partial<ObjectSpec>): boolean {
     if (!was || !scene.setObject(id, to)) return false;
     edit ??= { object: id, was };
     if (to.type !== undefined || to.props !== undefined) objectsChanged();
+    sceneChanged();
+    return true;
+}
+
+/** Change the light of the sky or the sun, as a part of the edit that goes on; false if it cannot be so. */
+export function editSky(to: Partial<DevSceneSky>): boolean {
+    if (edit && !('wasSky' in edit)) settleScene();
+    const wasSky = dev.sceneSky();
+    if (!wasSky || !dev.setSceneSky(to)) return false;
+    edit ??= { wasSky };
     sceneChanged();
     return true;
 }
@@ -323,6 +349,12 @@ export function applySceneOp(op: SceneOp): SceneOp {
             selected: op.otherSelected,
             otherSelected: op.selected,
         };
+    }
+    if ('sky' in op) {
+        dev.setSceneSky(op.sky);
+        // It is shown while no object is chosen
+        st.sceneObject = -1;
+        return { sky: op.other, other: op.sky };
     }
     if ('size' in op) {
         const [w, h, d] = op.size;

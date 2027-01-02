@@ -1349,6 +1349,48 @@ static void test_set_object(void)
     DTR_PASS();
 }
 
+/** The light is that of a scene whose file has the sky so, also where a part was hidden */
+static void test_set_sky(void)
+{
+    dtr_scene_t    *scene = prv_mixed();
+    dtr_scene_sky_t was;
+
+    for (int32_t round = 0; round < 12; ++round) {
+        const dtr_scene_sky_t now = {prv_dice(150.0f),
+                                     prv_dice(255.0f),
+                                     (round % 4 == 3) ? 0.0f : prv_dice(200.0f),
+                                     prv_dice(255.0f),
+                                     prv_dice(6.0f) - 3.0f,
+                                     prv_dice(1.5f)};
+
+        dtr_scene_show(scene, 1, round % 3 != 1);
+        DTR_ASSERT(dtr_scene_set_sky(scene, &now));
+        DTR_ASSERT(scene->stale);
+        dtr_scene_refresh(scene);
+        prv_same_as_new(scene);
+    }
+
+    was = scene->sky;
+#define PRV_REFUSES(field, val)                                                                    \
+    do {                                                                                           \
+        dtr_scene_sky_t now = was;                                                                 \
+                                                                                                   \
+        (now.field) = (val);                                                                       \
+        DTR_ASSERT(!dtr_scene_set_sky(scene, &now));                                               \
+    } while (0)
+    PRV_REFUSES(light, -1.0f);
+    PRV_REFUSES(light, NAN);
+    PRV_REFUSES(tint, 5000.0f);
+    PRV_REFUSES(sun, INFINITY);
+    PRV_REFUSES(sun_tint, -0.1f);
+    PRV_REFUSES(yaw, NAN);
+    PRV_REFUSES(pitch, 2000.0f);
+#undef PRV_REFUSES
+    DTR_ASSERT(!scene->stale && SDL_memcmp(&was, &scene->sky, sizeof(was)) == 0);
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
 static void test_set_object_limits(void)
 {
     dtr_scene_t       *scene = prv_mixed();
@@ -1562,6 +1604,7 @@ int main(void)
     PRV_RUN(test_walk_ends_where_it_fits);
     PRV_RUN(test_set_object);
     PRV_RUN(test_set_object_limits);
+    PRV_RUN(test_set_sky);
     PRV_RUN(test_shadow);
     PRV_RUN(test_box_changes);
     PRV_RUN(test_box_limits);

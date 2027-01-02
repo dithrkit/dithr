@@ -631,6 +631,14 @@ void dtr_scene_walk(const dtr_scene_t *scene, const dtr_scene_step_t *step, dtr_
  */
 bool dtr_scene_set_object(dtr_scene_t *scene, int32_t idx, const dtr_scene_object_t *now);
 
+/**
+ * \brief           Change the sky and the sun of a scene
+ *
+ * The next dtr_scene_refresh works out the light on all of it.
+ * \return          false, with nothing changed, if a number is not one a file may have
+ */
+bool dtr_scene_set_sky(dtr_scene_t *scene, const dtr_scene_sky_t *now);
+
 /** Nearer than this to the camera nothing is drawn */
 #define DTR_SCENE_NEAR 0.08f
 

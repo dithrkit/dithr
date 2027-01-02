@@ -158,6 +158,7 @@ import {
     viewScroll,
 } from './sheet_strip.js';
 import type { StripScroll } from './sheet_strip.js';
+import { drawSkyPane, drawSunMark } from './scene_sky.js';
 import { showTab } from './shell.js';
 import { showSprite } from './sprite_editor.js';
 import { st } from './state.js';
@@ -172,7 +173,13 @@ const SCENE_TOOLS = [
     { id: 'tile', icon: ICONS.pen, name: 'Tile', key: 'P', tip: 'Paint a side of a block' },
     { id: 'erase', icon: ICONS.eraser, name: 'Erase', key: 'E', tip: 'Take blocks away' },
     { id: 'part', icon: ICONS.part, name: 'Part', key: 'M', tip: 'Move, turn and name parts' },
-    { id: 'object', icon: ICONS.object, name: 'Object', key: 'O', tip: 'Place objects and lamps' },
+    {
+        id: 'object',
+        icon: ICONS.object,
+        name: 'Object',
+        key: 'O',
+        tip: 'Place objects and lamps, and set the sun',
+    },
     {
         id: 'select',
         icon: ICONS.select,
@@ -1003,7 +1010,8 @@ export function updateSceneEditor(dt: number): void {
     const step = (ctrl && tapped(key.DOWN) ? 1 : 0) - (ctrl && tapped(key.UP) ? 1 : 0);
     if (step !== 0 && st.sceneTool === TOOL_OBJECT) {
         const at = st.sceneObject + step;
-        if (sceneObjects()[at]) doParts({ kind: 'object', at });
+        // Before the first is the sky
+        if (at === -1 || sceneObjects()[at]) doParts({ kind: 'object', at });
     } else if (step !== 0 && sceneParts()[st.scenePart + step]) {
         doParts({ kind: 'choose', at: st.scenePart + step });
     }
@@ -1025,7 +1033,7 @@ function drawFooter(footer: DithrRect): void {
         return;
     }
     const obj = st.sceneTool === TOOL_OBJECT ? objectChosen() : null;
-    const thing = st.sceneTool === TOOL_OBJECT ? obj?.name : partChosen()?.name;
+    const thing = st.sceneTool === TOOL_OBJECT ? (obj?.name ?? 'sky and sun') : partChosen()?.name;
     const parts = [name(sceneName())];
     if (thing) parts.push(name(thing));
     parts.push(SCENE_TOOLS[st.sceneTool].name);
@@ -1089,8 +1097,10 @@ export function drawSceneEditor(covered: boolean): void {
     const tool = st.sceneTool;
     drawSceneView(shell.view, pointed, () => {
         if (tool === TOOL_PART) drawPartMarks(pointed.face);
-        else if (tool === TOOL_OBJECT) drawObjectMarks(shell.view, objectOver);
-        else if (tool === TOOL_SELECT) drawSelected();
+        else if (tool === TOOL_OBJECT) {
+            drawObjectMarks(shell.view, objectOver);
+            if (!objectChosen()) drawSunMark();
+        } else if (tool === TOOL_SELECT) drawSelected();
     });
     const levelAsk = drawLevelBox(shell, covered);
 
@@ -1109,6 +1119,7 @@ export function drawSceneEditor(covered: boolean): void {
     let gone = false;
     if (blockPane.h > 0) {
         if (tool === TOOL_PART) partAsk = drawPartPane(blockPane, covered);
+        else if (tool === TOOL_OBJECT && !objectChosen()) drawSkyPane(blockPane, covered);
         else if (tool === TOOL_OBJECT) gone = drawObjectPane(blockPane, covered);
         else if (tool === TOOL_SELECT) selectAsk = drawSelectPane(blockPane, covered);
         else edit = drawBlockPane(blockPane, covered);
