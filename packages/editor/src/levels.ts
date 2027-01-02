@@ -120,6 +120,12 @@ export function currentLevelFile(): string | null {
     return name ? levelFile(name) : null;
 }
 
+/** As currentLevelFile, but of a level that no file holds yet: null, and it is given none. */
+export function heldLevelFile(): string | null {
+    indexLevels();
+    return levelFiles.get(map.current()) ?? (levelFiles.size === 0 ? files.map : null);
+}
+
 /**
  * The names a new level cannot have: those of the levels, and those that the
  * files that did not load will give theirs once they are mended, as far as
