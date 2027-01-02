@@ -763,7 +763,7 @@ static void test_hits(void)
 
 static void test_ray(void)
 {
-    static const float OUT[DTR_SIDE_COUNT][3] = {
+    static const float SIDE_WAYS[DTR_SIDE_COUNT][3] = {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     dtr_scene_through_t all   = {0};
     dtr_scene_through_t some  = {s_flags, 64, NULL};
@@ -777,17 +777,18 @@ static void test_ray(void)
 
     for (uint8_t side = 0; side < DTR_SIDE_COUNT; ++side) {
         for (uint32_t turns = 0; turns < 4; ++turns) {
-            const float from[3] = {2.4f + (OUT[side][0] * 1.5f),
-                                   2.4f + (OUT[side][1] * 1.5f),
-                                   2.4f + (OUT[side][2] * 1.5f)};
-            const float way[3] = {-OUT[side][0] * 0.5f, -OUT[side][1] * 0.5f, -OUT[side][2] * 0.5f};
+            const float from[3] = {2.4f + (SIDE_WAYS[side][0] * 1.5f),
+                                   2.4f + (SIDE_WAYS[side][1] * 1.5f),
+                                   2.4f + (SIDE_WAYS[side][2] * 1.5f)};
+            const float way[3]  = {
+                -SIDE_WAYS[side][0] * 0.5f, -SIDE_WAYS[side][1] * 0.5f, -SIDE_WAYS[side][2] * 0.5f};
 
             prv_move(scene, "one", 0.0f, 0.0f, 0.0f, (float)turns * PI * 0.5f);
             DTR_ASSERT(dtr_scene_ray(scene, from, way, 0.0f, 9.0f, &all, &hit));
             DTR_ASSERT_EQ_INT(hit.side, side);
             DTR_ASSERT_EQ_INT(dtr_scene_turn_side((uint8_t)(hit.face->tile - 1), turns), side);
             for (int32_t axis = 0; axis < 3; ++axis) {
-                DTR_ASSERT(prv_near(hit.normal[axis], OUT[side][axis]));
+                DTR_ASSERT(prv_near(hit.normal[axis], SIDE_WAYS[side][axis]));
                 DTR_ASSERT(prv_near(hit.cell[axis], 2.5f));
                 DTR_ASSERT(prv_near(hit.pos[axis], from[axis] + (way[axis] * hit.dist)));
             }
@@ -1186,7 +1187,7 @@ static void test_walk_limits(void)
     const float  side[3] = {1.5f, -0.1f, 0.0f};
     const float  high[3] = {4.0f, 60.0f, 1.0f};
     const float  drop[3] = {0.0f, -9000.0f, 0.0f};
-    const float  far[3]  = {99999.0f, -0.1f, 0.0f};
+    const float  away[3] = {99999.0f, -0.1f, 0.0f};
     dtr_scene_t *scene =
         prv_scene("{\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":[{\"size\":[6,2,2],\"cells\":["
                   "1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0],"
@@ -1201,7 +1202,7 @@ static void test_walk_limits(void)
 
         stop = prv_walk_as(scene, high, size, size, drop, 0.5f);
         DTR_ASSERT(prv_stands(&stop, 1.0f));
-        stop = prv_walk_as(scene, stop.pos, size, size, far, 0.5f);
+        stop = prv_walk_as(scene, stop.pos, size, size, away, 0.5f);
         DTR_ASSERT(stop.wall && stop.pos[0] < 5.5f && prv_stands(&stop, 1.0f));
     }
     dtr_scene_destroy(scene, s_ctx);
@@ -1548,9 +1549,9 @@ static void test_shadow(void)
 
     // With the camera in it
     {
-        const double near[3] = {4.0, 1.3, 4.2};
+        const double inside[3] = {4.0, 1.3, 4.2};
 
-        view = dtr_scene_look(view, s_gfx, near, 0.0, -0.3, 1.0);
+        view = dtr_scene_look(view, s_gfx, inside, 0.0, -0.3, 1.0);
         dtr_scene_draw(scene, view, s_gfx);
         SDL_memcpy(was, s_gfx->framebuffer, sizeof(was));
         dtr_scene_shadow(view, s_gfx, low, 1.0f);

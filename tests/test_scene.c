@@ -470,11 +470,11 @@ static void test_lamps(void)
                                     "\"reach\":8,\"lightY\":0.5},"
                                     "{\"x\":30,\"z\":4,\"light\":4000,\"reach\":5},"
                                     "{\"x\":4,\"z\":4,\"light\":4000,\"reach\":0}");
-    const uint8_t *near  = prv_floor(scene, 2, 4);
+    const uint8_t *lit   = prv_floor(scene, 2, 4);
     const uint8_t *side  = prv_floor(scene, 2, 6);
 
-    DTR_ASSERT(near[0] > side[0] && side[0] > 0);
-    DTR_ASSERT_EQ_INT(near[1], 100);
+    DTR_ASSERT(lit[0] > side[0] && side[0] > 0);
+    DTR_ASSERT_EQ_INT(lit[1], 100);
     DTR_ASSERT_EQ_INT(prv_floor(scene, 6, 4)[0], 0); // Behind the cube
     DTR_ASSERT_EQ_INT(prv_floor(scene, 6, 4)[1], 0);
     DTR_ASSERT(prv_floor(scene, 6, 0)[0] > 0);

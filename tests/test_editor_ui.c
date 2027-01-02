@@ -25659,7 +25659,10 @@ static void test_scene_select_states(void)
 
     // Small cubes of another part are in the way in whichever corner they are, and the small ones
     // of its own that are there stay
+    // (the file has the blocks from before, if it was saved by then)
     (void)prv_js(con,
+                 "for (let x = 0; x < 8; x++) for (let z = 0; z < 8; z++) "
+                 "dev.setSceneCell(0, x, 0, z, [0]); "
                  "dev.setSceneCell(1, 0, 0, 0, [1, 0, 0, 0, 0, 0, 0, 0]); "
                  "dev.setSceneCell(0, 0, 0, 0, [0, 0, 1, 0, 0, 0, 0, 0]); "
                  "st.sceneTiles = [1, 1, 1, 1, 1, 1]; boxAt([0, 0, 0], [2, 1, 1]); 0");

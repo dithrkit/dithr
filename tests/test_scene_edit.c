@@ -477,7 +477,7 @@ static void test_pivot_and_name(void)
 {
     const float  hinge[2] = {0.25f, NAN};
     const float  none[2]  = {NAN, NAN};
-    const float  far[2]   = {1.0f, 2000.0f};
+    const float  away[2]  = {1.0f, 2000.0f};
     const float  over[2]  = {INFINITY, 0.0f};
     dtr_scene_t *scene    = prv_parse("{\"name\":\"yard\",\"parts\":[{\"size\":[3,1,5]}]}");
     dtr_scene_t *back;
@@ -490,7 +490,7 @@ static void test_pivot_and_name(void)
     DTR_ASSERT(back->parts[0].pivot_own[0] && !back->parts[0].pivot_own[1]);
     DTR_ASSERT(back->parts[0].pivot[0] == 0.25f && back->parts[0].pivot[1] == 2.5f);
     dtr_scene_destroy(back, s_ctx);
-    DTR_ASSERT(!dtr_scene_pivot_part(scene, 0, far));
+    DTR_ASSERT(!dtr_scene_pivot_part(scene, 0, away));
     DTR_ASSERT(!dtr_scene_pivot_part(scene, 0, over));
     DTR_ASSERT(scene->parts[0].pivot[0] == 0.25f);
     DTR_ASSERT(dtr_scene_pivot_part(scene, 0, none));
