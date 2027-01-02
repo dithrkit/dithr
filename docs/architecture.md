@@ -390,82 +390,84 @@ in the dev runtime. It is internal: the editor declares its types in
 `packages/editor/src/dev.d.ts`, and it is in neither `dithr.d.ts` nor the API
 reference.
 
-| Call                                        | Does                                                                                                          |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `dev.layer(name?)`                          | Draw into `'ui'` (the default) or `'content'`, each with its own `gfx.font` size; returns which               |
-| `dev.paletteSize()`                         | Colours in the project's palette                                                                              |
-| `dev.palette()`                             | The project's palette, as `0xRRGGBB` numbers                                                                  |
-| `dev.setPalette(colors)`                    | Replace the palette with 1 to 256 colours; the sheet keeps its colour numbers                                 |
-| `dev.uiColors(colors)`                      | Give the interface layer up to 239 colours besides its 16, numbered from 17                                   |
-| `dev.loadPalette(text)`                     | Replace the palette with `palette.hex` text                                                                   |
-| `dev.removeColor(index, repl)`              | Remove a colour: its pixels become `repl`, and the colours above it move down one, sheet too                  |
-| `dev.sheetNewColors()`                      | The colours of the PNG sheet last loaded that the palette does not have                                       |
-| `dev.loadSheet(path?)`                      | Load the project's sprite sheet again from its file, PNG or hex, or from another one                          |
-| `dev.loadFonts(paths)`                      | Replace the fonts with those in the files; returns the paths of the files that could not be loaded            |
-| `dev.setFont(path, text)`                   | Give the font of one of those files another text, as it is edited; false if it has an error                   |
-| `dev.builtInFont(size, family)`             | One of dithr's own fonts in the form of a font's file, to start a font from; null if there is none            |
-| `dev.standIn(char)`                         | The shape the editor's text shows for a letter past ASCII, as a font has a letter; null without one           |
-| `dev.standIns(on)`                          | Whether text shows those shapes (it does at first), or the box as in a game                                   |
-| `dev.loadMap(path, slot?)`                  | Replace the map in a slot (the first) with a project file in the editor's `map.json` format                   |
-| `dev.saveMap(path, slot?, name?)`           | Write the map in a slot to a file, under its own name or another; the tiles stay out of the JS heap           |
-| `dev.mapName(path)`                         | The name in a map file, without loading the map                                                               |
-| `dev.drawMapSmall(layer, …)`                | A part of a layer as `map.draw` draws it, its tiles shrunk: the map view below zoom 1, a layer in one call    |
-| `dev.layerTiles(layer)`                     | A layer's tiles as an `Int32Array`, with its width                                                            |
-| `dev.setLayerTiles(layer, tiles, w)`        | Put back tiles that `dev.layerTiles` gave                                                                     |
-| `dev.tilesOver(layer, most, slot?)`         | The first cell of a layer whose tile is past a number, and how many are; the tiles stay out of the JS heap    |
-| `dev.tilesWith(layer, tiles, slot?, most?)` | The cells of a layer that hold one of a list of tiles: how many, and the first ones, 4096 at the most         |
-| `dev.loadScene(path, slot?)`, `saveScene`   | Replace the scene in a slot with a project file, or write one to a file; `removeScene` takes one out          |
-| `dev.sceneSlots()`, `dev.sceneSlot(slot?)`  | The name of the scene in each slot, and which slot is in use; `slot` has the editor use that one              |
-| `dev.sceneParts()`                          | The parts of the scene in use, with their size and the room they take                                         |
-| `dev.resizeScenePart(part, w, h, d, …)`     | Give a part another size, or say how many blocks that would lose                                              |
-| `dev.setScenePart(part, name, places)`      | Name a part, and say where it stands                                                                          |
-| `dev.addScenePart(text, at?, name?)`        | Add a part, or put one back; `dev.scenePartText` gives its text, and `dev.removeScenePart` takes it out       |
-| `dev.addSceneObject(at?)`                   | Add an object for `scene.setObject` to fill in; `dev.removeSceneObject` takes one out                         |
-| `dev.sceneCell(x, y, z, part?)`             | The cell at a point of the scene, with its blocks; `dev.setSceneCell` puts others there                       |
-| `dev.sceneBlock(shape, tiles, turn?)`       | The number of a kind of block, added if there is none like it; `dev.sceneBlockAt` gives its shape and tiles   |
-| `dev.sceneView(x, y, w, h)`                 | Have the 3D camera look at the middle of a part of the screen                                                 |
-| `dev.sceneLine(x0, …, z1, col)`             | A line in the scene, hidden by what is in front of it                                                         |
-| `dev.sceneWay(sx, sy)`                      | Which way a pixel of the screen looks                                                                         |
-| `dev.removeMap(slot)`                       | Take a map out of the project in memory; the ones after it move down a slot                                   |
-| `dev.moveLayer(from, to)`                   | Put a layer of the map in use at another place in its stack                                                   |
-| `dev.roomSize(slot?)`                       | The room size of a map, the one in use unless given, as `{ w, h }` in tiles, zeroes for one with no rooms     |
-| `dev.setRoomSize(w, h)`                     | Give the map in use a room size; `0, 0` is no rooms                                                           |
-| `dev.playSfx(idx, note, channel?)`          | Play one of the editor's sounds from a note on                                                                |
-| `dev.playPattern(idx)`                      | Play one of the editor's music patterns round and round                                                       |
-| `dev.setNames(kind, names)`                 | Give the engine, and the game that plays, the names of the sounds (`'sfx'`) or patterns (`'music'`)           |
-| `dev.musicTime()`                           | Seconds into the pattern that the editor's music plays                                                        |
-| `dev.fileChanges(now?)`                     | Project files changed on disk since the last call; `now` looks at once                                        |
-| `dev.listFolder(dir?)`                      | The files and the folders in one project folder, and nothing below it                                         |
-| `dev.moveFile(from, to)`, `copyFile`        | Give a project file another name, or make a second one of it; `false` if `to` is there                        |
-| `dev.makeFolder(path)`                      | Make a folder in one that is there                                                                            |
-| `dev.moveFolder(from, to)`                  | Put a project folder somewhere else, with all that is in it; `false` if `to` is there                         |
-| `dev.deleteFolder(path)`                    | Delete a project folder and all that is in it; a link in it goes, not what it leads to                        |
-| `dev.play()`, `dev.stop()`                  | Play the project as the game, or stop it, once the frame ends                                                 |
-| `dev.playing()`, `dev.gameFocused()`        | Whether a game plays, and whether it has the keys (`true` gives it them, in its panel)                        |
-| `dev.pause(on?)`, `dev.step()`              | Make the game stand still or go on, and run one frame of it while it stands still                             |
-| `dev.gameStats()`                           | The game's frames over its last second and in all, its rate, and the uncaught error that stopped its code     |
-| `dev.gameFrames(after?)`                    | What each of the game's last 64 frames took, after a frame number: update, fixed steps, draw and markers      |
-| `dev.gameMemory()`                          | The memory the game's code holds and the most it may, in bytes                                                |
-| `dev.gameUsage()`                           | What `sys.usage` gives the game, for every name it takes                                                      |
-| `dev.savePicture(path)`                     | Save the game's picture as a PNG for the label of the cartridge, 640×360 at the most                          |
-| `dev.gameView(x, y, w, h, scale?)`          | Reserve the game's panel; returns where the game is drawn and its zoom                                        |
-| `dev.popOut(out?)`                          | Show the game in its own window or its panel, now and for later games; returns which                          |
-| `dev.gameWindow(rect?)`                     | Where the game's window opens, `{ x, y, w, h }` in desktop coordinates, or set it                             |
-| `dev.editorWindow(place?)`                  | Where the editor's window is, `{ x, y, w, h, maximized }`; as the editor starts, set where it opens           |
-| `dev.push(kind)`                            | Copy an edited asset (`'sheet'`, `'flags'`, `'map'`, `'sfx'`, `'music'`, `'palette'`, `'font'`) into the game |
-| `dev.messages()`                            | Console panel messages since the last call, oldest first                                                      |
-| `dev.request(text)`                         | Ask `dithrkit dev` for work only it does, such as an export: one line of JSON; false when nothing was sent    |
-| `dev.replies()`                             | What `dithrkit dev` answered since the last call: lines of JSON, the first one what it can be asked for       |
-| `dev.uiScale(scale?)`                       | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use                        |
-| `dev.cursor(name)`                          | The system's pointer over the editor: `'arrow'`, `'text'`, `'resizeX'`, `'resizeY'` or `'move'`               |
-| `dev.windowTitle(text)`                     | The title of the editor's window                                                                              |
-| `dev.systemTheme()`                         | Whether the system is `'light'` or `'dark'`; null when it does not say                                        |
-| `dev.settings(text?)`                       | Read, or write, the editor's personal settings file, the same for every project                               |
-| `dev.settingsPath()`                        | Where that file is, for the settings page to show                                                             |
-| `dev.themeFiles()`                          | The themes folder, beside that file, and the theme files in it                                                |
-| `dev.themeFile(file)`                       | A theme file's text                                                                                           |
-| `dev.showThemes()`                          | Open the themes folder in the system's file manager                                                           |
-| `dev.saveError()`                           | Why the last write of a file failed, asked right after it did                                                 |
+| Call                                           | Does                                                                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `dev.layer(name?)`                             | Draw into `'ui'` (the default) or `'content'`, each with its own `gfx.font` size; returns which               |
+| `dev.paletteSize()`                            | Colours in the project's palette                                                                              |
+| `dev.palette()`                                | The project's palette, as `0xRRGGBB` numbers                                                                  |
+| `dev.setPalette(colors)`                       | Replace the palette with 1 to 256 colours; the sheet keeps its colour numbers                                 |
+| `dev.uiColors(colors)`                         | Give the interface layer up to 239 colours besides its 16, numbered from 17                                   |
+| `dev.loadPalette(text)`                        | Replace the palette with `palette.hex` text                                                                   |
+| `dev.removeColor(index, repl)`                 | Remove a colour: its pixels become `repl`, and the colours above it move down one, sheet too                  |
+| `dev.sheetNewColors()`                         | The colours of the PNG sheet last loaded that the palette does not have                                       |
+| `dev.loadSheet(path?)`                         | Load the project's sprite sheet again from its file, PNG or hex, or from another one                          |
+| `dev.loadFonts(paths)`                         | Replace the fonts with those in the files; returns the paths of the files that could not be loaded            |
+| `dev.setFont(path, text)`                      | Give the font of one of those files another text, as it is edited; false if it has an error                   |
+| `dev.builtInFont(size, family)`                | One of dithr's own fonts in the form of a font's file, to start a font from; null if there is none            |
+| `dev.standIn(char)`                            | The shape the editor's text shows for a letter past ASCII, as a font has a letter; null without one           |
+| `dev.standIns(on)`                             | Whether text shows those shapes (it does at first), or the box as in a game                                   |
+| `dev.loadMap(path, slot?)`                     | Replace the map in a slot (the first) with a project file in the editor's `map.json` format                   |
+| `dev.saveMap(path, slot?, name?)`              | Write the map in a slot to a file, under its own name or another; the tiles stay out of the JS heap           |
+| `dev.mapName(path)`                            | The name in a map file, without loading the map                                                               |
+| `dev.drawMapSmall(layer, …)`                   | A part of a layer as `map.draw` draws it, its tiles shrunk: the map view below zoom 1, a layer in one call    |
+| `dev.layerTiles(layer)`                        | A layer's tiles as an `Int32Array`, with its width                                                            |
+| `dev.setLayerTiles(layer, tiles, w)`           | Put back tiles that `dev.layerTiles` gave                                                                     |
+| `dev.tilesOver(layer, most, slot?)`            | The first cell of a layer whose tile is past a number, and how many are; the tiles stay out of the JS heap    |
+| `dev.tilesWith(layer, tiles, slot?, most?)`    | The cells of a layer that hold one of a list of tiles: how many, and the first ones, 4096 at the most         |
+| `dev.loadScene(path, slot?)`, `saveScene`      | Replace the scene in a slot with a project file, or write one to a file; `removeScene` takes one out          |
+| `dev.sceneSlots()`, `dev.sceneSlot(slot?)`     | The name of the scene in each slot, and which slot is in use; `slot` has the editor use that one              |
+| `dev.nameScene(name)`                          | Give the scene in use another name                                                                            |
+| `dev.sceneParts()`                             | The parts of the scene in use, with their size and the room they take                                         |
+| `dev.resizeScenePart(part, w, h, d, …)`        | Give a part another size, or say how many blocks that would lose                                              |
+| `dev.setScenePart(part, name, places, pivot?)` | Name a part, and say where it stands and what it turns about                                                  |
+| `dev.addScenePart(text, at?, name?)`           | Add a part, or put one back; `dev.scenePartText` gives its text, and `dev.removeScenePart` takes it out       |
+| `dev.addSceneObject(at?)`                      | Add an object for `scene.setObject` to fill in; `dev.removeSceneObject` takes one out                         |
+| `dev.sceneCell(x, y, z, part?)`                | The cell at a point of the scene, with its blocks; `dev.setSceneCell` puts others there                       |
+| `dev.sceneBlock(shape, tiles, turn?)`          | The number of a kind of block, added if there is none like it; `dev.sceneBlockAt` gives its shape and tiles   |
+| `dev.sceneView(x, y, w, h)`                    | Have the 3D camera look at the middle of a part of the screen                                                 |
+| `dev.sceneLine(x0, …, z1, col)`                | A line in the scene, hidden by what is in front of it                                                         |
+| `dev.sceneWay(sx, sy)`                         | Which way a pixel of the screen looks                                                                         |
+| `dev.removeMap(slot)`                          | Take a map out of the project in memory; the ones after it move down a slot                                   |
+| `dev.moveLayer(from, to)`                      | Put a layer of the map in use at another place in its stack                                                   |
+| `dev.roomSize(slot?)`                          | The room size of a map, the one in use unless given, as `{ w, h }` in tiles, zeroes for one with no rooms     |
+| `dev.setRoomSize(w, h)`                        | Give the map in use a room size; `0, 0` is no rooms                                                           |
+| `dev.playSfx(idx, note, channel?)`             | Play one of the editor's sounds from a note on                                                                |
+| `dev.playPattern(idx)`                         | Play one of the editor's music patterns round and round                                                       |
+| `dev.setNames(kind, names)`                    | Give the engine, and the game that plays, the names of the sounds (`'sfx'`) or patterns (`'music'`)           |
+| `dev.musicTime()`                              | Seconds into the pattern that the editor's music plays                                                        |
+| `dev.fileChanges(now?)`                        | Project files changed on disk since the last call; `now` looks at once                                        |
+| `dev.listFolder(dir?)`                         | The files and the folders in one project folder, and nothing below it                                         |
+| `dev.moveFile(from, to)`, `copyFile`           | Give a project file another name, or make a second one of it; `false` if `to` is there                        |
+| `dev.makeFolder(path)`                         | Make a folder in one that is there                                                                            |
+| `dev.moveFolder(from, to)`                     | Put a project folder somewhere else, with all that is in it; `false` if `to` is there                         |
+| `dev.deleteFolder(path)`                       | Delete a project folder and all that is in it; a link in it goes, not what it leads to                        |
+| `dev.play()`, `dev.stop()`                     | Play the project as the game, or stop it, once the frame ends                                                 |
+| `dev.playing()`, `dev.gameFocused()`           | Whether a game plays, and whether it has the keys (`true` gives it them, in its panel)                        |
+| `dev.pause(on?)`, `dev.step()`                 | Make the game stand still or go on, and run one frame of it while it stands still                             |
+| `dev.gameStats()`                              | The game's frames over its last second and in all, its rate, and the uncaught error that stopped its code     |
+| `dev.gameFrames(after?)`                       | What each of the game's last 64 frames took, after a frame number: update, fixed steps, draw and markers      |
+| `dev.gameMemory()`                             | The memory the game's code holds and the most it may, in bytes                                                |
+| `dev.gameShades()`                             | The table of light that the game has set, for the 3D tab to draw with                                         |
+| `dev.gameUsage()`                              | What `sys.usage` gives the game, for every name it takes                                                      |
+| `dev.savePicture(path)`                        | Save the game's picture as a PNG for the label of the cartridge, 640×360 at the most                          |
+| `dev.gameView(x, y, w, h, scale?)`             | Reserve the game's panel; returns where the game is drawn and its zoom                                        |
+| `dev.popOut(out?)`                             | Show the game in its own window or its panel, now and for later games; returns which                          |
+| `dev.gameWindow(rect?)`                        | Where the game's window opens, `{ x, y, w, h }` in desktop coordinates, or set it                             |
+| `dev.editorWindow(place?)`                     | Where the editor's window is, `{ x, y, w, h, maximized }`; as the editor starts, set where it opens           |
+| `dev.push(kind)`                               | Copy an edited asset (`'sheet'`, `'flags'`, `'map'`, `'sfx'`, `'music'`, `'palette'`, `'font'`) into the game |
+| `dev.messages()`                               | Console panel messages since the last call, oldest first                                                      |
+| `dev.request(text)`                            | Ask `dithrkit dev` for work only it does, such as an export: one line of JSON; false when nothing was sent    |
+| `dev.replies()`                                | What `dithrkit dev` answered since the last call: lines of JSON, the first one what it can be asked for       |
+| `dev.uiScale(scale?)`                          | Set the UI scale (0 = automatic, 1 to 8, or 1.25, 1.5, 1.75); returns the scale in use                        |
+| `dev.cursor(name)`                             | The system's pointer over the editor: `'arrow'`, `'text'`, `'resizeX'`, `'resizeY'` or `'move'`               |
+| `dev.windowTitle(text)`                        | The title of the editor's window                                                                              |
+| `dev.systemTheme()`                            | Whether the system is `'light'` or `'dark'`; null when it does not say                                        |
+| `dev.settings(text?)`                          | Read, or write, the editor's personal settings file, the same for every project                               |
+| `dev.settingsPath()`                           | Where that file is, for the settings page to show                                                             |
+| `dev.themeFiles()`                             | The themes folder, beside that file, and the theme files in it                                                |
+| `dev.themeFile(file)`                          | A theme file's text                                                                                           |
+| `dev.showThemes()`                             | Open the themes folder in the system's file manager                                                           |
+| `dev.saveError()`                              | Why the last write of a file failed, asked right after it did                                                 |
 
 ### The editor's screen follows the window
 
@@ -767,7 +769,8 @@ The editor's screen is its shell around the tab shown
   of them. `scene_parts.ts` and `scene_objects.ts` make, move and delete parts and objects, and
   `scene_move.ts` has the drag that both share. What a drag or a field changes is an edit that goes
   on, one step of the history once `settleScene` ends it; a part that is deleted is kept there as
-  text. `scene_files.ts` makes, shows and saves scenes, each in the slot that `cart.json` lists its
+  text. The light in the view is the game's own once that has run (`game_shades.ts`), as its colors are in
+  the game's code. `scene_files.ts` makes, shows, saves, renames, copies and deletes scenes, each in the slot that `cart.json` lists its
   file at; the engine writes the file (`dtr_scene_json_write` in `scene_edit.c`), with the loose
   faces that the tab does not change yet.
 - **The SFX tab** is panes: SOUNDS over KEYS, the rail, the board, and BRUSH over

@@ -2061,10 +2061,11 @@ static void prv_pose_parts(dtr_scene_t *scene, const dtr_scene_t *was)
 
 bool dtr_cart_copy_scenes(dtr_cart_t *dst, const dtr_cart_t *src)
 {
-    const int32_t used = dst != NULL ? dst->current_scene : 0;
-    dtr_scene_t  *was  = NULL;
-    bool          all  = true;
-    bool          kept = false;
+    const int32_t used  = dst != NULL ? dst->current_scene : 0;
+    dtr_scene_t  *was   = NULL;
+    const int32_t count = dst != NULL ? dst->scene_count : 0;
+    bool          all   = true;
+    bool          kept  = false;
 
     if (dst == NULL || src == NULL || dst == src) {
         return false;
@@ -2099,6 +2100,11 @@ bool dtr_cart_copy_scenes(dtr_cart_t *dst, const dtr_cart_t *src)
             prv_pose_parts(dst->scenes[idx], was);
         }
         DTR_FREE(text);
+    }
+    // None has its name, and as many parts are in its slot: it has another name now
+    if (was != NULL && !kept && dst->scene_count == count && dst->scenes[used] != NULL &&
+        dst->scenes[used]->part_count == was->part_count) {
+        prv_pose_parts(dst->scenes[used], was);
     }
     dtr_scene_destroy(was, dst->ctx);
     return all;

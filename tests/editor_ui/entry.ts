@@ -19,7 +19,7 @@
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
 // `sceneEditor`, `sceneView`, `sceneFiles`, `sceneBlocks`, `sceneParts` and `sceneObjects` are the 3D tab's
 // modules, `sceneShell` its layout,
-// `sceneHist` its undo history, and `shownSizes` the pop-up that asks for a size in three directions.
+// `sceneHist` its undo history, `gameShades` the light the view has from the game, and `shownSizes` the pop-up that asks for a size in three directions.
 // `completion` is the list of names under the caret, `completionAt` where it was drawn (complete_list.ts),
 // and `callHint` the arguments of the call the caret is in (call_hint.ts). `apiShown` is what the API HELP column shows (api_pane.ts).
 // `currentLevelFile` and `reserveLevelFile` are the level files of the map editor,
@@ -116,6 +116,7 @@ import * as mapObjects from "../../packages/editor/src/map_objects.js";
 import { flagText } from "../../packages/editor/src/map_panes.js";
 import * as mapTiles from "../../packages/editor/src/map_tiles.js";
 import * as mapView from "../../packages/editor/src/map_view.js";
+import { gameShades } from "../../packages/editor/src/game_shades.js";
 import * as sceneBlocks from "../../packages/editor/src/scene_blocks.js";
 import * as sceneEditor from "../../packages/editor/src/scene_editor.js";
 import * as sceneFiles from "../../packages/editor/src/scene_files.js";
@@ -269,6 +270,7 @@ Object.assign(globalThis, {
     mapObjects,
     mapTiles,
     mapView,
+    gameShades,
     sceneBlocks,
     sceneEditor,
     sceneFiles,

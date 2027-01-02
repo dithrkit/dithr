@@ -63,11 +63,12 @@ dtr_scene_cell_t dtr_scene_cell_at(const dtr_scene_t *scene, const float pos[3],
             at[axis] -= (float)cell.pos[axis];
         }
         cell.stand = stand;
-        cell.half  = -1;
+        cell.corner =
+            ((at[1] >= 0.5f) ? 4 : 0) + ((at[2] >= 0.5f) ? 2 : 0) + ((at[0] >= 0.5f) ? 1 : 0);
+        cell.half = -1;
         if ((dtr_scene_part_cell(what, cell.pos[0], cell.pos[1], cell.pos[2]) & DTR_SCENE_HALVES) !=
             0) {
-            cell.half =
-                ((at[1] >= 0.5f) ? 4 : 0) + ((at[2] >= 0.5f) ? 2 : 0) + ((at[0] >= 0.5f) ? 1 : 0);
+            cell.half = cell.corner;
         }
         cell.block = prv_block(what, cell.pos, cell.half);
         if (cell.block != 0) {

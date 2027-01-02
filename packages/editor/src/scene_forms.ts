@@ -6,16 +6,24 @@
 import { status } from './helpers.js';
 import { drawProps, propsHeight, typeList } from './object_form.js';
 import { paneRow } from './pane_layout.js';
-import { objectKey, editPart } from './scene_history.js';
+import { dropPending, editPart, objectKey } from './scene_history.js';
 import {
     FIRST_LIGHT,
     OBJECT_TEXT_MAX,
     changeObject,
     objectChosen,
+    objectsRead,
     shortNumber,
 } from './scene_objects.js';
 import { LABEL_W, drawWell, footRow, tileText } from './scene_panes.js';
-import { partNameProblem, placeChosen, putPlace, turnPlace } from './scene_parts.js';
+import {
+    partNameProblem,
+    pivotOf,
+    placeChosen,
+    putPivot,
+    putPlace,
+    turnPlace,
+} from './scene_parts.js';
 import { SCENE_NAME_MAX, SCENE_SIZE_MAX } from './scene_files.js';
 import { partChosen, partsChanged } from './scene_view.js';
 import { st } from './state.js';
@@ -28,6 +36,15 @@ const AXES = [
     { letter: 'Y', name: 'Up' },
     { letter: 'Z', name: 'To the front' },
 ];
+
+/** The furthest a point is from the scene's corner here, or from a part's. */
+const FAR = 128;
+
+/** The next half of a cell up or down from a place, and steps of halves after that. */
+function toHalf(value: number, steps: number): number {
+    const halves = value * 2;
+    return (steps > 0 ? Math.floor(halves) + steps : Math.ceil(halves) + steps) / 2;
+}
 
 /** Lines of text, for a pane with nothing chosen. */
 function drawLines(body: DithrRect, lines: string[]): void {
@@ -65,6 +82,51 @@ function drawPlace(
 
 /** The name typed for a part, while its field has the keys: half of one may be another's. */
 let draft: { part: number; text: string; was: string } | null = null;
+
+/** What scene.move turns the part about: a door about its hinge. */
+function drawPivot(line: DithrRect, part: DevScenePart, disabled: boolean): void {
+    const each = Math.floor((line.w - 2 * kit.size.gap) / 3);
+    const now = pivotOf(part).map(shortNumber);
+    const sides = [
+        { id: 'scenePivotX', letter: 'X', name: 'To the right' },
+        { id: 'scenePivotZ', letter: 'Z', name: 'To the front' },
+    ];
+    sides.forEach(({ id, letter, name }, at) => {
+        const x = line.x + at * (each + kit.size.gap);
+        kit.label({ ...line, x, w: LETTER_W }, letter, { kind: 'dim' });
+        const box = { ...line, x: x + LETTER_W, w: each - LETTER_W };
+        const res = kit.stepper(id, box, now[at], {
+            min: -FAR,
+            max: FAR,
+            move: toHalf,
+            grain: 0.01,
+            name,
+            tip: 'scene.move turns the part about this, in cells from its corner: a door at its hinge',
+            live: true,
+            disabled,
+        });
+        if (!res.changed) return;
+        // Esc takes back what was typed: the middle is no number of its own
+        if (key.btnp(key.ESCAPE)) {
+            dropPending();
+            partsChanged();
+            return;
+        }
+        const [x0, z0] = part.pivot;
+        putPivot(at === 0 ? [res.value, z0] : [x0, res.value]);
+    });
+    const middle = kit.button(
+        'scenePivotMiddle',
+        { ...line, x: line.x + 2 * (each + kit.size.gap), w: kit.buttonW('MIDDLE') },
+        'MIDDLE',
+        {
+            name: 'Turn about its middle',
+            tip: 'Also once it has another size',
+            disabled: disabled || part.pivot.every((value) => value === null),
+        },
+    );
+    if (middle.pressed) putPivot([null, null]);
+}
 
 /** What a press on PART asks for. */
 export type PartAsk = 'copy' | 'delete' | 'place' | 'unplace';
@@ -169,6 +231,8 @@ export function drawPartPane(rect: DithrRect, disabled: boolean): PartAsk | null
     if (less.pressed) ask = 'unplace';
 
     const foot = footRow(body);
+    // In a tab too low for it, what it turns about is left out
+    if (top + high <= foot.y) drawPivot(row('Pivot'), part, disabled);
     const goneW = kit.buttonW('DELETE');
     const gone = kit.button('scenePartDelete', { ...foot, w: goneW }, 'DELETE', {
         kind: 'danger',
@@ -190,18 +254,19 @@ export function drawPartPane(rect: DithrRect, disabled: boolean): PartAsk | null
 
 // ─── OBJECT ──────────────────────────────────────────────────────────────────
 
-/** The furthest an object is from the scene's corner here, and its largest picture. */
-const FAR = 128;
+/** The largest picture of an object, in tiles. */
 const MOST_TILES = 16;
 
 /** The most light an object gives and the tint of it here, and how far it shines. */
 const MOST_LIGHT = 999;
 const MOST_REACH = 64;
 
-/** The next half of a cell up or down from a place, and steps of halves after that. */
-function toHalf(value: number, steps: number): number {
-    const halves = value * 2;
-    return (steps > 0 ? Math.floor(halves) + steps : Math.ceil(halves) + steps) / 2;
+/** Change the object chosen. With Esc what was typed is taken back, to more digits than are shown. */
+function change(to: Parameters<typeof changeObject>[0]): void {
+    if (key.btnp(key.ESCAPE)) {
+        dropPending();
+        objectsRead();
+    } else changeObject(to);
 }
 
 /** Draw OBJECT: what the object chosen is. True when it is to be deleted. */
@@ -230,15 +295,15 @@ export function drawObjectPane(rect: DithrRect, disabled: boolean): boolean {
         hint: 'what scene.object finds it by',
         disabled,
     });
-    if (name.changed) changeObject({ name: name.text });
+    if (name.changed) change({ name: name.text });
     const types = typeList(row('Type'), obj.type, disabled);
     const type = kit.textField('sceneObjType', types.field, obj.type, {
         max: OBJECT_TEXT_MAX,
         hint: 'a kind, such as door',
         disabled,
     });
-    if (types.picked !== null) changeObject({ type: types.picked });
-    else if (type.changed) changeObject({ type: type.text });
+    if (types.picked !== null) change({ type: types.picked });
+    else if (type.changed) change({ type: type.text });
 
     const at = [obj.x, obj.y, obj.z].map(shortNumber);
     const to = drawPlace(
@@ -248,7 +313,7 @@ export function drawObjectPane(rect: DithrRect, disabled: boolean): boolean {
         () => ({ min: -FAR, max: FAR, move: toHalf, grain: 0.01 }),
         disabled,
     );
-    if (to) changeObject({ [['x', 'y', 'z'][to.axis]]: to.value });
+    if (to) change({ [['x', 'y', 'z'][to.axis]]: to.value });
 
     drawPicture(row('Tile'), obj, disabled);
     const foot = { ...footRow(body), w: kit.buttonW('DELETE') };
@@ -258,7 +323,7 @@ export function drawObjectPane(rect: DithrRect, disabled: boolean): boolean {
     const propsRect = { x: body.x, y: top, w: body.w, h: foot.y - kit.size.gap - top };
     if (propsRect.h >= propsHeight(0)) {
         const props = drawProps(propsRect, objectKey(), obj, disabled);
-        if (props) changeObject({ props });
+        if (props) change({ props });
     } else {
         const noteX = foot.x + foot.w + kit.size.group;
         const note = lit ? 'Taller, it shows properties' : 'Taller, it shows light and properties';
@@ -318,8 +383,8 @@ function drawPicture(line: DithrRect, obj: DithrSceneObject, disabled: boolean):
     const first = line.x + high + kit.size.group;
     const w = side('sceneObjW', first, 'W', obj.w, 'Tiles across');
     const h = side('sceneObjH', first + wide + kit.size.group, 'H', obj.h, 'Tiles up');
-    if (w !== null) changeObject({ w });
-    if (h !== null) changeObject({ h });
+    if (w !== null) change({ w });
+    if (h !== null) change({ h });
     const gone = { ...line, x: first + 2 * (wide + kit.size.group), w: high };
     const clear = kit.button('sceneObjNoTile', gone, '', {
         icon: kit.CROSS_ICON,
@@ -327,7 +392,7 @@ function drawPicture(line: DithrRect, obj: DithrSceneObject, disabled: boolean):
         tip: 'For a place your code finds, or a light with no lamp',
         disabled,
     });
-    if (clear.pressed) changeObject({ tile: 0, w: 1, h: 1 });
+    if (clear.pressed) change({ tile: 0, w: 1, h: 1 });
 }
 
 /** The light an object gives: how much, how far, of what tint and how high up. */
@@ -382,8 +447,8 @@ function drawLamp(one: DithrRect, two: DithrRect, obj: DithrSceneObject, disable
             disabled: dark,
         },
     );
-    if (light.changed) changeObject({ light: light.value });
-    if (reach !== null) changeObject({ reach });
-    if (tint !== null) changeObject({ tint });
-    if (lift !== null) changeObject({ lightY: lift });
+    if (light.changed) change({ light: light.value });
+    if (reach !== null) change({ reach });
+    if (tint !== null) change({ tint });
+    if (lift !== null) change({ lightY: lift });
 }

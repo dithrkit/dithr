@@ -2493,6 +2493,26 @@ static void test_host_scenes(void)
         "&& !dev.setScenePart(1, 'gate', [[0, 0, 0, 4]]) && !dev.setScenePart(1, 'gate', 7) && "
         "!dev.setScenePart(1, 'gate', [[-1, 0, 0, 0]]) && !dev.setScenePart(1, 'gate') && "
         "!dev.setScenePart(9, 'gate', []) && dev.sceneParts()[1].name !== 'gate'"));
+    // ...and what it turns about, which stays when it is not given
+    DTR_ASSERT(prv_true(
+        main_con,
+        "(() => { const was = dev.sceneParts()[1]; const own = () => "
+        "JSON.stringify(dev.sceneParts()[1].pivot); const set = (pivot) => "
+        "dev.setScenePart(1, was.name, was.places, pivot); "
+        "return set([0.5, null]) && own() === '[0.5,null]' && set(undefined) && "
+        "own() === '[0.5,null]' && !set(7) && !set([1]) && !set(['a', 1]) && !set([NaN, 1]) && "
+        "!set([1, 1e9]) && own() === '[0.5,null]' && set(was.pivot) && "
+        "own() === JSON.stringify(was.pivot); })()"));
+    // Which of the half-size cubes a point would be in, of a cell that has none
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.sceneCell(0.25, 0.25, 0.25, 0).corner === 0 && "
+                        "dev.sceneCell(0.75, 0.25, 0.75, 0).corner === 3 && "
+                        "dev.sceneCell(0.25, 0.75, 0.25, 0).corner === 4"));
+    // The scene's own name
+    DTR_ASSERT(prv_true(main_con,
+                        "dev.nameScene('lawn') && dev.sceneSlots()[0] === 'lawn' && "
+                        "!dev.nameScene('') && !dev.nameScene('n'.repeat(64)) && !dev.nameScene() "
+                        "&& dev.nameScene('yard')"));
     DTR_ASSERT(prv_true(
         main_con,
         "(() => { const list = () => JSON.stringify(dev.sceneParts()); const was = list(); "
@@ -2559,6 +2579,22 @@ static void test_host_scenes(void)
     DTR_ASSERT(prv_true(game, "scene.get(0.5, 0.5, 0.5) === 2"));
     DTR_ASSERT(game->cart->scenes[0]->parts[1].hidden);
     DTR_ASSERT(game->cart->scenes[0]->parts[1].move[1] == 2.0f);
+    // ...also once the scene has another name
+    DTR_ASSERT(prv_true(main_con, "dev.nameScene('lawn') && dev.push('scene') === undefined"));
+    DTR_ASSERT(dtr_host_iterate(host));
+    DTR_ASSERT(prv_true(game, "scene.current() === 'lawn'"));
+    DTR_ASSERT(game->cart->scenes[0]->parts[1].hidden);
+    DTR_ASSERT(game->cart->scenes[0]->parts[1].move[1] == 2.0f);
+    DTR_ASSERT(prv_true(main_con, "dev.nameScene('yard') && dev.push('scene') === undefined"));
+    DTR_ASSERT(dtr_host_iterate(host));
+
+    // The light that the game has set
+    DTR_ASSERT(prv_true(main_con, "dev.gameShades() === null"));
+    DTR_ASSERT(prv_true(game, "gfx.makeShades([0xffffff, 0xff8000], 5).length === 2560"));
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "(() => { const at = dev.gameShades(); return at.levels === 5 && "
+                 "at.tints === 2 && !at.dither === false && at.table.length === 2560; })()"));
 
     // Saved, it loads as it is; the slots after one that is taken out move down
     DTR_ASSERT(prv_true(main_con, "dev.saveScene('out.json')"));
@@ -2580,7 +2616,7 @@ static void test_host_scenes(void)
                  "dev.resizeScenePart(0, 1, 1, 1) === -1 && dev.addSceneObject() === -1 && "
                  "dev.addScenePart('{\"size\":[1,1,1]}') === -1 && !dev.removeScenePart(0) && "
                  "!dev.removeSceneObject(0) && dev.scenePartText(0) === null && "
-                 "!dev.setScenePart(0, 'a', [])"));
+                 "!dev.setScenePart(0, 'a', []) && !dev.nameScene('a')"));
     DTR_ASSERT(prv_true(main_con, "dev.push('scene') === undefined"));
     DTR_ASSERT(dtr_host_iterate(host));
     DTR_ASSERT(prv_true(game, "scene.list().length === 0"));

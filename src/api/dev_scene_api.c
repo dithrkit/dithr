@@ -97,7 +97,7 @@ static int32_t prv_read_list(JSContext *ctx, JSValueConst list, uint16_t *out, i
 
 // ------------------------------------------------------------------
 // Files: dev.loadScene(path, slot?), dev.removeScene(slot), dev.saveScene(path, slot?),
-// dev.sceneSlots(), dev.sceneSlot(slot?)
+// dev.sceneSlots(), dev.sceneSlot(slot?), dev.nameScene(name)
 // ------------------------------------------------------------------
 
 // Replace the scene in a slot (the first) with the project file
@@ -186,9 +186,29 @@ js_dev_scene_slot(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
         ctx, (prv_scene_at(cart, cart->current_scene) != NULL) ? cart->current_scene : -1);
 }
 
+// Give the scene in use another name; false if it can't have it
+static JSValue
+js_dev_name_scene(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_cart_t *cart = dtr_api_get_console(ctx)->cart;
+    const char       *name = (argc >= 1) ? dtr_api_get_string(ctx, argv[0]) : NULL;
+    dtr_scene_t      *scene;
+    bool              done;
+
+    (void)this_val;
+    if (name == NULL) {
+        return (argc >= 1) ? JS_EXCEPTION : JS_FALSE;
+    }
+    scene = prv_scene_at(cart, cart->current_scene);
+    done  = scene != NULL && dtr_scene_rename(scene, name);
+    JS_FreeCString(ctx, name);
+    return JS_NewBool(ctx, done);
+}
+
 // ------------------------------------------------------------------
 // dev.sceneParts(), dev.resizeScenePart(part, w, h, d, force?), dev.setScenePart(part, name,
-// places), dev.scenePartText(part), dev.addScenePart(text, at?, name?), dev.removeScenePart(part)
+// places, pivot?), dev.scenePartText(part), dev.addScenePart(text, at?, name?),
+// dev.removeScenePart(part)
 // ------------------------------------------------------------------
 
 /** The places of a part, each as [x, y, z, turn] */
@@ -238,6 +258,41 @@ static dtr_scene_place_t *prv_read_places(JSContext *ctx, JSValueConst list, int
     return places;
 }
 
+/** What a part turns about, as [x, z]: null for its middle */
+static JSValue prv_pivot_to_js(JSContext *ctx, const dtr_scene_part_t *part)
+{
+    JSValue arr = JS_NewArray(ctx);
+
+    for (uint32_t idx = 0; idx < 2; ++idx) {
+        dtr_api_def_idx(ctx,
+                        arr,
+                        idx,
+                        part->pivot_own[idx] ? JS_NewFloat64(ctx, (double)part->pivot[idx]) :
+                                               JS_NULL);
+    }
+    return arr;
+}
+
+/** Read what prv_pivot_to_js gives, NAN for the middle. false if it is not that */
+static bool prv_read_pivot(JSContext *ctx, JSValueConst list, float out[2])
+{
+    bool valid = JS_IsArray(list);
+
+    for (uint32_t idx = 0; idx < 2 && valid; ++idx) {
+        JSValue item = JS_GetPropertyUint32(ctx, list, idx);
+        double  num  = 0.0;
+
+        out[idx] = NAN;
+        if (!JS_IsNull(item)) {
+            valid    = JS_IsNumber(item) && JS_ToFloat64(ctx, &num, item) == 0 &&
+                       fabs(num) <= (double)DTR_SCENE_MAX_DIST;
+            out[idx] = valid ? (float)num : NAN;
+        }
+        JS_FreeValue(ctx, item);
+    }
+    return valid;
+}
+
 static JSValue prv_part_to_js(JSContext *ctx, const dtr_scene_t *scene, int32_t part)
 {
     static const char *const LOWS[3]  = {"left", "bottom", "back"};
@@ -266,6 +321,7 @@ static JSValue prv_part_to_js(JSContext *ctx, const dtr_scene_t *scene, int32_t 
     prv_def_int(ctx, obj, "d", what->size[2]);
     prv_def_int(ctx, obj, "faces", what->quad_count);
     dtr_api_def_str(ctx, obj, "places", prv_places_to_js(ctx, what));
+    dtr_api_def_str(ctx, obj, "pivot", prv_pivot_to_js(ctx, what));
     dtr_api_def_str(ctx, obj, "hidden", JS_NewBool(ctx, what->hidden));
     for (int32_t axis = 0; axis < 3; ++axis) {
         dtr_api_def_str(ctx, obj, LOWS[axis], JS_NewFloat64(ctx, (double)low[axis]));
@@ -314,8 +370,8 @@ js_dev_resize_scene_part(JSContext *ctx, JSValueConst this_val, int argc, JSValu
     return JS_NewInt32(ctx, lost);
 }
 
-// Give a part a name and the places it stands at; false, with nothing changed, if it can't have
-// them
+// Give a part a name, the places it stands at and, if it is given, what it turns about; false, with
+// nothing changed, if it can't have them
 static JSValue
 js_dev_set_scene_part(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -324,6 +380,9 @@ js_dev_set_scene_part(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     int32_t            count  = 0;
     dtr_scene_place_t *places = NULL;
     dtr_scene_t       *scene;
+    const bool         turns = argc >= 4 && !JS_IsUndefined(argv[3]);
+    float              pivot[2];
+    bool               valid;
     bool               done = false;
 
     (void)this_val;
@@ -331,8 +390,9 @@ js_dev_set_scene_part(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
         return (argc >= 3) ? JS_EXCEPTION : JS_FALSE;
     }
     places = prv_read_places(ctx, argv[2], &count);
+    valid  = !turns || prv_read_pivot(ctx, argv[3], pivot);
     scene  = prv_scene(ctx);
-    if (scene != NULL && places != NULL && part >= 0 && part < scene->part_count) {
+    if (valid && scene != NULL && places != NULL && part >= 0 && part < scene->part_count) {
         char was[sizeof(scene->parts[part].name)];
 
         SDL_strlcpy(was, scene->parts[part].name, sizeof(was));
@@ -340,6 +400,9 @@ js_dev_set_scene_part(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
         if (done && !dtr_scene_place_part(scene, part, places, count)) {
             done = false;
             (void)dtr_scene_name_part(scene, part, was);
+        }
+        if (done && turns) {
+            (void)dtr_scene_pivot_part(scene, part, pivot);
         }
     }
     DTR_FREE(places);
@@ -450,7 +513,7 @@ js_dev_remove_scene_object(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 
 /*
  * The cell at a point of the scene, of a part by its number or else as dtr_scene_cell_at finds it:
- * { part, x, y, z, half, turn, blocks }, or null
+ * { part, x, y, z, half, corner, turn, blocks }, or null
  */
 static JSValue
 js_dev_scene_cell(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
@@ -479,6 +542,7 @@ js_dev_scene_cell(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
     prv_def_int(ctx, obj, "y", cell.pos[1]);
     prv_def_int(ctx, obj, "z", cell.pos[2]);
     prv_def_int(ctx, obj, "half", cell.half);
+    prv_def_int(ctx, obj, "corner", cell.corner);
     prv_def_int(ctx, obj, "turn", (int32_t)dtr_scene_stand_turns(cell.stand));
     dtr_api_def_str(ctx, obj, "blocks", prv_list_to_js(ctx, blocks, count));
     return obj;
@@ -625,9 +689,10 @@ static const JSCFunctionListEntry js_dev_scene_funcs[] = {
     JS_CFUNC_DEF("saveScene", 2, js_dev_save_scene),
     JS_CFUNC_DEF("sceneSlots", 0, js_dev_scene_slots),
     JS_CFUNC_DEF("sceneSlot", 1, js_dev_scene_slot),
+    JS_CFUNC_DEF("nameScene", 1, js_dev_name_scene),
     JS_CFUNC_DEF("sceneParts", 0, js_dev_scene_parts),
     JS_CFUNC_DEF("resizeScenePart", 5, js_dev_resize_scene_part),
-    JS_CFUNC_DEF("setScenePart", 3, js_dev_set_scene_part),
+    JS_CFUNC_DEF("setScenePart", 4, js_dev_set_scene_part),
     JS_CFUNC_DEF("scenePartText", 1, js_dev_scene_part_text),
     JS_CFUNC_DEF("addScenePart", 3, js_dev_add_scene_part),
     JS_CFUNC_DEF("removeScenePart", 1, js_dev_remove_scene_part),

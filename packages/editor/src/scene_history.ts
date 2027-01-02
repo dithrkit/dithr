@@ -32,10 +32,11 @@ interface SizeOp {
     other: number[];
 }
 
-/** What a part is called, and where it stands. */
+/** What a part is called, where it stands, and what it turns about. */
 export interface Stand {
     name: string;
     places: DevScenePlace[];
+    pivot: DevScenePivot;
 }
 
 /** A part that was named, moved or turned. */
@@ -117,7 +118,7 @@ export function dropPending(): void {
     edit = null;
     dropTyped();
     if (now) {
-        if ('part' in now) dev.setScenePart(now.part, now.was.name, now.was.places);
+        if ('part' in now) setStand(now.part, now.was);
         else scene.setObject(now.object, now.was);
         objectsChanged();
         sceneChanged();
@@ -157,20 +158,25 @@ export function settleScene(): void {
 
 // ─── Parts ───────────────────────────────────────────────────────────────────
 
-/** What a part is called and where it stands, or null without such a part. */
-export function standOf(part: number): Stand | null {
-    const now = dev.sceneParts()[part];
-    return now ? { name: now.name, places: now.places } : null;
+/** Name a part, and say where it stands and what it turns about; false if it cannot be so. */
+function setStand(part: number, { name, places, pivot }: Stand): boolean {
+    return dev.setScenePart(part, name, places, pivot);
 }
 
-/** Name a part, or say where it stands, as a part of the edit that goes on; false if it cannot be so. */
+/** What a part is called, where it stands and what it turns about, or null without such a part. */
+export function standOf(part: number): Stand | null {
+    const now = dev.sceneParts()[part];
+    return now ? { name: now.name, places: now.places, pivot: now.pivot } : null;
+}
+
+/** Name a part, or say where it stands or what it turns about, as a part of the edit that goes on; false if it cannot be so. */
 export function editPart(part: number, to: Partial<Stand>): boolean {
     const was = standOf(part);
     if (!was) return false;
     const now = { ...was, ...to };
     if (JSON.stringify(now) === JSON.stringify(was)) return true;
     if (edit && !('part' in edit && edit.part === part)) settleScene();
-    if (!dev.setScenePart(part, now.name, now.places)) return false;
+    if (!setStand(part, now)) return false;
     edit ??= { part, was };
     sceneChanged();
     return true;
@@ -257,7 +263,7 @@ export function applySceneOp(op: SceneOp): SceneOp {
         return { object: op.object, spec: op.other, other: op.spec };
     }
     if ('stand' in op) {
-        dev.setScenePart(op.part, op.stand.name, op.stand.places);
+        setStand(op.part, op.stand);
         st.scenePart = op.part;
         return { part: op.part, stand: op.other, other: op.stand };
     }

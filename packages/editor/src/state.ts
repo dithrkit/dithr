@@ -137,6 +137,7 @@ export const st = {
     // 3D tab state
     sceneTool: 0, // place blocks, paint a side, take blocks away (scene_blocks.ts)
     sceneShape: 0, // the shape of the block that is placed, as in the scene's file
+    sceneHalf: false, // it is a cube half as large, eight to a cell
     sceneTiles: [1, 1, 1, 1, 1, 1], // its tiles: right, left, top, bottom, front, back
     sceneSides: 0, // which of them a press on the sheet changes: all, top, sides, under
     sceneTile: 1, // the tile a side is painted with

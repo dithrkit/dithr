@@ -6,7 +6,9 @@
 // together: by the slot, not by the name as a map is. The engine has the scene
 // that is edited, and writes it (dev.saveScene).
 
+import { closeFile } from './buffer.js';
 import { fileThere, normalPath, readText, removeText, writeText, writeWith } from './fileio.js';
+import { numberedName } from './fit_name.js';
 import { status } from './helpers.js';
 import { setScenes } from './json_edit.js';
 import { jsonText } from './json_text.js';
@@ -187,17 +189,31 @@ function freshPath(name: string): string {
  */
 export function newScene(text: string, size: readonly number[]): string {
     const name = text.trim();
+    return (
+        nameError(name) ||
+        addScene(name, (path) =>
+            writeText(path, jsonText({ name, parts: [{ name: FIRST_PART, size: [...size] }] })),
+        )
+    );
+}
 
+/** Why a scene cannot have a name, or ''. */
+function nameError(name: string): string {
     if (name === '') return 'Give it a name';
     if (bytesOf(name) > SCENE_NAME_MAX) return 'That name is too long';
-    if (sceneNames().includes(name)) return `There is a scene ${name}`;
+    return sceneNames().includes(name) ? `There is a scene ${name}` : '';
+}
+
+/**
+ * Add a scene to the project, whose file `write` makes, and show it. Says what
+ * stopped it, or ''.
+ */
+function addScene(name: string, write: (path: string) => boolean): string {
     if (!sceneRoom()) return `A cart has at most ${mostScenes()} scenes`;
     if (sceneShown() && !putAway()) return 'The scene shown could not be saved first';
     const path = freshPath(name);
     const slot = files.scenes.length;
-    if (!writeText(path, jsonText({ name, parts: [{ name: FIRST_PART, size: [...size] }] }))) {
-        return `${path} could not be written`;
-    }
+    if (!write(path)) return `${path} could not be written`;
     if (!dev.loadScene(path, slot)) {
         removeText(path);
         return 'There is no room for a scene of that size';
@@ -214,6 +230,104 @@ export function newScene(text: string, size: readonly number[]): string {
     pushAsset('scene');
     status(`Made ${name} in ${path}`);
     return '';
+}
+
+/** Make a second scene of the one shown, and show it. */
+export function duplicateScene(): void {
+    const own = sceneFile();
+    const was = sceneName();
+    if (was === '') return;
+    const taken = sceneNames().filter((one) => one !== null);
+    const name = numberedName(was, taken, SCENE_NAME_MAX, 2);
+    const wrong = addScene(name, (path) => {
+        // cart.json may have been found changed by now, and another scene be shown
+        if (sceneFile() !== own) return false;
+        // The engine writes the scene that it has, with the name that it has
+        dev.nameScene(name);
+        const wrote = writeWith(path, () => dev.saveScene(path));
+        dev.nameScene(was);
+        return wrote;
+    });
+    if (wrong) status(wrong, 4);
+}
+
+/** Why nothing is done to the scene of a file, once it was asked about. */
+const NOT_SHOWN = 'The scene shown is another by now';
+
+/**
+ * Give the scene shown another name; says what stopped it, or ''. `own` is the file of the one that
+ * was asked about: cart.json may have changed since. It is written at once, with the edits it has,
+ * and its file keeps its own name.
+ */
+export function renameScene(own: string, text: string): string {
+    const name = text.trim();
+    const was = sceneName();
+    if (sceneFile() !== own) return NOT_SHOWN;
+    if (name === was) return '';
+    const wrong = nameError(name);
+    if (wrong) return wrong;
+    settleScene();
+    // An edit on disk since the host last looked is asked about, not written over
+    checkFiles(true);
+    if (sceneFile() !== own) return NOT_SHOWN;
+    if (hasConflict(own)) return 'Its file cannot be written now';
+    dev.nameScene(name);
+    if (!saveSceneToDisk(true)) {
+        dev.nameScene(was);
+        return 'Its file could not be written';
+    }
+    pushAsset('scene');
+    status(`${was} is now ${name}: scene.load finds it by that`, 4);
+    return '';
+}
+
+/** Whether a scene's file gives it no name: the engine then names it by its slot. */
+function isNameless(path: string): boolean {
+    try {
+        const read = JSON.parse(readText(path) ?? '') as { name?: unknown } | null;
+        return read?.name === undefined || read.name === '';
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Delete the scene shown, with its file, and show the one that takes its place; false if it is not.
+ * `path` is the file that was asked about: cart.json may have changed since, and another be shown.
+ */
+export function deleteScene(path: string): boolean {
+    // cart.json may have been edited since the host last looked
+    checkFiles(true);
+    if (sceneFile() !== path) {
+        status(NOT_SHOWN, 4);
+        return false;
+    }
+    const slot = sceneSlot();
+    const name = sceneName();
+    if (path === '' || hasConflict('cart.json') || hasConflict(path)) return false;
+    // It is taken from cart.json first: a scene that is listed has its file
+    const list = files.scenes.filter((_, at) => at !== slot);
+    if (!rewriteFile('cart.json', (cart) => setScenes(cart, list))) {
+        status('cart.json cannot be written: save it first', 4);
+        return false;
+    }
+    files.scenes = list;
+    dev.removeScene(slot);
+    removeText(path);
+    // One with no name in its file is called by its slot, which has changed. None of these has edits
+    for (let at = slot; at < list.length; at++) {
+        if (sceneNames()[at] !== null && isNameless(list[at])) dev.loadScene(list[at], at);
+    }
+    clearUnloaded(path);
+    const at = st.openFiles.findIndex((file) => file.path === path);
+    if (at >= 0) closeFile(at);
+    showFresh();
+    if (!sceneShown()) showLoadedScene();
+    pushAsset('scene');
+    const first = sceneNames()[0];
+    const starts = slot === 0 && first ? `: the game starts in ${first} now` : ` and ${path}`;
+    status(`Deleted ${name}${starts}`, 4);
+    return true;
 }
 
 /** Whether there is anything in a scene's file to lose, for one that did not load. */

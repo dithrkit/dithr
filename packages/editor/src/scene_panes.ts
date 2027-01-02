@@ -20,6 +20,7 @@ import {
     chooseKind,
     shapeKind,
     shapeText,
+    shapeTurns,
     tileInHand,
     tileOf,
     turnShape,
@@ -93,11 +94,26 @@ export function footRow(body: DithrRect): DithrRect {
 
 // ─── SCENES ──────────────────────────────────────────────────────────────────
 
-/** Draw SCENES: a scene to show, by its slot, or 'new'; null when nothing was pressed. */
-export function drawScenesPane(rect: DithrRect, disabled: boolean): number | 'new' | null {
+/** What a press on SCENES asks for: a scene to show by its slot, or something of the one shown. */
+export type ScenesAsk = number | 'new' | 'rename' | 'duplicate' | 'delete';
+
+/** Draw SCENES: the scenes of the project. null when nothing was pressed. */
+export function drawScenesPane(rect: DithrRect, disabled: boolean): ScenesAsk | null {
     const names = sceneNames();
-    const { body } = columnPane('scenes', rect, 'SCENES', LEFT, { disabled });
-    let asked: number | 'new' | null = null;
+    const full = !sceneRoom();
+    const { body, picked } = columnPane('scenes', rect, 'SCENES', LEFT, {
+        disabled,
+        menu: [
+            { label: 'Rename…' },
+            { label: 'Duplicate', disabled: full },
+            'line',
+            { label: 'Delete…' },
+        ],
+    });
+    let asked: ScenesAsk | null = null;
+    if (picked === 0) asked = 'rename';
+    if (picked === 1) asked = 'duplicate';
+    if (picked === 3) asked = 'delete';
     const list = kit.list(
         'sceneList',
         listRect(body),
@@ -112,11 +128,12 @@ export function drawScenesPane(rect: DithrRect, disabled: boolean): number | 'ne
         },
         { disabled },
     );
-    if (list.changed) asked = list.chosen;
+    // Not by presses on one that could not be shown
+    if (list.opened && list.chosen === sceneSlot()) asked = 'rename';
+    else if (list.changed) asked = list.chosen;
     // The arrows are the view's, not the list's
     if (kit.focus() === 'sceneList') kit.setFocus(null);
 
-    const full = !sceneRoom();
     const add = kit.button('sceneAdd', { ...footRow(body), w: kit.buttonW('+ NEW') }, '+ NEW', {
         name: 'New scene',
         tip: full ? 'The project has as many scenes as a cart can' : 'Add a scene to the project',
@@ -333,6 +350,7 @@ const KINDS = [
     { icon: ICONS.block, name: 'Cube', tip: '' },
     { icon: ICONS.slope, name: 'Slope', tip: 'A roof or a ramp: R turns it' },
     { icon: ICONS.corner, name: 'Diagonal wall', tip: 'A corner is cut off it: R turns it' },
+    { icon: ICONS.half, name: 'Small cube', tip: 'Half as large: eight of them fill a cell' },
 ];
 
 /** The sides in BLOCK's row of tiles, and the label of each. */
@@ -360,7 +378,7 @@ function drawBlockRows(body: DithrRect, top: number, disabled: boolean): void {
         name: 'Turn the shape',
         key: 'R',
         tip: 'A quarter to the left',
-        disabled: disabled || shapeKind() === 0,
+        disabled: disabled || !shapeTurns(),
     });
     if (turn.pressed) turnShape();
     top += step;

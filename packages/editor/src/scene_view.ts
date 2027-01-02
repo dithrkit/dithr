@@ -8,8 +8,9 @@
 
 import { FG, GRIDC } from './config.js';
 import { clamp } from './helpers.js';
+import { gameShades } from './game_shades.js';
 import { beginContent, endContent } from './layout.js';
-import { TOOL_OBJECT, TOOL_PART } from './scene_blocks.js';
+import { TOOL_OBJECT, TOOL_PART, blockSize } from './scene_blocks.js';
 import { sceneFile } from './scene_files.js';
 import { sceneShell } from './scene_layout.js';
 import { st } from './state.js';
@@ -158,6 +159,11 @@ export function camera(): Camera {
         cameras.set(file, cam);
     }
     return cam;
+}
+
+/** Forget where the camera was in a scene's file: that is gone. */
+export function forgetCamera(path: string): void {
+    cameras.delete(path);
 }
 
 /** Show all of the scene, from the side it is seen from now. */
@@ -319,14 +325,17 @@ export function pointOn(px: number, py: number, axis: number, value: number): Ve
 /** Where a block goes: the cell, the axis it stands on, and where the face is that it stands on. */
 export interface Spot {
     low: Vec;
+    /** How large it is: 1, or a half. */
+    size: number;
     axis: number;
     plane: number;
     part: number;
 }
 
-/** Whether a cell of the scene is in a part's box, by its lowest corner. */
-function reaches(part: number, low: Vec): boolean {
-    return dev.sceneCell(low[0] + 0.5, low[1] + 0.5, low[2] + 0.5, part) !== null;
+/** Whether a cell of the scene, or a half-size one, is in a part's box, by its lowest corner. */
+function reaches(part: number, low: Vec, size: number): boolean {
+    const half = size / 2;
+    return dev.sceneCell(low[0] + half, low[1] + half, low[2] + half, part) !== null;
 }
 
 /** Where the grid is under a pixel, if that is nearer than `face`: a place to stand a block on. */
@@ -338,16 +347,31 @@ function gridSpot(px: number, py: number, face: Face | null): Spot | null {
     if (eyeOf(camera())[1] <= level) return null;
     const at = pointOn(px, py, 1, level);
     if (!at) return null;
-    const low: Vec = [Math.floor(at[0]), level, Math.floor(at[2])];
+    const size = blockSize();
+    const low: Vec = [Math.floor(at[0] / size) * size, level, Math.floor(at[2] / size) * size];
     if (at[0] < box.left || at[0] >= box.right) return null;
     if (at[2] < box.back || at[2] >= box.front) return null;
     // A part is not all of its box: it may stand in several places, and have loose faces past its cells
-    if (!movesThings() && !reaches(st.scenePart, low)) return null;
+    if (!movesThings() && !reaches(st.scenePart, low, size)) return null;
     if (face) {
         // On the ground itself the face is the one meant
         if (distanceTo(at) > face.hit.dist - 0.01) return null;
     }
-    return { low, axis: 1, plane: level, part: st.scenePart };
+    return { low, size, axis: 1, plane: level, part: st.scenePart };
+}
+
+/** The place for something of a size next to a side of a block: a half-size one is where it is pressed. */
+function nextTo({ hit, low, size }: Face, want: number): Vec {
+    const { axis, to } = axisOf(hit.side);
+    if (want === 1) {
+        const at = low.map(Math.floor) as Vec;
+        at[axis] += to;
+        return at;
+    }
+    return [hit.x, hit.y, hit.z].map((value, way) => {
+        if (way === axis) return to > 0 ? low[way] + size : low[way] - want;
+        return clamp(Math.floor(value / want) * want, low[way], low[way] + size - want);
+    }) as Vec;
 }
 
 /**
@@ -361,13 +385,13 @@ export function spotAt(px: number, py: number): Spot | string {
     if (onGrid) return onGrid;
     if (!face) return '';
     if (!face.cell) return 'A loose face: nothing stands on it';
-    const { axis, to } = axisOf(face.hit.side);
-    const low = face.low.map(Math.floor) as Vec;
+    const { axis } = axisOf(face.hit.side);
+    const size = blockSize();
+    const low = nextTo(face, size);
     const plane = [face.hit.x, face.hit.y, face.hit.z][axis];
-    low[axis] += to;
-    if (reaches(face.part, low)) return { low, axis, plane, part: face.part };
-    const other = sceneParts().findIndex((part, at) => !part.hidden && reaches(at, low));
-    if (other >= 0) return { low, axis, plane, part: other };
+    if (reaches(face.part, low, size)) return { low, size, axis, plane, part: face.part };
+    const other = sceneParts().findIndex((part, at) => !part.hidden && reaches(at, low, size));
+    if (other >= 0) return { low, size, axis, plane, part: other };
     return `Past the edge of ${face.hit.part}: SIZE makes it larger`;
 }
 
@@ -382,10 +406,7 @@ export function standAt(px: number, py: number): Vec | null {
     if (onGrid) return onGrid.low;
     if (!face) return null;
     if (!face.cell) return [face.hit.x, face.hit.y, face.hit.z].map(Math.floor) as Vec;
-    const { axis, to } = axisOf(face.hit.side);
-    const low = face.low.map(Math.floor) as Vec;
-    low[axis] += to;
-    return low;
+    return nextTo(face, 1);
 }
 
 // ─── Drawing ─────────────────────────────────────────────────────────────────
@@ -393,14 +414,16 @@ export function standAt(px: number, py: number): Vec | null {
 let shadesFor = '';
 let behind = 0;
 
-/** Have the light in the project's palette, and a color behind the scene. */
+/** Have light in the project's palette, the game's own once it has run, and a color behind the scene. */
 function setShades(): void {
     const colors = dev.palette();
-    const key = `${st.sceneLight}:${colors.join()}`;
+    const own = gameShades(colors);
+    const key = `${st.sceneLight}:${own?.taken}:${colors.join()}`;
     if (key === shadesFor) return;
     shadesFor = key;
-    if (st.sceneLight) gfx.makeShades([0xffffff], LIGHT_LEVELS, LIGHT_BRIGHT);
-    else gfx.shades();
+    if (!st.sceneLight) gfx.shades();
+    else if (own) gfx.shades(own.table, own.levels, own.tints, own.dither);
+    else gfx.makeShades([0xffffff], LIGHT_LEVELS, LIGHT_BRIGHT);
     let best = Infinity;
     colors.forEach((color, idx) => {
         const off =
@@ -504,7 +527,8 @@ export function drawSceneView(view: DithrRect, pointed: Pointed, marks?: () => v
     const { spot, face, takes } = pointed;
     if (spot) {
         const [x, y, z] = spot.low;
-        drawBox(spot.low, [x + 1, y + 1, z + 1], FG);
+        const { size } = spot;
+        drawBox(spot.low, [x + size, y + size, z + size], FG);
     } else if (face) {
         const [x, y, z] = face.low;
         const { size } = face;

@@ -300,6 +300,33 @@ bool dtr_scene_place_part(dtr_scene_t             *scene,
     return true;
 }
 
+bool dtr_scene_pivot_part(dtr_scene_t *scene, int32_t part, const float pivot[2])
+{
+    dtr_scene_part_t *what = &scene->parts[part];
+
+    for (int32_t idx = 0; idx < 2; ++idx) {
+        if (!isnan(pivot[idx]) && !(fabsf(pivot[idx]) <= DTR_SCENE_MAX_DIST)) {
+            return false;
+        }
+    }
+    for (int32_t idx = 0; idx < 2; ++idx) {
+        what->pivot_own[idx] = !isnan(pivot[idx]);
+        what->pivot[idx] =
+            what->pivot_own[idx] ? pivot[idx] : (float)what->size[(size_t)idx * 2u] * 0.5f;
+    }
+    dtr_scene_unbuild(scene);
+    return true;
+}
+
+bool dtr_scene_rename(dtr_scene_t *scene, const char *name)
+{
+    if (name[0] == '\0' || SDL_strlen(name) >= sizeof(scene->name)) {
+        return false;
+    }
+    SDL_strlcpy(scene->name, name, sizeof(scene->name));
+    return true;
+}
+
 // ------------------------------------------------------------------
 // The list of objects
 // ------------------------------------------------------------------

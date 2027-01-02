@@ -111,6 +111,17 @@ interface DevMessage {
 /** Where a part stands: x, y, z and quarters to the left, 0 to 3. */
 type DevScenePlace = [x: number, y: number, z: number, turn: number];
 
+/** What a part turns about in scene.move, in cells from its corner; null for its middle. */
+type DevScenePivot = [x: number | null, z: number | null];
+
+/** The light a game has: what gfx.shades takes. */
+interface DevShades {
+    table: Uint8Array;
+    levels: number;
+    tints: number;
+    dither: boolean;
+}
+
 /** A part of the 3D scene in use: its name, its size in cells, and what it has. */
 interface DevScenePart {
     name: string;
@@ -121,6 +132,7 @@ interface DevScenePart {
     faces: number;
     /** Where it stands: its lowest corner there, and quarters to the left it is turned. */
     places: DevScenePlace[];
+    pivot: DevScenePivot;
     /** scene.show has hidden it. */
     hidden: boolean;
     /** The box round all the places it stands in, in the scene. */
@@ -141,6 +153,8 @@ interface DevSceneCell {
     z: number;
     /** Which of its eight half-size cubes is there, or -1 when it has none. */
     half: number;
+    /** Which of those the point would be in, also of a cell that has none. */
+    corner: number;
     /** How many quarters to the left the part is turned there. */
     turn: number;
     /** The number of its block, 0 for none, or those of its eight half-size cubes. */
@@ -263,6 +277,8 @@ declare const dev: {
     sceneSlots(): (string | null)[];
     /** The slot of the scene in use, once that in `slot` is if it is given; -1 when none is loaded there. */
     sceneSlot(slot?: number): number;
+    /** Give the scene in use another name, at most 63 bytes; false if it cannot have it. */
+    nameScene(name: string): boolean;
     /** The parts of the scene in use, in the order of its file. */
     sceneParts(): DevScenePart[];
     /**
@@ -272,10 +288,16 @@ declare const dev: {
      */
     resizeScenePart(part: number, w: number, h: number, d: number, force?: boolean): number;
     /**
-     * Give a part a name that no other has, and say where it stands. false, with
-     * nothing changed, if the scene cannot have that.
+     * Give a part a name that no other has, and say where it stands and, if `pivot`
+     * is given, what it turns about. false, with nothing changed, if the scene
+     * cannot have that.
      */
-    setScenePart(part: number, name: string, places: readonly DevScenePlace[]): boolean;
+    setScenePart(
+        part: number,
+        name: string,
+        places: readonly DevScenePlace[],
+        pivot?: DevScenePivot,
+    ): boolean;
     /** All of a part, for addScenePart of the same scene: the numbers of its blocks are this scene's. */
     scenePartText(part: number): string | null;
     /**
@@ -444,6 +466,8 @@ declare const dev: {
     stop(): void;
     /** Whether a game is playing. */
     playing(): boolean;
+    /** The light that the game has set with gfx.shades; null when none is playing, or it has none. */
+    gameShades(): DevShades | null;
     /**
      * Whether the game has the keyboard. Give true to give it to a game in its
      * panel; one in a window of its own has it while that window does.

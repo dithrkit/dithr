@@ -401,6 +401,7 @@ typedef struct dtr_scene_cell {
     const dtr_scene_stand_t *stand;  /**< NULL: there is none */
     int32_t                  pos[3]; /**< In the part */
     int32_t                  half;   /**< Which half-size cube of it, or -1 if it is not of those */
+    int32_t                  corner; /**< Which of those the point would be in */
     uint16_t                 block;
 } dtr_scene_cell_t;
 
@@ -475,6 +476,17 @@ bool dtr_scene_place_part(dtr_scene_t             *scene,
                           int32_t                  part,
                           const dtr_scene_place_t *places,
                           int32_t                  count);
+
+/**
+ * \brief           Say what a part turns about in dtr_scene_move
+ * \param[in]       pivot: x and z in cells from its corner. NAN is its middle, also once it has
+ *                      another size
+ * \return          false, with nothing changed, if that is further than a file may say
+ */
+bool dtr_scene_pivot_part(dtr_scene_t *scene, int32_t part, const float pivot[2]);
+
+/** \brief Give a scene another name; false if it is empty or too long */
+bool dtr_scene_rename(dtr_scene_t *scene, const char *name);
 
 /**
  * \brief           Add an object in the scene's corner, with nothing but its place in the list

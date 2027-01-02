@@ -48,6 +48,7 @@ import { typedCall } from './call_hint.js';
 import { typedText } from './complete_list.js';
 import { scrollCode, updateEdit } from './edit.js';
 import { updateGameKeys, drawGameTab, hideGame, settleGame } from './game.js';
+import { watchShades } from './game_shades.js';
 import { watchExport } from './cart_export.js';
 import { takeMessages, reportEditorError } from './console_panel.js';
 import { takeReplies } from './dev_ask.js';
@@ -543,6 +544,7 @@ function updateEditor(dt: number): void {
     takeMessages();
     takeReplies();
     watchExport();
+    watchShades();
     samplePerf();
     syncPanel();
     syncMusic();

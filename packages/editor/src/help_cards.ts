@@ -455,7 +455,7 @@ function thingCard(rect: DithrRect, objects: boolean): TourStep {
         return {
             title: 'PART',
             rect,
-            text: 'What the part chosen is called, where it stands and how it is turned. One part can stand in many places, as trees or towers do: + PLACE adds one, and what you build in one is in all. DUPLICATE makes a part of its own. With the Block tool this pane is BLOCK.',
+            text: 'What the part chosen is called, where it stands and how it is turned. One part can stand in many places, as trees or towers do: + PLACE adds one, and what you build in one is in all. DUPLICATE makes a part of its own. Pivot is what scene.move turns it about: for a door, its hinge.',
             keys: [
                 ['R', 'turn it a quarter'],
                 ['Delete', 'delete it'],
@@ -493,9 +493,10 @@ function sceneCards(): TourStep[] {
         inColumn(TAB_SCENE, 'left', leftShut, {
             title: 'SCENES',
             rect: scenesPane,
-            text: 'The 3D scenes of the cart. Your game starts in the first one, and scene.load goes to another by its name.',
+            text: 'The 3D scenes of the cart. Your game starts in the first one, and scene.load goes to another by its name. The menu at the top right renames, copies and deletes the one that is open.',
             keys: [
                 ['Click', 'open a scene'],
+                ['Double-click', 'rename it'],
                 ['+ NEW', 'add a scene'],
             ],
         }),
@@ -585,7 +586,7 @@ function sceneCards(): TourStep[] {
                       rect: blockPane,
                       text: painting
                           ? 'The tile that a side is painted with, and its flags. With the Block tool this pane is BLOCK: the shape and the tiles of what is placed.'
-                          : 'The block you draw with: a cube, a slope or a diagonal wall, and its tiles. PAINT says which sides a press on the sheet is for. With the Tile tool this pane is TILE.',
+                          : 'The block you draw with: a cube, a slope, a diagonal wall or a small cube, and its tiles. PAINT says which sides a press on the sheet is for. With the Tile tool this pane is TILE.',
                       keys: [
                           ['R', 'turn the shape'],
                           [`${MOD}+E`, 'edit the tile on the Sprites tab'],

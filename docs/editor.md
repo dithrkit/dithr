@@ -427,15 +427,20 @@ scene has none until you press `+ NEW` and give it a name and a size.
 - **Look around** with a drag of the right or the middle button, and with Shift to move
   instead. The wheel goes nearer. The arrow keys move over the ground, and with Shift turn
   the view. **FIT** (0) shows the whole scene, and Home does so from the front.
-- **BLOCK** has the shape: a cube, a slope for a roof or a ramp, or a wall that is cut off
-  at a corner. R turns the last two. **Paint** says which sides the next tile you choose is
+- **BLOCK** has the shape: a cube, a slope for a roof or a ramp, a wall that is cut off at a
+  corner, or a small cube. R turns the slope and the wall. Eight small cubes fill a cell, and
+  each goes where you press and shows a quarter of its tile. **Paint** says which sides the next tile you choose is
   for, so that grass can lie on top of earth.
 - **Paint** one side of the blocks that are there with the Tile tool (P). Its right button
   picks up the tile of a side.
 - **Level** (PageUp and PageDown) is how high the grid lies. Higher up, it is a floor in the
   air to stand blocks on, for a bridge or a roof. G hides it.
-- **Light** (L) shows the scene in the light of its sun, its sky and its lamps, all of them
-  white here. Without it every tile has the colors of the sheet.
+- **Light** (L) shows the scene in the light of its sun, its sky and its lamps. It is white
+  until you RUN the game: its colors are in your code, as `gfx.makeShades` or `gfx.shades` sets
+  them, and from then on the tab has those. A change to the palette makes it white until the
+  next run. Without Light every tile has the colors of the sheet.
+- **SCENES** has the scenes of the project, each in a file of its own. Its menu, at the right of
+  the title, renames the one that is open, makes a copy of it, or deletes it with its file.
 - **PARTS** has what the scene is made of. Each part is a box of cells, such as the ground or
   a house, that your code can move or hide by its name. Blocks go only inside a part:
   `SIZE…` makes one larger, and `+ NEW` makes another. The dot hides a part while you work
@@ -444,6 +449,8 @@ scene has none until you press `+ NEW` and give it a name and a size.
   down, and R turns it a quarter. PART has its name and its place in numbers. One part can
   stand in many places, such as a tree: `+ PLACE` adds one, or Shift+click where it goes, and
   what you build in one is in all of them. **DUPLICATE** makes a part with blocks of its own.
+  **Pivot** is what `scene.move` turns the part about, in cells from its corner: a yellow line
+  shows where it is. A door has it at its hinge, and `MIDDLE` puts it back.
 - **Place objects** with the Object tool (O): a sign, a key, or a point where the player
   starts. Shift+click puts a new one there, or a copy of the one chosen. Drag it to move it in
   halves of a cell, or with Alt up and down. OBJECT has its name, which `scene.object` finds it
@@ -455,9 +462,8 @@ scene has none until you press `+ NEW` and give it a name and a size.
 
 ![The Object tool: the objects of the village with their names, and the lamp that is chosen](editor/scene-objects.png)
 
-Loose faces and half-size blocks show here, and are kept when the scene is saved, but they
-cannot be made here yet. Saving writes the whole file
-anew, without what the engine does not know, such as a key of your own. [Scenes](cart-format.md#scenes) says how
+Loose faces show here, and are kept when the scene is saved, but they cannot be made here yet.
+Saving writes the whole file anew, without what the engine does not know, such as a key of your own. [Scenes](cart-format.md#scenes) says how
 the file has them.
 
 ## Sound effects

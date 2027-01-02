@@ -472,6 +472,42 @@ static void test_view_and_lines(void)
     DTR_PASS();
 }
 
+// What a part turns about is its middle until it is said, also in the file, and its scene's name
+static void test_pivot_and_name(void)
+{
+    const float  hinge[2] = {0.25f, NAN};
+    const float  none[2]  = {NAN, NAN};
+    const float  far[2]   = {1.0f, 2000.0f};
+    const float  over[2]  = {INFINITY, 0.0f};
+    dtr_scene_t *scene    = prv_parse("{\"name\":\"yard\",\"parts\":[{\"size\":[3,1,5]}]}");
+    dtr_scene_t *back;
+    char         name[80];
+
+    DTR_ASSERT(dtr_scene_build(scene, 8, 8));
+    DTR_ASSERT(dtr_scene_pivot_part(scene, 0, hinge));
+    DTR_ASSERT(!scene->built);
+    back = prv_again(scene);
+    DTR_ASSERT(back->parts[0].pivot_own[0] && !back->parts[0].pivot_own[1]);
+    DTR_ASSERT(back->parts[0].pivot[0] == 0.25f && back->parts[0].pivot[1] == 2.5f);
+    dtr_scene_destroy(back, s_ctx);
+    DTR_ASSERT(!dtr_scene_pivot_part(scene, 0, far));
+    DTR_ASSERT(!dtr_scene_pivot_part(scene, 0, over));
+    DTR_ASSERT(scene->parts[0].pivot[0] == 0.25f);
+    DTR_ASSERT(dtr_scene_pivot_part(scene, 0, none));
+    DTR_ASSERT(!scene->parts[0].pivot_own[0] && scene->parts[0].pivot[0] == 1.5f);
+
+    (void)SDL_memset(name, 'n', sizeof(name));
+    name[64] = '\0';
+    DTR_ASSERT(!dtr_scene_rename(scene, name));
+    DTR_ASSERT(!dtr_scene_rename(scene, ""));
+    DTR_ASSERT_EQ_STR(scene->name, "yard");
+    name[63] = '\0';
+    DTR_ASSERT(dtr_scene_rename(scene, name));
+    DTR_ASSERT_EQ_STR(scene->name, name);
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("scene edit");
@@ -487,6 +523,7 @@ int main(void)
     DTR_RUN_TEST(test_part_list);
     DTR_RUN_TEST(test_part_limits);
     DTR_RUN_TEST(test_object_list);
+    DTR_RUN_TEST(test_pivot_and_name);
     DTR_RUN_TEST(test_view_and_lines);
     JS_FreeContext(s_ctx);
     JS_FreeRuntime(s_rt);

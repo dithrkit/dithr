@@ -11,7 +11,7 @@ import type { Shell } from './layout.js';
 import { GAP, paneNode, sideNodes } from './pane_layout.js';
 import { columnW, defineColumns, widthKey } from './pane_width.js';
 import { railW } from './rail.js';
-import { TOOL_OBJECT } from './scene_blocks.js';
+import { TOOL_OBJECT, TOOL_PART } from './scene_blocks.js';
 import { sceneShown } from './scene_files.js';
 import { sheetColumn, sheetNode, sheetPaneKey } from './sheet_strip.js';
 import { st } from './state.js';
@@ -27,6 +27,9 @@ const RAIL_SWITCHES = 2;
 
 /** The rows of BLOCK, over the one at its foot. */
 const BLOCK_ROWS = 4;
+
+/** The rows of PART, in the place of BLOCK with the Part tool, where there is room. */
+const PART_ROWS = 5;
 
 /** How tall OBJECT is, in the place of BLOCK with the Object tool: with room for two properties. */
 const OBJECT_H = 226;
@@ -56,12 +59,15 @@ defineColumns(TAB_SCENE, {
  */
 export function sceneShell(): Shell {
     const room = bodyRect().h - 2 * GAP;
-    const low =
-        kit.size.title + BLOCK_ROWS * (kit.size.ctrl + kit.size.gap) + kit.size.ctrl + kit.size.pad;
+    const tall = (rows: number): number =>
+        kit.size.title + rows * (kit.size.ctrl + kit.size.gap) + kit.size.ctrl + kit.size.pad;
+    const low = tall(BLOCK_ROWS);
     // OBJECT is taller than BLOCK where the sheet can spare the room
     const fits = (high: number): boolean => room - GAP - high >= MIN_SHEET_H;
     const objectH = fits(OBJECT_H) ? OBJECT_H : fits(OBJECT_LOW_H) ? OBJECT_LOW_H : low;
-    const blockH = st.sceneTool === TOOL_OBJECT ? objectH : low;
+    const partH = fits(tall(PART_ROWS)) ? tall(PART_ROWS) : low;
+    const blockH =
+        st.sceneTool === TOOL_OBJECT ? objectH : st.sceneTool === TOOL_PART ? partH : low;
     const noScenes = room - GAP < 2 * MIN_LIST_H;
     const noBlock = room - GAP - blockH < MIN_SHEET_H;
     const rail = railW(room, RAIL_TOOLS, RAIL_SWITCHES);

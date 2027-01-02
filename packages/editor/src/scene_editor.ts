@@ -38,7 +38,12 @@ import {
 import { drawObjectPane, drawPartPane } from './scene_forms.js';
 import type { PartAsk } from './scene_forms.js';
 import {
+    SCENE_NAME_MAX,
+    deleteScene,
+    duplicateScene,
+    renameScene,
     saveSceneToDisk,
+    sceneFile,
     sceneName,
     sceneShown,
     showLoadedScene,
@@ -77,7 +82,7 @@ import {
     drawPartsPane,
     drawScenesPane,
 } from './scene_panes.js';
-import type { PartsAsk } from './scene_panes.js';
+import type { PartsAsk, ScenesAsk } from './scene_panes.js';
 import {
     addPlace,
     besidePlace,
@@ -98,6 +103,7 @@ import {
     drawSceneView,
     faceAt,
     fitScene,
+    forgetCamera,
     glideCamera,
     gridLevel,
     panCamera,
@@ -132,6 +138,7 @@ import { showTab } from './shell.js';
 import { showSprite } from './sprite_editor.js';
 import { st } from './state.js';
 import { redo, undo } from './stroke_history.js';
+import { askName, askSure } from './tab_ask.js';
 import { isUnloaded } from './unloaded.js';
 import * as kit from '../../sdk/uikit/index.js';
 
@@ -188,6 +195,8 @@ interface Stroke {
     /** Where the face is that it began on, and the middle of what it works on, along the axis. */
     plane: number;
     middle: number;
+    /** How many steps it goes in to a cell: 2 for half-size cubes, one by one. */
+    grain: number;
     /** The side it paints. */
     side: number;
     /** Where it was last: on the face, and on the screen. */
@@ -230,14 +239,35 @@ export function restScene(): void {
 
 // ─── What the tools do ───────────────────────────────────────────────────────
 
+/** The blocks of a cell as those of its half-size cubes; null for one with a whole block. */
+function inHalves({ blocks }: DevSceneCell): number[] | null {
+    if (blocks.length > 1) return blocks;
+    return blocks[0] === 0 ? new Array<number>(8).fill(0) : null;
+}
+
+/** Points of a cell, by its middle: one in each of its half-size cubes. */
+function pointsOf([x, y, z]: Vec): Vec[] {
+    const sides = [-0.25, 0.25];
+    return sides.flatMap((dy) =>
+        sides.flatMap((dz) => sides.map((dx): Vec => [x + dx, y + dy, z + dz])),
+    );
+}
+
 /** Put the block that is drawn with in a cell of a part, by a point in it. What is there stays. */
 function placeBlock(part: number, at: Vec): void {
-    if (dev.sceneCell(...at)?.blocks.some((block) => block !== 0)) return;
+    const half = st.sceneHalf;
+    const taken = ({ blocks, half: one }: DevSceneCell): boolean =>
+        half && one >= 0 ? blocks[one] !== 0 : blocks.some((block) => block !== 0);
     const cell = dev.sceneCell(...at, part);
-    if (!cell) return;
-    if (cell.blocks.some((block) => block !== 0)) return;
+    if (!cell || taken(cell)) return;
+    // Nor over what another part has there, which may be small cubes only
+    const others = (half ? [at] : pointsOf(at)).map((point) => dev.sceneCell(...point));
+    if (others.some((other) => other && taken(other))) return;
     const block = dev.sceneBlock(st.sceneShape, st.sceneTiles, cell.turn);
-    if (block === 0 || !(putBlocks(cell, [block]) || cell.blocks[0] === block)) {
+    const blocks = half
+        ? inHalves(cell)?.map((was, idx) => (idx === cell.corner ? block : was))
+        : [block];
+    if (block === 0 || !blocks || !putBlocks(cell, blocks)) {
         statusError('The scene has no room for another kind of block');
     }
 }
@@ -284,7 +314,7 @@ function pickUp(face: Face | null): void {
     } else {
         const block = blockOf(face);
         if (!block) return;
-        takeBlock(block);
+        takeBlock(block, face.size < 1);
         st.sceneTool = TOOL_BLOCK;
         status('Picked up the block');
     }
@@ -320,8 +350,9 @@ function beginStroke(tool: number, px: number, py: number): void {
             if (spot) status(spot);
             return;
         }
-        const { axis, plane, part, low } = spot;
-        stroke = { ...from, part, axis, plane, middle: low[axis] + 0.5, side: -1 };
+        const { axis, plane, part, low, size } = spot;
+        const middle = low[axis] + size / 2;
+        stroke = { ...from, part, axis, plane, middle, grain: 1 / size, side: -1 };
     } else {
         const face = faceAt(px, py);
         if (!face) return;
@@ -332,7 +363,8 @@ function beginStroke(tool: number, px: number, py: number): void {
         const { hit, part, low, size } = face;
         const { axis } = axisOf(hit.side);
         const plane = [hit.x, hit.y, hit.z][axis];
-        stroke = { ...from, part, axis, plane, middle: low[axis] + size / 2, side: hit.side };
+        const middle = low[axis] + size / 2;
+        stroke = { ...from, part, axis, plane, middle, grain: 2, side: hit.side };
         // What was pressed itself, which on a slope is not where its cell's side is
         if (tool === TOOL_ERASE) eraseBlock(part, [hit.cx, hit.cy, hit.cz]);
     }
@@ -345,8 +377,7 @@ function strokeCells(now: Stroke, px: number, py: number): void {
     if (!to) return;
     const one = (now.axis + 1) % 3;
     const two = (now.axis + 2) % 3;
-    // Half a cell at a time takes half-size cubes away one by one
-    const grain = now.tool === TOOL_ERASE ? 2 : 1;
+    const { grain } = now;
     const from = now.last ?? to;
     const cell = (at: number): number => Math.floor(at * grain);
     const far = Math.max(Math.abs(to[one] - from[one]), Math.abs(to[two] - from[two]));
@@ -509,6 +540,25 @@ function editTile(): void {
 
 // ─── What the panes ask for ──────────────────────────────────────────────────
 
+function doScenes(ask: ScenesAsk): void {
+    endStroke();
+    const name = sceneName();
+    const path = sceneFile();
+    if (typeof ask === 'number') showScene(ask);
+    else if (ask === 'new') askNewScene();
+    else if (ask === 'rename') {
+        askName('RENAME SCENE', name, SCENE_NAME_MAX, (text) => renameScene(path, text));
+    } else if (ask === 'duplicate') duplicateScene();
+    else {
+        askSure(
+            `Delete the scene ${name} and its file ${path}? They cannot be brought back.`,
+            () => {
+                if (deleteScene(path)) forgetCamera(path);
+            },
+        );
+    }
+}
+
 function doParts(ask: PartsAsk): void {
     endStroke();
     if (ask.kind === 'size' || ask.kind === 'new') {
@@ -577,7 +627,7 @@ function railSwitches(): RailButton[] {
             icon: ICONS.lamp,
             name: 'Light',
             key: 'L',
-            tip: "The scene's sun, sky and lamps, all in white",
+            tip: "The scene's sun, sky and lamps: in white, and in the game's own colors once you RUN it",
             on: st.sceneLight,
         },
     ];
@@ -702,7 +752,11 @@ function updateView(shell: Shell, shift: boolean): void {
         // A cell to stand in, as a block would
         const low = standAt(px, py);
         if (low)
-            pointed = { spot: { low, axis: 1, plane: low[1], part: -1 }, face: null, takes: false };
+            pointed = {
+                spot: { low, size: 1, axis: 1, plane: low[1], part: -1 },
+                face: null,
+                takes: false,
+            };
     } else if (st.sceneTool === TOOL_OBJECT) {
         objectOver = objectUnder(px, py);
     } else {
@@ -920,7 +974,6 @@ export function drawSceneEditor(covered: boolean): void {
     if (partsAsk !== null) doParts(partsAsk);
     if (partAsk !== null) doPart(partAsk);
     if (gone) deleteThing();
-    if (sceneAsk === 'new') askNewScene();
-    else if (sceneAsk !== null) showScene(sceneAsk);
+    if (sceneAsk !== null) doScenes(sceneAsk);
     if (edit) editTile();
 }

@@ -25101,6 +25101,345 @@ static void test_scene_halves_and_turns(void)
     DTR_PASS();
 }
 
+// The small cube: eight of them fill a cell, and each goes where it is pressed
+static void test_scene_small_cubes(void)
+{
+    static const char   YARD[]  = "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+                                  "{\"name\":\"ground\",\"size\":[8,2,8]},"
+                                  "{\"name\":\"wing\",\"size\":[2,1,4],\"at\":[[8,0,0,1]]}]}";
+    static const double FROM[3] = {3.25, 0.0, 2.25};
+    static const double DEST[3] = {4.75, 0.0, 2.25};
+    const char         *cell    = "dev.sceneCell(2.5, 0.5, 2.5, 0).blocks.join('')";
+    dtr_console_t      *con     = prv_open_yard(YARD);
+    int                 pixel[2];
+
+    prv_click_button(con, "sceneShape:3");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneShape, st.sceneHalf].join()"), "0,true");
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "A cube is the same from every side");
+
+    // On the grid, on top of it, and beside it in the same cell
+    prv_scene_pixel(con, 2.25, 0.0, 2.25, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "(({ low, size }) => [...low, size].join())(sceneEditor.pointedAt().spot)"),
+        "2,0,2,0.5");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.25, 0.0, 2.25);
+    DTR_ASSERT_EQ_STR(prv_js(con, cell), "10000000");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.25, 0.5, 2.25);
+    DTR_ASSERT_EQ_STR(prv_js(con, cell), "10001000");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.25, 0.25, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, cell), "10101000");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, cell), "10001000");
+
+    // A drag is a row of them, and one step
+    prv_scene_drag(con, FROM, DEST);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "[3, 4].map((x) => dev.sceneCell(x + 0.5, 0.5, 2.5, 0).blocks.join('')).join()"),
+        "11000000,11000000");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneHist.undoStack.length"), "3");
+
+    // A whole block does not go where there is a small one, nor a small one in a whole
+    prv_click_button(con, "sceneShape:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneHalf"), "false");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.75, 0.0, 2.75);
+    DTR_ASSERT_EQ_STR(prv_js(con, cell), "10001000");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.0, 6.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(6.5, 0.5, 6.5, 0).blocks.join()"), "1");
+
+    // Alt picks up what is there as large as it is: on the whole one a small one stands on a side
+    prv_scene_pixel(con, 2.25, 1.0, 2.25, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_click(con, pixel[0], pixel[1]);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneHalf"), "true");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.75, 0.75, 7.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(6.5, 0.5, 7.5, 0).blocks.join('')"), "00000100");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.25, 1.0, 6.25);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(6.5, 1.5, 6.5, 0).blocks.join('')"), "10000000");
+
+    // A whole block does not go over the small ones of another part, whichever is first
+    (void)prv_js(
+        con,
+        "dev.addScenePart(JSON.stringify({ name: 'over', size: [1, 1, 1], "
+        "at: [[0, 0, 7]], halves: [[0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]] })); "
+        "sceneView.partsChanged(); sceneParts.choosePart(0); sceneBlocks.chooseKind(0); 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 0.75, 0.0, 7.75);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(0.75, 0.25, 7.75, 0).blocks.join()"), "0");
+    (void)prv_js(con, "sceneBlocks.chooseKind(3); 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 0.75, 0.0, 7.75);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneCell(0.75, 0.25, 7.75, 0).blocks.join('')"),
+                      "00010000");
+
+    // In a part that is turned it is where it was pressed too
+    (void)prv_js(con, "sceneParts.choosePart(1); 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 9.75, 0.0, 1.25);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const at = dev.sceneCell(9.75, 0.25, 1.25, 1); "
+                             "return [at.turn, at.blocks[at.corner], "
+                             "at.blocks.filter(Boolean).length].join(); })()"),
+                      "1,1,1");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// What scene.move turns a part about: in the pane, in the scene, in the file, and undone
+static void test_scene_pivot(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+        "{\"name\":\"door\",\"size\":[3,1,1],\"at\":[[4,0,4,1]],\"cells\":[1,0,0]}]}";
+    const char    *pivot = "JSON.stringify(dev.sceneParts()[0].pivot)";
+    dtr_console_t *con   = prv_open_yard(YARD);
+
+    prv_tap(con, SDL_SCANCODE_M);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[null,null]");
+    prv_set_stepper(con, "scenePivotX:value", "0.5");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[0.5,null]");
+    prv_click_button(con, "scenePivotZ:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[0.5,1]");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneHist.undoStack.length"), "2");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[0.5,null]");
+
+    // The mark is where the engine turns it about: half a turn later its block is across from there
+    DTR_ASSERT_EQ_STR(
+        prv_js(con,
+               "(() => { const part = dev.sceneParts()[0]; "
+               "const [x, z] = sceneParts.inPlace(part, part.places[0], "
+               "sceneParts.pivotOf(part)); const where = () => { const out = []; "
+               "for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) "
+               "if (scene.get(a + 0.5, 0.5, b + 0.5) > 0) out.push([a + 0.5, b + 0.5]); "
+               "return out; }; const [was] = where(); scene.move('door', 0, 0, 0, Math.PI); "
+               "const [now] = where(); scene.move('door', 0, 0, 0, 0); "
+               "return [(was[0] + now[0]) / 2 === x, (was[1] + now[1]) / 2 === z].join(); })()"),
+        "true,true");
+
+    // Esc takes back what is typed, and the middle is still no number of the part's own
+    prv_set_stepper(con, "scenePivotZ:value", "3");
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[0.5,3]");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[0.5,null]");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneHist.undoStack.length"), "1");
+
+    // Moved and named, it keeps that; the file has it
+    prv_set_stepper(con, "scenePartX:value", "2");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    prv_ctrl(con, SDL_SCANCODE_S);
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"pivotX\":0.5") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "pivotZ") == NULL);
+    prv_click_button(con, "scenePivotMiddle");
+    DTR_ASSERT_EQ_STR(prv_js(con, pivot), "[null,null]");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneHist.undoStack.length"), "3");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A scene is renamed, copied and deleted, with its file and what cart.json lists
+static void test_scene_rename_copy_delete(void)
+{
+    const char    *names = "sceneFiles.sceneNames().join() + '|' + sceneFiles.sceneName()";
+    dtr_console_t *con;
+
+    prv_write_project("{\"code\": \"dist/main.js\", \"scenes\": [\"yard.json\", \"hall.json\", "
+                      "\"plain.json\"]}");
+    prv_save("yard.json", SMALL_SCENE("yard"));
+    prv_save("hall.json", SMALL_SCENE("hall"));
+    prv_save("plain.json", "{\"parts\":[{\"size\":[1,1,1]}]}");
+    con = prv_open_written();
+    prv_ctrl(con, SDL_SCANCODE_5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "yard,hall,scene_2|yard");
+
+    // Renamed, with the edits it had: they can still be undone. Its file is the same
+    (void)prv_js(con, "sceneParts.putPlace([1, 0, 0, 0]); 0");
+    prv_click_button(con, "scenes:more");
+    prv_click_button(con, "scenes:more:menu:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('')"), "Give it a name");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('hall')"), "There is a scene hall");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('n'.repeat(64))"), "That name is too long");
+    DTR_ASSERT_EQ_STR(prv_js(con, "tabAsk.answerForm('Lawn')"), "");
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "Lawn,hall,scene_2|Lawn");
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"name\":\"Lawn\"") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"at\":[[1,0,0]]") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneDirty, sceneHist.undoStack.length].join()"), "false,1");
+
+    // A copy is a scene of its own, and the one that is shown
+    prv_click_button(con, "scenes:more");
+    prv_click_button(con, "scenes:more:menu:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "Lawn,hall,scene_2,Lawn_2|Lawn_2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "files.scenes.join()"),
+                      "yard.json,hall.json,plain.json,Lawn_2.json");
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"name\":\"Lawn\"") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("Lawn_2.json"), "\"name\":\"Lawn_2\"") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("cart.json"), "\"Lawn_2.json\"") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[0].left"), "1");
+
+    // Deleted once that is sure: the one after it is shown, and one with no name is called by its
+    // slot
+    (void)prv_js(con, "sceneFiles.showScene(0); 0");
+    prv_frames(con, 1);
+    prv_click_button(con, "scenes:more");
+    prv_click_button(con, "scenes:more:menu:3");
+    prv_click_button(con, "tabSure:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "Lawn,hall,scene_2,Lawn_2|Lawn");
+    prv_click_button(con, "scenes:more");
+    prv_click_button(con, "scenes:more:menu:3");
+    prv_click_button(con, "tabSure:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "hall,scene_1,Lawn_2|hall");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Deleted Lawn: the game starts in hall now");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sys.readFile('yard.json') ?? 'gone'"), "gone");
+    DTR_ASSERT(strstr(prv_json_file("cart.json"), "yard.json") == NULL);
+
+    // The last one too: the tab is as it is in a project that has none
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[1, 2, 3].map(() => sceneFiles.deleteScene(sceneFiles.sceneFile()))"
+                             ".concat(sceneFiles.deleteScene('')).join()"),
+                      "true,true,true,false");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.emptyShown().join()"), "This project has no 3D scene");
+    prv_press(con, "sceneNone");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, names), "scene_0|scene_0");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// cart.json changes on disk while it is asked whether to delete a scene: no other one is deleted
+static void test_scene_asked_about(void)
+{
+    static const char           both[]  = "{\"code\": \"dist/main.js\", \"scenes\": "
+                                          "[\"yard.json\", \"hall.json\"]}";
+    static const char           one[]   = "{\"code\": \"dist/main.js\", \"scenes\": "
+                                          "[\"hall.json\"]}";
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+
+    prv_write_project(both);
+    prv_save("yard.json", SMALL_SCENE("yard"));
+    prv_save("hall.json", SMALL_SCENE("hall"));
+    prv_save("broken.json", "{\"parts\": 7}");
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    prv_host_ctrl(host, SDL_SCANCODE_5, false);
+    prv_host_frames(host, 2);
+    prv_host_click(host, "scenes:more");
+    prv_host_click(host, "scenes:more:menu:3");
+    prv_save("cart.json", one);
+    prv_host_watch(host);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "sceneFiles.sceneName()"), "hall");
+    prv_host_click(host, "tabSure:1");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.msg"), "The scene shown is another by now");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "sceneFiles.sceneNames().join()"), "hall");
+    DTR_ASSERT(strstr(prv_json_file("hall.json"), "\"hall\"") != NULL);
+    DTR_ASSERT(strstr(prv_json_file("yard.json"), "\"yard\"") != NULL);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "sceneFiles.renameScene('yard.json', 'lawn')"),
+                      "The scene shown is another by now");
+    DTR_ASSERT_EQ_STR(prv_js(editor, "sceneFiles.sceneName()"), "hall");
+    dtr_host_destroy(host);
+
+    // A double press on a scene that did not load does not rename the one that is shown
+    prv_save("cart.json",
+             "{\"code\": \"dist/main.js\", \"scenes\": [\"hall.json\", \"broken.json\"]}");
+    editor = prv_open_written();
+    prv_ctrl(editor, SDL_SCANCODE_5);
+    prv_frames(editor, 2);
+    prv_click_row(editor, "sceneList", 1);
+    prv_button_nth(editor, SDL_BUTTON_LEFT, true, 2);
+    prv_frames(editor, 1);
+    prv_button_nth(editor, SDL_BUTTON_LEFT, false, 2);
+    prv_frames(editor, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "String(tabAsk.shownForm())"), "null");
+    prv_click_row(editor, "sceneList", 0);
+    prv_button_nth(editor, SDL_BUTTON_LEFT, true, 2);
+    prv_frames(editor, 1);
+    prv_button_nth(editor, SDL_BUTTON_LEFT, false, 2);
+    prv_frames(editor, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "tabAsk.shownForm()?.name"), "hall");
+    prv_close(editor);
+    DTR_PASS();
+}
+
+// The view has the light of the game once that has run, until the palette is another
+static void test_scene_game_light(void)
+{
+    static const char cart[] = "{\"code\": \"dist/main.js\", \"scenes\": [\"yard.json\"]}";
+    const char       *light  = "gameShades(dev.palette())?.tints ?? 0";
+    const dtr_console_options_t options = {
+        .editor_dir = EDITOR_UI_EDITOR_DIR, .settings_dir = EDITOR_UI_SETTINGS_DIR, .mute = true};
+    dtr_host_t    *host;
+    dtr_console_t *editor;
+    dtr_console_t *game;
+
+    prv_write_project(cart);
+    prv_save("yard.json", SMALL_SCENE("yard"));
+    host = dtr_host_create(EDITOR_UI_CART_DIR "/cart.json", &options);
+    DTR_ASSERT_NOT_NULL(host);
+    editor = dtr_host_main(host);
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 25);
+    DTR_ASSERT_EQ_STR(prv_js(editor, light), "0");
+    game = dtr_host_game(host);
+    DTR_ASSERT_NOT_NULL(game);
+    (void)prv_js(game, "gfx.makeShades([0xffffff, 0xff8000, 0x0080ff], 6); 0");
+    prv_host_frames(host, 25);
+    DTR_ASSERT_EQ_STR(prv_js(editor, light), "3");
+
+    // A palette that is changed under the game is not the one its light was made for
+    (void)prv_js(
+        editor,
+        "globalThis.colors = dev.palette(); "
+        "dev.setPalette(colors.map((c, i) => i === 3 ? c ^ 1 : c)); dev.push('palette'); 0");
+    prv_host_frames(host, 45);
+    DTR_ASSERT_EQ_STR(prv_js(editor, light), "0");
+    (void)prv_js(editor, "dev.setPalette(colors); dev.push('palette'); 0");
+    prv_host_frames(host, 25);
+    DTR_ASSERT_EQ_STR(prv_js(editor, light), "3");
+
+    // It stays once the game has stopped, and the view draws with it
+    (void)prv_js(editor, "dev.stop(); 0");
+    prv_host_frames(host, 25);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab = 4; dev.playing()"), "false");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, light), "3");
+    DTR_ASSERT_EQ_INT(editor->graphics->shades.tints, 3);
+    prv_host_tap(host, SDL_SCANCODE_L);
+    prv_host_frames(host, 1);
+    DTR_ASSERT(editor->graphics->shades.table == NULL);
+    prv_host_tap(host, SDL_SCANCODE_L);
+    prv_host_frames(host, 1);
+    DTR_ASSERT_EQ_INT(editor->graphics->shades.tints, 3);
+    // A run that has none leaves none
+    DTR_ASSERT_EQ_STR(prv_js(editor, "dev.play(), 0"), "0");
+    prv_host_frames(host, 25);
+    DTR_ASSERT_EQ_STR(prv_js(editor, light), "3");
+    (void)prv_js(editor, "dev.stop(); 0");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_STR(prv_js(editor, "st.activeTab = 4; gameShades(dev.palette())"), "null");
+    prv_host_frames(host, 2);
+    DTR_ASSERT_EQ_INT(editor->graphics->shades.tints, 1);
+    dtr_host_destroy(host);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("editor_ui");
@@ -25373,6 +25712,11 @@ int main(void)
     DTR_RUN_TEST(test_scene_list_keeps_edits);
     DTR_RUN_TEST(test_scene_strokes);
     DTR_RUN_TEST(test_scene_halves_and_turns);
+    DTR_RUN_TEST(test_scene_small_cubes);
+    DTR_RUN_TEST(test_scene_pivot);
+    DTR_RUN_TEST(test_scene_rename_copy_delete);
+    DTR_RUN_TEST(test_scene_asked_about);
+    DTR_RUN_TEST(test_scene_game_light);
     DTR_RUN_TEST(test_perf_report);
 
     SDL_Quit();

@@ -86,6 +86,27 @@ export function removePlace(): void {
     partsChanged();
 }
 
+/** What a part turns about in its own cells: x and z from its corner. */
+export function pivotOf({ pivot, w, d }: DevScenePart): [number, number] {
+    return [pivot[0] ?? w / 2, pivot[1] ?? d / 2];
+}
+
+/** Have the part chosen turn about something else; null is its middle. */
+export function putPivot(pivot: DevScenePivot): void {
+    if (editPart(st.scenePart, { pivot })) partsChanged();
+}
+
+/** Where a part that stands in a place has a point of its own cells, over the ground. */
+export function inPlace(
+    part: DevScenePart,
+    [px, , pz, turn]: DevScenePlace,
+    at: [number, number],
+): number[] {
+    let [x, z] = at;
+    for (let done = 0; done < turn; done++) [x, z] = [z, sizeAt(part, done)[0] - x];
+    return [px + x, pz + z];
+}
+
 /** A place next to one, for what is made from it: to its right, or its left, where there is room. */
 export function besidePlace(part: DevScenePart, [x, y, z, turn]: DevScenePlace): DevScenePlace {
     const [wide] = sizeAt(part, turn);
@@ -189,6 +210,10 @@ export function deletePart(): void {
 
 // ─── The Part tool ───────────────────────────────────────────────────────────
 
+/** The mark of what a part turns about: how far it goes over the part, and aside. */
+const PIVOT_OVER = 0.5;
+const PIVOT_ARM = 0.25;
+
 /** The box a part takes up where it stands: that of its cells, and with one place its loose faces too. */
 function boxAt(part: DevScenePart, [x, y, z, turn]: DevScenePlace): { low: Vec; high: Vec } {
     if (part.places.length === 1) {
@@ -256,5 +281,16 @@ export function drawPartMarks(under: Face | null): void {
     part.places.forEach((place, idx) => {
         if (idx !== at) box(part, place, kit.theme.mark5);
     });
-    box(part, part.places[at], kit.theme.mark1);
+    const place = part.places[at];
+    if (!place) return;
+    box(part, place, kit.theme.mark1);
+    // What it turns about: an upright line, with a cross where it stands
+    const [x, z] = inPlace(part, place, pivotOf(part));
+    const low = place[1];
+    const col = kit.theme.warning;
+    dev.sceneLine(x, low, z, x, low + part.h + PIVOT_OVER, z, col);
+    for (const y of [low, low + part.h]) {
+        dev.sceneLine(x - PIVOT_ARM, y, z, x + PIVOT_ARM, y, z, col);
+        dev.sceneLine(x, y, z - PIVOT_ARM, x, y, z + PIVOT_ARM, col);
+    }
 }
