@@ -878,7 +878,8 @@ js_dev_scene_face_at(JSContext *ctx, JSValueConst this_val, int argc, JSValueCon
 }
 
 // ------------------------------------------------------------------
-// The view: dev.sceneView(x, y, w, h), dev.sceneCut(height), dev.sceneLine(x0, y0, z0, x1, y1, z1,
+// The view: dev.sceneView(x, y, w, h), dev.sceneCut(height),
+// dev.sceneMarks(shown, inks), dev.sceneLine(x0, y0, z0, x1, y1, z1,
 // col), dev.sceneWay(sx, sy)
 // ------------------------------------------------------------------
 
@@ -909,6 +910,28 @@ static JSValue js_dev_scene_cut(JSContext *ctx, JSValueConst this_val, int argc,
     if (scene != NULL) {
         dtr_scene_cut(scene, cuts, cuts ? height : 0);
     }
+    return JS_UNDEFINED;
+}
+
+// Mark the tiles of the scene that have a flag, into the layer in use, as it was drawn last
+static JSValue
+js_dev_scene_marks(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_console_t *con   = dtr_api_get_console(ctx);
+    const dtr_scene_t   *scene = prv_scene(ctx);
+    dtr_scene_marks_t    marks = {0};
+    uint16_t             inks[16];
+
+    (void)this_val;
+    if (scene == NULL || argc < 2 || prv_read_list(ctx, argv[1], inks, 16) != 16) {
+        return JS_UNDEFINED;
+    }
+    marks.sheet = &con->graphics->sheet;
+    marks.shown = (uint16_t)((uint32_t)dtr_api_opt_int(ctx, argc, argv, 0, 0) & 0xffffu);
+    for (int32_t idx = 0; idx < 16; ++idx) {
+        marks.inks[idx] = (uint8_t)(inks[idx] & 0xffu);
+    }
+    dtr_scene_mark(scene, con->scene_view, dtr_api_draw_target(ctx), &marks);
     return JS_UNDEFINED;
 }
 
@@ -1061,6 +1084,7 @@ static const JSCFunctionListEntry js_dev_scene_funcs[] = {
     JS_CFUNC_DEF("sceneFaceAt", 2, js_dev_scene_face_at),
     JS_CFUNC_DEF("sceneView", 4, js_dev_scene_view),
     JS_CFUNC_DEF("sceneCut", 1, js_dev_scene_cut),
+    JS_CFUNC_DEF("sceneMarks", 2, js_dev_scene_marks),
     JS_CFUNC_DEF("sceneLine", 7, js_dev_scene_line),
     JS_CFUNC_DEF("sceneWay", 2, js_dev_scene_way),
     JS_CFUNC_DEF("sceneWalk", 9, js_dev_scene_walk),

@@ -464,6 +464,13 @@ scene has none until you press `+ NEW` and give it a name and a size.
   level all of the scene shows. What is hidden is still there, for the game, the file and Walk, and
   nothing is placed where you would not see it. A flat tile or an object goes by its foot: a tree
   that stands on the level shows whole.
+- **Flags** (Shift+F, the flag on the rail) marks the blocks and the flat tiles that have a
+  [flag](#sprites), each flag in its color: a line round every side, with dots in it for flags
+  0 to 7. With the flag that your game gives to what is solid, it shows where a player is stopped.
+  A block has a flag when one of its tiles does, as for `scene.hits` and `scene.walk`, so grass
+  without the flag on top of earth with it is solid too. (`scene.ray` goes by the side it meets.)
+  The line at the foot of the view names the flags that are shown: click it to show some and not
+  others. They are the same ones as on the map. Walk shows the marks too.
 - **Light** (L) shows the scene in the light of its sun, its sky and its lamps. It is white
   until you RUN the game: its colors are in your code, as `gfx.makeShades` or `gfx.shades` sets
   them, and from then on the tab has those. A change to the palette makes it white until the
@@ -504,6 +511,8 @@ scene has none until you press `+ NEW` and give it a name and a size.
   `scene.draw`.
 
 ![A house with what is above level 2 hidden: its roof is off, and its rooms are open](editor/scene-above.png)
+
+![The village with flag 0, solid, marked: the ground and the walls have it, and the flowers and the water do not](editor/scene-flags.png)
 
 ![The Select tool: part of a house that is selected, and what can be done to it](editor/scene-select.png)
 

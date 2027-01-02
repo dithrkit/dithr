@@ -723,6 +723,228 @@ static void test_cut_pictures(void)
     DTR_PASS();
 }
 
+/** Draw a scene and mark its tiles, on an empty picture: how many pixels are not empty */
+static int32_t prv_mark(const dtr_scene_t *scene, const double pos[3], double yaw, uint16_t shown)
+{
+    dtr_scene_view_t *view  = prv_picture(scene, pos, yaw);
+    dtr_scene_marks_t marks = {0};
+    int32_t           count = 0;
+
+    marks.sheet = &s_gfx->sheet;
+    marks.shown = shown;
+    for (int32_t flag = 0; flag < 16; ++flag) {
+        marks.inks[flag] = (uint8_t)(flag + 100);
+    }
+    dtr_gfx_cls(s_gfx, 1);
+    dtr_scene_mark(scene, view, s_gfx, &marks);
+    dtr_scene_view_destroy(view);
+    for (int32_t idx = 0; idx < SIDE * SIDE; ++idx) {
+        count += (s_gfx->framebuffer[idx] != 1) ? 1 : 0;
+    }
+    return count;
+}
+
+/** How many pixels of the picture have a colour */
+static int32_t prv_inked(uint8_t ink)
+{
+    int32_t count = 0;
+
+    for (int32_t idx = 0; idx < SIDE * SIDE; ++idx) {
+        count += (s_gfx->framebuffer[idx] == ink) ? 1 : 0;
+    }
+    return count;
+}
+
+/** What has a flag is marked in its colour, where nothing hides it */
+static void test_marks(void)
+{
+    const double      pos[3] = {1.5, 3.0, 4.0};
+    uint16_t         *flags  = s_gfx->sheet.flags;
+    dtr_scene_marks_t marks  = {0};
+    dtr_scene_view_t *view;
+    dtr_scene_t      *scene =
+        prv_scene("{\"blocks\":[[0,1,1,1,1,1,1],[0,2,2,2,2,2,2]],\"parts\":["
+                  "{\"name\":\"box\",\"size\":[1,1,1],\"at\":[[1,0,0]],\"cells\":[1]},"
+                  "{\"name\":\"wall\",\"size\":[3,3,1],\"at\":[[0,0,1]],"
+                  "\"cells\":[2,2,2,2,2,2,2,2,2]}]}");
+    int32_t whole;
+    int32_t edge;
+
+    SDL_memset(flags, 0, sizeof(s_gfx->sheet.flags));
+    dtr_scene_show(scene, dtr_scene_find_part(scene, "wall"), false);
+
+    // No tile has a flag, then another has, and then the one of the box
+    DTR_ASSERT_EQ_INT(prv_mark(scene, pos, 0.0, 0xffff), 0);
+    flags[1] = 1;
+    DTR_ASSERT_EQ_INT(prv_mark(scene, pos, 0.0, 0xffff), 0);
+    flags[1] = 0;
+    flags[0] = 1;
+    whole    = prv_mark(scene, pos, 0.0, 0xffff);
+    DTR_ASSERT(whole > 40);
+    DTR_ASSERT_EQ_INT(prv_inked(100), whole);
+    DTR_ASSERT_EQ_INT(prv_mark(scene, pos, 0.0, 0), 0);
+    DTR_ASSERT_EQ_INT(prv_mark(scene, pos, 0.0, 0xfffe), 0);
+
+    // The second eight have the edge and no dots
+    flags[0] = 0x100;
+    edge     = prv_mark(scene, pos, 0.0, 0xffff);
+    DTR_ASSERT(edge > 20 && edge < whole);
+    DTR_ASSERT_EQ_INT(prv_inked(108), edge);
+
+    // Two share a side, and one that is not shown leaves it to the other
+    flags[0] = 0x101;
+    DTR_ASSERT(prv_mark(scene, pos, 0.0, 0xffff) >= edge);
+    DTR_ASSERT(prv_inked(100) > edge / 4 && prv_inked(108) > edge / 4);
+    DTR_ASSERT_EQ_INT(prv_mark(scene, pos, 0.0, 1), whole);
+
+    // All of them: there is room for four on a tile of 8 pixels
+    flags[0] = 0xffff;
+    DTR_ASSERT(prv_mark(scene, pos, 0.0, 0xffff) >= edge);
+    for (int32_t flag = 0; flag < 16; ++flag) {
+        DTR_ASSERT((prv_inked((uint8_t)(flag + 100)) > 0) == (flag < 4));
+    }
+
+    // Each colour can be a flag's, those that come first too
+    flags[0]    = 1;
+    marks.sheet = &s_gfx->sheet;
+    marks.shown = 1;
+    for (int32_t flag = 0; flag < 16; ++flag) {
+        marks.inks[flag] = (uint8_t)flag;
+    }
+    view = prv_picture(scene, pos, 0.0);
+    dtr_gfx_cls(s_gfx, 50);
+    dtr_scene_mark(scene, view, s_gfx, &marks);
+    DTR_ASSERT_EQ_INT(prv_inked(0), whole);
+    DTR_ASSERT_EQ_INT(prv_inked(50), (SIDE * SIDE) - whole);
+
+    // A wall in front of the box hides its marks
+    dtr_scene_view_destroy(view);
+    dtr_scene_show(scene, dtr_scene_find_part(scene, "wall"), true);
+    DTR_ASSERT_EQ_INT(prv_mark(scene, pos, 0.0, 0xffff), 0);
+    dtr_scene_mark(scene, NULL, s_gfx, &marks);
+    DTR_ASSERT_EQ_INT(prv_inked(1), SIDE * SIDE);
+    SDL_memset(flags, 0, sizeof(s_gfx->sheet.flags));
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+/** A block has the flags of all its tiles, as it is solid by any: also by one that is not seen */
+static void test_marks_whole_block(void)
+{
+    const double pos[3] = {1.5, 3.0, 4.0};
+    uint16_t    *flags  = s_gfx->sheet.flags;
+    dtr_scene_t *scene =
+        prv_scene("{\"blocks\":[[0,1,1,2,3,1,1],[0,4,4,4,4,4,4]],\"parts\":["
+                  "{\"name\":\"box\",\"size\":[2,1,1],\"at\":[[1,0,0]],\"cells\":[1,0],"
+                  "\"halves\":[[1,0,0,2,2,2,2,2,2,2,2]]}]}");
+    int32_t whole;
+
+    SDL_memset(flags, 0, sizeof(s_gfx->sheet.flags));
+    flags[0] = 1;
+    flags[1] = 1;
+    flags[2] = 1;
+    whole    = prv_mark(scene, pos, 0.0, 1);
+    DTR_ASSERT(whole > 40);
+    // Its top is another tile, and the one under it is not seen: hits and the marks agree
+    for (int32_t tile = 0; tile < 4; ++tile) {
+        const float mid[3]  = {1.5f, 0.5f, 0.5f};
+        const float size[3] = {0.1f, 0.1f, 0.1f};
+
+        SDL_memset(flags, 0, sizeof(s_gfx->sheet.flags));
+        flags[tile] = 1;
+        DTR_ASSERT(dtr_scene_hits(scene, mid, size, flags, 1) == (tile < 3));
+        DTR_ASSERT((prv_mark(scene, pos, 0.0, 1) == whole) == (tile < 3));
+    }
+    SDL_memset(flags, 0, sizeof(s_gfx->sheet.flags));
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+/** Each face says which block it is a side of: here all tiles of a block are the same */
+static void test_face_block(void)
+{
+    dtr_scene_t *scene      = prv_mixed();
+    int32_t      small_ones = 0;
+    int32_t      loose      = 0;
+
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        const dtr_scene_stand_t *stand = &scene->stands[idx];
+
+        for (int32_t at = 0; at < stand->face_count; ++at) {
+            const dtr_scene_face_t *face  = &stand->faces[at];
+            const int32_t           block = dtr_scene_face_block(scene, stand, face);
+
+            if (face->side == DTR_SIDE_COUNT) {
+                DTR_ASSERT_EQ_INT(block, 0);
+                ++loose;
+                continue;
+            }
+            DTR_ASSERT(block > 0 && block < scene->block_count);
+            DTR_ASSERT_EQ_INT(scene->blocks[block].tiles[face->side], face->tile);
+            small_ones +=
+                ((dtr_scene_part_cell(
+                      &scene->parts[stand->part], face->cell[0], face->cell[1], face->cell[2]) &
+                  DTR_SCENE_HALVES) != 0) ?
+                    1 :
+                    0;
+        }
+    }
+    DTR_ASSERT(small_ones > 20 && loose > 0);
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+/** Marks are on what is drawn, wherever it stands and whatever its shape */
+static void test_marks_on_what_is_drawn(void)
+{
+    static uint8_t drawn[SIDE * SIDE];
+    dtr_scene_t   *scene = prv_mixed();
+
+    // No tile is see-through: that has its mark where nothing is drawn
+    s_seed = 11;
+    for (int32_t idx = 0; idx < 64 * 64; ++idx) {
+        s_gfx->sheet.pixels[idx] = 20;
+    }
+    for (int32_t tile = 0; tile < 16; ++tile) {
+        s_gfx->sheet.flags[tile] = (uint16_t)((tile + 1) * 37);
+    }
+    for (int32_t turn = 0; turn < 40; ++turn) {
+        const double pos[3] = {(double)prv_dice(10.0f), 2.0 + (double)prv_dice(6.0f), 9.0};
+        const double yaw    = (double)prv_dice(1.0f) - 0.5;
+        int32_t      marked;
+
+        for (int32_t part = 0; part < scene->part_count; ++part) {
+            prv_move(scene,
+                     scene->parts[part].name,
+                     prv_dice(6.0f),
+                     prv_dice(3.0f),
+                     prv_dice(6.0f),
+                     prv_dice(1.0f));
+        }
+        dtr_scene_view_destroy(prv_picture(scene, pos, yaw));
+        SDL_memcpy(drawn, s_gfx->framebuffer, sizeof(drawn));
+        marked = prv_mark(scene, pos, yaw, 0xffff);
+        DTR_ASSERT(marked > 0 || turn > 0);
+        for (int32_t idx = 0; idx < SIDE * SIDE; ++idx) {
+            bool beside = false;
+
+            // A line may be on the pixel next to the last of a side
+            for (int32_t at = 0; at < 9; ++at) {
+                const int32_t col = (idx % SIDE) + (at % 3) - 1;
+                const int32_t row = (idx / SIDE) + (at / 3) - 1;
+
+                beside = beside || col < 0 || row < 0 || col >= SIDE || row >= SIDE ||
+                         drawn[(row * SIDE) + col] != 1;
+            }
+            DTR_ASSERT(s_gfx->framebuffer[idx] == 1 || beside);
+        }
+    }
+    SDL_memset(s_gfx->sheet.flags, 0, sizeof(s_gfx->sheet.flags));
+    prv_sheet();
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
 /** A part the game moves by whole cells and quarter turns is as one the file puts there */
 static void test_move_as_placed(void)
 {
@@ -1793,6 +2015,10 @@ int main(void)
     PRV_RUN(test_change_at_face_limit);
     PRV_RUN(test_cells);
     PRV_RUN(test_cut_pictures);
+    PRV_RUN(test_marks);
+    PRV_RUN(test_marks_whole_block);
+    PRV_RUN(test_face_block);
+    PRV_RUN(test_marks_on_what_is_drawn);
     PRV_RUN(test_move_as_placed);
     PRV_RUN(test_show);
     PRV_RUN(test_hits_shapes);

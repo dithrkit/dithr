@@ -22,6 +22,12 @@
 #define PRV_LIGHT_BITS 16
 /** Corners a face can have once its near part is cut off */
 #define PRV_CORNERS 6
+/** A mark is in front of what is nearer than it by no more than this part of the distance */
+#define PRV_MARK_NEARER 1.002f
+/** The narrowest part of a face that one of its flags is given, in pixels of the tile */
+#define PRV_MARK_BAND 2
+/** From one dot of a mark to the next, in pixels of the tile */
+#define PRV_MARK_DOTS 8
 
 /** A corner as the camera sees it: right, up, ahead, and its place in the tile */
 typedef struct prv_corner {
@@ -31,6 +37,18 @@ typedef struct prv_corner {
     float u;
     float v;
 } prv_corner_t;
+
+/** What marks are made with: a picture for each face, as its tile would be */
+typedef struct prv_marker {
+    const dtr_scene_marks_t *marks;
+    const dtr_scene_t       *scene;
+    const dtr_scene_stand_t *stand; /**< The one that is drawn */
+    uint8_t                 *pixels;
+    size_t                   room;
+    uint32_t                 flags; /**< What the picture is of: kept while the next is the same */
+    int32_t                  part[4];
+    uint8_t                  clear; /**< The colour of what is not drawn */
+} prv_marker_t;
 
 /** What is the same for each face of a call */
 typedef struct prv_target {
@@ -47,6 +65,7 @@ typedef struct prv_target {
     float                   high;
     float                   level_scale; /**< From 0 to 255 to sixteenths of a level */
     float                   tint_scale;
+    prv_marker_t           *marker;                    /**< To draw marks and not tiles, or NULL */
     int64_t                 fill;                      /**< Pixels that may still be gone over */
     uint16_t                pal[CONSOLE_PALETTE_SIZE]; /**< The colour each is drawn in */
 } prv_target_t;
@@ -529,12 +548,12 @@ prv_target_start(prv_target_t *target, const dtr_scene_view_t *view, dtr_graphic
     const int32_t right = gfx->clip_x + gfx->clip_w;
     const int32_t foot  = gfx->clip_y + gfx->clip_h;
 
-    if (view == NULL || gfx->sheet.pixels == NULL || view->width != gfx->width ||
-        view->height != gfx->height) {
+    if (view == NULL || view->width != gfx->width || view->height != gfx->height) {
         return false;
     }
     target->view        = view;
     target->gfx         = gfx;
+    target->marker      = NULL;
     target->left        = (gfx->clip_x > 0) ? gfx->clip_x : 0;
     target->top         = (gfx->clip_y > 0) ? gfx->clip_y : 0;
     target->right       = (right < gfx->width) ? right : gfx->width;
@@ -566,7 +585,7 @@ prv_sprite_pixels(const dtr_sprite_sheet_t *sheet, int32_t sprite, const int32_t
     int32_t left;
     int32_t top;
 
-    if (sprite < 0 || sprite >= sheet->count || sheet->cols <= 0) {
+    if (sheet->pixels == NULL || sprite < 0 || sprite >= sheet->count || sheet->cols <= 0) {
         return NULL;
     }
     left = (sprite % sheet->cols) * sheet->tile_w;
@@ -589,14 +608,12 @@ static void prv_see(const dtr_scene_view_t *view, const float pos[3], prv_corner
     out->z = (x * view->ahead[0]) + (y * view->ahead[1]) + (z * view->ahead[2]);
 }
 
-/** Set up the part of the sheet a face shows, from its corners. false if the sheet hasn't it */
-static bool
-prv_face_skin(const prv_target_t *target, const dtr_scene_face_t *face, prv_skin_t *skin)
+/** Work out what a face shows of its tile, from its corners */
+static void prv_face_part(const dtr_scene_face_t *face, prv_skin_t *skin)
 {
-    const dtr_sprite_sheet_t *sheet  = &target->gfx->sheet;
-    float                     low[2] = {face->tex[0][0], face->tex[0][1]};
-    float                     top[2] = {face->tex[0][0], face->tex[0][1]};
-    int32_t                   last[2];
+    float   low[2] = {face->tex[0][0], face->tex[0][1]};
+    float   top[2] = {face->tex[0][0], face->tex[0][1]};
+    int32_t last[2];
 
     for (int32_t idx = 1; idx < face->count; ++idx) {
         for (int32_t axis = 0; axis < 2; ++axis) {
@@ -620,6 +637,156 @@ prv_face_skin(const prv_target_t *target, const dtr_scene_face_t *face, prv_skin
     skin->even   = face->even;
     skin->both   = face->both;
     skin->nearer = (face->side == DTR_SIDE_COUNT) ? 1.0f + DTR_SCENE_LOOSE_NEARER : 1.0f;
+}
+
+/** The flags that are marked on a face, a bit each: a block has those of all its tiles */
+static uint32_t prv_mark_flags(const prv_marker_t *marker, const dtr_scene_face_t *face)
+{
+    const int32_t   number = dtr_scene_face_block(marker->scene, marker->stand, face);
+    const uint16_t *tiles  = (number == 0) ? &face->tile : marker->scene->blocks[number].tiles;
+    uint32_t        flags  = 0;
+
+    for (int32_t side = 0; side < ((number == 0) ? 1 : DTR_SIDE_COUNT); ++side) {
+        if (tiles[side] > 0 && tiles[side] <= CONSOLE_MAX_SPRITES) {
+            flags |= marker->marks->sheet->flags[tiles[side] - 1];
+        }
+    }
+    return flags & marker->marks->shown;
+}
+
+/** How many of some flags there is room for on a face: one too narrow has the first. At least 1 */
+static int32_t prv_mark_count(uint32_t flags, int32_t wide)
+{
+    const int32_t most  = (wide < 2 * PRV_MARK_BAND) ? 1 : wide / PRV_MARK_BAND;
+    int32_t       count = 1;
+
+    for (uint32_t left = flags & (flags - 1u); left != 0; left &= left - 1u) {
+        ++count;
+    }
+    return (count < most) ? count : most;
+}
+
+/** The flag that is so many after the first of some */
+static int32_t prv_mark_flag(uint32_t flags, int32_t after)
+{
+    int32_t flag = 0;
+
+    while (after > 0 || (flags & 1u) == 0) {
+        after -= (int32_t)(flags & 1u);
+        flags >>= 1;
+        ++flag;
+    }
+    return flag;
+}
+
+/** Draw the edge of a mark round a face: each flag has a part of it, as wide as the others */
+static void prv_mark_edge(const prv_target_t *target, const dtr_scene_face_t *face, uint32_t flags)
+{
+    const dtr_scene_pose_t *pose = &target->marker->stand->pose;
+    prv_skin_t              skin;
+    int32_t                 wide;
+    int32_t                 count;
+
+    prv_face_part(face, &skin);
+    wide  = skin.last_u - skin.low_u + 1;
+    count = prv_mark_count(flags, wide);
+    for (int32_t idx = 0; idx < face->count; ++idx) {
+        const int32_t next = (idx + 1 < face->count) ? idx + 1 : 0;
+
+        for (int32_t at = 0; at < count; ++at) {
+            const float part[3] = {(float)at / (float)count,
+                                   (float)(at + 1) / (float)count,
+                                   ((float)at + 0.5f) / (float)count};
+            const float tex_u =
+                face->tex[idx][0] + ((face->tex[next][0] - face->tex[idx][0]) * part[2]);
+            int32_t band = (int32_t)((tex_u - (float)skin.low_u) * (float)count / (float)wide);
+            float   ends[2][3];
+
+            band = (band < 0) ? 0 : ((band < count) ? band : count - 1);
+            for (int32_t end = 0; end < 2; ++end) {
+                for (int32_t axis = 0; axis < 3; ++axis) {
+                    ends[end][axis] = face->pos[idx][axis] +
+                                      ((face->pos[next][axis] - face->pos[idx][axis]) * part[end]);
+                }
+                dtr_scene_pose_to(pose, ends[end], ends[end]);
+            }
+            dtr_scene_line(target->view,
+                           target->gfx,
+                           ends[0],
+                           ends[1],
+                           target->marker->marks->inks[prv_mark_flag(flags, band)]);
+        }
+    }
+}
+
+/** The colour of a pixel of a mark, by its place in the part of the tile that a face has */
+static uint8_t
+prv_mark_pixel(const prv_marker_t *marker, const int32_t part[4], int32_t col, int32_t row)
+{
+    const int32_t wide  = part[2] - part[0] + 1;
+    const int32_t count = prv_mark_count(marker->flags, wide);
+    const int32_t band  = ((col - part[0]) * count) / wide;
+    const int32_t flag  = prv_mark_flag(marker->flags, band);
+    const int32_t start = ((band * wide) + count - 1) / count;
+    const int32_t room  = wide / count;
+    const int32_t mid   = ((room < PRV_MARK_DOTS) ? room : PRV_MARK_DOTS) / 2;
+
+    return (flag < 8 && (col - part[0] - start) % PRV_MARK_DOTS == mid &&
+            (row - part[1]) % PRV_MARK_DOTS == PRV_MARK_DOTS / 2) ?
+               marker->marks->inks[flag] :
+               marker->clear;
+}
+
+/** Set up the mark on a face in place of its tile. false if it has none, or there is no memory */
+static bool prv_mark_skin(prv_marker_t *marker, const dtr_scene_face_t *face, prv_skin_t *skin)
+{
+    const int32_t  part[4] = {skin->low_u, skin->low_v, skin->last_u, skin->last_v};
+    const size_t   size    = ((size_t)part[2] + 1) * ((size_t)part[3] + 1);
+    const uint32_t flags   = prv_mark_flags(marker, face);
+
+    if (flags == 0 || part[0] < 0 || part[1] < 0 || part[2] >= marker->marks->sheet->width ||
+        part[3] >= marker->marks->sheet->height) {
+        return false;
+    }
+    if (size > marker->room) {
+        uint8_t *pixels = DTR_REALLOC(marker->pixels, size);
+
+        if (pixels == NULL) {
+            return false;
+        }
+        marker->pixels = pixels;
+        marker->room   = size;
+    }
+    skin->stride = part[2] + 1;
+    skin->pixels = marker->pixels;
+    if (flags == marker->flags && memcmp(part, marker->part, sizeof(part)) == 0) {
+        return true;
+    }
+    marker->flags = flags;
+    memcpy(marker->part, part, sizeof(part));
+    for (int32_t row = part[1]; row <= part[3]; ++row) {
+        for (int32_t col = part[0]; col <= part[2]; ++col) {
+            marker->pixels[((ptrdiff_t)row * skin->stride) + col] =
+                prv_mark_pixel(marker, part, col, row);
+        }
+    }
+    return true;
+}
+
+/** Set up the part of the sheet a face shows, or its mark. false if there is none */
+static bool
+prv_face_skin(const prv_target_t *target, const dtr_scene_face_t *face, prv_skin_t *skin)
+{
+    const dtr_sprite_sheet_t *sheet = &target->gfx->sheet;
+    int32_t                   last[2];
+
+    prv_face_part(face, skin);
+    if (target->marker != NULL) {
+        skin->nearer *= PRV_MARK_NEARER;
+        return prv_mark_skin(target->marker, face, skin);
+    }
+    last[0]      = skin->last_u;
+    last[1]      = skin->last_v;
     skin->stride = sheet->width;
     skin->pixels = prv_sprite_pixels(sheet, face->tile - 1, last);
     return skin->pixels != NULL;
@@ -683,6 +850,17 @@ void dtr_scene_spr(const dtr_scene_spr_t *spr, const dtr_scene_view_t *view, dtr
     }
 }
 
+/** How far in front of a face a point is: below 0 behind it */
+static float prv_front(const dtr_scene_face_t *face, const float pos[3])
+{
+    float front = 0.0f;
+
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        front += (pos[axis] - face->pos[0][axis]) * face->normal[axis];
+    }
+    return front;
+}
+
 /** Draw the faces of a part that stands somewhere. The view of \p target is from before it moved */
 static void prv_draw_stand(prv_target_t *target, const dtr_scene_stand_t *stand)
 {
@@ -692,12 +870,8 @@ static void prv_draw_stand(prv_target_t *target, const dtr_scene_stand_t *stand)
         const dtr_scene_face_t *face = &stand->faces[idx];
         prv_corner_t            corners[4];
         prv_skin_t              skin;
-        float                   front = 0.0f;
 
-        for (int32_t axis = 0; axis < 3; ++axis) {
-            front += (view->eye[axis] - face->pos[0][axis]) * face->normal[axis];
-        }
-        if (front <= 0.0f && !face->both) {
+        if (!face->both && prv_front(face, view->eye) <= 0.0f) {
             continue;
         }
         for (int32_t at = 0; at < face->count; ++at) {
@@ -711,13 +885,11 @@ static void prv_draw_stand(prv_target_t *target, const dtr_scene_stand_t *stand)
     }
 }
 
-void dtr_scene_draw(const dtr_scene_t *scene, const dtr_scene_view_t *view, dtr_graphics_t *gfx)
+/** Draw all the parts that are not hidden */
+static void prv_draw_stands(prv_target_t *target, const dtr_scene_t *scene)
 {
-    prv_target_t target;
+    const dtr_scene_view_t *view = target->view;
 
-    if (!prv_target_start(&target, view, gfx)) {
-        return;
-    }
     for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
         const dtr_scene_stand_t *stand = &scene->stands[idx];
         const dtr_scene_pose_t  *pose  = &stand->pose;
@@ -733,11 +905,73 @@ void dtr_scene_draw(const dtr_scene_t *scene, const dtr_scene_view_t *view, dtr_
             dtr_scene_pose_unturn(pose, view->right, from.right);
             dtr_scene_pose_unturn(pose, view->up, from.up);
             dtr_scene_pose_unturn(pose, view->ahead, from.ahead);
-            target.view = &from;
+            target->view = &from;
         }
-        prv_draw_stand(&target, stand);
-        target.view = view;
+        if (target->marker != NULL) {
+            target->marker->stand = stand;
+        }
+        prv_draw_stand(target, stand);
+        target->view = view;
     }
+}
+
+void dtr_scene_mark(const dtr_scene_t       *scene,
+                    const dtr_scene_view_t  *view,
+                    dtr_graphics_t          *gfx,
+                    const dtr_scene_marks_t *marks)
+{
+    prv_marker_t marker = {0};
+    prv_target_t target;
+
+    if (marks->shown == 0 || !prv_target_start(&target, view, gfx)) {
+        return;
+    }
+    marker.marks = marks;
+    marker.scene = scene;
+    for (int32_t idx = 0; idx < 16; ++idx) {
+        // One that no flag has: each that is taken is passed once at most
+        for (int32_t at = 0; at < 16; ++at) {
+            marker.clear += (marks->inks[at] == marker.clear) ? 1 : 0;
+        }
+    }
+    for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+        target.pal[idx] =
+            (uint16_t)((idx == marker.clear) ? PRV_CLEAR : (uint32_t)gfx->draw_pal[idx]);
+    }
+    target.marker = &marker;
+    prv_draw_stands(&target, scene);
+    DTR_FREE(marker.pixels);
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        const dtr_scene_stand_t *stand = &scene->stands[idx];
+        float                    eye[3];
+
+        if (scene->parts[stand->part].hidden) {
+            continue;
+        }
+        marker.stand = stand;
+        dtr_scene_pose_from(&stand->pose, view->eye, eye);
+        for (int32_t at = 0; at < stand->face_count; ++at) {
+            const dtr_scene_face_t *face = &stand->faces[at];
+
+            if (face->both || prv_front(face, eye) > 0.0f) {
+                const uint32_t flags = prv_mark_flags(&marker, face);
+
+                if (flags != 0) {
+                    prv_mark_edge(&target, face, flags);
+                }
+            }
+        }
+    }
+}
+
+void dtr_scene_draw(const dtr_scene_t *scene, const dtr_scene_view_t *view, dtr_graphics_t *gfx)
+{
+    prv_target_t target;
+
+    if (!prv_target_start(&target, view, gfx)) {
+        return;
+    }
+    prv_draw_stands(&target, scene);
     for (int32_t idx = 0; idx < scene->object_count; ++idx) {
         const dtr_scene_object_t *obj = &scene->objects[idx];
 

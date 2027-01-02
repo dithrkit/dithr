@@ -638,6 +638,43 @@ static bool prv_in_face(const dtr_scene_face_t *face, const float pos[3], float 
                                  part[0] <= 1.0f + PRV_SKIN && part[1] <= 1.0f + PRV_SKIN);
 }
 
+/** A point in the part's cells just behind the middle of a face: blocks of half the size are cubes
+ */
+static void prv_behind(const dtr_scene_part_t  *part,
+                       const dtr_scene_stand_t *stand,
+                       const dtr_scene_face_t  *face,
+                       float                    out[3])
+{
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        out[axis] =
+            ((face->pos[0][axis] + face->pos[2][axis]) * 0.5f) - (face->normal[axis] * 0.1f);
+    }
+    dtr_scene_place_from(part, &stand->place, out, out);
+}
+
+int32_t dtr_scene_face_block(const dtr_scene_t       *scene,
+                             const dtr_scene_stand_t *stand,
+                             const dtr_scene_face_t  *face)
+{
+    const dtr_scene_part_t *part = &scene->parts[stand->part];
+    uint16_t                cell;
+    float                   mid[3];
+    int32_t                 half = 0;
+
+    if (face->side == DTR_SIDE_COUNT) {
+        return 0;
+    }
+    cell = dtr_scene_part_cell(part, face->cell[0], face->cell[1], face->cell[2]);
+    if ((cell & DTR_SCENE_HALVES) == 0) {
+        return cell;
+    }
+    prv_behind(part, stand, face, mid);
+    half |= (mid[0] - (float)face->cell[0] >= 0.5f) ? 1 : 0;
+    half |= (mid[2] - (float)face->cell[2] >= 0.5f) ? 2 : 0;
+    half |= (mid[1] - (float)face->cell[1] >= 0.5f) ? 4 : 0;
+    return part->halves[cell & (DTR_SCENE_HALVES - 1u)][half];
+}
+
 /** The middle of the block a face is of, or of the half-size cube */
 static void prv_hit_cell(const dtr_scene_t *scene, dtr_scene_hit_t *hit)
 {
@@ -650,12 +687,7 @@ static void prv_hit_cell(const dtr_scene_t *scene, dtr_scene_hit_t *hit)
         SDL_memcpy(hit->cell, hit->pos, sizeof(hit->cell));
         return;
     }
-    for (int32_t axis = 0; axis < 3; ++axis) {
-        // Just behind the middle of the face: blocks of half the size are cubes
-        mid[axis] = ((hit->face->pos[0][axis] + hit->face->pos[2][axis]) * 0.5f) -
-                    (hit->face->normal[axis] * 0.1f);
-    }
-    dtr_scene_place_from(part, &stand->place, mid, mid);
+    prv_behind(part, stand, hit->face, mid);
     for (int32_t axis = 0; axis < 3; ++axis) {
         const bool second = mid[axis] - (float)cell[axis] >= 0.5f;
         float      at     = 0.5f;

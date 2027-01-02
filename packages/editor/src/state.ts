@@ -133,7 +133,7 @@ export const st = {
     mapGridOn: true,
     mapRooms: true, // show where the map's rooms end
     mapFlags: false, // mark the tiles whose sprite has a flag
-    mapFlagMask: 0xffff, // the flags that are marked, a bit each
+    mapFlagMask: 0xffff, // the flags that are marked, a bit each: on the 3D tab too
     // The tiles and stamps painted with last, the latest first: the top-left tile and the size in tiles
     mapRecent: [] as Brush[],
     /** The folders open in the code tab's FILES pane, by path. Kept with the editor's settings. */
@@ -170,6 +170,7 @@ export const st = {
     sceneGrid: true,
     sceneCut: false, // what is above the level is hidden
     sceneLight: true,
+    sceneFlags: false, // mark the tiles whose sprite has a flag: those of mapFlagMask
     /** Who walks through the scene (scene_walk.ts): the view is from their eyes. */
     sceneWalker: null as SceneWalker | null,
     walkTall: 1.4, // how large they are, in cells

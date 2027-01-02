@@ -733,6 +733,32 @@ void dtr_scene_view_destroy(dtr_scene_view_t *view);
  */
 void dtr_scene_draw(const dtr_scene_t *scene, const dtr_scene_view_t *view, dtr_graphics_t *gfx);
 
+/** The block that a face is a side of, or the one in place of a half-size cube. 0: a loose face */
+int32_t dtr_scene_face_block(const dtr_scene_t       *scene,
+                             const dtr_scene_stand_t *stand,
+                             const dtr_scene_face_t  *face);
+
+/** How what has a flag is marked */
+typedef struct dtr_scene_marks {
+    const dtr_sprite_sheet_t *sheet;    /**< The one the scene is drawn with, for its flags */
+    uint16_t                  shown;    /**< The flags that are marked, a bit each */
+    uint8_t                   inks[16]; /**< The colour of each flag */
+} dtr_scene_marks_t;
+
+/**
+ * \brief           Mark the blocks and loose faces of a scene that is drawn that have a flag
+ *
+ * A block has the flags of all its tiles, as for dtr_scene_hits, and each side of it is marked. A
+ * line one pixel of the screen wide goes round it in the colour of the flag, with dots in it for
+ * flags 0 to 7. A side with several flags is divided among them. Once for each time that the scene
+ * is drawn: what is marked is a little nearer from then on. \p gfx may be another layer than the
+ * scene is on, of the same size.
+ */
+void dtr_scene_mark(const dtr_scene_t       *scene,
+                    const dtr_scene_view_t  *view,
+                    dtr_graphics_t          *gfx,
+                    const dtr_scene_marks_t *marks);
+
 /**
  * \brief           Draw a line between two points of the scene, where nothing that is drawn hides
  * it

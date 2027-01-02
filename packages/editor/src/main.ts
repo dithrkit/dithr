@@ -338,6 +338,8 @@ export function _save() {
         sceneTile: st.sceneTile,
         sceneGrid: st.sceneGrid,
         sceneLight: st.sceneLight,
+        sceneCut: st.sceneCut,
+        sceneFlags: st.sceneFlags,
         walkTall: st.walkTall,
         walkWide: st.walkWide,
         walkFlag: st.walkFlag,
@@ -446,6 +448,8 @@ export function _restore(s: any): void {
     st.sceneTile = s.sceneTile || 1;
     st.sceneGrid = s.sceneGrid ?? true;
     st.sceneLight = s.sceneLight ?? true;
+    st.sceneCut = s.sceneCut ?? false;
+    st.sceneFlags = s.sceneFlags ?? false;
     st.walkTall = s.walkTall || 1.4;
     st.walkWide = s.walkWide || 0.5;
     st.walkFlag = s.walkFlag || 0;

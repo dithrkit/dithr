@@ -589,11 +589,12 @@ function sceneCards(): TourStep[] {
             title: 'TOOLS',
             rect: railUsed(),
             badge: 'below',
-            text: 'Block places blocks, and Flat stands a tile on the ground or hangs it on a wall. Tile paints one side of what is there, and Erase takes it away. Select takes many at once, to move, copy, fill or paint. Part moves and turns what you built, and Object places signs, keys, lamps and whatever else your game finds by its name. Under the line are the grid, Hide above, to see into a house, the light of the scene, and Walk, to see it as a player does.',
+            text: 'Block places blocks, and Flat stands a tile on the ground or hangs it on a wall. Tile paints one side of what is there, and Erase takes it away. Select takes many at once, to move, copy, fill or paint. Part moves and turns what you built, and Object places signs, keys, lamps and whatever else your game finds by its name. Under the line are the grid, Hide above, to see into a house, Flags, to see what is solid, the light of the scene, and Walk, to see it as a player does.',
             keys: [
                 ['B T P E', 'block, flat, tile, erase'],
                 ['S M O', 'select, part, object'],
                 ['G H', 'the grid, hide above'],
+                ['Shift+F', 'the flags of the tiles'],
                 ['L', 'light'],
                 ['W', 'walk through the scene'],
             ],

@@ -3,7 +3,8 @@
 // A switch of the rail marks the tiles whose sprite has a flag: each flag has
 // a colour, and a tile with several is divided among them. A line at the foot
 // of the view says which flags are shown and in which colour, and a press on
-// it opens the list of all 16, to show some and not others.
+// it opens the list of all 16, to show some and not others. The 3D tab has the
+// same switch, colours and line, and the engine marks the blocks (dev.sceneMarks).
 
 import { FLAGS, flagLabel } from './flags.js';
 import { st } from './state.js';
@@ -33,6 +34,11 @@ const BAND_MIN = 2;
 /** The colour of a flag. */
 export function flagInk(flag: number): number {
     return INKS[flag % INKS.length];
+}
+
+/** The colours of all 16. */
+export function flagInks(): number[] {
+    return Array.from({ length: FLAGS }, (_, flag) => flagInk(flag));
 }
 
 /** Whether a flag is one of the second eight: its square and its tiles have an edge and nothing in it. */
@@ -217,11 +223,11 @@ function fitted(flags: number[], room: number): { flags: number[]; more: number;
 
 /**
  * Where the line is: over the lower left corner of the view, as wide as what
- * it says and no wider than `room`. It has no size while flags are not shown.
+ * it says and no wider than `room`. It has no size while flags are not shown, as `on` says.
  */
-export function flagLine(view: DithrRect, room: number): DithrRect {
+export function flagLine(view: DithrRect, room: number, on = st.mapFlags): DithrRect {
     const tall = kit.size.ctrl + 4;
-    if (!st.mapFlags || room <= 0) return { x: view.x, y: view.y + view.h, w: 0, h: 0 };
+    if (!on || room <= 0) return { x: view.x, y: view.y + view.h, w: 0, h: 0 };
     const { flags, text } = lineText();
     const inside = text ? kit.textW(text) : fitted(flags, room - 2 * kit.size.inner).w;
     return {
@@ -251,8 +257,13 @@ function listItems(): kit.MenuItem[] {
  * `room` pixels (see flagLine), and its list while that is open: a press on a
  * flag shows it or not, and the list stays.
  */
-export function drawFlagLine(view: DithrRect, room: number, disabled: boolean): void {
-    const rect = flagLine(view, room);
+export function drawFlagLine(
+    view: DithrRect,
+    room: number,
+    disabled: boolean,
+    on = st.mapFlags,
+): void {
+    const rect = flagLine(view, room, on);
     if (rect.w <= 0) {
         listOpen = false;
         return;
@@ -262,7 +273,7 @@ export function drawFlagLine(view: DithrRect, room: number, disabled: boolean): 
     const { flags, text } = lineText();
     const res = kit.control('mapFlagLine', rect, {
         name: 'Flags shown',
-        tip: 'Choose the flags to show on the map',
+        tip: 'Choose the flags to show',
         disabled,
     });
     const midY = kit.textMid(rect.y, rect.h);

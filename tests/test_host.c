@@ -2640,6 +2640,22 @@ static void test_host_scenes(void)
         DTR_ASSERT_EQ_INT(off, 0);
     }
 
+    // What has a flag is marked in its color, in the layer in use
+    DTR_ASSERT(dtr_gfx_create_sheet(main_con->graphics, 16, 16, 8, 8));
+    main_con->graphics->sheet.flags[0] = 2;
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "(() => { const inks = Array.from({ length: 16 }, (_, flag) => flag + 20); "
+                 "const inked = (shown, list) => { "
+                 "scene.look(0.5, 3, 4, 0, -0.5); scene.draw(); gfx.cls(0); "
+                 "dev.sceneMarks(shown, list); let count = 0; "
+                 "for (let y = 0; y < 500; y += 5) for (let x = 0; x < 960; x++) { "
+                 "const col = gfx.pget(x, y); if (col === 21) count++; else if (col) return -1; } "
+                 "return count; }; "
+                 "return inked(2, inks) > 40 && inked(0xffff, inks) === inked(2, inks) && "
+                 "inked(1, inks) === 0 && inked(2) === 0 && inked(2, inks.slice(1)) === 0 && "
+                 "inked(0x10002, inks) > 40 && dev.sceneMarks() === undefined; })()"));
+
     // The game gets what was edited, in the scene it is in, and keeps what it did to the parts
     (void)dtr_host_play(host);
     game = dtr_host_game(host);

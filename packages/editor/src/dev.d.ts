@@ -402,6 +402,13 @@ declare const dev: {
      * blocks that are cut off; null for all of it. It holds until the scene is another.
      */
     sceneCut(height: number | null): void;
+    /**
+     * Mark the blocks and flat tiles of the scene, as scene.draw has just drawn it, that have a flag
+     * of `shown`, a bit each: with a line round each side in the color that `inks` has for the flag,
+     * 16 in all, and dots in it for flags 0 to 7. A block has the flags of all its tiles, as for
+     * scene.hits. A side with several is divided among them. It is drawn into the layer in use.
+     */
+    sceneMarks(shown: number, inks: readonly number[]): void;
     /** Draw a line between two points of the scene into the layer in use, where nothing hides it. */
     sceneLine(
         x0: number,

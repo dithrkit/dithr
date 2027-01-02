@@ -10,6 +10,7 @@ import { FG, GRIDC } from './config.js';
 import { clamp } from './helpers.js';
 import { gameShades } from './game_shades.js';
 import { beginContent, endContent } from './layout.js';
+import { ALL_FLAGS, flagInks } from './map_flags.js';
 import { TOOL_FLAT, TOOL_OBJECT, TOOL_PART, TOOL_SELECT, blockSize } from './scene_blocks.js';
 import { sceneFile } from './scene_files.js';
 import { sceneShell } from './scene_layout.js';
@@ -614,6 +615,7 @@ export function drawSceneView(view: DithrRect, pointed: Pointed, marks?: () => v
     endContent();
 
     gfx.clip(view.x, view.y, view.w, view.h);
+    if (st.sceneFlags) dev.sceneMarks(st.mapFlagMask & ALL_FLAGS, flagInks());
     if (st.sceneGrid && !st.sceneWalker) drawGrid();
     const { spot, face, takes, outlines } = pointed;
     if (outlines) {

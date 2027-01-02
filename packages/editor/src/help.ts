@@ -104,6 +104,7 @@ function unseen(tab: number): KeyLine[] {
         return [
             ['PageDown and PageUp', 'The grid lower · higher'],
             ['H', 'Hide what is above the level, or show it'],
+            ['Shift+F', 'Mark what has a flag'],
             ['0', 'Show all of the scene'],
             ['R', 'Turn the shape, the flat tile or the part'],
             ['Delete', 'Delete the flat tile, the part or the object'],

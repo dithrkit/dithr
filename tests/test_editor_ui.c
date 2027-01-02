@@ -26127,6 +26127,87 @@ static void test_scene_hides_above(void)
     DTR_PASS();
 }
 
+// The flags of the tiles are marked on the blocks, and the line that names them takes its presses
+static void test_scene_flags_shown(void)
+{
+    dtr_console_t *con   = prv_open_scene();
+    const char    *state = "[st.sceneFlags, st.mapFlags, st.mapFlagMask].join()";
+    int            view[4];
+    int            line[4];
+    int            pink;
+    int            orange;
+    int            none;
+    int            pixel[2];
+
+    (void)prv_js(con, "gfx.fset(0, 1); 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.5, 0.0, 3.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_BLOCKS), "3 0 3:1");
+    (void)prv_js(con, "st.sceneGrid = false; 0");
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    // ... without its foot, where the line of the flags has their colours
+    prv_area(con, "sceneView", view);
+    view[3] -= 40;
+    pink   = SDL_atoi(prv_js(con, "mapFlags.flagInk(0)"));
+    orange = SDL_atoi(prv_js(con, "mapFlags.flagInk(1)"));
+    none   = prv_count_in(con->graphics->overlay, view, pink);
+
+    // Nothing is marked until the switch is on, and it is the tab's own
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,false,65535");
+    prv_chord(con, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_F);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,false,65535");
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, view, pink) > none + 40);
+    prv_click_button(con, "sceneTools:flags");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "false,false,65535");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, view, pink), none);
+    prv_click_button(con, "sceneTools:flags");
+    prv_frames(con, 2);
+
+    // The line opens the list, and nothing is placed under either
+    prv_area(con, "mapFlagLine", line);
+    DTR_ASSERT(line[2] > 0);
+    DTR_ASSERT_EQ_INT(line[0], view[0]);
+    DTR_ASSERT_EQ_INT(line[1] + line[3], view[1] + view[3] + 40);
+    prv_click(con, line[0] + 4, line[1] + line[3] / 2);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "uikit.overlayOpen()"), "true");
+    prv_click_button(con, "mapFlagList:2");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_move(con, 5, 5);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,false,65534");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STEPS), "1|0");
+    DTR_ASSERT_EQ_INT(prv_count_in(con->graphics->overlay, view, pink), none);
+
+    // The tile is given another flag, which is marked at once
+    (void)prv_js(con, "gfx.fset(0, 2); 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, view, orange) > 40);
+
+    // Who walks sees the marks as well: here on top of the block, looking down
+    prv_scene_pixel(con, 3.5, 1.0, 3.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_tap(con, SDL_SCANCODE_W);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneWalker && st.sceneWalker.at[1]"), "1");
+    (void)prv_js(con, "st.sceneWalker.pitch = -1.4; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT(prv_count_in(con->graphics->overlay, view, orange) > 40);
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+
+    // What is shown is kept when the editor's code is loaded again
+    (void)prv_js(con,
+                 "st.sceneCut = true; globalThis.kept = _save(); st.sceneFlags = false; "
+                 "st.sceneCut = false; _restore(kept); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, state), "true,false,65534");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneCut"), "true");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // Numbers typed one after the other, another part chosen, and a scene loaded again under a press
 static void test_scene_select_states(void)
 {
@@ -27018,6 +27099,7 @@ int main(void)
     DTR_RUN_TEST(test_scene_flats_held);
     DTR_RUN_TEST(test_scene_flats_where);
     DTR_RUN_TEST(test_scene_hides_above);
+    DTR_RUN_TEST(test_scene_flags_shown);
     DTR_RUN_TEST(test_scene_walk);
     DTR_RUN_TEST(test_scene_pivot);
     DTR_RUN_TEST(test_scene_rename_copy_delete);

@@ -33,7 +33,7 @@ open one. Update everyone who works on the project with
   as a player does, and what would stop one. Rename, copy and delete scenes. It
   has undo and saving as the other tabs do. Stand flat tiles on the ground or hang
   them on walls, for fences, plants, signs and water. Hide what is above a level, to build in a house
-  under its roof.
+  under its roof. Mark what has a flag, to see what is solid.
   SFX, MUSIC and GAME are now Ctrl+6, Ctrl+7 and Ctrl+8.
   [3D](docs/editor.md#3d) says how it works.
 - **A stepper of the control kit takes numbers with a point** when its `step` has one, and `grain` lets a typed

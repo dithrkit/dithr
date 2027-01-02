@@ -15,6 +15,7 @@ import { drawFooterText, hint, hintOver } from './hint.js';
 import { ICONS } from './icons.js';
 import { bodyRect, inRect } from './layout.js';
 import type { Shell } from './layout.js';
+import { drawFlagLine, flagLine } from './map_flags.js';
 import { askPointer } from './pointer.js';
 import { files } from './project.js';
 import { drawRail } from './rail.js';
@@ -836,6 +837,15 @@ function railSwitches(): RailButton[] {
             on: st.sceneCut,
         },
         {
+            id: 'flags',
+            icon: ICONS.flags,
+            name: 'Flags',
+            key: 'Shift+F',
+            does: 'Show what has a flag, or not',
+            tip: 'Mark the blocks and flat tiles that have a flag: what is solid, say',
+            on: st.sceneFlags,
+        },
+        {
             id: 'light',
             icon: ICONS.lamp,
             name: 'Light',
@@ -867,7 +877,8 @@ function pressRail(id: string): void {
     else if (id === 'above') {
         endStroke();
         st.sceneCut = !st.sceneCut;
-    } else st.sceneLight = !st.sceneLight;
+    } else if (id === 'flags') st.sceneFlags = !st.sceneFlags;
+    else st.sceneLight = !st.sceneLight;
 }
 
 /** Undo, or redo. */
@@ -934,12 +945,18 @@ function buttonsText(): string {
     return 'Click: place a block  Right-click: take one away  Alt+click: pick up';
 }
 
+/** Whether a pixel is on the view, and not on what lies over its corners. */
+function onView({ view, levelBox }: Shell, px: number, py: number): boolean {
+    const line = flagLine(view, view.w, st.sceneFlags);
+    return inRect(view, px, py) && !inRect(levelBox, px, py) && !inRect(line, px, py);
+}
+
 /** Take the mouse for the view: the tools, and the drags that turn and move it. */
 function updateView(shell: Shell, shift: boolean): void {
-    const { view, levelBox } = shell;
+    const { view } = shell;
     const px = mouse.x();
     const py = mouse.y();
-    const over = inRect(view, px, py) && !inRect(levelBox, px, py);
+    const over = onView(shell, px, py);
     const going = sceneDrawing() || drag !== null || rightDown;
     const mine = !busy && (over || going);
     const left = mine ? ui.press('sceneView', view) : NO_PRESS;
@@ -1122,6 +1139,7 @@ export function updateSceneEditor(dt: number): void {
     if (justOpened(TAB_SCENE, 'right')) showChosen(shell);
 
     hintOver(view, `${buttonsText()}  Right-drag: turn  Shift+right-drag: move  Wheel: zoom`);
+    hintOver(flagLine(view, view.w, st.sceneFlags), 'Click: choose the flags to show');
     hintOver(levelBox, 'PageUp and PageDown: the grid higher, lower  H: hide what is above');
     const listed =
         st.sceneTool === TOOL_OBJECT ? 'Click: choose' : 'Click: choose  Dot: show or hide';
@@ -1150,6 +1168,7 @@ export function updateSceneEditor(dt: number): void {
     historyByKeys(ctrl, shift);
 
     // ── The tools, the switches and the panes ──
+    if (!ctrl && shift && tapped(key.F)) pressRail('flags');
     if (!ctrl && !shift) {
         if (tapped(key.B)) pressRail('block');
         if (tapped(key.P)) pressRail('tile');
@@ -1165,7 +1184,7 @@ export function updateSceneEditor(dt: number): void {
         if (tapped(key.W)) {
             const [px, py] = [mouse.x(), mouse.y()];
             endStroke();
-            startWalk(inRect(view, px, py) && !inRect(levelBox, px, py) ? [px, py] : null);
+            startWalk(onView(shell, px, py) ? [px, py] : null);
         }
         if (tapped(key.R)) turnIt();
     }
@@ -1274,6 +1293,7 @@ export function drawSceneEditor(covered: boolean): void {
         }
     });
     const levelAsk = drawLevelBox(shell, covered);
+    drawFlagLine(shell.view, shell.view.w, covered, st.sceneFlags);
 
     // ── The panes; what they ask for is done after the drawing ──
     drawFolded(leftShut, { tab: TAB_SCENE, side: 'left' }, { disabled: covered });
