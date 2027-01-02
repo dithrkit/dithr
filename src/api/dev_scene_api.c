@@ -187,8 +187,56 @@ js_dev_scene_slot(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst 
 }
 
 // ------------------------------------------------------------------
-// dev.sceneParts(), dev.resizeScenePart(part, w, h, d, force?)
+// dev.sceneParts(), dev.resizeScenePart(part, w, h, d, force?), dev.setScenePart(part, name,
+// places), dev.scenePartText(part), dev.addScenePart(text, at?, name?), dev.removeScenePart(part)
 // ------------------------------------------------------------------
+
+/** The places of a part, each as [x, y, z, turn] */
+static JSValue prv_places_to_js(JSContext *ctx, const dtr_scene_part_t *part)
+{
+    JSValue arr = JS_NewArray(ctx);
+
+    for (int32_t idx = 0; idx < part->place_count; ++idx) {
+        const dtr_scene_place_t *place   = &part->places[idx];
+        const uint16_t           nums[4] = {
+            (uint16_t)place->pos[0], (uint16_t)place->pos[1], (uint16_t)place->pos[2], place->turn};
+
+        dtr_api_def_idx(ctx, arr, (uint32_t)idx, prv_list_to_js(ctx, nums, 4));
+    }
+    return arr;
+}
+
+/** Read places as prv_places_to_js gives them, to be freed. NULL if they are not that */
+static dtr_scene_place_t *prv_read_places(JSContext *ctx, JSValueConst list, int32_t *count)
+{
+    dtr_scene_place_t *places;
+    int64_t            len   = -1;
+    bool               valid = true;
+
+    if (!JS_IsArray(list) || JS_GetLength(ctx, list, &len) < 0 || len > DTR_SCENE_MAX_PLACES) {
+        dtr_api_drop_exception(ctx);
+        return NULL;
+    }
+    places = DTR_CALLOC((size_t)len + 1, sizeof(*places));
+    for (int32_t idx = 0; places != NULL && idx < (int32_t)len && valid; ++idx) {
+        JSValue  item    = JS_GetPropertyUint32(ctx, list, (uint32_t)idx);
+        uint16_t nums[4] = {0};
+
+        valid = prv_read_list(ctx, item, nums, 4) == 4 && nums[3] < 4;
+        JS_FreeValue(ctx, item);
+        for (int32_t axis = 0; axis < 3 && valid; ++axis) {
+            valid                 = nums[axis] <= CONSOLE_MAX_SCENE_SIDE;
+            places[idx].pos[axis] = (int16_t)nums[axis];
+        }
+        places[idx].turn = (uint8_t)nums[3];
+    }
+    if (!valid) {
+        DTR_FREE(places);
+        return NULL;
+    }
+    *count = (int32_t)len;
+    return places;
+}
 
 static JSValue prv_part_to_js(JSContext *ctx, const dtr_scene_t *scene, int32_t part)
 {
@@ -217,7 +265,7 @@ static JSValue prv_part_to_js(JSContext *ctx, const dtr_scene_t *scene, int32_t 
     prv_def_int(ctx, obj, "h", what->size[1]);
     prv_def_int(ctx, obj, "d", what->size[2]);
     prv_def_int(ctx, obj, "faces", what->quad_count);
-    prv_def_int(ctx, obj, "places", what->place_count);
+    dtr_api_def_str(ctx, obj, "places", prv_places_to_js(ctx, what));
     dtr_api_def_str(ctx, obj, "hidden", JS_NewBool(ctx, what->hidden));
     for (int32_t axis = 0; axis < 3; ++axis) {
         dtr_api_def_str(ctx, obj, LOWS[axis], JS_NewFloat64(ctx, (double)low[axis]));
@@ -264,6 +312,135 @@ js_dev_resize_scene_part(JSContext *ctx, JSValueConst this_val, int argc, JSValu
         lost = -1;
     }
     return JS_NewInt32(ctx, lost);
+}
+
+// Give a part a name and the places it stands at; false, with nothing changed, if it can't have
+// them
+static JSValue
+js_dev_set_scene_part(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t      part   = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    const char        *name   = (argc >= 3) ? dtr_api_get_string(ctx, argv[1]) : NULL;
+    int32_t            count  = 0;
+    dtr_scene_place_t *places = NULL;
+    dtr_scene_t       *scene;
+    bool               done = false;
+
+    (void)this_val;
+    if (name == NULL) {
+        return (argc >= 3) ? JS_EXCEPTION : JS_FALSE;
+    }
+    places = prv_read_places(ctx, argv[2], &count);
+    scene  = prv_scene(ctx);
+    if (scene != NULL && places != NULL && part >= 0 && part < scene->part_count) {
+        char was[sizeof(scene->parts[part].name)];
+
+        SDL_strlcpy(was, scene->parts[part].name, sizeof(was));
+        done = dtr_scene_name_part(scene, part, name);
+        if (done && !dtr_scene_place_part(scene, part, places, count)) {
+            done = false;
+            (void)dtr_scene_name_part(scene, part, was);
+        }
+    }
+    DTR_FREE(places);
+    JS_FreeCString(ctx, name);
+    return JS_NewBool(ctx, done);
+}
+
+// All of a part as text, for addScenePart of the same scene; null if there is none
+static JSValue
+js_dev_scene_part_text(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t      part  = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    const dtr_scene_t *scene = prv_scene(ctx);
+    char              *text;
+    size_t             len;
+    JSValue            res;
+
+    (void)this_val;
+    if (scene == NULL || part < 0 || part >= scene->part_count) {
+        return JS_NULL;
+    }
+    text = dtr_scene_json_write_part(ctx, scene, part, &len);
+    res  = (text != NULL) ? JS_NewStringLen(ctx, text, len) : JS_NULL;
+    DTR_FREE(text);
+    return res;
+}
+
+// Add a part, before the one with a number or after all. Gives its number, -1 if it can't be
+static JSValue
+js_dev_add_scene_part(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t dest  = dtr_api_opt_int(ctx, argc, argv, 1, -1);
+    const bool    named = argc >= 3 && !JS_IsUndefined(argv[2]);
+    const char   *text  = (argc >= 1) ? dtr_api_get_string(ctx, argv[0]) : NULL;
+    const char   *name  = (text != NULL && named) ? dtr_api_get_string(ctx, argv[2]) : NULL;
+    int32_t       part  = -1;
+    dtr_scene_t  *scene;
+
+    (void)this_val;
+    if (text == NULL || (named && name == NULL)) {
+        JS_FreeCString(ctx, text);
+        return (argc >= 1) ? JS_EXCEPTION : JS_NewInt32(ctx, -1);
+    }
+    scene = prv_scene(ctx);
+    if (scene != NULL && dtr_scene_json_add_part(ctx, scene, text, SDL_strlen(text), name)) {
+        part = scene->part_count - 1;
+        if (dest >= 0 && dest < part) {
+            dtr_scene_order_part(scene, part, dest);
+            part = dest;
+        }
+    }
+    JS_FreeCString(ctx, text);
+    JS_FreeCString(ctx, name);
+    return JS_NewInt32(ctx, part);
+}
+
+static JSValue
+js_dev_remove_scene_part(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t part  = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    dtr_scene_t  *scene = prv_scene(ctx);
+
+    (void)this_val;
+    if (scene == NULL || part < 0 || part >= scene->part_count) {
+        return JS_FALSE;
+    }
+    dtr_scene_remove_part(scene, part);
+    return JS_TRUE;
+}
+
+// ------------------------------------------------------------------
+// dev.addSceneObject(at?), dev.removeSceneObject(id): scene.setObject does the rest
+// ------------------------------------------------------------------
+
+// Add an object with nothing but its place in the list. Gives its id, -1 if there are too many
+static JSValue
+js_dev_add_scene_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    int32_t      dest  = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    dtr_scene_t *scene = prv_scene(ctx);
+
+    (void)this_val;
+    if (scene == NULL) {
+        return JS_NewInt32(ctx, -1);
+    }
+    dest = (dest < 0 || dest > scene->object_count) ? scene->object_count : dest;
+    return JS_NewInt32(ctx, dtr_scene_add_object(scene, dest) ? dest : -1);
+}
+
+static JSValue
+js_dev_remove_scene_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t idx   = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    dtr_scene_t  *scene = prv_scene(ctx);
+
+    (void)this_val;
+    if (scene == NULL || idx < 0 || idx >= scene->object_count) {
+        return JS_FALSE;
+    }
+    dtr_scene_remove_object(scene, ctx, idx);
+    return JS_TRUE;
 }
 
 // ------------------------------------------------------------------
@@ -450,6 +627,12 @@ static const JSCFunctionListEntry js_dev_scene_funcs[] = {
     JS_CFUNC_DEF("sceneSlot", 1, js_dev_scene_slot),
     JS_CFUNC_DEF("sceneParts", 0, js_dev_scene_parts),
     JS_CFUNC_DEF("resizeScenePart", 5, js_dev_resize_scene_part),
+    JS_CFUNC_DEF("setScenePart", 3, js_dev_set_scene_part),
+    JS_CFUNC_DEF("scenePartText", 1, js_dev_scene_part_text),
+    JS_CFUNC_DEF("addScenePart", 3, js_dev_add_scene_part),
+    JS_CFUNC_DEF("removeScenePart", 1, js_dev_remove_scene_part),
+    JS_CFUNC_DEF("addSceneObject", 1, js_dev_add_scene_object),
+    JS_CFUNC_DEF("removeSceneObject", 1, js_dev_remove_scene_object),
     JS_CFUNC_DEF("sceneCell", 4, js_dev_scene_cell),
     JS_CFUNC_DEF("setSceneCell", 5, js_dev_set_scene_cell),
     JS_CFUNC_DEF("sceneBlock", 3, js_dev_scene_block),

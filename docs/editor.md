@@ -438,11 +438,25 @@ scene has none until you press `+ NEW` and give it a name and a size.
   white here. Without it every tile has the colors of the sheet.
 - **PARTS** has what the scene is made of. Each part is a box of cells, such as the ground or
   a house, that your code can move or hide by its name. Blocks go only inside a part:
-  `SIZE…` makes one larger. The dot hides a part while you work behind it, and the game still
-  shows it.
+  `SIZE…` makes one larger, and `+ NEW` makes another. The dot hides a part while you work
+  behind it, and the game still shows it.
+- **Move and turn parts** with the Part tool (M). Drag one over its level, or with Alt up and
+  down, and R turns it a quarter. PART has its name and its place in numbers. One part can
+  stand in many places, such as a tree: `+ PLACE` adds one, or Shift+click where it goes, and
+  what you build in one is in all of them. **DUPLICATE** makes a part with blocks of its own.
+- **Place objects** with the Object tool (O): a sign, a key, or a point where the player
+  starts. Shift+click puts a new one there, or a copy of the one chosen. Drag it to move it in
+  halves of a cell, or with Alt up and down. OBJECT has its name, which `scene.object` finds it
+  by, its type and its properties, as for the objects of a map. Click a tile in SHEET for its
+  picture, or drag over several.
+- **Lamps** are objects with **Light** above 0. Reach is how far one shines, High how far above
+  its place the light is, and Tint its color in the game, as `gfx.makeShades` sets them. The
+  scene lights up as you move it. Delete takes away the part or the object that is chosen.
 
-Objects, lamps, loose faces and half-size blocks show here, and are kept when the scene is
-saved, but they cannot be made or changed here yet. Saving writes the whole file
+![The Object tool: the objects of the village with their names, and the lamp that is chosen](editor/scene-objects.png)
+
+Loose faces and half-size blocks show here, and are kept when the scene is saved, but they
+cannot be made here yet. Saving writes the whole file
 anew, without what the engine does not know, such as a key of your own. [Scenes](cart-format.md#scenes) says how
 the file has them.
 

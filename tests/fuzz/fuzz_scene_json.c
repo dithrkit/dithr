@@ -172,6 +172,27 @@ static void prv_edit(JSContext *ctx, dtr_scene_t *scene, const uint8_t *data, si
             (void)dtr_scene_resize_part(scene, part, sides);
         }
     }
+    if (scene->part_count > 1) {
+        const int32_t           part  = (int32_t)prv_next(&bytes, 4.0f) % scene->part_count;
+        const dtr_scene_place_t place = {{(int16_t)prv_next(&bytes, 64.0f), 0, 0}, 1};
+
+        // Out, back where it was, and a copy
+        text = dtr_scene_json_write_part(ctx, scene, part, &len);
+        if (text == NULL || dtr_scene_json_add_part(ctx, scene, text, len, NULL)) {
+            __builtin_trap();
+        }
+        dtr_scene_remove_part(scene, part);
+        if (!dtr_scene_json_add_part(ctx, scene, text, len, NULL)) {
+            __builtin_trap();
+        }
+        dtr_scene_order_part(scene, scene->part_count - 1, part);
+        (void)dtr_scene_json_add_part(ctx, scene, text, len, "a copy");
+        (void)dtr_scene_place_part(scene, part, &place, 1);
+        DTR_FREE(text);
+    }
+    if (dtr_scene_add_object(scene, scene->object_count / 2) && scene->object_count > 1) {
+        dtr_scene_remove_object(scene, ctx, 0);
+    }
     text = dtr_scene_json_write(ctx, scene, &len);
     if (text == NULL || !dtr_scene_json_parse(ctx, text, len, &back)) {
         __builtin_trap();

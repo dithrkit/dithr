@@ -11,8 +11,10 @@ import type { Shell } from './layout.js';
 import { GAP, paneNode, sideNodes } from './pane_layout.js';
 import { columnW, defineColumns, widthKey } from './pane_width.js';
 import { railW } from './rail.js';
+import { TOOL_OBJECT } from './scene_blocks.js';
 import { sceneShown } from './scene_files.js';
 import { sheetColumn, sheetNode, sheetPaneKey } from './sheet_strip.js';
+import { st } from './state.js';
 import * as kit from '../../sdk/uikit/index.js';
 
 /** The width of SCENES and PARTS, and the most it is dragged to. */
@@ -20,11 +22,16 @@ const SIDE_W = 150;
 const SIDE_MAX_W = 340;
 
 /** The buttons of the rail: as many as SCENE_TOOLS and railSwitches() of scene_editor.ts have. */
-const RAIL_TOOLS = 3;
+const RAIL_TOOLS = 5;
 const RAIL_SWITCHES = 2;
 
 /** The rows of BLOCK, over the one at its foot. */
 const BLOCK_ROWS = 4;
+
+/** How tall OBJECT is, in the place of BLOCK with the Object tool: with room for two properties. */
+const OBJECT_H = 226;
+/** ...and where there is no room for that: with its light, but not its properties. */
+const OBJECT_LOW_H = 152;
 
 /** The least SCENES and PARTS are tall before SCENES goes, and the sheet before BLOCK does. */
 const MIN_LIST_H = 84;
@@ -49,8 +56,12 @@ defineColumns(TAB_SCENE, {
  */
 export function sceneShell(): Shell {
     const room = bodyRect().h - 2 * GAP;
-    const blockH =
+    const low =
         kit.size.title + BLOCK_ROWS * (kit.size.ctrl + kit.size.gap) + kit.size.ctrl + kit.size.pad;
+    // OBJECT is taller than BLOCK where the sheet can spare the room
+    const fits = (high: number): boolean => room - GAP - high >= MIN_SHEET_H;
+    const objectH = fits(OBJECT_H) ? OBJECT_H : fits(OBJECT_LOW_H) ? OBJECT_LOW_H : low;
+    const blockH = st.sceneTool === TOOL_OBJECT ? objectH : low;
     const noScenes = room - GAP < 2 * MIN_LIST_H;
     const noBlock = room - GAP - blockH < MIN_SHEET_H;
     const rail = railW(room, RAIL_TOOLS, RAIL_SWITCHES);

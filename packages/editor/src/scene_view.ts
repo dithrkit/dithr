@@ -9,6 +9,7 @@
 import { FG, GRIDC } from './config.js';
 import { clamp } from './helpers.js';
 import { beginContent, endContent } from './layout.js';
+import { TOOL_OBJECT, TOOL_PART } from './scene_blocks.js';
 import { sceneFile } from './scene_files.js';
 import { sceneShell } from './scene_layout.js';
 import { st } from './state.js';
@@ -80,29 +81,52 @@ export function partChosen(): DevScenePart | null {
     return parts[st.scenePart] ?? null;
 }
 
-/** The height of the grid, within the part chosen. */
-export function gridLevel(): number {
+/** A box in the scene, by its sides. */
+type Box = Pick<DevScenePart, 'left' | 'right' | 'bottom' | 'top' | 'back' | 'front'>;
+
+/** The box round all the parts that show; null when none does. */
+function wholeBox(): Box | null {
+    const parts = sceneParts().filter((part) => !part.hidden);
+    if (parts.length === 0) return null;
+    return {
+        left: Math.min(...parts.map((part) => part.left)),
+        right: Math.max(...parts.map((part) => part.right)),
+        bottom: Math.min(...parts.map((part) => part.bottom)),
+        top: Math.max(...parts.map((part) => part.top)),
+        back: Math.min(...parts.map((part) => part.back)),
+        front: Math.max(...parts.map((part) => part.front)),
+    };
+}
+
+/** Whether the tool moves parts or objects about the scene, and not blocks in a part. */
+function movesThings(): boolean {
+    return st.sceneTool === TOOL_PART || st.sceneTool === TOOL_OBJECT;
+}
+
+/**
+ * The box the grid lies in: that of the part chosen, as blocks go only inside that. What a tool
+ * moves about the scene goes everywhere in it. null for no grid.
+ */
+export function gridBox(): Box | null {
+    if (movesThings()) return wholeBox();
     const part = partChosen();
-    if (!part) return 0;
-    return clamp(st.sceneLevel, part.bottom, Math.max(part.bottom, part.top - 1));
+    return part?.hidden ? null : part;
+}
+
+/** The height of the grid, within its box. */
+export function gridLevel(): number {
+    const box = gridBox();
+    if (!box) return 0;
+    const low = Math.floor(box.bottom);
+    return clamp(st.sceneLevel, low, Math.max(low, Math.ceil(box.top) - 1));
 }
 
 /** The camera that shows every part, turned as `like` is. */
 function fitted(like: { yaw: number; pitch: number }): Camera {
     const { view } = sceneShell();
-    const parts = sceneParts().filter((part) => !part.hidden);
-    const edge = (least: boolean, of: (part: DevScenePart) => number, none: number): number =>
-        parts.length === 0 ? none : (least ? Math.min : Math.max)(...parts.map(of));
-    const low = [
-        edge(true, (part) => part.left, 0),
-        edge(true, (part) => part.bottom, 0),
-        edge(true, (part) => part.back, 0),
-    ];
-    const high = [
-        edge(false, (part) => part.right, 8),
-        edge(false, (part) => part.top, 4),
-        edge(false, (part) => part.front, 8),
-    ];
+    const all = wholeBox() ?? { left: 0, right: 8, bottom: 0, top: 4, back: 0, front: 8 };
+    const low = [all.left, all.bottom, all.back];
+    const high = [all.right, all.top, all.front];
     const cam: Camera = {
         x: (low[0] + high[0]) / 2,
         y: (low[1] + high[1]) / 2,
@@ -205,6 +229,23 @@ function moveTo(cam: Camera, [x, y, z]: Vec): void {
     cam.z = clamp(z, -32, 96);
 }
 
+/** Have a point in the middle of the view, from the side it is seen from now. */
+export function lookTo(at: Vec): void {
+    moveTo(camera(), at);
+}
+
+/** How far a point is from the camera. */
+export function distanceTo(at: Vec): number {
+    const eye = eyeOf(camera());
+    return Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]);
+}
+
+/** The axis over the ground that the camera looks along most, 0 or 2. */
+export function lookAxis(): number {
+    const { yaw } = camera();
+    return Math.abs(Math.sin(yaw)) > Math.abs(Math.cos(yaw)) ? 0 : 2;
+}
+
 /** Go nearer, or further with steps below 0. */
 export function zoomCamera(steps: number): void {
     const cam = camera();
@@ -290,20 +331,21 @@ function reaches(part: number, low: Vec): boolean {
 
 /** Where the grid is under a pixel, if that is nearer than `face`: a place to stand a block on. */
 function gridSpot(px: number, py: number, face: Face | null): Spot | null {
-    const part = partChosen();
-    if (!st.sceneGrid || !part || part.hidden) return null;
+    const box = gridBox();
+    if (!st.sceneGrid || !box) return null;
     const level = gridLevel();
     // From below it is a ceiling, and nothing stands on that
     if (eyeOf(camera())[1] <= level) return null;
     const at = pointOn(px, py, 1, level);
     if (!at) return null;
     const low: Vec = [Math.floor(at[0]), level, Math.floor(at[2])];
-    if (!reaches(st.scenePart, low)) return null;
+    if (at[0] < box.left || at[0] >= box.right) return null;
+    if (at[2] < box.back || at[2] >= box.front) return null;
+    // A part is not all of its box: it may stand in several places, and have loose faces past its cells
+    if (!movesThings() && !reaches(st.scenePart, low)) return null;
     if (face) {
-        const eye = eyeOf(camera());
-        const far = Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]);
         // On the ground itself the face is the one meant
-        if (far > face.hit.dist - 0.01) return null;
+        if (distanceTo(at) > face.hit.dist - 0.01) return null;
     }
     return { low, axis: 1, plane: level, part: st.scenePart };
 }
@@ -327,6 +369,23 @@ export function spotAt(px: number, py: number): Spot | string {
     const other = sceneParts().findIndex((part, at) => !part.hidden && reaches(at, low));
     if (other >= 0) return { low, axis, plane, part: other };
     return `Past the edge of ${face.hit.part}: SIZE makes it larger`;
+}
+
+/**
+ * Where something stands for a press on a pixel, by the lowest corner of its
+ * cell: on the grid, or on or next to what is there. Unlike a block it may be past
+ * the edge of every part. null for nothing there.
+ */
+export function standAt(px: number, py: number): Vec | null {
+    const face = faceAt(px, py);
+    const onGrid = gridSpot(px, py, face);
+    if (onGrid) return onGrid.low;
+    if (!face) return null;
+    if (!face.cell) return [face.hit.x, face.hit.y, face.hit.z].map(Math.floor) as Vec;
+    const { axis, to } = axisOf(face.hit.side);
+    const low = face.low.map(Math.floor) as Vec;
+    low[axis] += to;
+    return low;
 }
 
 // ─── Drawing ─────────────────────────────────────────────────────────────────
@@ -371,7 +430,7 @@ const EDGES = [
 ];
 
 /** Draw the edges of a box. */
-function drawBox(low: Vec, high: Vec, col: number): void {
+export function drawBox(low: Vec, high: Vec, col: number): void {
     const corner = (at: number): Vec => [
         (at & 1 ? high : low)[0],
         (at & 2 ? high : low)[1],
@@ -397,11 +456,13 @@ function drawSide({ low, size, hit }: Face, col: number): void {
     corners.forEach((from, idx) => dev.sceneLine(...from, ...corners[(idx + 1) % 4], col));
 }
 
-/** Draw the grid at its level, as far as the part chosen goes, and the edges of that part's box. */
+/** Draw the grid at its level, and the edges of its box. */
 function drawGrid(): void {
-    const part = partChosen();
-    if (!part) return;
-    const { left, right, back, front, bottom, top } = part;
+    const box = gridBox();
+    if (!box) return;
+    const { bottom, top } = box;
+    const [left, back] = [Math.floor(box.left), Math.floor(box.back)];
+    const [right, front] = [Math.ceil(box.right), Math.ceil(box.front)];
     const level = gridLevel();
     for (let x = left; x <= right; x++) dev.sceneLine(x, level, back, x, level, front, GRIDC);
     for (let z = back; z <= front; z++) dev.sceneLine(left, level, z, right, level, z, GRIDC);
@@ -425,8 +486,11 @@ export interface Pointed {
     takes: boolean;
 }
 
-/** Draw the scene, the grid over it, and round what the pointer is on. */
-export function drawSceneView(view: DithrRect, pointed: Pointed): void {
+/**
+ * Draw the scene, the grid over it, and round what the pointer is on. `marks` draws what else
+ * a tool shows there.
+ */
+export function drawSceneView(view: DithrRect, pointed: Pointed, marks?: () => void): void {
     aimCamera();
     dev.layer('content');
     setShades();
@@ -447,5 +511,6 @@ export function drawSceneView(view: DithrRect, pointed: Pointed): void {
         if (takes) drawBox(face.low, [x + size, y + size, z + size], kit.theme.error);
         else if (face.cell) drawSide(face, FG);
     }
+    marks?.();
     gfx.clip();
 }

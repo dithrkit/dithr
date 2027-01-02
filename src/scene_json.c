@@ -367,13 +367,71 @@ static bool prv_name_part(dtr_scene_t *scene, int32_t idx)
     return true;
 }
 
+/** Whether the parts that were read so far are no more than a scene may have */
+static bool prv_parts_fit(const dtr_scene_t *scene)
+{
+    int32_t places = 0;
+    int64_t cells  = 0;
+    int64_t placed = 0;
+
+    for (int32_t idx = 0; idx < scene->part_count; ++idx) {
+        const dtr_scene_part_t *part = &scene->parts[idx];
+        const int64_t           own  = (int64_t)part->size[0] * part->size[1] * part->size[2];
+
+        places += part->place_count;
+        cells += own;
+        placed += own * part->place_count;
+    }
+    if (places <= DTR_SCENE_MAX_PLACES && cells <= DTR_SCENE_MAX_PART_CELLS &&
+        placed <= DTR_SCENE_MAX_PLACE_CELLS) {
+        return true;
+    }
+    SDL_Log("scene: the parts are too large, or stand in too many places");
+    return false;
+}
+
+/**
+ * \brief           Read a part into the room that the scene has for it after the others
+ *
+ * It is counted first, so that a failure still frees what it has.
+ * \param[in]       idx: Its number: how many there are so far
+ * \param[in]       name: What to call it, or NULL for what it says
+ */
+static bool
+prv_parse_part(JSContext *ctx, JSValueConst src, dtr_scene_t *scene, int32_t idx, const char *name)
+{
+    dtr_scene_part_t *part = &scene->parts[idx];
+    bool              valid;
+
+    scene->part_count = idx + 1;
+    valid             = dtr_json_is_object(src) &&
+                        dtr_json_opt_str(ctx, src, "name", part->name, sizeof(part->name));
+    if (!valid) {
+        SDL_Log("scene: part %d must be an object with a name", (int)idx);
+    } else if (name != NULL) {
+        SDL_strlcpy(part->name, name, sizeof(part->name));
+    }
+    valid          = valid && prv_name_part(scene, idx) && prv_parse_size(ctx, src, part) &&
+                     prv_parse_places(ctx, src, part);
+    part->pivot[0] = NAN;
+    part->pivot[1] = NAN;
+    valid = valid && prv_number(ctx, src, "pivotX", DTR_SCENE_MAX_DIST, true, &part->pivot[0]) &&
+            prv_number(ctx, src, "pivotZ", DTR_SCENE_MAX_DIST, true, &part->pivot[1]);
+    // It turns about its middle unless the file says otherwise
+    for (int32_t axis = 0; axis < 2; ++axis) {
+        part->pivot_own[axis] = !isnan(part->pivot[axis]);
+        if (!part->pivot_own[axis]) {
+            part->pivot[axis] = (float)part->size[(size_t)axis * 2u] * 0.5f;
+        }
+    }
+    return valid && prv_parts_fit(scene) && prv_parse_cells(ctx, src, scene, part) &&
+           prv_parse_halves(ctx, src, scene, part) && prv_parse_quads(ctx, src, part);
+}
+
 static bool prv_parse_parts(JSContext *ctx, JSValueConst root, dtr_scene_t *scene)
 {
     prv_rows_t rows;
     bool       valid;
-    int32_t    places = 0;
-    int64_t    cells  = 0;
-    int64_t    placed = 0;
 
     if (!prv_rows_open(ctx, root, "parts", DTR_SCENE_MAX_PARTS, &rows)) {
         return false;
@@ -381,47 +439,43 @@ static bool prv_parse_parts(JSContext *ctx, JSValueConst root, dtr_scene_t *scen
     scene->parts = DTR_CALLOC((size_t)rows.count + 1, sizeof(*scene->parts));
     valid        = scene->parts != NULL;
     for (int32_t idx = 0; idx < rows.count && valid; ++idx) {
-        dtr_scene_part_t *part = &scene->parts[idx];
-        JSValue           src  = JS_GetPropertyUint32(ctx, rows.list, (uint32_t)idx);
+        JSValue src = JS_GetPropertyUint32(ctx, rows.list, (uint32_t)idx);
 
-        // Count the part before parsing so that a failure still frees what it has
-        scene->part_count += 1;
-        valid = dtr_json_is_object(src) &&
-                dtr_json_opt_str(ctx, src, "name", part->name, sizeof(part->name));
-        if (!valid) {
-            SDL_Log("scene: part %d must be an object with a name", (int)idx);
-        }
-        valid          = valid && prv_name_part(scene, idx) && prv_parse_size(ctx, src, part) &&
-                         prv_parse_places(ctx, src, part);
-        part->pivot[0] = NAN;
-        part->pivot[1] = NAN;
-        valid = valid &&
-                prv_number(ctx, src, "pivotX", DTR_SCENE_MAX_DIST, true, &part->pivot[0]) &&
-                prv_number(ctx, src, "pivotZ", DTR_SCENE_MAX_DIST, true, &part->pivot[1]);
-        // It turns about its middle unless the file says otherwise
-        for (int32_t axis = 0; axis < 2; ++axis) {
-            part->pivot_own[axis] = !isnan(part->pivot[axis]);
-            if (!part->pivot_own[axis]) {
-                part->pivot[axis] = (float)part->size[(size_t)axis * 2u] * 0.5f;
-            }
-        }
-        if (valid) {
-            int64_t own = (int64_t)part->size[0] * part->size[1] * part->size[2];
-
-            places += part->place_count;
-            cells += own;
-            placed += own * part->place_count;
-            valid = places <= DTR_SCENE_MAX_PLACES && cells <= DTR_SCENE_MAX_PART_CELLS &&
-                    placed <= DTR_SCENE_MAX_PLACE_CELLS;
-            if (!valid) {
-                SDL_Log("scene: the parts are too large, or stand in too many places");
-            }
-        }
-        valid = valid && prv_parse_cells(ctx, src, scene, part) &&
-                prv_parse_halves(ctx, src, scene, part) && prv_parse_quads(ctx, src, part);
+        valid = prv_parse_part(ctx, src, scene, idx, NULL);
         JS_FreeValue(ctx, src);
     }
     prv_rows_close(&rows);
+    return valid;
+}
+
+bool dtr_scene_json_add_part(JSContext   *ctx,
+                             dtr_scene_t *scene,
+                             const char  *json,
+                             size_t       len,
+                             const char  *name)
+{
+    dtr_scene_part_t *more;
+    JSValue           src;
+    bool              valid;
+
+    if (scene->part_count >= DTR_SCENE_MAX_PARTS) {
+        return false;
+    }
+    more = DTR_REALLOC(scene->parts, ((size_t)scene->part_count + 1) * sizeof(*more));
+    if (more == NULL) {
+        return false;
+    }
+    scene->parts = more;
+    SDL_memset(&more[scene->part_count], 0, sizeof(*more));
+    if (!dtr_json_parse(ctx, json, len, "scene", &src)) {
+        return false;
+    }
+    valid = prv_parse_part(ctx, src, scene, scene->part_count, name);
+    JS_FreeValue(ctx, src);
+    dtr_scene_unbuild(scene);
+    if (!valid) {
+        dtr_scene_remove_part(scene, scene->part_count - 1);
+    }
     return valid;
 }
 

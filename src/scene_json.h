@@ -40,6 +40,30 @@ bool dtr_scene_json_parse(JSContext *ctx, const char *json, size_t len, dtr_scen
  */
 char *dtr_scene_json_write(JSContext *ctx, const dtr_scene_t *scene, size_t *out_len);
 
+/**
+ * \brief           Write one part, as it is in the list of a scene's file
+ *
+ * But its cells have the numbers that blocks have in this scene: only dtr_scene_json_add_part of
+ * the same scene is to read it.
+ *
+ * \return          As for dtr_scene_json_write
+ */
+char *
+dtr_scene_json_write_part(JSContext *ctx, const dtr_scene_t *scene, int32_t part, size_t *out_len);
+
+/**
+ * \brief           Read one part, and add it after the others
+ * \param[in]       json: As dtr_scene_json_write_part writes it
+ * \param[in]       name: What to call it, or NULL for the name it has there
+ * \return          false, with the same parts as before, if it is malformed, there is no room for
+ *                  it or there is one with its name
+ */
+bool dtr_scene_json_add_part(JSContext   *ctx,
+                             dtr_scene_t *scene,
+                             const char  *json,
+                             size_t       len,
+                             const char  *name);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus

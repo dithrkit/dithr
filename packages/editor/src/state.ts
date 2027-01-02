@@ -141,6 +141,8 @@ export const st = {
     sceneSides: 0, // which of them a press on the sheet changes: all, top, sides, under
     sceneTile: 1, // the tile a side is painted with
     scenePart: 0, // the part chosen
+    scenePlace: 0, // ...and which of the places it stands at
+    sceneObject: -1, // the object chosen, by its id; -1 for none
     sceneLevel: 0, // how high the grid lies
     sceneGrid: true,
     sceneLight: true,

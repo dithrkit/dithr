@@ -1,9 +1,10 @@
 // ─── The sizes of a scene ────────────────────────────────────────────────────
 //
-// The pop-ups that ask for three sizes: of a new scene, with its name, and of
-// the part chosen.
+// The pop-ups that ask for three sizes: of a new scene or part, with its name,
+// and of the part chosen.
 
 import { status } from './helpers.js';
+import { TOOL_BLOCK, TOOL_PART } from './scene_blocks.js';
 import {
     NEW_SCENE_SIZE,
     SCENE_NAME_MAX,
@@ -12,10 +13,14 @@ import {
     newSceneName,
 } from './scene_files.js';
 import { clearSceneHistory, noteSize, sceneChanged, settleScene } from './scene_history.js';
+import { NO_ROOM, freePartName, newPart } from './scene_parts.js';
 import { partChosen, partsChanged } from './scene_view.js';
 import { st } from './state.js';
 import { askSure, askWith } from './tab_ask.js';
 import * as kit from '../../sdk/uikit/index.js';
+
+/** The size of a new part until another is given. */
+const NEW_PART_SIZE = [6, 4, 6];
 
 const POP_W = 330;
 const LABEL_W = 48;
@@ -32,7 +37,7 @@ const LETTER_W = 10;
 interface Asking {
     title: string;
     go: string;
-    /** The name, for a new scene; null where none is asked for. */
+    /** The name, for a new one; null where none is asked for. */
     name: string | null;
     size: number[];
     note: string;
@@ -84,7 +89,7 @@ function resizePart(size: number[]): string {
     if (was.join() === size.join()) return '';
     settleScene();
     const lost = dev.resizeScenePart(at, w, h, d);
-    if (lost < 0) return 'There is no room for it: a scene is at most 64 x 32 x 64';
+    if (lost < 0) return NO_ROOM;
     partsChanged();
     if (lost === 0) {
         noteSize(at, was, size);
@@ -106,6 +111,23 @@ function resizePart(size: number[]): string {
         );
     };
     return '';
+}
+
+/** Ask for a new part's name and size. */
+export function askNewPart(): void {
+    ask({
+        title: 'NEW PART',
+        go: 'CREATE',
+        name: freePartName('part_0'),
+        size: [...NEW_PART_SIZE],
+        note: 'It stands on the grid, in the middle of the view',
+        run: (name, size) => {
+            const why = newPart(name, size);
+            // To be filled, unless it is to be moved first
+            if (!why && st.sceneTool !== TOOL_PART) st.sceneTool = TOOL_BLOCK;
+            return why;
+        },
+    });
 }
 
 /** Ask for the size of the part chosen. */
@@ -163,7 +185,7 @@ function drawAsking(): boolean {
             if (now.name !== null) {
                 const field = kit.textField(NAME_ID, row('Name'), now.name, {
                     max: SCENE_NAME_MAX,
-                    hint: 'what scene.load finds it by',
+                    hint: 'what your code finds it by',
                     invalid: now.error !== '',
                     keepKeys: true,
                 });

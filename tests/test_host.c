@@ -2426,12 +2426,12 @@ static void test_host_scenes(void)
     DTR_ASSERT(prv_true(main_con, "dev.sceneSlots().join() === 'yard,hall'"));
 
     // Its parts, with the room they take in the scene
-    DTR_ASSERT(
-        prv_true(main_con,
-                 "(() => { const [ground, door] = dev.sceneParts(); return ground.name === "
-                 "'ground' && ground.w === 2 && ground.right === 2 && ground.top === 2 && "
-                 "!ground.hidden && door.faces === 1 && door.places === 1 && door.d === 3 && "
-                 "door.right - door.left === 3 && door.front - door.back === 1; })()"));
+    DTR_ASSERT(prv_true(
+        main_con,
+        "(() => { const [ground, door] = dev.sceneParts(); return ground.name === "
+        "'ground' && ground.w === 2 && ground.right === 2 && ground.top === 2 && "
+        "!ground.hidden && door.faces === 1 && door.places.length === 1 && door.d === 3 && "
+        "door.right - door.left === 3 && door.front - door.back === 1; })()"));
 
     // A cell of it by a point, its block, and another block put there
     DTR_ASSERT(
@@ -2478,6 +2478,44 @@ static void test_host_scenes(void)
                  "dev.resizeScenePart(0, 1, 1, 1, true) === 0 && dev.sceneParts()[0].w === 1 && "
                  "dev.resizeScenePart(0, 65, 1, 1) === -1 && dev.resizeScenePart(9, 1, 1, 1) "
                  "=== -1 && dev.resizeScenePart() === -1"));
+
+    // Parts: one is named, moved and turned, taken out and put back, copied and made
+    DTR_ASSERT(prv_true(
+        main_con,
+        "(() => { const was = dev.sceneParts()[1]; const at = [[4, 0, 5, 2], [8, 1, 0, 0]]; "
+        "const done = dev.setScenePart(1, 'gate', at); const now = dev.sceneParts()[1]; "
+        "return done && now.name === 'gate' && JSON.stringify(now.places) === JSON.stringify(at) "
+        "&& now.left === 4 && dev.setScenePart(1, was.name, was.places); })()"));
+    DTR_ASSERT(prv_true(
+        main_con,
+        "!dev.setScenePart(1, 'ground', [[0, 0, 0, 0]]) && !dev.setScenePart(1, '', []) && "
+        "!dev.setScenePart(1, 'gate', [[64, 0, 0, 0]]) && !dev.setScenePart(1, 'gate', [[1, 2]]) "
+        "&& !dev.setScenePart(1, 'gate', [[0, 0, 0, 4]]) && !dev.setScenePart(1, 'gate', 7) && "
+        "!dev.setScenePart(1, 'gate', [[-1, 0, 0, 0]]) && !dev.setScenePart(1, 'gate') && "
+        "!dev.setScenePart(9, 'gate', []) && dev.sceneParts()[1].name !== 'gate'"));
+    DTR_ASSERT(prv_true(
+        main_con,
+        "(() => { const list = () => JSON.stringify(dev.sceneParts()); const was = list(); "
+        "const text = dev.scenePartText(0); if (!dev.removeScenePart(0)) return false; "
+        "const one = dev.sceneParts().length; return dev.addScenePart(text, 0) === 0 && "
+        "one === 1 && list() === was && dev.addScenePart(text) === -1 && "
+        "dev.addScenePart(text, 9, 'two') === 2 && dev.removeScenePart(2) && list() === was; "
+        "})()"));
+    DTR_ASSERT(prv_true(
+        main_con,
+        "dev.addScenePart('{\"size\":[2,1,2],\"at\":[[1,0,1]]}', undefined, 'new') === 2 && "
+        "dev.sceneParts()[2].left === 1 && dev.removeScenePart(2) && !dev.removeScenePart(2) && "
+        "!dev.removeScenePart() && dev.scenePartText(2) === null && dev.addScenePart('x') === -1 "
+        "&& dev.addScenePart() === -1"));
+    // Objects: where they are in the list is their id
+    DTR_ASSERT(prv_true(
+        main_con,
+        "(() => { const many = scene.objects().length; const id = dev.addSceneObject(); "
+        "return id === many && scene.setObject(id, { name: 'late', x: 1, light: 90 }) && "
+        "dev.addSceneObject(0) === 0 && scene.object('late').id === id + 1 && "
+        "scene.objects()[0].name === '' && dev.removeSceneObject(0) && "
+        "dev.removeSceneObject(id) && !dev.removeSceneObject(id) && !dev.removeSceneObject() && "
+        "scene.objects().length === many; })()"));
 
     // The view: what is in the middle of it is straight ahead
     DTR_ASSERT(prv_true(main_con, "dev.sceneWay(0, 0) === null"));
@@ -2539,7 +2577,10 @@ static void test_host_scenes(void)
         prv_true(main_con,
                  "dev.sceneParts().length === 0 && dev.sceneCell(0, 0, 0) === null && "
                  "dev.sceneBlock(0, [1, 1, 1, 1, 1, 1]) === 0 && !dev.saveScene('out.json') && "
-                 "dev.resizeScenePart(0, 1, 1, 1) === -1"));
+                 "dev.resizeScenePart(0, 1, 1, 1) === -1 && dev.addSceneObject() === -1 && "
+                 "dev.addScenePart('{\"size\":[1,1,1]}') === -1 && !dev.removeScenePart(0) && "
+                 "!dev.removeSceneObject(0) && dev.scenePartText(0) === null && "
+                 "!dev.setScenePart(0, 'a', [])"));
     DTR_ASSERT(prv_true(main_con, "dev.push('scene') === undefined"));
     DTR_ASSERT(dtr_host_iterate(host));
     DTR_ASSERT(prv_true(game, "scene.list().length === 0"));

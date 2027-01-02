@@ -139,35 +139,43 @@ bool dtr_scene_write_cell(dtr_scene_t    *scene,
 // The size of a part
 // ------------------------------------------------------------------
 
-/** Whether a part may have a size, by what a file may have */
-static bool prv_may_be(const dtr_scene_t *scene, int32_t part, const int32_t size[3])
+/** Whether a part may have a size and stand at some places, by what a file may have */
+static bool prv_may_be(const dtr_scene_t       *scene,
+                       int32_t                  part,
+                       const int32_t            size[3],
+                       const dtr_scene_place_t *places,
+                       int32_t                  count)
 {
     static const int32_t MOST[3] = {
         CONSOLE_MAX_SCENE_SIDE, CONSOLE_MAX_SCENE_HEIGHT, CONSOLE_MAX_SCENE_SIDE};
-    const dtr_scene_part_t *what   = &scene->parts[part];
-    int64_t                 cells  = 0;
-    int64_t                 placed = 0;
+    int64_t cells  = 0;
+    int64_t placed = 0;
+    int64_t stands = count;
 
     for (int32_t axis = 0; axis < 3; ++axis) {
         if (size[axis] < 1 || size[axis] > MOST[axis]) {
             return false;
         }
-        for (int32_t idx = 0; idx < what->place_count; ++idx) {
-            const dtr_scene_place_t *place = &what->places[idx];
+        for (int32_t idx = 0; idx < count; ++idx) {
+            const dtr_scene_place_t *place = &places[idx];
             const bool               aside = (place->turn & 1u) != 0 && axis != 1;
 
-            if (place->pos[axis] + size[aside ? 2 - axis : axis] > MOST[axis]) {
+            if (place->pos[axis] < 0 ||
+                place->pos[axis] + size[aside ? 2 - axis : axis] > MOST[axis]) {
                 return false;
             }
         }
     }
     for (int32_t idx = 0; idx < scene->part_count; ++idx) {
-        const int32_t own = prv_cell_count((idx == part) ? size : scene->parts[idx].size);
+        const dtr_scene_part_t *other = &scene->parts[idx];
+        const int32_t           own   = prv_cell_count((idx == part) ? size : other->size);
 
         cells += own;
-        placed += (int64_t)own * scene->parts[idx].place_count;
+        placed += (int64_t)own * ((idx == part) ? count : other->place_count);
+        stands += (idx == part) ? 0 : other->place_count;
     }
-    return cells <= DTR_SCENE_MAX_PART_CELLS && placed <= DTR_SCENE_MAX_PLACE_CELLS;
+    return stands <= DTR_SCENE_MAX_PLACES && cells <= DTR_SCENE_MAX_PART_CELLS &&
+           placed <= DTR_SCENE_MAX_PLACE_CELLS;
 }
 
 int32_t dtr_scene_cells_beyond(const dtr_scene_t *scene, int32_t part, const int32_t size[3])
@@ -176,7 +184,7 @@ int32_t dtr_scene_cells_beyond(const dtr_scene_t *scene, int32_t part, const int
     int32_t                 used = 0;
     int32_t                 at   = 0;
 
-    if (!prv_may_be(scene, part, size)) {
+    if (!prv_may_be(scene, part, size, what->places, what->place_count)) {
         return -1;
     }
     for (int32_t y = 0; y < what->size[1]; ++y) {
@@ -197,10 +205,13 @@ bool dtr_scene_resize_part(dtr_scene_t *scene, int32_t part, const int32_t size[
     dtr_scene_part_t *what;
     uint16_t         *cells;
 
-    if (part < 0 || part >= scene->part_count || !prv_may_be(scene, part, size)) {
+    if (part < 0 || part >= scene->part_count) {
         return false;
     }
-    what  = &scene->parts[part];
+    what = &scene->parts[part];
+    if (!prv_may_be(scene, part, size, what->places, what->place_count)) {
+        return false;
+    }
     cells = DTR_CALLOC((size_t)prv_cell_count(size), sizeof(*cells));
     if (cells == NULL) {
         return false;
@@ -226,6 +237,110 @@ bool dtr_scene_resize_part(dtr_scene_t *scene, int32_t part, const int32_t size[
     SDL_memcpy(what->size, size, sizeof(what->size));
     dtr_scene_unbuild(scene);
     return true;
+}
+
+// ------------------------------------------------------------------
+// The list of parts
+// ------------------------------------------------------------------
+
+void dtr_scene_remove_part(dtr_scene_t *scene, int32_t part)
+{
+    dtr_scene_part_t *what = &scene->parts[part];
+
+    dtr_scene_unbuild(scene);
+    dtr_scene_part_free(what);
+    scene->part_count -= 1;
+    SDL_memmove(what, what + 1, (size_t)(scene->part_count - part) * sizeof(*what));
+}
+
+void dtr_scene_order_part(dtr_scene_t *scene, int32_t part, int32_t dest)
+{
+    const dtr_scene_part_t what = scene->parts[part];
+    const int32_t          step = (dest > part) ? 1 : -1;
+
+    dtr_scene_unbuild(scene);
+    for (int32_t idx = part; idx != dest; idx += step) {
+        scene->parts[idx] = scene->parts[idx + step];
+    }
+    scene->parts[dest] = what;
+}
+
+bool dtr_scene_name_part(dtr_scene_t *scene, int32_t part, const char *name)
+{
+    const int32_t other = dtr_scene_find_part(scene, name);
+
+    if (name[0] == '\0' || SDL_strlen(name) >= sizeof(scene->parts[part].name) ||
+        (other >= 0 && other != part)) {
+        return false;
+    }
+    SDL_strlcpy(scene->parts[part].name, name, sizeof(scene->parts[part].name));
+    return true;
+}
+
+bool dtr_scene_place_part(dtr_scene_t             *scene,
+                          int32_t                  part,
+                          const dtr_scene_place_t *places,
+                          int32_t                  count)
+{
+    dtr_scene_part_t  *what = &scene->parts[part];
+    dtr_scene_place_t *own;
+
+    if (!prv_may_be(scene, part, what->size, places, count)) {
+        return false;
+    }
+    own = DTR_CALLOC((size_t)count + 1, sizeof(*own));
+    if (own == NULL) {
+        return false;
+    }
+    SDL_memcpy(own, places, (size_t)count * sizeof(*own));
+    DTR_FREE(what->places);
+    what->places      = own;
+    what->place_count = count;
+    dtr_scene_unbuild(scene);
+    return true;
+}
+
+// ------------------------------------------------------------------
+// The list of objects
+// ------------------------------------------------------------------
+
+bool dtr_scene_add_object(dtr_scene_t *scene, int32_t dest)
+{
+    dtr_scene_object_t *more;
+
+    if (scene->object_count >= CONSOLE_MAX_SCENE_OBJECTS) {
+        return false;
+    }
+    more = DTR_REALLOC(scene->objects, ((size_t)scene->object_count + 1) * sizeof(*more));
+    if (more == NULL) {
+        return false;
+    }
+    scene->objects = more;
+    SDL_memmove(&more[dest + 1], &more[dest], (size_t)(scene->object_count - dest) * sizeof(*more));
+    SDL_memset(&more[dest], 0, sizeof(*more));
+    more[dest].wid   = 1;
+    more[dest].hgt   = 1;
+    more[dest].reach = 6.0f;
+    more[dest].props = JS_UNDEFINED;
+    scene->object_count += 1;
+    return true;
+}
+
+void dtr_scene_remove_object(dtr_scene_t *scene, JSContext *ctx, int32_t idx)
+{
+    dtr_scene_object_t *obj = &scene->objects[idx];
+
+    if (obj->light > 0.0f || obj->shone_reach > 0.0f) {
+        dtr_scene_object_t dark = *obj;
+
+        // What it shone on is dark before it goes: nothing says later where that was
+        dark.light = 0.0f;
+        (void)dtr_scene_set_object(scene, idx, &dark);
+        dtr_scene_refresh(scene);
+    }
+    JS_FreeValue(ctx, obj->props);
+    scene->object_count -= 1;
+    SDL_memmove(obj, obj + 1, (size_t)(scene->object_count - idx) * sizeof(*obj));
 }
 
 // ------------------------------------------------------------------
@@ -515,33 +630,55 @@ static void prv_write_places(prv_text_t *out, const dtr_scene_part_t *part)
     prv_put(out, "]");
 }
 
+static void prv_write_part(prv_text_t *out, const dtr_scene_part_t *part, const uint16_t *nums)
+{
+    prv_put(out, "{\n            \"name\": ");
+    prv_put_value(out, JS_NewString(out->ctx, part->name));
+    prv_put(out, ",\n            \"size\": [");
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        prv_put(out, (axis == 0) ? "" : ", ");
+        prv_put_int(out, part->size[axis]);
+    }
+    prv_put(out, "]");
+    prv_write_places(out, part);
+    for (int32_t at = 0; at < 2; ++at) {
+        if (part->pivot_own[at]) {
+            prv_put(out, (at == 0) ? ",\n            \"pivotX\": " : ",\n            \"pivotZ\": ");
+            prv_put_float(out, part->pivot[at]);
+        }
+    }
+    prv_write_cells(out, part, nums);
+    prv_write_faces(out, part);
+    prv_put(out, "\n        }");
+}
+
 static void prv_write_parts(prv_text_t *out, const dtr_scene_t *scene, const uint16_t *nums)
 {
     prv_put(out, ",\n    \"parts\": [");
     for (int32_t idx = 0; idx < scene->part_count; ++idx) {
-        const dtr_scene_part_t *part = &scene->parts[idx];
-
-        prv_put_row(out, idx, "        {\n            \"name\": ");
-        prv_put_value(out, JS_NewString(out->ctx, part->name));
-        prv_put(out, ",\n            \"size\": [");
-        for (int32_t axis = 0; axis < 3; ++axis) {
-            prv_put(out, (axis == 0) ? "" : ", ");
-            prv_put_int(out, part->size[axis]);
-        }
-        prv_put(out, "]");
-        prv_write_places(out, part);
-        for (int32_t at = 0; at < 2; ++at) {
-            if (part->pivot_own[at]) {
-                prv_put(out,
-                        (at == 0) ? ",\n            \"pivotX\": " : ",\n            \"pivotZ\": ");
-                prv_put_float(out, part->pivot[at]);
-            }
-        }
-        prv_write_cells(out, part, nums);
-        prv_write_faces(out, part);
-        prv_put(out, "\n        }");
+        prv_put_row(out, idx, "        ");
+        prv_write_part(out, &scene->parts[idx], nums);
     }
     prv_put(out, (scene->part_count > 0) ? "\n    ]" : "]");
+}
+
+/** Whether an object's props are an object with something in it */
+static bool prv_has_props(JSContext *ctx, JSValueConst props)
+{
+    JSPropertyEnum *names = NULL;
+    uint32_t        count = 0;
+
+    if (!JS_IsObject(props)) {
+        return false;
+    }
+    if (JS_GetOwnPropertyNames(ctx, &names, &count, props, JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) <
+        0) {
+        // To be written, which fails then
+        JS_FreeValue(ctx, JS_GetException(ctx));
+        return true;
+    }
+    JS_FreePropertyEnum(ctx, names, count);
+    return count > 0;
 }
 
 static void prv_write_objects(prv_text_t *out, const dtr_scene_t *scene)
@@ -564,7 +701,7 @@ static void prv_write_objects(prv_text_t *out, const dtr_scene_t *scene)
         prv_put_number(out, "tint", obj->tint, 0.0f);
         prv_put_number(out, "reach", obj->reach, 6.0f);
         prv_put_number(out, "lightY", obj->light_y, high);
-        if (JS_IsObject(obj->props)) {
+        if (prv_has_props(out->ctx, obj->props)) {
             prv_put_key(out, "props");
             prv_put_value(out, JS_DupValue(out->ctx, obj->props));
         }
@@ -594,6 +731,30 @@ char *dtr_scene_json_write(JSContext *ctx, const dtr_scene_t *scene, size_t *out
     prv_write_parts(&out, scene, nums);
     prv_write_objects(&out, scene);
     prv_put(&out, "\n}\n");
+    DTR_FREE(nums);
+    if (out.broken) {
+        DTR_FREE(out.chars);
+        return NULL;
+    }
+    *out_len = out.used;
+    return out.chars;
+}
+
+char *
+dtr_scene_json_write_part(JSContext *ctx, const dtr_scene_t *scene, int32_t part, size_t *out_len)
+{
+    prv_text_t out  = {0};
+    uint16_t  *nums = DTR_MALLOC((size_t)scene->block_count * sizeof(*nums));
+
+    *out_len = 0;
+    if (nums == NULL) {
+        return NULL;
+    }
+    for (int32_t idx = 0; idx < scene->block_count; ++idx) {
+        nums[idx] = (uint16_t)idx;
+    }
+    out.ctx = ctx;
+    prv_write_part(&out, &scene->parts[part], nums);
     DTR_FREE(nums);
     if (out.broken) {
         DTR_FREE(out.chars);

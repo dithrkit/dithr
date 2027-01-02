@@ -246,6 +246,9 @@ struct dtr_scene_view {
     float   tall;   /**< What is as high as the screen, in pixels: see zoom */
 };
 
+/** Free what a part has, but not the part */
+void dtr_scene_part_free(dtr_scene_part_t *part);
+
 /** Free a scene. \p ctx owns the objects' props */
 void dtr_scene_destroy(dtr_scene_t *scene, JSContext *ctx);
 
@@ -454,6 +457,33 @@ int32_t dtr_scene_cells_beyond(const dtr_scene_t *scene, int32_t part, const int
  * \return          false, with nothing changed, if it can't have that size where it stands
  */
 bool dtr_scene_resize_part(dtr_scene_t *scene, int32_t part, const int32_t size[3]);
+
+/** Take a part out of a scene. Those after it have a number less from then on */
+void dtr_scene_remove_part(dtr_scene_t *scene, int32_t part);
+
+/** Put a part in another place of the list, with those between moving up or down one */
+void dtr_scene_order_part(dtr_scene_t *scene, int32_t part, int32_t dest);
+
+/** Give a part another name. false if it is empty or too long, or another part has it */
+bool dtr_scene_name_part(dtr_scene_t *scene, int32_t part, const char *name);
+
+/**
+ * \brief           Say where a part stands, in place of all the places it stands at
+ * \return          false, with nothing changed, if the scene can't have it there
+ */
+bool dtr_scene_place_part(dtr_scene_t             *scene,
+                          int32_t                  part,
+                          const dtr_scene_place_t *places,
+                          int32_t                  count);
+
+/**
+ * \brief           Add an object in the scene's corner, with nothing but its place in the list
+ * \return          false if there are as many as there can be
+ */
+bool dtr_scene_add_object(dtr_scene_t *scene, int32_t dest);
+
+/** Take an object out of a scene, and its light with it. \p ctx owns its props */
+void dtr_scene_remove_object(dtr_scene_t *scene, JSContext *ctx, int32_t idx);
 
 /**
  * \brief           Whether a box touches a block or a loose face with a flag on one of its tiles

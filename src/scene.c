@@ -96,6 +96,14 @@ void dtr_scene_unbuild(dtr_scene_t *scene)
     scene->built        = false;
 }
 
+void dtr_scene_part_free(dtr_scene_part_t *part)
+{
+    DTR_FREE(part->cells);
+    DTR_FREE(part->halves);
+    DTR_FREE(part->quads);
+    DTR_FREE(part->places);
+}
+
 void dtr_scene_destroy(dtr_scene_t *scene, JSContext *ctx)
 {
     if (scene == NULL) {
@@ -103,12 +111,7 @@ void dtr_scene_destroy(dtr_scene_t *scene, JSContext *ctx)
     }
     dtr_scene_unbuild(scene);
     for (int32_t idx = 0; idx < scene->part_count; ++idx) {
-        dtr_scene_part_t *part = &scene->parts[idx];
-
-        DTR_FREE(part->cells);
-        DTR_FREE(part->halves);
-        DTR_FREE(part->quads);
-        DTR_FREE(part->places);
+        dtr_scene_part_free(&scene->parts[idx]);
     }
     for (int32_t idx = 0; idx < scene->object_count && ctx != NULL; ++idx) {
         JS_FreeValue(ctx, scene->objects[idx].props);

@@ -104,7 +104,8 @@ function unseen(tab: number): KeyLine[] {
         return [
             ['PageDown and PageUp', 'The grid lower · higher'],
             ['0', 'Show all of the scene'],
-            ['R', 'Turn the shape'],
+            ['R', 'Turn the shape, or the part'],
+            ['Delete', 'Delete the part, or the object'],
             [`${MOD}+E`, 'The tile on the Sprites tab'],
         ];
     }

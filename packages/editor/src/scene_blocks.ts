@@ -10,6 +10,8 @@ import { st } from './state.js';
 export const TOOL_BLOCK = 0;
 export const TOOL_TILE = 1;
 export const TOOL_ERASE = 2;
+export const TOOL_PART = 3;
+export const TOOL_OBJECT = 4;
 
 /** The sides that a press on the sheet gives its tile to. */
 export const SIDES_ALL = 0;

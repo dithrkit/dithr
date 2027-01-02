@@ -418,6 +418,9 @@ reference.
 | `dev.sceneSlots()`, `dev.sceneSlot(slot?)`  | The name of the scene in each slot, and which slot is in use; `slot` has the editor use that one              |
 | `dev.sceneParts()`                          | The parts of the scene in use, with their size and the room they take                                         |
 | `dev.resizeScenePart(part, w, h, d, …)`     | Give a part another size, or say how many blocks that would lose                                              |
+| `dev.setScenePart(part, name, places)`      | Name a part, and say where it stands                                                                          |
+| `dev.addScenePart(text, at?, name?)`        | Add a part, or put one back; `dev.scenePartText` gives its text, and `dev.removeScenePart` takes it out       |
+| `dev.addSceneObject(at?)`                   | Add an object for `scene.setObject` to fill in; `dev.removeSceneObject` takes one out                         |
 | `dev.sceneCell(x, y, z, part?)`             | The cell at a point of the scene, with its blocks; `dev.setSceneCell` puts others there                       |
 | `dev.sceneBlock(shape, tiles, turn?)`       | The number of a kind of block, added if there is none like it; `dev.sceneBlockAt` gives its shape and tiles   |
 | `dev.sceneView(x, y, w, h)`                 | Have the 3D camera look at the middle of a part of the screen                                                 |
@@ -754,15 +757,19 @@ The editor's screen is its shell around the tab shown
   and what the panes ask. Which of the two buttons has the map, or the sprite's
   canvas, is `buttons.ts`.
 - **The 3D tab** is laid out as the map tab: SCENES over PARTS, the rail, the view, and SHEET
-  over BLOCK (`scene_layout.ts`, `scene_panes.ts`). The engine has the scene that is edited, and
+  over BLOCK (`scene_layout.ts`, `scene_panes.ts`). With the Part tool PART is in the place of BLOCK,
+  and with the Object tool OBJECTS and OBJECT are in the places of PARTS and BLOCK (`scene_forms.ts`). The engine has the scene that is edited, and
   says what is under the pointer as it does for a game: `scene_view.ts` has the camera and asks
   `scene.pick` and `dev.sceneWay`, and draws the grid and the outlines with `dev.sceneLine`, which
   the scene's depth hides. `scene_editor.ts` has the tools: a drag stays in the layer of cells it
   began in. `scene_blocks.ts` is what they draw with. What is done is undone cell by cell
   (`scene_history.ts`), by the part's own cells, so a part that stands in many places is edited in all
-  of them. `scene_files.ts` makes, shows and saves scenes, each in the slot that `cart.json` lists its
-  file at; the engine writes the file (`dtr_scene_json_write` in `scene_edit.c`), with the objects and
-  loose faces that the tab does not change yet.
+  of them. `scene_parts.ts` and `scene_objects.ts` make, move and delete parts and objects, and
+  `scene_move.ts` has the drag that both share. What a drag or a field changes is an edit that goes
+  on, one step of the history once `settleScene` ends it; a part that is deleted is kept there as
+  text. `scene_files.ts` makes, shows and saves scenes, each in the slot that `cart.json` lists its
+  file at; the engine writes the file (`dtr_scene_json_write` in `scene_edit.c`), with the loose
+  faces that the tab does not change yet.
 - **The SFX tab** is panes: SOUNDS over KEYS, the rail, the board, and BRUSH over
   SOUND. `sfx_layout.ts` has their rects and the board's rows (the loop, the
   pitches, the volumes, the values), and what goes when the panel is dragged

@@ -108,15 +108,19 @@ interface DevMessage {
     clear?: true;
 }
 
+/** Where a part stands: x, y, z and quarters to the left, 0 to 3. */
+type DevScenePlace = [x: number, y: number, z: number, turn: number];
+
 /** A part of the 3D scene in use: its name, its size in cells, and what it has. */
 interface DevScenePart {
     name: string;
     w: number;
     h: number;
     d: number;
-    /** How many loose faces it has, and in how many places it stands. */
+    /** How many loose faces it has. */
     faces: number;
-    places: number;
+    /** Where it stands: its lowest corner there, and quarters to the left it is turned. */
+    places: DevScenePlace[];
     /** scene.show has hidden it. */
     hidden: boolean;
     /** The box round all the places it stands in, in the scene. */
@@ -267,6 +271,28 @@ declare const dev: {
      * changed then, unless `force` is true.
      */
     resizeScenePart(part: number, w: number, h: number, d: number, force?: boolean): number;
+    /**
+     * Give a part a name that no other has, and say where it stands. false, with
+     * nothing changed, if the scene cannot have that.
+     */
+    setScenePart(part: number, name: string, places: readonly DevScenePlace[]): boolean;
+    /** All of a part, for addScenePart of the same scene: the numbers of its blocks are this scene's. */
+    scenePartText(part: number): string | null;
+    /**
+     * Add a part: what scenePartText gave, or `name`, `size` and `at` as a scene
+     * file has them. It goes before the part with the number `at`, or after all,
+     * and gets `name` in place of its own. Returns its number, -1 when it cannot be.
+     */
+    addScenePart(text: string, at?: number, name?: string): number;
+    /** Take a part out of the scene: those after it have a number less. */
+    removeScenePart(part: number): boolean;
+    /**
+     * Add an object, for scene.setObject to fill in, before the one with the id
+     * `at` or after all. Returns its id, -1 when the scene has as many as it can.
+     */
+    addSceneObject(at?: number): number;
+    /** Take an object out of the scene: those after it have an id less. */
+    removeSceneObject(id: number): boolean;
     /**
      * The cell at a point of the scene, of the part with a number. Without one
      * it is of the first part that has a block there, or else of the first that

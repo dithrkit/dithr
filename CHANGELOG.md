@@ -25,10 +25,13 @@ open one. Update everyone who works on the project with
   objects of a scene, also a lamp: a lantern of reach 3 takes about 0.7 ms a frame on an M3 Pro. `scene.shadow` draws a
   round shadow under a sprite.
 - **A 3D tab in the editor** builds scenes. Press the grid or the side of a block to place the next one, drag
-  for a wall or a floor, and paint each side with a tile of the sheet. It makes new scenes, changes the size of
-  their parts, and has undo and saving as the other tabs do. Objects, lamps and loose faces show in it and are
-  kept, and are still made in the file. SFX, MUSIC and GAME are now Ctrl+6, Ctrl+7 and Ctrl+8.
+  for a wall or a floor, and paint each side with a tile of the sheet. Make parts,
+  move and turn them, and have one stand in many places. Place objects and lamps, with names and properties for
+  your code, and see their light as you move them. It has undo and saving as the other tabs do. Loose faces show in
+  it and are kept, and are still made in the file. SFX, MUSIC and GAME are now Ctrl+6, Ctrl+7 and Ctrl+8.
   [3D](docs/editor.md#3d) says how it works.
+- **A stepper of the control kit takes numbers with a point** when its `step` has one, and `grain` lets a typed
+  number be finer than a step.
 - **`gfx.makeShades` makes the light's table from your palette**, for 3D scenes, lit lines and `gfx.relight`.
 - **Curfew, a new example**: a small adventure in a 3D scene. The gate shut at dusk, the inn is behind it, and the
   key to its lever is somewhere in the village, among moths as large as your head. It plays with keys, a gamepad,

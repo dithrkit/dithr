@@ -1,10 +1,15 @@
 // ─── The scene's undo history ────────────────────────────────────────────────
 //
-// What can be undone on the scene shown: blocks put in cells, and the size of a
-// part. The cells are those of a part, by its own numbers, so that a part that
-// stands in many places is edited in all of them at once.
+// What can be undone on the scene shown: blocks put in cells, a part's size, name
+// and places, parts and objects that come and go, and what an object is. The
+// cells are those of a part, by its own numbers, so that a part that stands in
+// many places is edited in all of them at once.
+//
+// What is changed in a pane or by a drag is seen at once, and is one step once
+// the mouse and the keys are done with it: that is the edit that goes on.
 
 import { pushAsset } from './live.js';
+import { dropTyped, nameTyped, objectsChanged, takeName } from './object_form.js';
 import { st } from './state.js';
 import { commit, createHistory, record } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
@@ -27,12 +32,52 @@ interface SizeOp {
     other: number[];
 }
 
-export type SceneOp = CellOp | SizeOp;
+/** What a part is called, and where it stands. */
+export interface Stand {
+    name: string;
+    places: DevScenePlace[];
+}
+
+/** A part that was named, moved or turned. */
+interface StandOp {
+    part: number;
+    stand: Stand;
+    other: Stand;
+}
+
+/** A part that came or went: all of it, as dev.scenePartText has it, or null where it is not there. */
+interface PartOp {
+    part: number;
+    text: string | null;
+    other: string | null;
+    /** It was hidden here, which the text does not say. */
+    hidden: boolean;
+}
+
+/** All that an object is, but its place in the list. */
+export type ObjectSpec = Omit<DithrSceneObject, 'id'>;
+
+/** An object that came, went or changed; null where it is not there. */
+interface ObjectOp {
+    object: number;
+    spec: ObjectSpec | null;
+    other: ObjectSpec | null;
+}
+
+export type SceneOp = CellOp | SizeOp | StandOp | PartOp | ObjectOp;
 
 /** The most the history keeps in all, in cells. */
 const MOST_CELLS = 100000;
 
-export const sceneHist: StrokeHistory<SceneOp> = createHistory<SceneOp>(100, MOST_CELLS);
+/** How many characters of a part that is kept weigh as much as a cell. */
+const CELL_CHARS = 32;
+
+export const sceneHist: StrokeHistory<SceneOp> = createHistory<SceneOp>(100, MOST_CELLS, (op) =>
+    'text' in op ? 1 + (op.text ?? op.other ?? '').length / CELL_CHARS : 1,
+);
+
+/** The edit that goes on: whose it is, and what that was before it. */
+let edit: { part: number; was: Stand } | { object: number; was: ObjectSpec } | null = null;
 
 /** How many times the history was cleared: a stroke of another number is of a scene that is gone. */
 let cleared = 0;
@@ -47,6 +92,11 @@ export function clearSceneHistory(): void {
     sceneHist.undoStack.length = 0;
     sceneHist.redoStack.length = 0;
     sceneHist.pending = [];
+    edit = null;
+    dropTyped();
+    objectsChanged();
+    st.sceneObject = -1;
+    st.scenePlace = 0;
 }
 
 /** The stroke is over: it is one step back from now on, and the game gets it. */
@@ -61,8 +111,17 @@ export function sceneChanged(): void {
     pushAsset('scene');
 }
 
-/** Take back what the stroke that goes on did. What was undone before it can still be made again. */
+/** Take back what goes on, a stroke or an edit. What was undone before it can still be made again. */
 export function dropPending(): void {
+    const now = edit;
+    edit = null;
+    dropTyped();
+    if (now) {
+        if ('part' in now) dev.setScenePart(now.part, now.was.name, now.was.places);
+        else scene.setObject(now.object, now.was);
+        objectsChanged();
+        sceneChanged();
+    }
     const ops = sceneHist.pending;
     sceneHist.pending = [];
     if (ops.length === 0) return;
@@ -70,9 +129,102 @@ export function dropPending(): void {
     sceneChanged();
 }
 
-/** End a stroke that goes on, as before the scene is saved or the tab is left. */
+/**
+ * End what goes on, a stroke or an edit, as before the scene is saved or the tab is left. A name
+ * that is being typed for a property is taken first.
+ */
 export function settleScene(): void {
+    const typing = nameTyped() && scene.objects()[st.sceneObject];
+    const props = typing && takeName(objectKey(), typing.props);
+    if (props) editObject({ props });
+    const done = edit;
+    edit = null;
+    if (!done) {
+        // A stroke at most
+    } else if ('part' in done) {
+        const now = standOf(done.part);
+        if (now && JSON.stringify(now) !== JSON.stringify(done.was)) {
+            record(sceneHist, { part: done.part, stand: done.was, other: now });
+        }
+    } else {
+        const now = specOf(done.object);
+        if (now && JSON.stringify(now) !== JSON.stringify(done.was)) {
+            record(sceneHist, { object: done.object, spec: done.was, other: now });
+        }
+    }
     if (sceneHist.pending.length > 0) sceneCommit();
+}
+
+// ─── Parts ───────────────────────────────────────────────────────────────────
+
+/** What a part is called and where it stands, or null without such a part. */
+export function standOf(part: number): Stand | null {
+    const now = dev.sceneParts()[part];
+    return now ? { name: now.name, places: now.places } : null;
+}
+
+/** Name a part, or say where it stands, as a part of the edit that goes on; false if it cannot be so. */
+export function editPart(part: number, to: Partial<Stand>): boolean {
+    const was = standOf(part);
+    if (!was) return false;
+    const now = { ...was, ...to };
+    if (JSON.stringify(now) === JSON.stringify(was)) return true;
+    if (edit && !('part' in edit && edit.part === part)) settleScene();
+    if (!dev.setScenePart(part, now.name, now.places)) return false;
+    edit ??= { part, was };
+    sceneChanged();
+    return true;
+}
+
+/** Note that a part came or went, as a step of its own: `text` is all of it. */
+export function notePart(part: number, text: string, came: boolean, hidden = false): void {
+    record(sceneHist, { part, text: came ? null : text, other: came ? text : null, hidden });
+    sceneCommit();
+}
+
+// ─── Objects ─────────────────────────────────────────────────────────────────
+
+/** All that an object is, or null without such an object. */
+export function specOf(id: number): ObjectSpec | null {
+    const now = scene.objects()[id];
+    if (!now) return null;
+    const { id: _, ...spec } = now;
+    return spec;
+}
+
+/** What names the object chosen to the OBJECT pane: the text typed in it is that object's. */
+export function objectKey(): string {
+    return `scene:${cleared}:${st.sceneObject}`;
+}
+
+/** Change the object chosen, as a part of the edit that goes on; false if it cannot be so. */
+export function editObject(to: Partial<ObjectSpec>): boolean {
+    const id = st.sceneObject;
+    if (edit && !('object' in edit && edit.object === id)) settleScene();
+    const was = specOf(id);
+    if (!was || !scene.setObject(id, to)) return false;
+    edit ??= { object: id, was };
+    if (to.type !== undefined || to.props !== undefined) objectsChanged();
+    sceneChanged();
+    return true;
+}
+
+/** Note that an object came or went, as a step of its own. */
+export function noteObject(object: number, spec: ObjectSpec, came: boolean): void {
+    record(sceneHist, { object, spec: came ? null : spec, other: came ? spec : null });
+    sceneCommit();
+}
+
+/** Put an object in the list, take it out, or change it. */
+function applyObject({ object, spec, other }: ObjectOp): void {
+    if (spec === null) dev.removeSceneObject(object);
+    else {
+        if (other === null) dev.addSceneObject(object);
+        scene.setObject(object, spec);
+    }
+    st.sceneObject = spec === null ? -1 : object;
+    dropTyped();
+    objectsChanged();
 }
 
 /** Put blocks in a cell, as a part of the stroke that goes on; false if it has them, or cannot. */
@@ -99,6 +251,24 @@ export function applySceneOp(op: SceneOp): SceneOp {
         // What was made larger is empty there again by now, so nothing is lost
         dev.resizeScenePart(op.part, w, h, d, true);
         return { part: op.part, size: op.other, other: op.size };
+    }
+    if ('object' in op) {
+        applyObject(op);
+        return { object: op.object, spec: op.other, other: op.spec };
+    }
+    if ('stand' in op) {
+        dev.setScenePart(op.part, op.stand.name, op.stand.places);
+        st.scenePart = op.part;
+        return { part: op.part, stand: op.other, other: op.stand };
+    }
+    if ('text' in op) {
+        if (op.text === null) dev.removeScenePart(op.part);
+        else {
+            dev.addScenePart(op.text, op.part);
+            st.scenePart = op.part;
+            if (op.hidden) scene.show(dev.sceneParts()[op.part]?.name ?? '', false);
+        }
+        return { ...op, text: op.other, other: op.text };
     }
     dev.setSceneCell(op.part, op.x, op.y, op.z, op.blocks);
     return { ...op, blocks: op.other, other: op.blocks };

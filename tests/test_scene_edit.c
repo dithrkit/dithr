@@ -230,6 +230,184 @@ prv_count(const dtr_graphics_t *gfx, int32_t x0, int32_t y0, int32_t x1, int32_t
     return count;
 }
 
+/** Whether two scenes are written the same */
+static bool prv_same(const dtr_scene_t *scene, const char *text)
+{
+    size_t len  = 0;
+    char  *now  = dtr_scene_json_write(s_ctx, scene, &len);
+    bool   same = now != NULL && strcmp(now, text) == 0;
+
+    DTR_FREE(now);
+    return same;
+}
+
+static void test_part_list(void)
+{
+    static const char *const WRONG    = "{\"name\":\"n\",\"size\":[1,1,1],\"cells\":[4]}";
+    dtr_scene_t             *scene    = prv_parse(YARD);
+    const dtr_scene_place_t  places[] = {{{2, 0, 2}, 1}, {{0, 3, 0}, 0}, {{63, 0, 62}, 2}};
+    const dtr_scene_place_t  past[]   = {{{62, 0, 63}, 0}, {{0, 32, 0}, 0}, {{-1, 0, 0}, 0}};
+    size_t                   len      = 0;
+    char                    *was      = dtr_scene_json_write(s_ctx, scene, &len);
+    char                    *text;
+    char                     name[80];
+
+    DTR_ASSERT(dtr_scene_build(scene, 8, 8));
+    // Taken out and put back where it was, all of it is as before, half-size cubes and faces too
+    text = dtr_scene_json_write_part(s_ctx, scene, 0, &len);
+    DTR_ASSERT_NOT_NULL(text);
+    DTR_ASSERT_EQ_INT((int)len, (int)strlen(text));
+    DTR_ASSERT(!dtr_scene_json_add_part(s_ctx, scene, text, len, NULL));
+    DTR_ASSERT_EQ_INT(scene->part_count, 2);
+    dtr_scene_remove_part(scene, 0);
+    DTR_ASSERT(!scene->built);
+    DTR_ASSERT_EQ_INT(scene->part_count, 1);
+    DTR_ASSERT_EQ_STR(scene->parts[0].name, "part_1");
+    DTR_ASSERT(dtr_scene_json_add_part(s_ctx, scene, text, len, NULL));
+    dtr_scene_order_part(scene, 1, 0);
+    DTR_ASSERT(prv_same(scene, was));
+    DTR_ASSERT(dtr_scene_build(scene, 8, 8));
+
+    // A copy has a name of its own. What is no part leaves none behind
+    DTR_ASSERT(dtr_scene_json_add_part(s_ctx, scene, text, len, "copy"));
+    DTR_ASSERT_EQ_INT(scene->part_count, 3);
+    DTR_ASSERT_EQ_INT(scene->parts[2].half_count, 1);
+    dtr_scene_order_part(scene, 0, 2);
+    DTR_ASSERT_EQ_STR(scene->parts[1].name, "copy");
+    DTR_ASSERT_EQ_STR(scene->parts[2].name, "ground");
+    dtr_scene_order_part(scene, 2, 0);
+    DTR_ASSERT(!dtr_scene_json_add_part(s_ctx, scene, text, len, "ground"));
+    DTR_ASSERT(!dtr_scene_json_add_part(s_ctx, scene, "{", 1, NULL));
+    DTR_ASSERT(!dtr_scene_json_add_part(s_ctx, scene, "[]", 2, NULL));
+    DTR_ASSERT(!dtr_scene_json_add_part(s_ctx, scene, WRONG, strlen(WRONG), NULL));
+    DTR_ASSERT_EQ_INT(scene->part_count, 3);
+    DTR_ASSERT(dtr_scene_build(scene, 8, 8));
+    dtr_scene_remove_part(scene, 2);
+    DTR_ASSERT(prv_same(scene, was));
+
+    // Its name, which no other has
+    (void)SDL_memset(name, 'n', sizeof(name));
+    name[64] = '\0';
+    DTR_ASSERT(!dtr_scene_name_part(scene, 0, name));
+    DTR_ASSERT(!dtr_scene_name_part(scene, 0, ""));
+    DTR_ASSERT(!dtr_scene_name_part(scene, 0, "part_1"));
+    DTR_ASSERT(dtr_scene_name_part(scene, 0, "ground"));
+    name[63] = '\0';
+    DTR_ASSERT(dtr_scene_name_part(scene, 0, name));
+    DTR_ASSERT_EQ_STR(scene->parts[0].name, name);
+
+    // Where it stands: turned, it is as wide as it was deep
+    DTR_ASSERT(dtr_scene_build(scene, 8, 8));
+    DTR_ASSERT(dtr_scene_place_part(scene, 1, places, 3));
+    DTR_ASSERT(!scene->built);
+    DTR_ASSERT_EQ_INT(scene->parts[1].place_count, 3);
+    for (size_t idx = 0; idx < countof(past); ++idx) {
+        DTR_ASSERT(!dtr_scene_place_part(scene, 1, &past[idx], 1));
+    }
+    DTR_ASSERT_EQ_INT(scene->parts[1].places[0].turn, 1);
+    DTR_ASSERT(dtr_scene_build(scene, 8, 8));
+    DTR_ASSERT_EQ_INT(scene->stand_count, 4);
+    DTR_ASSERT(dtr_scene_place_part(scene, 1, places, 0));
+    DTR_ASSERT(dtr_scene_build(scene, 8, 8));
+    DTR_ASSERT_EQ_INT(scene->stand_count, 1);
+
+    DTR_FREE(text);
+    DTR_FREE(was);
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+static void test_part_limits(void)
+{
+    static const char *const BIG    = "{\"name\":\"b\",\"size\":[64,32,64]}";
+    dtr_scene_t             *scene  = prv_parse("{}");
+    dtr_scene_place_t       *places = DTR_CALLOC(DTR_SCENE_MAX_PLACES + 1, sizeof(*places));
+    char                     name[16];
+
+    DTR_ASSERT_NOT_NULL(places);
+    DTR_ASSERT(dtr_scene_json_add_part(s_ctx, scene, BIG, strlen(BIG), NULL));
+    DTR_ASSERT(dtr_scene_json_add_part(s_ctx, scene, BIG, strlen(BIG), "c"));
+    DTR_ASSERT(!dtr_scene_json_add_part(s_ctx, scene, BIG, strlen(BIG), "d"));
+    DTR_ASSERT(dtr_scene_place_part(scene, 0, places, 7));
+    DTR_ASSERT(!dtr_scene_place_part(scene, 0, places, 8));
+    dtr_scene_remove_part(scene, 1);
+    dtr_scene_remove_part(scene, 0);
+    DTR_ASSERT_EQ_INT(scene->part_count, 0);
+
+    for (int32_t idx = 0; idx < DTR_SCENE_MAX_PARTS; ++idx) {
+        (void)SDL_snprintf(name, sizeof(name), "p%d", (int)idx);
+        DTR_ASSERT(dtr_scene_json_add_part(s_ctx, scene, "{\"size\":[1,1,1]}", 16, name));
+    }
+    DTR_ASSERT(!dtr_scene_json_add_part(s_ctx, scene, "{\"size\":[1,1,1]}", 16, "more"));
+    DTR_ASSERT(
+        dtr_scene_place_part(scene, 0, places, DTR_SCENE_MAX_PLACES - DTR_SCENE_MAX_PARTS + 1));
+    DTR_ASSERT(
+        !dtr_scene_place_part(scene, 0, places, DTR_SCENE_MAX_PLACES - DTR_SCENE_MAX_PARTS + 2));
+    DTR_FREE(places);
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+static void test_object_list(void)
+{
+    dtr_scene_t       *scene = prv_parse(YARD);
+    dtr_scene_object_t lamp  = {.pos = {2.5f, 1.5f, 0.5f}, .wid = 1, .hgt = 1, .light = 400.0f};
+    const float        at[3] = {2.5f, 1.5f, 1.5f};
+    uint8_t            dark[2];
+    uint8_t            lit[2];
+    size_t             len = 0;
+    char              *was = dtr_scene_json_write(s_ctx, scene, &len);
+
+    DTR_ASSERT(dtr_scene_build(scene, 8, 8));
+    dtr_scene_light_at(scene, at, dark);
+
+    // In the middle of the list, and then a lamp
+    DTR_ASSERT(dtr_scene_add_object(scene, 1));
+    DTR_ASSERT_EQ_INT(scene->object_count, 4);
+    DTR_ASSERT_EQ_STR(scene->objects[1].name, "");
+    DTR_ASSERT(scene->objects[1].reach == 6.0f);
+    DTR_ASSERT(scene->objects[2].light == 5.0f);
+    lamp.reach = 6.0f;
+    DTR_ASSERT(dtr_scene_set_object(scene, 1, &lamp));
+    dtr_scene_refresh(scene);
+    dtr_scene_light_at(scene, at, lit);
+    DTR_ASSERT(lit[0] > dark[0]);
+
+    // Gone again, its light is too, though the scene stays built
+    dtr_scene_remove_object(scene, s_ctx, 1);
+    DTR_ASSERT(scene->built);
+    dtr_scene_light_at(scene, at, lit);
+    DTR_ASSERT_EQ_INT(lit[0], dark[0]);
+    DTR_ASSERT(prv_same(scene, was));
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        const dtr_scene_stand_t *stand = &scene->stands[idx];
+
+        for (int32_t face = 0; face < stand->face_count; ++face) {
+            DTR_ASSERT(!stand->faces[face].stale);
+        }
+    }
+
+    // One with props, the first and the last
+    dtr_scene_remove_object(scene, s_ctx, 0);
+    dtr_scene_remove_object(scene, s_ctx, 1);
+    DTR_ASSERT_EQ_INT(scene->object_count, 1);
+    DTR_ASSERT(scene->objects[0].light_y == 1.0f);
+    while (scene->object_count < CONSOLE_MAX_SCENE_OBJECTS) {
+        DTR_ASSERT(dtr_scene_add_object(scene, scene->object_count));
+    }
+    DTR_ASSERT(!dtr_scene_add_object(scene, 0));
+    DTR_FREE(was);
+
+    // Props with nothing in them are not written
+    scene->objects[1].props = JS_NewObject(s_ctx);
+    was                     = dtr_scene_json_write(s_ctx, scene, &len);
+    DTR_ASSERT_NOT_NULL(was);
+    DTR_ASSERT_NULL(strstr(was, "props"));
+    DTR_FREE(was);
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
 static void test_view_and_lines(void)
 {
     dtr_graphics_t *gfx = dtr_gfx_create(64, 48);
@@ -306,6 +484,9 @@ int main(void)
     DTR_RUN_TEST(test_cells);
     DTR_RUN_TEST(test_resize);
     DTR_RUN_TEST(test_resize_pivot);
+    DTR_RUN_TEST(test_part_list);
+    DTR_RUN_TEST(test_part_limits);
+    DTR_RUN_TEST(test_object_list);
     DTR_RUN_TEST(test_view_and_lines);
     JS_FreeContext(s_ctx);
     JS_FreeRuntime(s_rt);

@@ -1,7 +1,7 @@
 // ─── The 3D tab ──────────────────────────────────────────────────────────────
 //
 // Places blocks in the parts of a scene, takes them away, and paints the sides
-// they have. The left button works with the tool chosen; the right one takes a
+// they have; moves the parts, and the objects that stand among them. The left button works with the tool chosen; the right one takes a
 // block away, or picks the tile up, where it is pressed, and turns the view when
 // it is dragged. The engine has the scene that is edited (dev.d.ts).
 
@@ -26,6 +26,8 @@ import {
     SIDES_UNDER,
     TOOL_BLOCK,
     TOOL_ERASE,
+    TOOL_OBJECT,
+    TOOL_PART,
     TOOL_TILE,
     takeBlock,
     takeTile,
@@ -33,6 +35,8 @@ import {
     tileOf,
     turnShape,
 } from './scene_blocks.js';
+import { drawObjectPane, drawPartPane } from './scene_forms.js';
+import type { PartAsk } from './scene_forms.js';
 import {
     saveSceneToDisk,
     sceneName,
@@ -48,14 +52,49 @@ import {
     sceneChanged,
     sceneHist,
     settleScene,
+    specOf,
 } from './scene_history.js';
 import { sceneShell } from './scene_layout.js';
-import { askNewScene, askPartSize } from './scene_new.js';
-import { drawBlockPane, drawLevelBox, drawPartsPane, drawScenesPane } from './scene_panes.js';
+import { dropMove, goMove, moving } from './scene_move.js';
+import { askNewPart, askNewScene, askPartSize } from './scene_new.js';
+import {
+    addObject,
+    changeObject,
+    chooseObject,
+    deleteObject,
+    drawObjectMarks,
+    objectChosen,
+    objectUnder,
+    objectsRead,
+    sceneObjects,
+    showObject,
+    takeObject,
+} from './scene_objects.js';
+import {
+    drawBlockPane,
+    drawLevelBox,
+    drawObjectsPane,
+    drawPartsPane,
+    drawScenesPane,
+} from './scene_panes.js';
 import type { PartsAsk } from './scene_panes.js';
+import {
+    addPlace,
+    besidePlace,
+    choosePart,
+    copyPart,
+    deletePart,
+    drawPartMarks,
+    placeChosen,
+    removePlace,
+    standPart,
+    takePart,
+    turnPlace,
+} from './scene_parts.js';
 import {
     aimCamera,
     axisOf,
+    camera,
     drawSceneView,
     faceAt,
     fitScene,
@@ -68,6 +107,7 @@ import {
     resetCamera,
     sceneParts,
     spotAt,
+    standAt,
     turnCamera,
     zoomCamera,
 } from './scene_view.js';
@@ -100,6 +140,8 @@ const SCENE_TOOLS = [
     { id: 'block', icon: ICONS.block, name: 'Block', key: 'B', tip: 'Place blocks' },
     { id: 'tile', icon: ICONS.pen, name: 'Tile', key: 'P', tip: 'Paint a side of a block' },
     { id: 'erase', icon: ICONS.eraser, name: 'Erase', key: 'E', tip: 'Take blocks away' },
+    { id: 'part', icon: ICONS.part, name: 'Part', key: 'M', tip: 'Move, turn and name parts' },
+    { id: 'object', icon: ICONS.object, name: 'Object', key: 'O', tip: 'Place objects and lamps' },
 ];
 
 /** How far the right button is dragged before it turns the view, in pixels. */
@@ -164,6 +206,8 @@ let rightDown = false;
 /** What the pointer is on, for the drawing; and why nothing can be placed there. */
 let pointed: Pointed = { spot: null, face: null, takes: false };
 let trouble = '';
+/** The object it is on, with the Object tool; -1 for none. */
+let objectOver = -1;
 
 /** What the pointer is on, for the tests. */
 export function pointedAt(): Pointed {
@@ -172,7 +216,7 @@ export function pointedAt(): Pointed {
 
 /** Whether a press on the view goes on. */
 export function sceneDrawing(): boolean {
-    return stroke !== null;
+    return stroke !== null || moving();
 }
 
 /** Put the tab to rest: it is left, or the help lies over it. */
@@ -180,6 +224,7 @@ export function restScene(): void {
     endStroke();
     drag = null;
     rightDown = false;
+    objectOver = -1;
     pointed = { spot: null, face: null, takes: false };
 }
 
@@ -251,6 +296,7 @@ function pickUp(face: Face | null): void {
 /** End the stroke that goes on: it is one step back. */
 function endStroke(): void {
     stroke = null;
+    dropMove();
     settleScene();
 }
 
@@ -349,8 +395,29 @@ function goOn(view: DithrRect, mouseX: number, mouseY: number): void {
 
 /** Give up the stroke that goes on: what it did is taken back. */
 function dropStroke(): void {
+    // With nothing going on, no object is chosen from now on
+    if (!sceneDrawing() && st.sceneTool === TOOL_OBJECT) chooseObject(-1);
     stroke = null;
+    dropMove();
     dropPending();
+    partsChanged();
+    objectsRead();
+}
+
+/** A press of the Part or the Object tool: it takes what is there, and a drag moves that. */
+function takeThing(px: number, py: number, shift: boolean, alt: boolean): void {
+    const isPart = st.sceneTool === TOOL_PART;
+    if (shift) {
+        const at = standAt(px, py);
+        if (!at) status('Nothing to stand on: press the grid or a block');
+        else if (isPart) standPart(at);
+        else addObject([at[0] + 0.5, at[1], at[2] + 0.5], specOf(st.sceneObject));
+        return;
+    }
+    if (isPart) {
+        const face = faceAt(px, py);
+        if (face) takePart(face, px, py, alt);
+    } else takeObject(px, py, alt);
 }
 
 // ─── The sheet ───────────────────────────────────────────────────────────────
@@ -358,17 +425,48 @@ function dropStroke(): void {
 /** Where the tab has scrolled the sheet to. */
 const stripAt: StripScroll = { x: 0, y: 0 };
 
+/** The tile that is drawn with, or with the Object tool that of the object chosen; 0 for none. */
+function chosenTile(): number {
+    return st.sceneTool === TOOL_OBJECT ? (objectChosen()?.tile ?? 0) : tileInHand();
+}
+
 /** Scroll the sheet to show the tile that is drawn with. */
 function showChosen(shell: Shell): void {
-    const tile = tileInHand();
+    const tile = chosenTile();
     if (tile > 0) showInStrip(shell, stripAt, tile - 1);
 }
+
+/** The tile that a picture of an object is taken from, by a drag over the sheet; -1 for no drag. */
+let pictureFrom = -1;
 
 /** Take the mouse for the sheet: a press chooses a tile. True when one was chosen. */
 function pickFromStrip(shell: Shell, scroll: StripScroll): boolean {
     const { press, cell } = updateStrip('sceneTiles', shell, scroll);
+    const taken = pictureFrom >= 0 && !press.held;
+    if (!press.held) pictureFrom = -1;
+    if (st.sceneTool === TOOL_OBJECT) {
+        // A drag takes a picture of several tiles
+        if (press.pressed && cell && !objectChosen()) {
+            status('Choose an object first: the tile is its picture');
+        }
+        if (taken || !cell || !objectChosen()) return taken;
+        if (press.pressed) pictureFrom = cell.index;
+        if (pictureFrom < 0) return false;
+        const cols = sheetCols();
+        const col = Math.min(cell.col, pictureFrom % cols);
+        const row = Math.min(cell.row, Math.floor(pictureFrom / cols));
+        const to = {
+            tile: row * cols + col + 1,
+            w: Math.abs(cell.col - (pictureFrom % cols)) + 1,
+            h: Math.abs(cell.row - Math.floor(pictureFrom / cols)) + 1,
+        };
+        const now = objectChosen();
+        if (now && (now.tile !== to.tile || now.w !== to.w || now.h !== to.h)) changeObject(to);
+        // Chosen once the button is up: the sheet alone stays open for the drag
+        return false;
+    }
     if (!press.pressed || !cell) return false;
-    if (st.sceneTool === TOOL_ERASE) st.sceneTool = TOOL_BLOCK;
+    if (st.sceneTool !== TOOL_TILE) st.sceneTool = TOOL_BLOCK;
     takeTile(cell.index + 1);
     return true;
 }
@@ -376,7 +474,16 @@ function pickFromStrip(shell: Shell, scroll: StripScroll): boolean {
 /** Outline the tiles that are drawn with on the sheet. */
 function drawStripMarks(shell: Shell, scroll: StripScroll): void {
     const cols = sheetCols();
-    if (cols <= 0) return;
+    if (cols <= 0 || st.sceneTool === TOOL_PART) return;
+    if (st.sceneTool === TOOL_OBJECT) {
+        const obj = objectChosen();
+        if (!obj || obj.tile <= 0) return;
+        const at = obj.tile - 1;
+        const wide = Math.min(obj.w, cols - (at % cols));
+        const row = Math.floor(at / cols);
+        outlineInStrip(shell, scroll, at % cols, row, wide, obj.h, kit.theme.text);
+        return;
+    }
     const mark = (tile: number, col: number): void => {
         if (tile <= 0) return;
         outlineInStrip(shell, scroll, (tile - 1) % cols, Math.floor((tile - 1) / cols), 1, 1, col);
@@ -391,27 +498,67 @@ function drawStripMarks(shell: Shell, scroll: StripScroll): void {
     } else mark(tileOf(SIDES_TOP), kit.theme.text);
 }
 
-/** Show the tile that is drawn with on the Sprites tab. */
+/** Show the tile that is drawn with on the Sprites tab, or the picture of the object chosen. */
 function editTile(): void {
-    const tile = tileInHand();
+    const obj = st.sceneTool === TOOL_OBJECT ? objectChosen() : null;
+    const tile = chosenTile();
     if (tile <= 0) return;
     showTab(TAB_SPRITES);
-    showSprite(tile - 1, 1, 1);
+    showSprite(tile - 1, obj?.w ?? 1, obj?.h ?? 1);
 }
 
 // ─── What the panes ask for ──────────────────────────────────────────────────
 
 function doParts(ask: PartsAsk): void {
     endStroke();
-    if (ask.kind === 'size') {
-        askPartSize();
+    if (ask.kind === 'size' || ask.kind === 'new') {
+        (ask.kind === 'new' ? askNewPart : askPartSize)();
+        return;
+    }
+    if (ask.kind === 'newObject') {
+        newObject();
+        return;
+    }
+    if (ask.kind === 'object') {
+        chooseObject(ask.at);
+        showObject(ask.at, sceneShell().view);
         return;
     }
     const part = sceneParts()[ask.at];
     if (!part) return;
-    if (ask.kind === 'choose') st.scenePart = ask.at;
+    if (ask.kind === 'choose') choosePart(ask.at);
     else scene.show(part.name, ask.kind === 'show');
     partsChanged();
+}
+
+/** Add an object on what is in the middle of the view, or else on the grid there. */
+function newObject(): void {
+    const { view } = sceneShell();
+    const at = standAt(view.x + (view.w >> 1), view.y + (view.h >> 1));
+    const cam = camera();
+    const [x, y, z] = at ?? [Math.floor(cam.x), gridLevel(), Math.floor(cam.z)];
+    addObject([x + 0.5, y, z + 0.5], null);
+}
+
+/** Do what a press on PART asked for. */
+function doPart(ask: PartAsk): void {
+    endStroke();
+    if (ask === 'copy') copyPart();
+    else if (ask === 'delete') deletePart();
+    else if (ask === 'unplace') removePlace();
+    else {
+        const part = partChosen();
+        const place = part?.places[placeChosen()] ?? [0, 0, 0, 0];
+        if (part) addPlace(besidePlace(part, place));
+    }
+}
+
+/** Delete what the tool has chosen. */
+function deleteThing(): void {
+    if (st.sceneTool !== TOOL_PART && st.sceneTool !== TOOL_OBJECT) return;
+    endStroke();
+    if (st.sceneTool === TOOL_PART) deletePart();
+    else deleteObject();
 }
 
 /** The switches of the rail. */
@@ -451,6 +598,7 @@ function stepHistory(step: typeof undo): void {
     endStroke();
     if (!step(sceneHist, applySceneOp)) return;
     partsChanged();
+    objectsRead();
     sceneChanged();
 }
 
@@ -481,6 +629,13 @@ function moveByKeys(shift: boolean): void {
 function buttonsText(): string {
     if (st.sceneTool === TOOL_TILE) return 'Click: paint a side  Right-click: pick up its tile';
     if (st.sceneTool === TOOL_ERASE) return 'Click: take a block away';
+    if (st.sceneTool === TOOL_PART) {
+        return 'Drag: move a part  Alt+drag: up, down  R: turn  Shift+click: stand it there too';
+    }
+    if (st.sceneTool === TOOL_OBJECT) {
+        const what = objectChosen() ? 'a copy' : 'a new one';
+        return `Drag: move an object  Alt+drag: up, down  Shift+click: ${what}`;
+    }
     return 'Click: place a block  Right-click: take one away  Alt+click: pick up';
 }
 
@@ -490,7 +645,7 @@ function updateView(shell: Shell, shift: boolean): void {
     const px = mouse.x();
     const py = mouse.y();
     const over = inRect(view, px, py) && !inRect(levelBox, px, py);
-    const going = stroke !== null || drag !== null || rightDown;
+    const going = sceneDrawing() || drag !== null || rightDown;
     const mine = !busy && (over || going);
     const left = mine ? ui.press('sceneView', view) : NO_PRESS;
     const right = mine ? ui.press('sceneView', view, mouse.RIGHT) : NO_PRESS;
@@ -501,10 +656,11 @@ function updateView(shell: Shell, shift: boolean): void {
     aimCamera();
     pointed = { spot: null, face: null, takes: false };
     trouble = '';
+    objectOver = -1;
 
     // ── The view, turned and moved ──
-    if (right.pressed && !stroke) rightDown = true;
-    const spaced = space && left.held && !stroke;
+    if (right.pressed && !sceneDrawing()) rightDown = true;
+    const spaced = space && left.held && !sceneDrawing();
     const turning = middle.held ? middle : spaced ? left : rightDown && right.held ? right : null;
     if (turning) {
         dragView(turning, shift);
@@ -518,12 +674,20 @@ function updateView(shell: Shell, shift: boolean): void {
 
     // ── The tool ──
     // (not while the right button is down: its click is yet to come)
+    const taking = st.sceneTool === TOOL_PART || st.sceneTool === TOOL_OBJECT;
     if (left.pressed && over && !space && !rightDown) {
-        if (alt) pickUp(faceAt(px, py));
+        if (taking) takeThing(px, py, shift, alt);
+        else if (alt) pickUp(faceAt(px, py));
         else beginStroke(st.sceneTool, px, py);
     }
     if (stroke) {
         if (left.held) goOn(view, px, py);
+        else endStroke();
+        return;
+    }
+    if (moving()) {
+        askPointer('move');
+        if (left.held) goMove(px, py);
         else endStroke();
         return;
     }
@@ -534,6 +698,13 @@ function updateView(shell: Shell, shift: boolean): void {
         const spot = spotAt(px, py);
         if (typeof spot === 'string') trouble = spot;
         else pointed = { spot, face: null, takes: false };
+    } else if (taking && shift) {
+        // A cell to stand in, as a block would
+        const low = standAt(px, py);
+        if (low)
+            pointed = { spot: { low, axis: 1, plane: low[1], part: -1 }, face: null, takes: false };
+    } else if (st.sceneTool === TOOL_OBJECT) {
+        objectOver = objectUnder(px, py);
     } else {
         const face = faceAt(px, py);
         pointed = { spot: null, face, takes: st.sceneTool === TOOL_ERASE && !alt };
@@ -542,6 +713,7 @@ function updateView(shell: Shell, shift: boolean): void {
 
 /** A click of the right button: take a block away, or pick up the tile of a side. */
 function rightClick(px: number, py: number): void {
+    if (st.sceneTool === TOOL_PART || st.sceneTool === TOOL_OBJECT) return;
     const face = faceAt(px, py);
     if (st.sceneTool === TOOL_TILE) {
         pickUp(face);
@@ -551,6 +723,16 @@ function rightClick(px: number, py: number): void {
     st.scenePart = face.part;
     eraseBlock(face.part, [face.hit.cx, face.hit.cy, face.hit.cz]);
     settleScene();
+}
+
+/** Turn what the tool has in hand: the shape of the block, or the part chosen. */
+function turnIt(): void {
+    if (st.sceneTool === TOOL_PART) {
+        endStroke();
+        turnPlace(1);
+        settleScene();
+    } else if (st.sceneTool === TOOL_OBJECT) status('The picture of an object turns to the camera');
+    else if (!turnShape()) status('A cube is the same from every side');
 }
 
 /** Update the 3D tab: call once a frame while it shows. */
@@ -567,7 +749,7 @@ export function updateSceneEditor(): void {
     if (tapped(key.TAB) && !ctrl) {
         endStroke();
         if (sheetViewOpen()) closeSheetView();
-        else openSheetView(Math.max(0, tileInHand() - 1));
+        else openSheetView(Math.max(0, chosenTile() - 1));
     }
     if (sheetViewOpen()) {
         if (tapped(key.ESCAPE)) closeSheetView();
@@ -586,7 +768,9 @@ export function updateSceneEditor(): void {
 
     hintOver(view, `${buttonsText()}  Right-drag: turn  Shift+right-drag: move  Wheel: zoom`);
     hintOver(levelBox, 'PageUp and PageDown: the grid higher, lower');
-    hintOver(shell.partsPane, 'Click: choose  Dot: show or hide');
+    const listed =
+        st.sceneTool === TOOL_OBJECT ? 'Click: choose' : 'Click: choose  Dot: show or hide';
+    hintOver(shell.partsPane, listed);
     hintOver(shell.strip, 'Click: choose a tile  Tab: whole sheet');
 
     // ── Nearer and further ──
@@ -600,6 +784,9 @@ export function updateSceneEditor(): void {
 
     if (tapped(key.ESCAPE)) dropStroke();
     updateView(shell, shift);
+    // Once neither the mouse nor the keys are changing it, what was changed is one step back
+    if (!sceneDrawing() && !mouse.btn(mouse.LEFT) && !kit.typing()) settleScene();
+    if (tapped(key.DELETE)) deleteThing();
     if (trouble) hintOver(view, trouble);
 
     // ── The sheet ──
@@ -616,15 +803,20 @@ export function updateSceneEditor(): void {
         if (tapped(key.B)) pressRail('block');
         if (tapped(key.P)) pressRail('tile');
         if (tapped(key.E)) pressRail('erase');
+        if (tapped(key.M)) pressRail('part');
+        if (tapped(key.O)) pressRail('object');
         if (tapped(key.G)) pressRail('grid');
         if (tapped(key.L)) pressRail('light');
-        if (tapped(key.R) && !turnShape()) status('A cube is the same from every side');
+        if (tapped(key.R)) turnIt();
     }
     if (tapped(key.PAGEUP)) st.sceneLevel = gridLevel() + 1;
     if (tapped(key.PAGEDOWN)) st.sceneLevel = gridLevel() - 1;
     st.sceneLevel = gridLevel();
     const step = (ctrl && tapped(key.DOWN) ? 1 : 0) - (ctrl && tapped(key.UP) ? 1 : 0);
-    if (step !== 0 && sceneParts()[st.scenePart + step]) {
+    if (step !== 0 && st.sceneTool === TOOL_OBJECT) {
+        const at = st.sceneObject + step;
+        if (sceneObjects()[at]) doParts({ kind: 'object', at });
+    } else if (step !== 0 && sceneParts()[st.scenePart + step]) {
         doParts({ kind: 'choose', at: st.scenePart + step });
     }
     if (ctrl && tapped(key.E) && !shift) editTile();
@@ -639,11 +831,11 @@ export function updateSceneEditor(): void {
 /** The status bar: the scene, the part, the tool, and the cell pointed at. */
 function drawFooter(footer: DithrRect): void {
     const name = (text: string) => kit.cutText(text, 20 * kit.charW());
-    const parts = [
-        name(sceneName()),
-        name(partChosen()?.name ?? ''),
-        SCENE_TOOLS[st.sceneTool].name,
-    ];
+    const obj = st.sceneTool === TOOL_OBJECT ? objectChosen() : null;
+    const thing = st.sceneTool === TOOL_OBJECT ? obj?.name : partChosen()?.name;
+    const parts = [name(sceneName())];
+    if (thing) parts.push(name(thing));
+    parts.push(SCENE_TOOLS[st.sceneTool].name);
     const low = pointed.spot?.low ?? pointed.face?.low;
     if (low) parts.push(`x ${low[0]}, y ${low[1]}, z ${low[2]}`);
     drawFooterText(footer, parts.join(' · '));
@@ -692,18 +884,30 @@ export function drawSceneEditor(covered: boolean): void {
     const { scenesPane, partsPane, sheetPane, blockPane, leftShut, rightShut } = shell;
 
     // ── The view first: the level's box lies over it ──
-    drawSceneView(shell.view, pointed);
+    const tool = st.sceneTool;
+    drawSceneView(shell.view, pointed, () => {
+        if (tool === TOOL_PART) drawPartMarks(pointed.face);
+        else if (tool === TOOL_OBJECT) drawObjectMarks(shell.view, objectOver);
+    });
     const levelAsk = drawLevelBox(shell, covered);
 
     // ── The panes; what they ask for is done after the drawing ──
     drawFolded(leftShut, { tab: TAB_SCENE, side: 'left' }, { disabled: covered });
     drawFolded(rightShut, { tab: TAB_SCENE, side: 'right' }, { disabled: covered });
     const sceneAsk = scenesPane.h > 0 ? drawScenesPane(scenesPane, covered) : null;
-    const partsAsk = partsPane.h > 0 ? drawPartsPane(partsPane, scenesPane.h <= 0, covered) : null;
+    const drawList = tool === TOOL_OBJECT ? drawObjectsPane : drawPartsPane;
+    const partsAsk = partsPane.h > 0 ? drawList(partsPane, scenesPane.h <= 0, covered) : null;
     const tools = SCENE_TOOLS.map((item, at) => ({ ...item, on: at === st.sceneTool }));
     const railAsk = drawRail('sceneTools', shell.rail, tools, railSwitches(), covered);
     if (sheetPane.h > 0) drawSheetPane('sceneSheet', shell, TAB_SCENE, covered);
-    const edit = blockPane.h > 0 && drawBlockPane(blockPane, covered);
+    let edit = false;
+    let partAsk: PartAsk | null = null;
+    let gone = false;
+    if (blockPane.h > 0) {
+        if (tool === TOOL_PART) partAsk = drawPartPane(blockPane, covered);
+        else if (tool === TOOL_OBJECT) gone = drawObjectPane(blockPane, covered);
+        else edit = drawBlockPane(blockPane, covered);
+    }
 
     drawStrip(shell, stripAt);
     drawStripMarks(shell, stripAt);
@@ -714,6 +918,8 @@ export function drawSceneEditor(covered: boolean): void {
     if (levelAsk.fit) fitScene();
     if (railAsk !== null) pressRail(railAsk);
     if (partsAsk !== null) doParts(partsAsk);
+    if (partAsk !== null) doPart(partAsk);
+    if (gone) deleteThing();
     if (sceneAsk === 'new') askNewScene();
     else if (sceneAsk !== null) showScene(sceneAsk);
     if (edit) editTile();

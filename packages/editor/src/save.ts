@@ -60,6 +60,7 @@ import { currentLevelFile, engineLevelName, resetLevelFiles, setLevelFile } from
 import { clearMapHistory, mapFloating, saveMapToDisk, settleMap } from './map_editor.js';
 import { reloadScene, saveSceneToDisk, sceneFile, scenesListed, showScene } from './scene_files.js';
 import { sceneHist, settleScene } from './scene_history.js';
+import { moving } from './scene_move.js';
 import {
     fontClash,
     isFontFile,
@@ -235,7 +236,7 @@ export function autosave(): void {
         // Save, Play, quit and leaving the tab settle it first.
         if ((kind === 'sheet' && spritesFloating()) || (kind === 'map' && mapFloating())) continue;
         // Half a stroke is not written either
-        if (kind === 'scene' && sceneHist.pending.length > 0) continue;
+        if (kind === 'scene' && (sceneHist.pending.length > 0 || moving())) continue;
         if (dirtySince[kind] === null) dirtySince[kind] = now;
         const since = Math.max(lastEditOf(kind), dirtySince[kind] ?? now);
         if (now - since >= AUTOSAVE_DELAY) due.push(kind);

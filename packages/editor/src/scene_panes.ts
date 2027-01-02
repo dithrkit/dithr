@@ -25,7 +25,8 @@ import {
     turnShape,
 } from './scene_blocks.js';
 import { sceneName, sceneNames, sceneRoom, sceneSlot } from './scene_files.js';
-import { gridLevel, partChosen, sceneParts } from './scene_view.js';
+import { sceneObjects } from './scene_objects.js';
+import { gridBox, gridLevel, sceneParts } from './scene_view.js';
 import { sheetCols } from './sheet_strip.js';
 import { st } from './state.js';
 import * as kit from '../../sdk/uikit/index.js';
@@ -64,7 +65,7 @@ const RING = [
 const LEFT: Column = { tab: TAB_SCENE, side: 'left' };
 
 /** The width of the labels of BLOCK's rows. */
-const LABEL_W = 40;
+export const LABEL_W = 40;
 
 /** Draw a row of a list: its text, and `note` dim at its right. */
 function drawRow(rect: DithrRect, text: string, note: string, chosen: boolean, off: boolean): void {
@@ -86,7 +87,7 @@ function listRect(body: DithrRect): DithrRect {
 }
 
 /** The row of buttons at the foot of a pane. */
-function footRow(body: DithrRect): DithrRect {
+export function footRow(body: DithrRect): DithrRect {
     return paneRow(body, body.y + body.h - kit.size.ctrl);
 }
 
@@ -127,7 +128,12 @@ export function drawScenesPane(rect: DithrRect, disabled: boolean): number | 'ne
 // ─── PARTS ───────────────────────────────────────────────────────────────────
 
 /** What a press on PARTS asks for; `at` is a part's number. */
-export type PartsAsk = { kind: 'choose' | 'show' | 'hide'; at: number } | { kind: 'size' };
+export type PartsAsk =
+    | { kind: 'choose' | 'show' | 'hide'; at: number }
+    | { kind: 'size' }
+    | { kind: 'new' }
+    | { kind: 'object'; at: number }
+    | { kind: 'newObject' };
 
 /**
  * Draw PARTS: the parts of the scene shown, in the order of its file. `alone`
@@ -169,9 +175,20 @@ export function drawPartsPane(rect: DithrRect, alone: boolean, disabled: boolean
     if (list.changed) asked = { kind: 'choose', at: list.chosen };
     if (kit.focus() === 'scenePartList') kit.setFocus(null);
 
+    const foot = footRow(body);
+    const add = kit.button('scenePartAdd', { ...foot, w: kit.buttonW('+ NEW') }, '+ NEW', {
+        name: 'New part',
+        tip: 'An empty box for blocks, with a name that your code can move or hide it by',
+        disabled,
+    });
+    if (add.pressed) asked = { kind: 'new' };
     const size = kit.button(
         'scenePartSize',
-        { ...footRow(body), w: kit.buttonW('SIZE…') },
+        {
+            ...foot,
+            x: foot.x + kit.buttonW('+ NEW') + kit.size.gap,
+            w: kit.buttonW('SIZE…'),
+        },
         'SIZE…',
         {
             name: 'Size of the part',
@@ -180,6 +197,53 @@ export function drawPartsPane(rect: DithrRect, alone: boolean, disabled: boolean
         },
     );
     if (size.pressed) asked = { kind: 'size' };
+    return asked;
+}
+
+/** Draw OBJECTS, in the place of PARTS with the Object tool: those of the scene shown. */
+export function drawObjectsPane(
+    rect: DithrRect,
+    alone: boolean,
+    disabled: boolean,
+): PartsAsk | null {
+    const objects = sceneObjects();
+    const title = `OBJECTS · ${sceneName()}`;
+    const { body } = alone
+        ? columnPane('sceneObjects', rect, title, LEFT, { disabled })
+        : kit.pane('sceneObjects', rect, title, { disabled });
+    let asked: PartsAsk | null = null;
+    const list = kit.list(
+        'sceneObjectList',
+        listRect(body),
+        objects.length,
+        st.sceneObject,
+        (row, box, state) => {
+            const { name, type, light } = objects[row];
+            // A lamp's dot is lit
+            kit.drawRuns(
+                light > 0 ? DOT : RING,
+                box.x + 3,
+                box.y + ((box.h - 5) >> 1),
+                state.chosen ? kit.theme.onText : light > 0 ? kit.theme.focus : kit.theme.textDim,
+            );
+            drawRow(box, name || '(no name)', type, state.chosen, name === '');
+        },
+        { disabled },
+    );
+    if (list.changed) asked = { kind: 'object', at: list.chosen };
+    if (kit.focus() === 'sceneObjectList') kit.setFocus(null);
+
+    const add = kit.button(
+        'sceneObjectAdd',
+        { ...footRow(body), w: kit.buttonW('+ NEW') },
+        '+ NEW',
+        {
+            name: 'New object',
+            tip: 'In the middle of the view. Or press with Shift where it goes',
+            disabled,
+        },
+    );
+    if (add.pressed) asked = { kind: 'newObject' };
     return asked;
 }
 
@@ -193,7 +257,8 @@ export interface LevelAsk {
 
 /** Draw the box over the view: the level of the grid, and FIT. */
 export function drawLevelBox({ levelBox }: Shell, disabled: boolean): LevelAsk {
-    const part = partChosen();
+    const box = gridBox();
+    const low = Math.floor(box?.bottom ?? 0);
     const fitW = kit.buttonW('FIT');
     const wide = kit.stepperW(2);
     const row = { ...levelBox, y: levelBox.y + 2, h: kit.size.ctrl };
@@ -207,13 +272,13 @@ export function drawLevelBox({ levelBox }: Shell, disabled: boolean): LevelAsk {
         { ...row, x: fitX - 2 * kit.size.gap - wide, w: wide },
         gridLevel(),
         {
-            min: part?.bottom ?? 0,
-            max: Math.max(part?.bottom ?? 0, (part?.top ?? 1) - 1),
+            min: low,
+            max: Math.max(low, Math.ceil(box?.top ?? 1) - 1),
             name: 'Level of the grid',
             key: 'PageDown and PageUp',
             does: 'The grid lower · higher',
             tip: 'How high the grid lies: blocks can stand on it',
-            disabled: disabled || !st.sceneGrid || !part,
+            disabled: disabled || !st.sceneGrid || !box,
         },
     );
     if (level.changed) ask.level = level.value;
@@ -230,7 +295,7 @@ export function drawLevelBox({ levelBox }: Shell, disabled: boolean): LevelAsk {
 // ─── BLOCK and TILE ──────────────────────────────────────────────────────────
 
 /** Draw a tile of the sheet in a small box; an empty one for no tile. */
-function drawWell(x: number, y: number, tile: number, lit: boolean): void {
+export function drawWell(x: number, y: number, tile: number, lit: boolean): void {
     const side = kit.size.ctrl;
     const box = { x, y, w: side, h: side };
     const cols = sheetCols();
@@ -259,7 +324,7 @@ function drawWell(x: number, y: number, tile: number, lit: boolean): void {
 }
 
 /** What a tile is called: its sprite. */
-function tileText(tile: number): string {
+export function tileText(tile: number): string {
     return tile > 0 ? `tile ${tile - 1}` : 'none';
 }
 

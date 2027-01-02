@@ -28,7 +28,7 @@ import { musShell } from './music_layout.js';
 import { railUsed } from './rail.js';
 import { sceneShown } from './scene_files.js';
 import { sceneShell } from './scene_layout.js';
-import { TOOL_TILE } from './scene_blocks.js';
+import { TOOL_OBJECT, TOOL_PART, TOOL_TILE } from './scene_blocks.js';
 import { sfxBoard, sfxShell } from './sfx_layout.js';
 import { spriteShell } from './sprite_layout.js';
 import { st } from './state.js';
@@ -449,6 +449,30 @@ function mapCards(): TourStep[] {
     ];
 }
 
+/** What PART and OBJECT, in the place of BLOCK on the 3D tab, have. */
+function thingCard(rect: DithrRect, objects: boolean): TourStep {
+    if (!objects) {
+        return {
+            title: 'PART',
+            rect,
+            text: 'What the part chosen is called, where it stands and how it is turned. One part can stand in many places, as trees or towers do: + PLACE adds one, and what you build in one is in all. DUPLICATE makes a part of its own. With the Block tool this pane is BLOCK.',
+            keys: [
+                ['R', 'turn it a quarter'],
+                ['Delete', 'delete it'],
+            ],
+        };
+    }
+    return {
+        title: 'OBJECT',
+        rect,
+        text: 'The object chosen: its name, its type and where it stands. Your game finds it with scene.object. Its picture turns to the camera. With Light above 0 it is a lamp, and the scene around it lights up. Properties are yours to name: the game reads one as obj.props.speed.',
+        keys: [
+            ['Shift+click', 'a copy of it'],
+            ['Delete', 'delete it'],
+        ],
+    };
+}
+
 function sceneCards(): TourStep[] {
     if (!sceneShown()) {
         return [
@@ -463,6 +487,8 @@ function sceneCards(): TourStep[] {
     const { scenesPane, partsPane, view, levelBox, sheetPane, blockPane, leftShut, rightShut } =
         sceneShell();
     const painting = st.sceneTool === TOOL_TILE;
+    const objects = st.sceneTool === TOOL_OBJECT;
+    const moving = objects || st.sceneTool === TOOL_PART;
     return [
         inColumn(TAB_SCENE, 'left', leftShut, {
             title: 'SCENES',
@@ -473,22 +499,38 @@ function sceneCards(): TourStep[] {
                 ['+ NEW', 'add a scene'],
             ],
         }),
-        inColumn(TAB_SCENE, 'left', leftShut, {
-            title: 'PARTS',
-            rect: partsPane,
-            text: 'What this scene is made of. A part is a box of cells, such as the ground or a house, and your game can move one, as a door. Blocks go only inside a part: SIZE makes it larger. The dot hides a part here, not in the game, to get at what is behind it.',
-            keys: [
-                ['Click', 'choose a part: the grid is of that one'],
-                [`${MOD}+Up and Down`, 'the part before, and after'],
-            ],
-        }),
+        inColumn(
+            TAB_SCENE,
+            'left',
+            leftShut,
+            objects
+                ? {
+                      title: 'OBJECTS',
+                      rect: partsPane,
+                      text: 'What stands in this scene, by name and type. One that gives light has a lit dot. + NEW puts another in the middle of the view. With the other tools this pane is PARTS: what the scene is built of.',
+                      keys: [
+                          ['Click', 'choose an object, and see it'],
+                          [`${MOD}+Up and Down`, 'the object before, and after'],
+                      ],
+                  }
+                : {
+                      title: 'PARTS',
+                      rect: partsPane,
+                      text: 'What this scene is made of. A part is a box of cells, such as the ground or a house, and your game can move one, as a door. Blocks go only inside a part: SIZE makes it larger, and + NEW makes another. The dot hides a part here, not in the game, to get at what is behind it.',
+                      keys: [
+                          ['Click', 'choose a part: the grid is of that one'],
+                          [`${MOD}+Up and Down`, 'the part before, and after'],
+                      ],
+                  },
+        ),
         {
             title: 'TOOLS',
             rect: railUsed(),
             badge: 'below',
-            text: 'Block places blocks, Tile paints one side of a block that is there, and Erase takes blocks away. Under the line are the grid and the light of the scene.',
+            text: 'Block places blocks, Tile paints one side of a block that is there, and Erase takes blocks away. Part moves and turns what you built, and Object places signs, keys, lamps and whatever else your game finds by its name. Under the line are the grid and the light of the scene.',
             keys: [
                 ['B P E', 'block, tile, erase'],
+                ['M O', 'part, object'],
                 ['G', 'the grid'],
                 ['L', 'light'],
             ],
@@ -496,13 +538,19 @@ function sceneCards(): TourStep[] {
         {
             title: 'THE SCENE',
             rect: view,
-            text: 'Press a side of a block to put another next to it, or the grid to put one there. A drag goes on in the same layer: a floor or a wall in one go. The outline shows where the next one goes.',
+            text: moving
+                ? `Drag ${objects ? 'an object' : 'a part'} to move it over its level, and with Alt up and down. With Shift a press puts ${objects ? 'a copy of the object chosen there, or a new one' : 'the part chosen there too'}.`
+                : 'Press a side of a block to put another next to it, or the grid to put one there. A drag goes on in the same layer: a floor or a wall in one go. The outline shows where the next one goes.',
             keys: [
                 ['Right-drag', 'turn the view'],
                 ['With Shift', 'move it instead'],
                 ['Wheel', 'nearer, and further'],
-                ['Right-click', painting ? 'pick up the tile' : 'take a block away'],
-                ['Alt+click', 'pick up what is there'],
+                ...(moving
+                    ? []
+                    : ([
+                          ['Right-click', painting ? 'pick up the tile' : 'take a block away'],
+                          ['Alt+click', 'pick up what is there'],
+                      ] as [string, string][])),
             ],
         },
         {
@@ -517,24 +565,33 @@ function sceneCards(): TourStep[] {
         inColumn(TAB_SCENE, 'right', rightShut, {
             title: 'SHEET',
             rect: sheetPane,
-            text: 'The sprites, the same as on the Sprites tab. The one you click goes on the block you draw with.',
+            text: objects
+                ? 'The sprites, the same as on the Sprites tab. The one you click is the picture of the object chosen. Drag over several for a larger one.'
+                : 'The sprites, the same as on the Sprites tab. The one you click goes on the block you draw with.',
             keys: [
                 ['Click', 'choose a tile'],
                 [`${MOD}+wheel`, 'zoom'],
                 ['Tab', 'the whole sheet'],
             ],
         }),
-        inColumn(TAB_SCENE, 'right', rightShut, {
-            title: painting ? 'TILE' : 'BLOCK',
-            rect: blockPane,
-            text: painting
-                ? 'The tile that a side is painted with, and its flags. With the Block tool this pane is BLOCK: the shape and the tiles of what is placed.'
-                : 'The block you draw with: a cube, a slope or a diagonal wall, and its tiles. PAINT says which sides a press on the sheet is for. With the Tile tool this pane is TILE.',
-            keys: [
-                ['R', 'turn the shape'],
-                [`${MOD}+E`, 'edit the tile on the Sprites tab'],
-            ],
-        }),
+        inColumn(
+            TAB_SCENE,
+            'right',
+            rightShut,
+            moving
+                ? thingCard(blockPane, objects)
+                : {
+                      title: painting ? 'TILE' : 'BLOCK',
+                      rect: blockPane,
+                      text: painting
+                          ? 'The tile that a side is painted with, and its flags. With the Block tool this pane is BLOCK: the shape and the tiles of what is placed.'
+                          : 'The block you draw with: a cube, a slope or a diagonal wall, and its tiles. PAINT says which sides a press on the sheet is for. With the Tile tool this pane is TILE.',
+                      keys: [
+                          ['R', 'turn the shape'],
+                          [`${MOD}+E`, 'edit the tile on the Sprites tab'],
+                      ],
+                  },
+        ),
     ];
 }
 

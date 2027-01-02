@@ -628,6 +628,25 @@ var R = ui.rect(10, 10, 60, 14);
     assertEq(value, 32);
     keysDown = {};
 
+    // What is typed can be finer than a step. Without that, a point cannot be typed
+    opts = { min: 0, max: 64, step: 0.5, grain: 0.1 };
+    click(120, 12, scene);
+    typing.push({ clear: true, text: "8.3", enter: true });
+    frame(scene);
+    assertEq(value.toFixed(3), "8.300");
+    click(145, 12, scene);
+    assertEq(value.toFixed(3), "8.800");
+    // A tenth at a time is a tenth each, with nothing left over
+    value = 0.2;
+    opts = { min: 0, max: 64, step: 0.1 };
+    click(145, 12, scene);
+    assertEq(String(value), "0.3");
+    opts = { min: 0, max: 64 };
+    click(120, 12, scene);
+    typing.push({ clear: true, text: ".9", enter: true });
+    frame(scene);
+    assertEq(value, 9);
+
     // Steps that are not all as long: the caller says where a press goes, and
     // a number typed is only kept within the limits
     opts = {
