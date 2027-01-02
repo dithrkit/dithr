@@ -32,13 +32,14 @@ static dtr_scene_t *prv_scene(const char *json)
     return scene;
 }
 
+/** What the next of prv_dice is made from: each test sets it, and gets the same numbers always */
+static uint32_t s_seed;
+
 /** The next of some numbers that look random, from 0 to just under \p top */
 static float prv_dice(float top)
 {
-    static uint32_t seed = 11;
-
-    seed = (seed * 1664525u) + 1013904223u;
-    return (float)(seed >> 12) / 1048576.0f * top;
+    s_seed = (s_seed * 1664525u) + 1013904223u;
+    return (float)(s_seed >> 12) / 1048576.0f * top;
 }
 
 static bool prv_near(float one, float two)
@@ -483,43 +484,55 @@ static bool prv_inside(int32_t shape, float x, float y, float z)
     }
 }
 
+/**
+ * Whether one of many points of a box is in a shape turned about the middle of its cell. The box is
+ * larger by \p more. \p steps is how many points there are each way
+ */
+static bool prv_point_in(int32_t     shape,
+                         float       turn,
+                         const float mid[3],
+                         const float size[3],
+                         float       more,
+                         int32_t     steps)
+{
+    const float cosine = cosf(turn);
+    const float sine   = sinf(turn);
+
+    for (int32_t at = 0; at < steps * steps * steps; ++at) {
+        const float part[3] = {((float)(at % steps) / (float)(steps - 1)) - 0.5f,
+                               ((float)((at / steps) % steps) / (float)(steps - 1)) - 0.5f,
+                               ((float)(at / (steps * steps)) / (float)(steps - 1)) - 0.5f};
+        const float x       = mid[0] + (part[0] * (size[0] + more)) - 0.5f;
+        const float y       = mid[1] + (part[1] * (size[1] + more));
+        const float z       = mid[2] + (part[2] * (size[2] + more)) - 0.5f;
+
+        if (prv_inside(
+                shape, (x * cosine) - (z * sine) + 0.5f, y, (z * cosine) + (x * sine) + 0.5f)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /** Boxes of all sizes against each shape: the same as trying many points of the box */
 static void prv_try_boxes(dtr_scene_t *scene, int32_t shape, float turn)
 {
-    const int32_t steps = 12;
-    int32_t       hits  = 0;
+    int32_t hits = 0;
 
     for (int32_t idx = 0; idx < 400; ++idx) {
         const float mid[3]  = {prv_dice(3.0f) - 1.0f, prv_dice(3.0f) - 1.0f, prv_dice(3.0f) - 1.0f};
         const float size[3] = {prv_dice(1.2f), prv_dice(1.2f), prv_dice(1.2f)};
-        const bool  hit     = dtr_scene_hits(scene, mid, size, s_flags, 1);
-        bool        in_it   = false;
-        bool        round_it = false;
 
-        for (int32_t at = 0; at < steps * steps * steps; ++at) {
-            const float part[3] = {((float)(at % steps) / (float)(steps - 1)) - 0.5f,
-                                   ((float)((at / steps) % steps) / (float)(steps - 1)) - 0.5f,
-                                   ((float)(at / (steps * steps)) / (float)(steps - 1)) - 0.5f};
-
-            for (int32_t wide = 0; wide < 2; ++wide) {
-                const float more = (wide == 0) ? 0.0f : 0.16f;
-                const float x    = mid[0] + (part[0] * (size[0] + more)) - 0.5f;
-                const float y    = mid[1] + (part[1] * (size[1] + more));
-                const float z    = mid[2] + (part[2] * (size[2] + more)) - 0.5f;
-                // Turned back about the middle of the cell
-                const bool inside = prv_inside(shape,
-                                               (x * cosf(turn)) - (z * sinf(turn)) + 0.5f,
-                                               y,
-                                               (z * cosf(turn)) + (x * sinf(turn)) + 0.5f);
-
-                in_it    = in_it || (inside && wide == 0);
-                round_it = round_it || inside;
-            }
+        if (dtr_scene_hits(scene, mid, size, s_flags, 1)) {
+            // One of its points is in the shape, or one just round it. A thin end of the shape may
+            // lie between them, where more points find it
+            DTR_ASSERT(prv_point_in(shape, turn, mid, size, 0.01f, 12) ||
+                       prv_point_in(shape, turn, mid, size, 0.03f, 160));
+            ++hits;
+        } else {
+            // What is less far in than the engine's skin only touches it
+            DTR_ASSERT(!prv_point_in(shape, turn, mid, size, -0.002f, 12));
         }
-        // One of its points is in the shape; or one just round it is, if it only touches a corner
-        DTR_ASSERT(hit || !in_it);
-        DTR_ASSERT(!hit || round_it);
-        hits += hit ? 1 : 0;
     }
     DTR_ASSERT(hits > 20 && hits < 300);
 }
@@ -1052,16 +1065,16 @@ static void test_walk_steps(void)
 }
 
 /** Among all shapes, moved and turned: a box that fits is never anywhere it does not */
-static void test_walk_ends_where_it_fits(void)
+static void prv_walk_about(uint32_t seed)
 {
-    dtr_scene_t *scene  = prv_mixed();
+    dtr_scene_t *scene;
     int32_t      walked = 0;
 
-    for (int32_t idx = 0; idx < 8; ++idx) {
-        s_flags[idx] = 1;
-    }
+    s_seed = seed;
+    scene  = prv_mixed();
     for (int32_t round = 0; round < 1200; ++round) {
-        float pos[3] = {prv_dice(11.0f), prv_dice(5.0f), prv_dice(11.0f)};
+        float       pos[3]   = {prv_dice(11.0f), prv_dice(5.0f), prv_dice(11.0f)};
+        const float first[3] = {pos[0], pos[1], pos[2]};
 
         if (round % 20 == 0) {
             prv_move(scene, "b", prv_dice(3.0f), prv_dice(1.0f), prv_dice(3.0f), prv_dice(6.0f));
@@ -1077,9 +1090,11 @@ static void test_walk_ends_where_it_fits(void)
 
             DTR_ASSERT(fabsf(pos[0] - was[0]) <= fabsf(way_x) + 6e-4f);
             DTR_ASSERT(fabsf(pos[2] - was[2]) <= fabsf(way_z) + 6e-4f);
-            // On a slope it is drawn a little lower than it fits
-            for (int32_t at = 0; at <= 60 && !fits; ++at) {
-                const float mid[3] = {pos[0], pos[1] + ((float)at * 0.01f) + 0.75f, pos[2]};
+            // On a slope it is drawn a little lower than it fits. Under a ceiling there may be just
+            // one height where it does
+            for (int32_t at = 0; at <= 6060 && !fits; ++at) {
+                const float up     = (at <= 60) ? (float)at * 0.01f : (float)(at - 60) * 0.0001f;
+                const float mid[3] = {pos[0], pos[1] + up + 0.75f, pos[2]};
 
                 fits = !dtr_scene_hits(scene, mid, size, s_flags, 1);
             }
@@ -1090,16 +1105,29 @@ static void test_walk_ends_where_it_fits(void)
                 break;
             }
             // Wherever a walk ends, the next one gets on from there
-            DTR_ASSERT(idx == 0 || stop.ground || way_y >= 0.0f ||
+            DTR_ASSERT(SDL_memcmp(was, first, sizeof(was)) == 0 || stop.ground || way_y >= 0.0f ||
                        SDL_memcmp(pos, was, sizeof(was)) != 0);
             ++walked;
         }
     }
     DTR_ASSERT(walked > 6000);
+    dtr_scene_destroy(scene, s_ctx);
+}
+
+static void test_walk_ends_where_it_fits(void)
+{
+    // In some of these a walk once ended on a slope where the next one could not begin
+    static const uint32_t SEEDS[5] = {11, 47525, 63363, 269257, 332609};
+
+    for (int32_t idx = 0; idx < 8; ++idx) {
+        s_flags[idx] = 1;
+    }
+    for (int32_t idx = 0; idx < 5; ++idx) {
+        prv_walk_about(SEEDS[idx]);
+    }
     for (int32_t idx = 0; idx < 8; ++idx) {
         s_flags[idx] = (uint16_t)(1u << (uint32_t)idx);
     }
-    dtr_scene_destroy(scene, s_ctx);
     DTR_PASS();
 }
 
@@ -1318,6 +1346,13 @@ static void test_shadow(void)
     DTR_PASS();
 }
 
+/** Run a test with the same numbers whatever was run before it */
+#define PRV_RUN(test)                                                                              \
+    do {                                                                                           \
+        s_seed = 11;                                                                               \
+        DTR_RUN_TEST(test);                                                                        \
+    } while (0)
+
 int main(void)
 {
     DTR_TEST_BEGIN("scene_play");
@@ -1332,29 +1367,29 @@ int main(void)
         s_flags[idx] = (uint16_t)(1u << (uint32_t)idx);
     }
 
-    DTR_RUN_TEST(test_changes);
-    DTR_RUN_TEST(test_change_limits);
-    DTR_RUN_TEST(test_change_at_face_limit);
-    DTR_RUN_TEST(test_cells);
-    DTR_RUN_TEST(test_move_as_placed);
-    DTR_RUN_TEST(test_show);
-    DTR_RUN_TEST(test_hits_shapes);
-    DTR_RUN_TEST(test_hits);
-    DTR_RUN_TEST(test_ray);
-    DTR_RUN_TEST(test_pick);
-    DTR_RUN_TEST(test_face_on_wall);
-    DTR_RUN_TEST(test_pick_past_sheet);
-    DTR_RUN_TEST(test_project);
-    DTR_RUN_TEST(test_walk);
-    DTR_RUN_TEST(test_walk_under_ceiling);
-    DTR_RUN_TEST(test_walk_foot);
-    DTR_RUN_TEST(test_walk_planks);
-    DTR_RUN_TEST(test_walk_limits);
-    DTR_RUN_TEST(test_walk_steps);
-    DTR_RUN_TEST(test_walk_ends_where_it_fits);
-    DTR_RUN_TEST(test_set_object);
-    DTR_RUN_TEST(test_set_object_limits);
-    DTR_RUN_TEST(test_shadow);
+    PRV_RUN(test_changes);
+    PRV_RUN(test_change_limits);
+    PRV_RUN(test_change_at_face_limit);
+    PRV_RUN(test_cells);
+    PRV_RUN(test_move_as_placed);
+    PRV_RUN(test_show);
+    PRV_RUN(test_hits_shapes);
+    PRV_RUN(test_hits);
+    PRV_RUN(test_ray);
+    PRV_RUN(test_pick);
+    PRV_RUN(test_face_on_wall);
+    PRV_RUN(test_pick_past_sheet);
+    PRV_RUN(test_project);
+    PRV_RUN(test_walk);
+    PRV_RUN(test_walk_under_ceiling);
+    PRV_RUN(test_walk_foot);
+    PRV_RUN(test_walk_planks);
+    PRV_RUN(test_walk_limits);
+    PRV_RUN(test_walk_steps);
+    PRV_RUN(test_walk_ends_where_it_fits);
+    PRV_RUN(test_set_object);
+    PRV_RUN(test_set_object_limits);
+    PRV_RUN(test_shadow);
 
     dtr_gfx_destroy(s_gfx);
     JS_FreeContext(s_ctx);

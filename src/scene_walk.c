@@ -209,6 +209,17 @@ static float prv_foot(const prv_walker_t *box)
     return slope ? mid.pos[1] : box->pos[1];
 }
 
+/**
+ * Get a box out of the slope or the step it is in the edge of, as prv_foot leaves it. false, with
+ * nothing changed, if it does not get out
+ */
+static bool prv_free(prv_walker_t *box)
+{
+    // prv_foot goes no lower than this
+    return prv_fits(box, box->pos) ||
+           prv_lift(box, fmaxf(box->limit, box->size[0] + (PRV_NEAR * 2.0f)));
+}
+
 void dtr_scene_walk(const dtr_scene_t *scene, const dtr_scene_step_t *step, dtr_scene_stop_t *stop)
 {
     const float  wid     = fmaxf(step->wid, PRV_LEAST);
@@ -226,8 +237,8 @@ void dtr_scene_walk(const dtr_scene_t *scene, const dtr_scene_step_t *step, dtr_
     box.limit   = fmaxf(step->climb, stride) + PRV_NEAR;
     SDL_memcpy(box.pos, step->pos, sizeof(box.pos));
 
-    // Out of the slope or the step it was put down on: prv_foot goes no lower than this
-    if (!prv_fits(&box, box.pos) && !prv_lift(&box, fmaxf(box.limit, wid + (PRV_NEAR * 2.0f)))) {
+    // Out of the slope or the step it was put down on
+    if (!prv_free(&box)) {
         SDL_memcpy(stop->pos, step->pos, sizeof(stop->pos));
         stop->wall = true;
         return;
@@ -259,6 +270,10 @@ void dtr_scene_walk(const dtr_scene_t *scene, const dtr_scene_step_t *step, dtr_
     }
     SDL_memcpy(stop->pos, box.pos, sizeof(stop->pos));
     if (stop->ground) {
-        stop->pos[1] = prv_foot(&box);
+        const float foot = prv_foot(&box);
+
+        // Not where the next walk would not get on from, as with something close over its head
+        box.pos[1]   = foot;
+        stop->pos[1] = prv_free(&box) ? foot : stop->pos[1];
     }
 }
