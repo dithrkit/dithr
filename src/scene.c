@@ -1120,3 +1120,137 @@ void dtr_scene_cell_changed(dtr_scene_t *scene, int32_t part, const int32_t cell
     }
     prv_tell_missed(&maker);
 }
+
+/** Which of two cells is first in the order that faces are in: below 0 for the first */
+static int32_t prv_cell_order(const int16_t one[3], const int16_t two[3])
+{
+    int32_t diff = one[1] - two[1];
+
+    diff = (diff == 0) ? one[2] - two[2] : diff;
+    return (diff == 0) ? one[0] - two[0] : diff;
+}
+
+/** Whether a face is of a block in a box of the part's cells */
+static bool prv_face_in(const dtr_scene_stand_t *stand, int32_t idx, const dtr_scene_box_t *box)
+{
+    const int16_t *cell = stand->faces[idx].cell;
+
+    return idx < stand->block_faces && cell[0] >= box->low[0] && cell[0] < box->high[0] &&
+           cell[1] >= box->low[1] && cell[1] < box->high[1] && cell[2] >= box->low[2] &&
+           cell[2] < box->high[2];
+}
+
+/** Make the faces of a box of cells again, in place of those it had. false without memory */
+static bool prv_remake_box(prv_maker_t *maker, dtr_scene_stand_t *stand, const dtr_scene_box_t *box)
+{
+    dtr_scene_face_t *faces;
+    int32_t           kept = 0;
+    int32_t           made = 0;
+    int32_t           used = 0;
+    int32_t           pos[3];
+
+    for (int32_t idx = 0; idx < stand->face_count; ++idx) {
+        kept += prv_face_in(stand, idx, box) ? 0 : 1;
+    }
+    maker->scene->face_count -= stand->face_count - kept;
+    maker->faces = NULL;
+    maker->count = 0;
+    maker->room  = 0;
+    for (pos[1] = box->low[1]; pos[1] < box->high[1]; ++pos[1]) {
+        for (pos[2] = box->low[2]; pos[2] < box->high[2]; ++pos[2]) {
+            for (pos[0] = box->low[0]; pos[0] < box->high[0]; ++pos[0]) {
+                prv_add_cell(maker, pos);
+            }
+        }
+    }
+    faces = DTR_MALLOC(((size_t)kept + (size_t)maker->count + 1) * sizeof(*faces));
+    if (maker->full || faces == NULL) {
+        DTR_FREE(maker->faces);
+        DTR_FREE(faces);
+        return false;
+    }
+    // Both are in the order of their cells
+    for (int32_t idx = 0; idx < stand->face_count; ++idx) {
+        const bool loose = idx >= stand->block_faces;
+
+        if (prv_face_in(stand, idx, box)) {
+            continue;
+        }
+        while (made < maker->count &&
+               (loose || prv_cell_order(maker->faces[made].cell, stand->faces[idx].cell) < 0)) {
+            faces[used++] = maker->faces[made++];
+        }
+        faces[used++] = stand->faces[idx];
+    }
+    while (made < maker->count) {
+        faces[used++] = maker->faces[made++];
+    }
+    stand->block_faces += used - stand->face_count;
+    stand->face_count = used;
+    stand->room       = kept + maker->count + 1;
+    DTR_FREE(maker->faces);
+    DTR_FREE(stand->faces);
+    stand->faces = faces;
+    return true;
+}
+
+/** Where a box of a part's cells is in the scene, for a part at one of its places */
+static dtr_scene_box_t
+prv_box_to(const dtr_scene_part_t *part, const dtr_scene_stand_t *stand, const dtr_scene_box_t *box)
+{
+    dtr_scene_box_t to = {{0, 0, 0}, {0, 0, 0}};
+
+    for (int32_t end = 0; end < 2; ++end) {
+        float mid[3];
+        float pos[3];
+
+        for (int32_t axis = 0; axis < 3; ++axis) {
+            mid[axis] = (float)((end == 0) ? box->low[axis] : box->high[axis] - 1) + 0.5f;
+        }
+        dtr_scene_place_to(part, &stand->place, mid, pos);
+        dtr_scene_pose_to(&stand->snap, pos, pos);
+        for (int32_t axis = 0; axis < 3; ++axis) {
+            const int32_t cell = (int32_t)floorf(pos[axis]);
+
+            to.low[axis]  = (end == 0) ? cell : SDL_min(to.low[axis], cell);
+            to.high[axis] = (end == 0) ? cell + 1 : SDL_max(to.high[axis], cell + 1);
+        }
+    }
+    return to;
+}
+
+void dtr_scene_box_changed(dtr_scene_t *scene, int32_t part, const dtr_scene_box_t *box)
+{
+    const dtr_scene_part_t *what = &scene->parts[part];
+    dtr_scene_box_t         near = *box;
+    prv_maker_t             maker;
+
+    // What is next to it shows a side more, or one less
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        near.low[axis]  = SDL_max(0, near.low[axis] - 1);
+        near.high[axis] = SDL_min(what->size[axis], near.high[axis] + 1);
+    }
+    prv_maker_start(&maker, scene);
+    maker.part  = what;
+    maker.grows = true;
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        dtr_scene_stand_t *stand = &scene->stands[idx];
+
+        if (stand->part != part) {
+            continue;
+        }
+        maker.place = stand->place;
+        if (!prv_remake_box(&maker, stand, &near)) {
+            // It is built from the start when it is next asked for
+            dtr_scene_unbuild(scene);
+            return;
+        }
+        scene->stale = true;
+        if (!what->hidden) {
+            const dtr_scene_box_t dest = prv_box_to(what, stand, box);
+
+            prv_changed(scene, &dest);
+        }
+    }
+    prv_tell_missed(&maker);
+}

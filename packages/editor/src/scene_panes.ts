@@ -361,7 +361,7 @@ const WELLS = [
 ];
 
 /** The shape and the tiles of the block that is drawn with. */
-function drawBlockRows(body: DithrRect, top: number, disabled: boolean): void {
+export function drawBlockRows(body: DithrRect, top: number, disabled: boolean): void {
     const high = kit.size.ctrl;
     const step = high + kit.size.gap;
     const line = kit.formRow(paneRow(body, top), 'Shape', LABEL_W);

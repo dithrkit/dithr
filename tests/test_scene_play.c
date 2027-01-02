@@ -188,6 +188,159 @@ static void test_changes(void)
     DTR_PASS();
 }
 
+/** Blocks for a box of cells by chance, some of them half-size */
+static dtr_scene_piece_t prv_chance_piece(int32_t cells)
+{
+    dtr_scene_piece_t piece = {0};
+
+    piece.cells  = DTR_CALLOC((size_t)cells, sizeof(*piece.cells));
+    piece.halves = DTR_CALLOC(4, sizeof(*piece.halves));
+    DTR_ASSERT(piece.cells != NULL && piece.halves != NULL);
+    piece.half_count = 4;
+    for (int32_t half = 0; half < 24; ++half) {
+        // Cubes only, and the last of the four has none
+        piece.halves[half / 8][half % 8] = (uint16_t)((prv_dice(1.0f) < 0.5f) ? 1 : 0);
+    }
+    for (int32_t idx = 0; idx < cells; ++idx) {
+        const float what = prv_dice(10.0f);
+
+        if (what < 5.0f) {
+            piece.cells[idx] = (uint16_t)prv_dice(11.0f);
+        } else if (what < 7.0f) {
+            piece.cells[idx] = (uint16_t)(DTR_SCENE_HALVES | (uint32_t)prv_dice(4.0f));
+        }
+    }
+    return piece;
+}
+
+/** Whether two pieces have the same in their cells, wherever that is among their halves */
+static bool
+prv_same_piece(const dtr_scene_piece_t *one, const dtr_scene_piece_t *two, int32_t cells)
+{
+    static const uint16_t NONE[8] = {0};
+
+    for (int32_t idx = 0; idx < cells; ++idx) {
+        const uint16_t *pair[2];
+        const uint16_t  nums[2] = {one->cells[idx], two->cells[idx]};
+
+        for (int32_t at = 0; at < 2; ++at) {
+            const dtr_scene_piece_t *piece = (at == 0) ? one : two;
+
+            pair[at] = NULL;
+            if ((nums[at] & DTR_SCENE_HALVES) != 0) {
+                pair[at] = piece->halves[nums[at] & (DTR_SCENE_HALVES - 1u)];
+            } else if (nums[at] == 0) {
+                pair[at] = NONE;
+            }
+        }
+        if ((pair[0] == NULL || pair[1] == NULL) ?
+                nums[0] != nums[1] :
+                SDL_memcmp(pair[0], pair[1], sizeof(NONE)) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void test_box_changes(void)
+{
+    dtr_scene_t *scene = prv_mixed();
+
+    for (int32_t round = 0; round < 80; ++round) {
+        const int32_t           part  = (int32_t)prv_dice(3.0f);
+        const dtr_scene_part_t *what  = &scene->parts[part];
+        int32_t                 cells = 1;
+        dtr_scene_box_t         box;
+        dtr_scene_piece_t       was;
+        dtr_scene_piece_t       now;
+        dtr_scene_piece_t       back;
+
+        for (int32_t axis = 0; axis < 3; ++axis) {
+            const float room = (float)what->size[axis];
+
+            box.low[axis]  = (int32_t)prv_dice(room);
+            box.high[axis] = box.low[axis] + 1 + (int32_t)prv_dice(room - (float)box.low[axis]);
+            box.high[axis] = SDL_min(box.high[axis], what->size[axis]);
+            cells *= box.high[axis] - box.low[axis];
+        }
+        if (round % 4 == 1) {
+            prv_move(scene, "b", prv_dice(4.0f) - 2.0f, 0.0f, 1.0f, prv_dice(12.0f) - 6.0f);
+        } else if (round % 4 == 2) {
+            dtr_scene_show(scene, 1 + (round / 4) % 2, (round / 8) % 2 == 0);
+        }
+        now = prv_chance_piece(cells);
+        DTR_ASSERT(dtr_scene_read_box(scene, part, &box, &was));
+        DTR_ASSERT(dtr_scene_write_box(scene, part, &box, &now));
+        DTR_ASSERT(dtr_scene_read_box(scene, part, &box, &back));
+        DTR_ASSERT(prv_same_piece(&now, &back, cells));
+        dtr_scene_refresh(scene);
+        prv_same_as_new(scene);
+        // Every second one is taken back
+        if (round % 2 == 0) {
+            dtr_scene_piece_free(&back);
+            DTR_ASSERT(dtr_scene_write_box(scene, part, &box, &was));
+            DTR_ASSERT(dtr_scene_read_box(scene, part, &box, &back));
+            DTR_ASSERT(prv_same_piece(&was, &back, cells));
+            dtr_scene_refresh(scene);
+            prv_same_as_new(scene);
+        }
+        // Room is used again: no more than a cell each
+        DTR_ASSERT(what->half_count <= what->size[0] * what->size[1] * what->size[2]);
+        dtr_scene_piece_free(&was);
+        dtr_scene_piece_free(&now);
+        dtr_scene_piece_free(&back);
+        DTR_ASSERT_NULL(back.cells);
+    }
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+static void test_box_limits(void)
+{
+    dtr_scene_t          *scene        = prv_mixed();
+    const dtr_scene_box_t one          = {{0, 0, 0}, {2, 1, 1}};
+    const dtr_scene_box_t flat         = {{0, 0, 0}, {2, 0, 1}};
+    const dtr_scene_box_t past         = {{10, 0, 0}, {12, 1, 1}};
+    const dtr_scene_box_t low          = {{-1, 0, 0}, {1, 1, 1}};
+    uint16_t              cells[2]     = {1, 1};
+    uint16_t              halves[1][8] = {{1, 0, 0, 0, 0, 0, 0, 0}};
+    dtr_scene_piece_t     piece        = {cells, halves, 1};
+    dtr_scene_piece_t     got;
+
+    DTR_ASSERT(!dtr_scene_read_box(scene, 0, &flat, &got));
+    DTR_ASSERT(!dtr_scene_read_box(scene, 0, &past, &got));
+    DTR_ASSERT(!dtr_scene_read_box(scene, 0, &low, &got));
+    DTR_ASSERT(!dtr_scene_read_box(scene, 3, &one, &got));
+    DTR_ASSERT(!dtr_scene_read_box(scene, -1, &one, &got));
+    DTR_ASSERT_NULL(got.cells);
+    DTR_ASSERT(!dtr_scene_write_box(scene, 0, &past, &piece));
+    DTR_ASSERT(!dtr_scene_write_box(scene, 3, &one, &piece));
+
+    // A kind there is none of, small cubes there are none of, and a small one that is no cube
+    cells[1] = (uint16_t)scene->block_count;
+    DTR_ASSERT(!dtr_scene_write_box(scene, 0, &one, &piece));
+    cells[1] = (uint16_t)(DTR_SCENE_HALVES | 1u);
+    DTR_ASSERT(!dtr_scene_write_box(scene, 0, &one, &piece));
+    cells[1]     = (uint16_t)DTR_SCENE_HALVES;
+    halves[0][3] = (uint16_t)scene->block_count;
+    DTR_ASSERT(!dtr_scene_write_box(scene, 0, &one, &piece));
+    for (uint16_t idx = 1; idx < scene->block_count; ++idx) {
+        halves[0][3] = (scene->blocks[idx].shape != DTR_SHAPE_CUBE) ? idx : halves[0][3];
+    }
+    DTR_ASSERT(!dtr_scene_write_box(scene, 0, &one, &piece));
+    DTR_ASSERT_EQ_INT(dtr_scene_part_cell(&scene->parts[0], 0, 0, 0), 1);
+    prv_same_as_new(scene);
+
+    // One that is not built yet only keeps it
+    halves[0][3] = 1;
+    dtr_scene_unbuild(scene);
+    DTR_ASSERT(dtr_scene_write_box(scene, 0, &one, &piece));
+    DTR_ASSERT(!scene->built);
+    DTR_ASSERT((dtr_scene_part_cell(&scene->parts[0], 1, 0, 0) & DTR_SCENE_HALVES) != 0);
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
 static void test_change_limits(void)
 {
     dtr_scene_t     *scene  = prv_mixed();
@@ -1390,6 +1543,8 @@ int main(void)
     PRV_RUN(test_set_object);
     PRV_RUN(test_set_object_limits);
     PRV_RUN(test_shadow);
+    PRV_RUN(test_box_changes);
+    PRV_RUN(test_box_limits);
 
     dtr_gfx_destroy(s_gfx);
     JS_FreeContext(s_ctx);

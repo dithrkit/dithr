@@ -10,7 +10,11 @@
 
 import { pushAsset } from './live.js';
 import { dropTyped, nameTyped, objectsChanged, takeName } from './object_form.js';
+import { readPiece, samePiece, writePiece } from './scene_piece.js';
+import type { Piece } from './scene_piece.js';
+import type { Vec } from './scene_view.js';
 import { st } from './state.js';
+import type { SceneSelection } from './state.js';
 import { commit, createHistory, record } from './stroke_history.js';
 import type { StrokeHistory } from './stroke_history.js';
 
@@ -65,17 +69,31 @@ interface ObjectOp {
     other: ObjectSpec | null;
 }
 
-export type SceneOp = CellOp | SizeOp | StandOp | PartOp | ObjectOp;
+/** Blocks in a box of a part, and what was selected with them. */
+interface BoxOp {
+    part: number;
+    low: Vec;
+    piece: Piece;
+    other: Piece;
+    selected: SceneSelection | null;
+    otherSelected: SceneSelection | null;
+}
+
+export type SceneOp = CellOp | SizeOp | StandOp | PartOp | ObjectOp | BoxOp;
 
 /** The most the history keeps in all, in cells. */
 const MOST_CELLS = 100000;
 
-/** How many characters of a part that is kept weigh as much as a cell. */
+/** How many characters of a part that is kept weigh as much as a cell, and how many cells of a box. */
 const CELL_CHARS = 32;
+const CELL_BOXED = 32;
 
-export const sceneHist: StrokeHistory<SceneOp> = createHistory<SceneOp>(100, MOST_CELLS, (op) =>
-    'text' in op ? 1 + (op.text ?? op.other ?? '').length / CELL_CHARS : 1,
-);
+export const sceneHist: StrokeHistory<SceneOp> = createHistory<SceneOp>(100, MOST_CELLS, (op) => {
+    if ('text' in op) return 1 + (op.text ?? op.other ?? '').length / CELL_CHARS;
+    if (!('piece' in op)) return 1;
+    const sizes = [op.piece, op.other].map(({ cells, halves }) => cells.length + halves.length);
+    return 1 + (sizes[0] + sizes[1]) / CELL_BOXED;
+});
 
 /** The edit that goes on: whose it is, and what that was before it. */
 let edit: { part: number; was: Stand } | { object: number; was: ObjectSpec } | null = null;
@@ -87,9 +105,17 @@ export function historyNumber(): number {
     return cleared;
 }
 
+/** How many times blocks, parts or what was done to them changed: of another number, they are not as they were. */
+let edits = 0;
+
+export function editNumber(): number {
+    return edits;
+}
+
 /** Forget what was done: the scene is another, or was loaded again. */
 export function clearSceneHistory(): void {
     cleared++;
+    edits++;
     sceneHist.undoStack.length = 0;
     sceneHist.redoStack.length = 0;
     sceneHist.pending = [];
@@ -97,6 +123,7 @@ export function clearSceneHistory(): void {
     dropTyped();
     objectsChanged();
     st.sceneObject = -1;
+    st.sceneSelected = null;
     st.scenePlace = 0;
 }
 
@@ -112,6 +139,13 @@ export function sceneChanged(): void {
     pushAsset('scene');
 }
 
+/** Take back the blocks changed since the last step back: a drag puts others there. */
+export function takeBack(): void {
+    const ops = sceneHist.pending;
+    sceneHist.pending = [];
+    for (let at = ops.length - 1; at >= 0; at--) applySceneOp(ops[at]);
+}
+
 /** Take back what goes on, a stroke or an edit. What was undone before it can still be made again. */
 export function dropPending(): void {
     const now = edit;
@@ -123,10 +157,8 @@ export function dropPending(): void {
         objectsChanged();
         sceneChanged();
     }
-    const ops = sceneHist.pending;
-    sceneHist.pending = [];
-    if (ops.length === 0) return;
-    for (let at = ops.length - 1; at >= 0; at--) applySceneOp(ops[at]);
+    if (sceneHist.pending.length === 0) return;
+    takeBack();
     sceneChanged();
 }
 
@@ -184,6 +216,7 @@ export function editPart(part: number, to: Partial<Stand>): boolean {
 
 /** Note that a part came or went, as a step of its own: `text` is all of it. */
 export function notePart(part: number, text: string, came: boolean, hidden = false): void {
+    edits++;
     record(sceneHist, { part, text: came ? null : text, other: came ? text : null, hidden });
     sceneCommit();
 }
@@ -238,20 +271,59 @@ export function putBlocks(cell: DevSceneCell, blocks: number[]): boolean {
     const { part, x, y, z } = cell;
     if (cell.blocks.join() === blocks.join()) return false;
     if (!dev.setSceneCell(part, x, y, z, blocks)) return false;
+    edits++;
     record(sceneHist, { part, x, y, z, blocks: cell.blocks, other: blocks });
     // From now on, not from the end of the stroke: a change on disk meanwhile is asked about
     st.sceneDirty = true;
     return true;
 }
 
+/**
+ * Put a piece in a part in place of what is there, as a part of the stroke that goes on. `was` is
+ * what was selected before, as st.sceneSelected is what is from now on. false if it cannot be there.
+ */
+export function changeBox(part: number, low: Vec, now: Piece, was: SceneSelection | null): boolean {
+    const old = readPiece(part, { low, size: now.size });
+    if (!old) return false;
+    edits++;
+    if (samePiece(old, now)) return true;
+    if (!writePiece(part, low, now)) return false;
+    record(sceneHist, {
+        part,
+        low,
+        piece: old,
+        other: now,
+        selected: was,
+        otherSelected: st.sceneSelected,
+    });
+    st.sceneDirty = true;
+    return true;
+}
+
 /** Note that a part has another size, as a step of its own. */
 export function noteSize(part: number, was: number[], now: number[]): void {
+    edits++;
     record(sceneHist, { part, size: was, other: now });
     sceneCommit();
 }
 
 /** Take a step back, or make it again: gives the one that does the opposite. */
 export function applySceneOp(op: SceneOp): SceneOp {
+    edits++;
+    if ('piece' in op) {
+        writePiece(op.part, op.low, op.piece);
+        st.sceneSelected = op.selected;
+        const { part, place } = op.selected ?? { part: op.part, place: 0 };
+        if (part !== st.scenePart || op.selected) st.scenePlace = place;
+        st.scenePart = part;
+        return {
+            ...op,
+            piece: op.other,
+            other: op.piece,
+            selected: op.otherSelected,
+            otherSelected: op.selected,
+        };
+    }
     if ('size' in op) {
         const [w, h, d] = op.size;
         // What was made larger is empty there again by now, so nothing is lost

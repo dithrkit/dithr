@@ -383,6 +383,9 @@ uint32_t dtr_scene_stand_turns(const dtr_scene_stand_t *stand);
 /** Make the faces of a cell of a built scene, and of those next to it, again after a change */
 void dtr_scene_cell_changed(dtr_scene_t *scene, int32_t part, const int32_t cell[3]);
 
+/** The same for all the cells in a box of a part, which is not empty and inside it */
+void dtr_scene_box_changed(dtr_scene_t *scene, int32_t part, const dtr_scene_box_t *box);
+
 /** The part with a name, or -1 */
 int32_t dtr_scene_find_part(const dtr_scene_t *scene, const char *name);
 
@@ -446,6 +449,37 @@ bool dtr_scene_write_cell(dtr_scene_t    *scene,
                           const int32_t   cell[3],
                           const uint16_t *blocks,
                           int32_t         count);
+
+/** What is in a box of cells */
+typedef struct dtr_scene_piece {
+    uint16_t *cells;       /**< In the order of a part's: a block, or DTR_SCENE_HALVES */
+    uint16_t (*halves)[8]; /**< The half-size cubes of those, or NULL */
+    int32_t half_count;
+} dtr_scene_piece_t;
+
+/**
+ * \brief           All that is in a box of a part
+ * \param[out]      piece: To be freed with dtr_scene_piece_free, also after false
+ * \return          false if the box is empty or not inside the part, or there is no memory
+ */
+bool dtr_scene_read_box(const dtr_scene_t     *scene,
+                        int32_t                part,
+                        const dtr_scene_box_t *box,
+                        dtr_scene_piece_t     *piece);
+
+/**
+ * \brief           Put blocks in a box of a part, in place of all that is there
+ *
+ * Much faster than cell by cell: the faces of the part are made again only once.
+ * \param[in]       piece: With a cell for each of the box
+ * \return          false, with nothing changed, if they can't be there
+ */
+bool dtr_scene_write_box(dtr_scene_t             *scene,
+                         int32_t                  part,
+                         const dtr_scene_box_t   *box,
+                         const dtr_scene_piece_t *piece);
+
+void dtr_scene_piece_free(dtr_scene_piece_t *piece);
 
 /**
  * How many cells of a part have something in them and are outside another size for it, or -1 if

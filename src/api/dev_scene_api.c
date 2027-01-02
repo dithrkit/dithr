@@ -508,6 +508,7 @@ js_dev_remove_scene_object(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 
 // ------------------------------------------------------------------
 // dev.sceneCell(x, y, z, part?), dev.setSceneCell(part, x, y, z, blocks),
+// dev.sceneBox(part, x, y, z, w, h, d), dev.setSceneBox(part, x, y, z, w, h, d, cells, halves?),
 // dev.sceneBlock(shape, tiles, turn?), dev.sceneBlockAt(block, turn?)
 // ------------------------------------------------------------------
 
@@ -564,6 +565,127 @@ js_dev_set_scene_cell(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     return JS_NewBool(ctx,
                       scene != NULL && count > 0 &&
                           dtr_scene_write_cell(scene, nums[0], &nums[1], blocks, count));
+}
+
+/** Blocks as a Uint16Array */
+static JSValue prv_blocks_to_js(JSContext *ctx, const uint16_t *nums, size_t count)
+{
+    static const uint16_t NONE[1] = {0};
+    JSValue               buf;
+    JSValue               arr;
+
+    buf = JS_NewArrayBufferCopy(
+        ctx, (const uint8_t *)((nums == NULL) ? NONE : nums), count * sizeof(*nums));
+    if (JS_IsException(buf)) {
+        return buf;
+    }
+    arr = JS_NewTypedArray(ctx, 1, (JSValueConst *)&buf, JS_TYPED_ARRAY_UINT16);
+    JS_FreeValue(ctx, buf);
+    return arr;
+}
+
+/** Copy the numbers of a Uint16Array, which are to be freed. NULL if it is not one, or is empty */
+static uint16_t *prv_read_blocks(JSContext *ctx, JSValueConst arr, size_t *count)
+{
+    const uint8_t *bytes;
+    uint16_t      *nums = NULL;
+    size_t         off  = 0;
+    size_t         len  = 0;
+    size_t         most = 0;
+    JSValue        buf;
+
+    *count = 0;
+    if (JS_GetTypedArrayType(arr) != JS_TYPED_ARRAY_UINT16) {
+        return NULL;
+    }
+    buf = JS_GetTypedArrayBuffer(ctx, arr, &off, &len, NULL);
+    if (JS_IsException(buf)) {
+        dtr_api_drop_exception(ctx);
+        return NULL;
+    }
+    bytes = JS_GetArrayBuffer(ctx, &most, buf);
+    if (bytes != NULL && len > 0 && off <= most && len <= most - off) {
+        nums = DTR_MALLOC(len);
+    }
+    if (nums != NULL) {
+        SDL_memcpy(nums, bytes + off, len);
+        *count = len / sizeof(*nums);
+    }
+    JS_FreeValue(ctx, buf);
+    return nums;
+}
+
+/** The box that arguments give from \p idx on: its lowest corner, and how many cells it has each
+ * way */
+static dtr_scene_box_t prv_read_box(JSContext *ctx, int argc, JSValueConst *argv, int idx)
+{
+    dtr_scene_box_t box;
+    int32_t         nums[6];
+
+    prv_ints(ctx, argc, argv, idx, 6, nums);
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        // No part is as large: what is past it is refused, and does not overflow here
+        box.low[axis]  = SDL_clamp(nums[axis], -1, INT16_MAX);
+        box.high[axis] = box.low[axis] + SDL_clamp(nums[axis + 3], 0, INT16_MAX);
+    }
+    return box;
+}
+
+/*
+ * dev.sceneBox(part, x, y, z, w, h, d) — all that is in a box of a part: { cells, halves }, both
+ * Uint16Arrays, or null if it is not inside the part
+ */
+static JSValue js_dev_scene_box(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t         part  = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    const dtr_scene_box_t box   = prv_read_box(ctx, argc, argv, 1);
+    const dtr_scene_t    *scene = prv_scene(ctx);
+    dtr_scene_piece_t     piece = {0};
+    JSValue               obj   = JS_NULL;
+
+    (void)this_val;
+    if (scene != NULL && dtr_scene_read_box(scene, part, &box, &piece)) {
+        const size_t cells = (size_t)(box.high[0] - box.low[0]) *
+                             (size_t)(box.high[1] - box.low[1]) *
+                             (size_t)(box.high[2] - box.low[2]);
+
+        obj = JS_NewObject(ctx);
+        dtr_api_def_str(ctx, obj, "cells", prv_blocks_to_js(ctx, piece.cells, cells));
+        dtr_api_def_str(ctx,
+                        obj,
+                        "halves",
+                        prv_blocks_to_js(ctx,
+                                         (const uint16_t *)piece.halves,
+                                         (size_t)piece.half_count * DTR_SCENE_CELL_BLOCKS));
+    }
+    dtr_scene_piece_free(&piece);
+    return obj;
+}
+
+// dev.setSceneBox(part, x, y, z, w, h, d, cells, halves?) — put back what dev.sceneBox gave
+static JSValue
+js_dev_set_scene_box(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t         part  = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    const dtr_scene_box_t box   = prv_read_box(ctx, argc, argv, 1);
+    dtr_scene_piece_t     piece = {0};
+    size_t                cells = 0;
+    size_t                nums  = 0;
+    bool                  done  = false;
+    dtr_scene_t          *scene;
+
+    (void)this_val;
+    piece.cells      = (argc >= 8) ? prv_read_blocks(ctx, argv[7], &cells) : NULL;
+    piece.halves     = (argc >= 9) ? (uint16_t (*)[8])prv_read_blocks(ctx, argv[8], &nums) : NULL;
+    piece.half_count = (int32_t)(nums / DTR_SCENE_CELL_BLOCKS);
+    scene            = prv_scene(ctx);
+    if (scene != NULL && piece.cells != NULL &&
+        cells == (size_t)(box.high[0] - box.low[0]) * (size_t)(box.high[1] - box.low[1]) *
+                     (size_t)(box.high[2] - box.low[2])) {
+        done = dtr_scene_write_box(scene, part, &box, &piece);
+    }
+    dtr_scene_piece_free(&piece);
+    return JS_NewBool(ctx, done);
 }
 
 /** Quarter turns to the left in an argument, 0 if it is left out */
@@ -700,6 +822,8 @@ static const JSCFunctionListEntry js_dev_scene_funcs[] = {
     JS_CFUNC_DEF("removeSceneObject", 1, js_dev_remove_scene_object),
     JS_CFUNC_DEF("sceneCell", 4, js_dev_scene_cell),
     JS_CFUNC_DEF("setSceneCell", 5, js_dev_set_scene_cell),
+    JS_CFUNC_DEF("sceneBox", 7, js_dev_scene_box),
+    JS_CFUNC_DEF("setSceneBox", 9, js_dev_set_scene_box),
     JS_CFUNC_DEF("sceneBlock", 3, js_dev_scene_block),
     JS_CFUNC_DEF("sceneBlockAt", 2, js_dev_scene_block_at),
     JS_CFUNC_DEF("sceneView", 4, js_dev_scene_view),

@@ -10,7 +10,7 @@ import { FG, GRIDC } from './config.js';
 import { clamp } from './helpers.js';
 import { gameShades } from './game_shades.js';
 import { beginContent, endContent } from './layout.js';
-import { TOOL_OBJECT, TOOL_PART, blockSize } from './scene_blocks.js';
+import { TOOL_OBJECT, TOOL_PART, TOOL_SELECT, blockSize } from './scene_blocks.js';
 import { sceneFile } from './scene_files.js';
 import { sceneShell } from './scene_layout.js';
 import { st } from './state.js';
@@ -281,6 +281,14 @@ export interface Face {
     size: number;
 }
 
+/** Points of a cell, by its middle: one in each of its half-size cubes. */
+export function pointsOf([x, y, z]: Vec): Vec[] {
+    const sides = [-0.25, 0.25];
+    return sides.flatMap((dy) =>
+        sides.flatMap((dz) => sides.map((dx): Vec => [x + dx, y + dy, z + dz])),
+    );
+}
+
 /** The axis that a side is at the end of, 0 to 2, and which end: 1 or -1. */
 export function axisOf(side: number): { axis: number; to: number } {
     if (side === scene.RIGHT) return { axis: 0, to: 1 };
@@ -330,6 +338,8 @@ export interface Spot {
     axis: number;
     plane: number;
     part: number;
+    /** It is on the grid, and not at a block. */
+    onGrid: boolean;
 }
 
 /** Whether a cell of the scene, or a half-size one, is in a part's box, by its lowest corner. */
@@ -354,10 +364,11 @@ function gridSpot(px: number, py: number, face: Face | null): Spot | null {
     // A part is not all of its box: it may stand in several places, and have loose faces past its cells
     if (!movesThings() && !reaches(st.scenePart, low, size)) return null;
     if (face) {
-        // On the ground itself the face is the one meant
-        if (distanceTo(at) > face.hit.dist - 0.01) return null;
+        // On the ground itself the face is the one meant, but to select cells over another part's
+        const over = st.sceneTool === TOOL_SELECT && face.part !== st.scenePart;
+        if (distanceTo(at) > face.hit.dist + (over ? 0.01 : -0.01)) return null;
     }
-    return { low, size, axis: 1, plane: level, part: st.scenePart };
+    return { low, size, axis: 1, plane: level, part: st.scenePart, onGrid: true };
 }
 
 /** The place for something of a size next to a side of a block: a half-size one is where it is pressed. */
@@ -389,10 +400,22 @@ export function spotAt(px: number, py: number): Spot | string {
     const size = blockSize();
     const low = nextTo(face, size);
     const plane = [face.hit.x, face.hit.y, face.hit.z][axis];
-    if (reaches(face.part, low, size)) return { low, size, axis, plane, part: face.part };
+    const spot = { low, size, axis, plane, part: face.part, onGrid: false };
+    if (reaches(face.part, low, size)) return spot;
     const other = sceneParts().findIndex((part, at) => !part.hidden && reaches(at, low, size));
-    if (other >= 0) return { low, size, axis, plane, part: other };
+    if (other >= 0) return { ...spot, part: other };
     return `Past the edge of ${face.hit.part}: SIZE makes it larger`;
+}
+
+/** The cell a press on a pixel selects: that of the block there, or the one on the grid. null for nothing there. */
+export function cellAt(px: number, py: number): Spot | null {
+    const face = faceAt(px, py);
+    const onGrid = gridSpot(px, py, face);
+    if (onGrid || !face?.cell) return onGrid;
+    const { axis } = axisOf(face.hit.side);
+    const plane = [face.hit.x, face.hit.y, face.hit.z][axis];
+    const low = face.low.map(Math.floor) as Vec;
+    return { low, size: 1, axis, plane, part: face.part, onGrid: false };
 }
 
 /**

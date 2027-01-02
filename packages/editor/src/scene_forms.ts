@@ -1,9 +1,9 @@
-// ─── The PART and OBJECT panes ───────────────────────────────────────────────
+// ─── The PART, OBJECT and SELECT panes ───────────────────────────────────────
 //
-// They lie in the place of BLOCK while the Part or the Object tool is chosen.
+// They lie in the place of BLOCK while the Part, the Object or the Select tool is chosen.
 // Each change is made as it is drawn, and seen in the view at once.
 
-import { status } from './helpers.js';
+import { MOD_NAME, status } from './helpers.js';
 import { drawProps, propsHeight, typeList } from './object_form.js';
 import { paneRow } from './pane_layout.js';
 import { dropPending, editPart, objectKey } from './scene_history.js';
@@ -15,7 +15,7 @@ import {
     objectsRead,
     shortNumber,
 } from './scene_objects.js';
-import { LABEL_W, drawWell, footRow, tileText } from './scene_panes.js';
+import { LABEL_W, drawBlockRows, drawWell, footRow, tileText } from './scene_panes.js';
 import {
     partNameProblem,
     pivotOf,
@@ -25,7 +25,9 @@ import {
     turnPlace,
 } from './scene_parts.js';
 import { SCENE_NAME_MAX, SCENE_SIZE_MAX } from './scene_files.js';
+import { hasCopied, moveSelected, selectBox, selectedBox } from './scene_select.js';
 import { partChosen, partsChanged } from './scene_view.js';
+import type { Vec } from './scene_view.js';
 import { st } from './state.js';
 import * as kit from '../../sdk/uikit/index.js';
 
@@ -35,6 +37,11 @@ const AXES = [
     { letter: 'X', name: 'To the right' },
     { letter: 'Y', name: 'Up' },
     { letter: 'Z', name: 'To the front' },
+];
+const SIZES = [
+    { letter: 'W', name: 'Width' },
+    { letter: 'H', name: 'Height' },
+    { letter: 'D', name: 'Depth' },
 ];
 
 /** The furthest a point is from the scene's corner here, or from a part's. */
@@ -61,10 +68,11 @@ function drawPlace(
     values: readonly number[],
     opts: (axis: number) => Pick<kit.StepperOpts, 'min' | 'max' | 'move' | 'grain'>,
     disabled: boolean,
+    axes = AXES,
 ): { axis: number; value: number } | null {
     const each = Math.floor((row.w - 2 * kit.size.gap) / 3);
     let changed: { axis: number; value: number } | null = null;
-    AXES.forEach(({ letter, name }, axis) => {
+    axes.forEach(({ letter, name }, axis) => {
         const x = row.x + axis * (each + kit.size.gap);
         kit.label({ ...row, x, w: LETTER_W }, letter, { kind: 'dim' });
         const res = kit.stepper(
@@ -250,6 +258,132 @@ export function drawPartPane(rect: DithrRect, disabled: boolean): PartAsk | null
     });
     if (copy.pressed) ask = 'copy';
     return ask;
+}
+
+// ─── SELECT ──────────────────────────────────────────────────────────────────
+
+/** What a press on SELECT asks for. */
+export type SelectAsk = 'fill' | 'paint' | 'turn' | 'copy' | 'paste' | 'clear';
+
+/** Buttons beside each other; gives the one pressed. */
+function drawButtons(
+    row: DithrRect,
+    buttons: { ask: SelectAsk; label: string; opts: kit.ButtonOpts }[],
+): SelectAsk | null {
+    let asked: SelectAsk | null = null;
+    let { x } = row;
+    for (const { ask, label, opts } of buttons) {
+        const w = kit.buttonW(label);
+        if (kit.button(`sceneSelect:${ask}`, { ...row, x, w }, label, opts).pressed) asked = ask;
+        x += w + kit.size.gap;
+    }
+    return asked;
+}
+
+/** Draw SELECT: where the blocks selected are and what can be done to them, over the block that fills them. */
+export function drawSelectPane(rect: DithrRect, disabled: boolean): SelectAsk | null {
+    const { body } = kit.pane('sceneSelect', rect, 'SELECT');
+    const step = kit.size.ctrl + kit.size.gap;
+    const shown = selectedBox();
+    const off = disabled || !shown;
+    const foot = footRow(body);
+
+    if (shown) {
+        const { box, room } = shown;
+        const end = (axis: number): number => room.low[axis] + room.size[axis];
+        const at = kit.formRow(paneRow(body, body.y), 'Place', LABEL_W);
+        const to = drawPlace(
+            'sceneSelect',
+            at,
+            box.low,
+            (axis) => ({ min: room.low[axis], max: end(axis) - box.size[axis] }),
+            disabled,
+        );
+        if (to) {
+            moveSelected(box.low.map((was, axis) => (axis === to.axis ? to.value : was)) as Vec);
+        }
+        const size = drawPlace(
+            'sceneSelect',
+            kit.formRow(paneRow(body, body.y + step), 'Size', LABEL_W),
+            box.size,
+            (axis) => ({ min: 1, max: end(axis) - box.low[axis] }),
+            disabled,
+            SIZES,
+        );
+        if (size) {
+            const now = box.size.map((was, axis) => (axis === size.axis ? size.value : was));
+            selectBox({ low: box.low, size: now as Vec });
+        }
+    } else drawLines(body, ['Drag over blocks, or over the grid,', 'to select what is there.']);
+
+    const mod = MOD_NAME;
+    const work = drawButtons(paneRow(body, body.y + 2 * step), [
+        {
+            ask: 'fill',
+            label: 'FILL',
+            opts: {
+                name: 'Fill it',
+                key: 'F',
+                tip: 'Every cell gets the block you draw with',
+                disabled: off,
+            },
+        },
+        {
+            ask: 'paint',
+            label: 'PAINT',
+            opts: {
+                name: 'Paint the blocks',
+                tip: 'With the tiles you draw with, on the sides that Paint says. They keep their shapes',
+                disabled: off,
+            },
+        },
+        {
+            ask: 'turn',
+            label: 'TURN',
+            opts: {
+                name: 'Turn the blocks',
+                key: 'R',
+                tip: 'A quarter to the left',
+                disabled: off,
+            },
+        },
+    ]);
+    // In a tab too low for it, the block is chosen with the Block tool
+    const top = body.y + 3 * step;
+    if (top + 4 * step <= foot.y + 1) drawBlockRows(body, top, disabled);
+    const keep = drawButtons(foot, [
+        {
+            ask: 'copy',
+            label: 'COPY',
+            opts: {
+                name: 'Copy the blocks',
+                key: `${mod}+C`,
+                tip: `${mod}+X takes them away too`,
+                disabled: off,
+            },
+        },
+        {
+            ask: 'paste',
+            label: 'PASTE',
+            opts: {
+                name: 'Put the copy in the scene',
+                key: `${mod}+V`,
+                tip: 'In the middle of the view. With the key, where the pointer is',
+                disabled: disabled || !hasCopied(),
+            },
+        },
+        {
+            ask: 'clear',
+            label: 'DELETE',
+            opts: {
+                kind: 'danger',
+                name: 'Take the blocks away',
+                key: 'Delete',
+                disabled: off,
+            },
+        },
+    ]);
+    return work ?? keep;
 }
 
 // ─── OBJECT ──────────────────────────────────────────────────────────────────

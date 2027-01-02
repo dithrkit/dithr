@@ -136,6 +136,213 @@ bool dtr_scene_write_cell(dtr_scene_t    *scene,
 }
 
 // ------------------------------------------------------------------
+// Boxes of cells
+// ------------------------------------------------------------------
+
+/** How many cells a box of a part has, or 0 if it is not one */
+static int32_t prv_box_cells(const dtr_scene_t *scene, int32_t part, const dtr_scene_box_t *box)
+{
+    const int32_t size[3] = {
+        box->high[0] - box->low[0], box->high[1] - box->low[1], box->high[2] - box->low[2]};
+    const int32_t last[3] = {box->high[0] - 1, box->high[1] - 1, box->high[2] - 1};
+
+    if (!prv_in_part(scene, part, box->low) || !prv_in_part(scene, part, last) || size[0] < 1 ||
+        size[1] < 1 || size[2] < 1) {
+        return 0;
+    }
+    return prv_cell_count(size);
+}
+
+/** A cell of a part, by its place in a box of it */
+static uint16_t *prv_box_cell(const dtr_scene_part_t *part, const dtr_scene_box_t *box, int32_t idx)
+{
+    const int32_t wide = box->high[0] - box->low[0];
+    const int32_t deep = box->high[2] - box->low[2];
+    const int32_t x    = box->low[0] + (idx % wide);
+    const int32_t z    = box->low[2] + ((idx / wide) % deep);
+    const int32_t y    = box->low[1] + (idx / (wide * deep));
+
+    return &part->cells[(((y * part->size[2]) + z) * part->size[0]) + x];
+}
+
+void dtr_scene_piece_free(dtr_scene_piece_t *piece)
+{
+    DTR_FREE(piece->cells);
+    DTR_FREE(piece->halves);
+    SDL_zerop(piece);
+}
+
+bool dtr_scene_read_box(const dtr_scene_t     *scene,
+                        int32_t                part,
+                        const dtr_scene_box_t *box,
+                        dtr_scene_piece_t     *piece)
+{
+    const int32_t           count = prv_box_cells(scene, part, box);
+    const dtr_scene_part_t *what;
+
+    SDL_zerop(piece);
+    if (count == 0) {
+        return false;
+    }
+    what         = &scene->parts[part];
+    piece->cells = DTR_MALLOC((size_t)count * sizeof(*piece->cells));
+    if (piece->cells == NULL) {
+        return false;
+    }
+    for (int32_t idx = 0; idx < count; ++idx) {
+        piece->cells[idx] = *prv_box_cell(what, box, idx);
+        if ((piece->cells[idx] & DTR_SCENE_HALVES) != 0) {
+            ++piece->half_count;
+        }
+    }
+    if (piece->half_count == 0) {
+        return true;
+    }
+    piece->halves = DTR_MALLOC((size_t)piece->half_count * sizeof(*piece->halves));
+    if (piece->halves == NULL) {
+        return false;
+    }
+    piece->half_count = 0;
+    for (int32_t idx = 0; idx < count; ++idx) {
+        uint16_t *cell = &piece->cells[idx];
+
+        if ((*cell & DTR_SCENE_HALVES) != 0) {
+            SDL_memcpy(piece->halves[piece->half_count],
+                       what->halves[*cell & (DTR_SCENE_HALVES - 1u)],
+                       sizeof(*piece->halves));
+            *cell = (uint16_t)(DTR_SCENE_HALVES | (uint32_t)piece->half_count);
+            ++piece->half_count;
+        }
+    }
+    return true;
+}
+
+/** How many cells of a piece have half-size cubes, or -1 if it has blocks that can't be */
+static int32_t
+prv_piece_halves(const dtr_scene_t *scene, const dtr_scene_piece_t *piece, int32_t cells)
+{
+    int32_t count = 0;
+
+    for (int32_t idx = 0; idx < cells; ++idx) {
+        const uint16_t cell = piece->cells[idx];
+
+        if ((cell & DTR_SCENE_HALVES) != 0) {
+            if ((int32_t)(cell & (DTR_SCENE_HALVES - 1u)) >= piece->half_count) {
+                return -1;
+            }
+            ++count;
+        } else if (cell >= scene->block_count) {
+            return -1;
+        }
+    }
+    for (int32_t idx = 0; idx < piece->half_count; ++idx) {
+        for (int32_t half = 0; half < DTR_SCENE_CELL_BLOCKS; ++half) {
+            const uint16_t block = piece->halves[idx][half];
+
+            if (block >= scene->block_count || scene->blocks[block].shape != DTR_SHAPE_CUBE) {
+                return -1;
+            }
+        }
+    }
+    return count;
+}
+
+/**
+ * Which half-size cubes of a part are used outside a box, with room for \p more of them. NULL if
+ * there can't be so many
+ */
+static bool *prv_halves_used(dtr_scene_part_t *part, const dtr_scene_box_t *box, int32_t more)
+{
+    const int32_t most = part->half_count + more;
+    bool         *used = DTR_CALLOC((size_t)most + 1, sizeof(*used));
+    uint16_t (*halves)[8];
+    int32_t count = more;
+    int32_t at    = 0;
+
+    if (used == NULL) {
+        return NULL;
+    }
+    for (int32_t y = 0; y < part->size[1]; ++y) {
+        for (int32_t z = 0; z < part->size[2]; ++z) {
+            for (int32_t x = 0; x < part->size[0]; ++x) {
+                const uint16_t cell   = part->cells[at];
+                const bool     inside = x >= box->low[0] && x < box->high[0] && y >= box->low[1] &&
+                                        y < box->high[1] && z >= box->low[2] && z < box->high[2];
+
+                if ((cell & DTR_SCENE_HALVES) != 0 && !inside) {
+                    used[cell & (DTR_SCENE_HALVES - 1u)] = true;
+                    ++count;
+                }
+                ++at;
+            }
+        }
+    }
+    count = SDL_max(count, part->half_count);
+    if (count > part->half_count) {
+        halves = (count < (int32_t)DTR_SCENE_HALVES) ?
+                     DTR_REALLOC(part->halves, (size_t)count * sizeof(*halves)) :
+                     NULL;
+        if (halves == NULL) {
+            DTR_FREE(used);
+            return NULL;
+        }
+        // Those that no cell has are read too, as when all of them are copied
+        SDL_memset(
+            &halves[part->half_count], 0, (size_t)(count - part->half_count) * sizeof(*halves));
+        part->halves     = halves;
+        part->half_count = count;
+    }
+    return used;
+}
+
+bool dtr_scene_write_box(dtr_scene_t             *scene,
+                         int32_t                  part,
+                         const dtr_scene_box_t   *box,
+                         const dtr_scene_piece_t *piece)
+{
+    static const uint16_t NONE[DTR_SCENE_CELL_BLOCKS] = {0};
+    const int32_t         count                       = prv_box_cells(scene, part, box);
+    const int32_t         more = (count == 0) ? -1 : prv_piece_halves(scene, piece, count);
+    dtr_scene_part_t     *what;
+    bool                 *used = NULL;
+    int32_t               next = 0;
+
+    if (more < 0) {
+        return false;
+    }
+    what = &scene->parts[part];
+    if (more > 0) {
+        used = prv_halves_used(what, box, more);
+        if (used == NULL) {
+            return false;
+        }
+    }
+    for (int32_t idx = 0; idx < count; ++idx) {
+        uint16_t cell = piece->cells[idx];
+
+        if ((cell & DTR_SCENE_HALVES) != 0) {
+            const uint16_t *halves = piece->halves[cell & (DTR_SCENE_HALVES - 1u)];
+
+            cell = 0;
+            if (used != NULL && SDL_memcmp(halves, NONE, sizeof(NONE)) != 0) {
+                while (next < what->half_count - 1 && used[next]) {
+                    ++next;
+                }
+                SDL_memcpy(what->halves[next], halves, sizeof(*what->halves));
+                cell = (uint16_t)(DTR_SCENE_HALVES | (uint32_t)next);
+                ++next;
+            }
+        }
+        *prv_box_cell(what, box, idx) = cell;
+    }
+    DTR_FREE(used);
+    if (scene->built) {
+        dtr_scene_box_changed(scene, part, box);
+    }
+    return true;
+}
+
+// ------------------------------------------------------------------
 // The size of a part
 // ------------------------------------------------------------------
 

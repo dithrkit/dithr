@@ -8,8 +8,20 @@ import type { Brush } from './map_tiles.js';
 import type { Pattern, Song } from './music_song.js';
 import type { FontStep, LetterClip } from './font_data.js';
 import type { Style } from './fonts.js';
+import type { Vec } from './scene_view.js';
 import type { SfxStep } from './sfx_data.js';
 import type { SfxData, SfxNote } from './sfx_notes.js';
+
+/** A box of cells of a part that is selected, where the part stands in one of its places. */
+export interface SceneSelection {
+    part: number;
+    /** What the part is called: with another name it is another part. */
+    name: string;
+    place: number;
+    /** The lowest of its cells, and how many it has each way, as the part has them. */
+    low: Vec;
+    size: Vec;
+}
 
 export const st = {
     buf: [''], // line buffer
@@ -143,6 +155,8 @@ export const st = {
     sceneTile: 1, // the tile a side is painted with
     scenePart: 0, // the part chosen
     scenePlace: 0, // ...and which of the places it stands at
+    /** The blocks selected (scene_select.ts). */
+    sceneSelected: null as SceneSelection | null,
     sceneObject: -1, // the object chosen, by its id; -1 for none
     sceneLevel: 0, // how high the grid lies
     sceneGrid: true,

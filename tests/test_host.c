@@ -2469,6 +2469,26 @@ static void test_host_scenes(void)
                  "!dev.setSceneCell(0, 1, 0, 0, []) && !dev.setSceneCell(0, 1, 0, 0) && "
                  "!dev.setSceneCell(0, 1, 0, 0, [70000]) && "
                  "scene.get(1.5, 0.5, 0.5) === 1"));
+    // Many at once, and back
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "(() => { const was = dev.sceneBox(0, 0, 0, 0, 2, 1, 1); globalThis.was = was; "
+                 "const now = new Uint16Array([0, 0x8000]), halves = new Uint16Array(8).fill(1); "
+                 "const put = dev.setSceneBox(0, 0, 0, 0, 2, 1, 1, now, halves); "
+                 "return put && was.cells.join() === '1,1' && was.halves.length === 0 && "
+                 "dev.sceneCell(0.5, 0.5, 0.5, 0).blocks.join() === '0' && "
+                 "dev.sceneCell(1.5, 0.5, 0.5, 0).blocks.join('') === '11111111' && "
+                 "dev.sceneBox(0, 0, 0, 0, 2, 1, 1).halves.length === 8; })()"));
+    DTR_ASSERT(prv_true(
+        main_con,
+        "dev.sceneBox(0, 0, 0, 0, 99, 1, 1) === null && dev.sceneBox(0) === null && "
+        "dev.sceneBox(0, 0, 0, 0, 1e9, 1e9, 1e9) === null && "
+        "!dev.setSceneBox(0, 0, 0, 0, 2, 1, 1) && "
+        "!dev.setSceneBox(0, 0, 0, 0, 2, 1, 1, [1, 1], was.halves) && "
+        "!dev.setSceneBox(0, 0, 0, 0, 2, 1, 1, new Uint16Array(3), was.halves) && "
+        "!dev.setSceneBox(0, 0, 0, 0, 2, 1, 1, new Uint16Array([1, 0x8000]), was.halves) && "
+        "dev.setSceneBox(0, 0, 0, 0, 2, 1, 1, was.cells, was.halves) && "
+        "dev.sceneCell(1.5, 0.5, 0.5, 0).blocks.join() === '1'"));
 
     // Sizes: what would be lost is counted first
     DTR_ASSERT(

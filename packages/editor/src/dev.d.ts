@@ -161,6 +161,14 @@ interface DevSceneCell {
     blocks: number[];
 }
 
+/** What is in a box of cells: along x first, then z, then y. */
+interface DevSceneBlocks {
+    /** The number of each cell's block, 0 for none; 0x8000 and more is a place in `halves`. */
+    cells: Uint16Array;
+    /** The half-size cubes of those cells, eight for each. */
+    halves: Uint16Array;
+}
+
 /** A kind of block, as it is in the scene: its shape, and its tiles from the right to the back. */
 interface DevSceneBlock {
     shape: number;
@@ -323,6 +331,31 @@ declare const dev: {
     sceneCell(x: number, y: number, z: number, part?: number): DevSceneCell | null;
     /** Put a block in a cell of a part, or its eight half-size cubes; false if it cannot. */
     setSceneCell(part: number, x: number, y: number, z: number, blocks: readonly number[]): boolean;
+    /** All that is in a box of a part, by its lowest cell and its size; null if it is not inside the part. */
+    sceneBox(
+        part: number,
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        d: number,
+    ): DevSceneBlocks | null;
+    /**
+     * Put blocks in a box of a part, in place of all that is there. false, with
+     * nothing changed, if they cannot be there.
+     */
+    setSceneBox(
+        part: number,
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        d: number,
+        cells: Uint16Array,
+        halves: Uint16Array,
+    ): boolean;
     /**
      * The number of the kind of block with this shape and these six tiles, as
      * it is in the scene in a part that is turned by `turn`. It is added if the

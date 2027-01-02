@@ -12,6 +12,7 @@ export const TOOL_TILE = 1;
 export const TOOL_ERASE = 2;
 export const TOOL_PART = 3;
 export const TOOL_OBJECT = 4;
+export const TOOL_SELECT = 5;
 
 /** The sides that a press on the sheet gives its tile to. */
 export const SIDES_ALL = 0;
@@ -111,6 +112,12 @@ export function takeTile(tile: number): void {
     }
     const places = placesOf(st.sceneSides);
     st.sceneTiles = st.sceneTiles.map((was, at) => (places.includes(at) ? tile : was));
+}
+
+/** The tiles of a block with those that are drawn with on the sides chosen. */
+export function withTiles(tiles: readonly number[]): number[] {
+    const places = placesOf(st.sceneSides);
+    return tiles.map((tile, at) => (places.includes(at) ? st.sceneTiles[at] : tile));
 }
 
 /** Draw with a block as it is in the scene, or with a half-size cube. */

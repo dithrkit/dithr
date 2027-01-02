@@ -433,6 +433,18 @@ scene has none until you press `+ NEW` and give it a name and a size.
   for, so that grass can lie on top of earth.
 - **Paint** one side of the blocks that are there with the Tile tool (P). Its right button
   picks up the tile of a side.
+- **Select many blocks** with the Select tool (S): drag from one block to another for the box
+  between them, or over the grid for cells that are empty. Shift+click goes as far as the block
+  you press, and Ctrl+A takes all of the part. SELECT has where the box is and its size, to make
+  it higher, say. What is selected is of one part.
+- **Move them** with a drag, and with Alt up and down. They stay inside their part. What they
+  lie over is still there, and comes back when you move them on, until you select or change
+  something else. R turns them a quarter, Delete takes them away, and each is one step to undo.
+- **FILL** (F) puts the block you draw with in every cell that is selected, for a wall or a
+  floor. **PAINT** gives the blocks that are there its tiles, on the sides that Paint says, and
+  leaves their shapes.
+- **Copy** with Ctrl+C, or cut with Ctrl+X, and Ctrl+V puts the blocks where the pointer is: in
+  this scene or in another.
 - **Level** (PageUp and PageDown) is how high the grid lies. Higher up, it is a floor in the
   air to stand blocks on, for a bridge or a roof. G hides it.
 - **Light** (L) shows the scene in the light of its sun, its sky and its lamps. It is white
@@ -459,6 +471,8 @@ scene has none until you press `+ NEW` and give it a name and a size.
 - **Lamps** are objects with **Light** above 0. Reach is how far one shines, High how far above
   its place the light is, and Tint its color in the game, as `gfx.makeShades` sets them. The
   scene lights up as you move it. Delete takes away the part or the object that is chosen.
+
+![The Select tool: part of a house that is selected, and what can be done to it](editor/scene-select.png)
 
 ![The Object tool: the objects of the village with their names, and the lamp that is chosen](editor/scene-objects.png)
 

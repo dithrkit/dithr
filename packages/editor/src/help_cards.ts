@@ -28,7 +28,7 @@ import { musShell } from './music_layout.js';
 import { railUsed } from './rail.js';
 import { sceneShown } from './scene_files.js';
 import { sceneShell } from './scene_layout.js';
-import { TOOL_OBJECT, TOOL_PART, TOOL_TILE } from './scene_blocks.js';
+import { TOOL_OBJECT, TOOL_PART, TOOL_SELECT, TOOL_TILE } from './scene_blocks.js';
 import { sfxBoard, sfxShell } from './sfx_layout.js';
 import { spriteShell } from './sprite_layout.js';
 import { st } from './state.js';
@@ -489,6 +489,7 @@ function sceneCards(): TourStep[] {
     const painting = st.sceneTool === TOOL_TILE;
     const objects = st.sceneTool === TOOL_OBJECT;
     const moving = objects || st.sceneTool === TOOL_PART;
+    const selects = st.sceneTool === TOOL_SELECT;
     return [
         inColumn(TAB_SCENE, 'left', leftShut, {
             title: 'SCENES',
@@ -528,10 +529,10 @@ function sceneCards(): TourStep[] {
             title: 'TOOLS',
             rect: railUsed(),
             badge: 'below',
-            text: 'Block places blocks, Tile paints one side of a block that is there, and Erase takes blocks away. Part moves and turns what you built, and Object places signs, keys, lamps and whatever else your game finds by its name. Under the line are the grid and the light of the scene.',
+            text: 'Block places blocks, Tile paints one side of a block that is there, and Erase takes blocks away. Select takes many at once, to move, copy, fill or paint. Part moves and turns what you built, and Object places signs, keys, lamps and whatever else your game finds by its name. Under the line are the grid and the light of the scene.',
             keys: [
                 ['B P E', 'block, tile, erase'],
-                ['M O', 'part, object'],
+                ['S M O', 'select, part, object'],
                 ['G', 'the grid'],
                 ['L', 'light'],
             ],
@@ -541,12 +542,21 @@ function sceneCards(): TourStep[] {
             rect: view,
             text: moving
                 ? `Drag ${objects ? 'an object' : 'a part'} to move it over its level, and with Alt up and down. With Shift a press puts ${objects ? 'a copy of the object chosen there, or a new one' : 'the part chosen there too'}.`
-                : 'Press a side of a block to put another next to it, or the grid to put one there. A drag goes on in the same layer: a floor or a wall in one go. The outline shows where the next one goes.',
+                : selects
+                  ? 'Drag from one block to another to select the box between them, or over the grid. Drag what is selected to move it, and with Alt up and down. What it lies over comes back when you move it on.'
+                  : 'Press a side of a block to put another next to it, or the grid to put one there. A drag goes on in the same layer: a floor or a wall in one go. The outline shows where the next one goes.',
             keys: [
                 ['Right-drag', 'turn the view'],
                 ['With Shift', 'move it instead'],
                 ['Wheel', 'nearer, and further'],
-                ...(moving
+                ...(selects
+                    ? ([
+                          ['Shift+click', 'select as far as there'],
+                          [`${MOD}+A`, 'all of the part'],
+                          ['Delete', 'take the blocks away'],
+                      ] as [string, string][])
+                    : []),
+                ...(moving || selects
                     ? []
                     : ([
                           ['Right-click', painting ? 'pick up the tile' : 'take a block away'],
@@ -581,17 +591,28 @@ function sceneCards(): TourStep[] {
             rightShut,
             moving
                 ? thingCard(blockPane, objects)
-                : {
-                      title: painting ? 'TILE' : 'BLOCK',
-                      rect: blockPane,
-                      text: painting
-                          ? 'The tile that a side is painted with, and its flags. With the Block tool this pane is BLOCK: the shape and the tiles of what is placed.'
-                          : 'The block you draw with: a cube, a slope, a diagonal wall or a small cube, and its tiles. PAINT says which sides a press on the sheet is for. With the Tile tool this pane is TILE.',
-                      keys: [
-                          ['R', 'turn the shape'],
-                          [`${MOD}+E`, 'edit the tile on the Sprites tab'],
-                      ],
-                  },
+                : selects
+                  ? {
+                        title: 'SELECT',
+                        rect: blockPane,
+                        text: 'Where the blocks selected are, and how many cells that is each way. FILL puts the block you draw with in every cell, and PAINT gives those that are there its tiles, on the sides that Paint says. PASTE puts a copy in the middle of the view, and with the key where the pointer is, also in another scene.',
+                        keys: [
+                            ['F', 'fill it'],
+                            ['R', 'turn the blocks'],
+                            [`${MOD}+C X V`, 'copy, cut, paste'],
+                        ],
+                    }
+                  : {
+                        title: painting ? 'TILE' : 'BLOCK',
+                        rect: blockPane,
+                        text: painting
+                            ? 'The tile that a side is painted with, and its flags. With the Block tool this pane is BLOCK: the shape and the tiles of what is placed.'
+                            : 'The block you draw with: a cube, a slope, a diagonal wall or a small cube, and its tiles. PAINT says which sides a press on the sheet is for. With the Tile tool this pane is TILE.',
+                        keys: [
+                            ['R', 'turn the shape'],
+                            [`${MOD}+E`, 'edit the tile on the Sprites tab'],
+                        ],
+                    },
         ),
     ];
 }

@@ -11,7 +11,7 @@ import type { Shell } from './layout.js';
 import { GAP, paneNode, sideNodes } from './pane_layout.js';
 import { columnW, defineColumns, widthKey } from './pane_width.js';
 import { railW } from './rail.js';
-import { TOOL_OBJECT, TOOL_PART } from './scene_blocks.js';
+import { TOOL_OBJECT, TOOL_PART, TOOL_SELECT } from './scene_blocks.js';
 import { sceneShown } from './scene_files.js';
 import { sheetColumn, sheetNode, sheetPaneKey } from './sheet_strip.js';
 import { st } from './state.js';
@@ -22,7 +22,7 @@ const SIDE_W = 150;
 const SIDE_MAX_W = 340;
 
 /** The buttons of the rail: as many as SCENE_TOOLS and railSwitches() of scene_editor.ts have. */
-const RAIL_TOOLS = 5;
+const RAIL_TOOLS = 6;
 const RAIL_SWITCHES = 2;
 
 /** The rows of BLOCK, over the one at its foot. */
@@ -30,6 +30,9 @@ const BLOCK_ROWS = 4;
 
 /** The rows of PART, in the place of BLOCK with the Part tool, where there is room. */
 const PART_ROWS = 5;
+
+/** The rows of SELECT, with those of BLOCK under its own, where there is room. */
+const SELECT_ROWS = 7;
 
 /** How tall OBJECT is, in the place of BLOCK with the Object tool: with room for two properties. */
 const OBJECT_H = 226;
@@ -66,8 +69,13 @@ export function sceneShell(): Shell {
     const fits = (high: number): boolean => room - GAP - high >= MIN_SHEET_H;
     const objectH = fits(OBJECT_H) ? OBJECT_H : fits(OBJECT_LOW_H) ? OBJECT_LOW_H : low;
     const partH = fits(tall(PART_ROWS)) ? tall(PART_ROWS) : low;
-    const blockH =
-        st.sceneTool === TOOL_OBJECT ? objectH : st.sceneTool === TOOL_PART ? partH : low;
+    const selectH = fits(tall(SELECT_ROWS)) ? tall(SELECT_ROWS) : low;
+    const byTool: Record<number, number> = {
+        [TOOL_OBJECT]: objectH,
+        [TOOL_PART]: partH,
+        [TOOL_SELECT]: selectH,
+    };
+    const blockH = byTool[st.sceneTool] ?? low;
     const noScenes = room - GAP < 2 * MIN_LIST_H;
     const noBlock = room - GAP - blockH < MIN_SHEET_H;
     const rail = railW(room, RAIL_TOOLS, RAIL_SWITCHES);

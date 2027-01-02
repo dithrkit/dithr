@@ -25,7 +25,7 @@ export function placeChosen(): number {
 }
 
 /** How many cells a part is across, up and deep where it is turned so. */
-function sizeAt(part: DevScenePart, turn: number): Vec {
+export function sizeAt(part: DevScenePart, turn: number): Vec {
     return turn % 2 === 1 ? [part.d, part.h, part.w] : [part.w, part.h, part.d];
 }
 
@@ -105,6 +105,17 @@ export function inPlace(
     let [x, z] = at;
     for (let done = 0; done < turn; done++) [x, z] = [z, sizeAt(part, done)[0] - x];
     return [px + x, pz + z];
+}
+
+/** The point of its own cells that a part has at a point over the ground: what inPlace is given. */
+export function fromPlace(
+    part: DevScenePart,
+    [px, , pz, turn]: DevScenePlace,
+    at: [number, number],
+): number[] {
+    let [x, z] = [at[0] - px, at[1] - pz];
+    for (let left = turn - 1; left >= 0; left--) [x, z] = [sizeAt(part, left)[0] - z, x];
+    return [x, z];
 }
 
 /** A place next to one, for what is made from it: to its right, or its left, where there is room. */

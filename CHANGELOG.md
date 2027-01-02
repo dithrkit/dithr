@@ -27,7 +27,7 @@ open one. Update everyone who works on the project with
 - **A 3D tab in the editor** builds scenes. Press the grid or the side of a block to place the next one, drag
   for a wall or a floor, and paint each side with a tile of the sheet. Blocks are
   cubes, slopes, diagonal walls and half-size cubes. Make parts, move and turn them, say what a door turns about,
-  and have one part stand in many places. Place objects and lamps, with names and properties for your code, and
+  and have one part stand in many places. Select many blocks at once to move, turn, copy, fill, paint or delete them. Place objects and lamps, with names and properties for your code, and
   see their light as you move them, in the game's own colors once it has run. Rename, copy and delete scenes. It
   has undo and saving as the other tabs do. Loose faces show in it and are kept, and are still made in the file.
   SFX, MUSIC and GAME are now Ctrl+6, Ctrl+7 and Ctrl+8.
