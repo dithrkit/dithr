@@ -38,6 +38,7 @@
 - **The editor deletes only the map it asked about.** When `cart.json` and a map file changed on disk while the
   MAP tab asked whether to delete a map, as when you check out another branch, DELETE could take another map and
   its file. Renaming, the settings of a map, and renaming or deleting a layer are safe from it too.
+- **On a Mac, the editor no longer crashes as it opens** when its window was maximized the last time.
 
 ## 0.18.0
 

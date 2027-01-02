@@ -463,7 +463,8 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
 {
     app_state_t *app = (app_state_t *)appstate;
 
-    if (app->host == NULL) {
+    // No state yet: see SDL_AppIterate
+    if (app == NULL || app->host == NULL) {
         return SDL_APP_CONTINUE;
     }
 
@@ -534,6 +535,15 @@ static void prv_tell_page_refused(void)
 SDL_AppResult SDL_AppIterate(void *appstate)
 {
     app_state_t *app = (app_state_t *)appstate;
+
+    /*
+     * While macOS animates a window's size, SDL runs the event and frame callbacks from
+     * inside the call that changed it. The editor's window is shown maximized when it was
+     * left so, which is in SDL_AppInit: there is no state to run a frame with yet.
+     */
+    if (app == NULL) {
+        return SDL_APP_CONTINUE;
+    }
 
 #ifdef __EMSCRIPTEN__
     // Deferred console creation: wait for IDBFS sync to finish
