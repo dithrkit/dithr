@@ -35,6 +35,7 @@
 - **`synth.playNote` plays on the channel it is given.** All channels shared one note, so each note cut off the
   one before it. In Keybreaker, an explosion no longer cuts off the note of a key, nor a key an explosion.
   `synth.stop(channel)` also stops the note on that channel.
+- **On a Mac, the editor no longer crashes as it opens** when its window was maximized the last time.
 
 ## 0.18.0
 
