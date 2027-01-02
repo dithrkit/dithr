@@ -379,6 +379,21 @@ declare const dev: {
     /** The way a pixel of the screen looks: 1 long along the camera's own way. null before scene.look. */
     sceneWay(sx: number, sy: number): [number, number, number] | null;
     /**
+     * scene.walk with steps of half a cell, where a tile with `flag` is in the way, or with -1
+     * every tile. null without a scene.
+     */
+    sceneWalk(
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        dx: number,
+        dy: number,
+        dz: number,
+        flag: number,
+    ): DithrSceneWalk | null;
+    /**
      * The name a map file gives its map: '' if it gives none, null if the file
      * is not JSON, undefined if it cannot be read.
      */

@@ -32,6 +32,15 @@ export interface Camera {
 /** How near the picture is: as `zoom` of scene.look. */
 const ZOOM = 1.2;
 
+/** ...and from the eyes of somebody who walks in it: more of it is seen at once. */
+export const WALK_ZOOM = 1;
+
+/** How high the eyes of somebody are, in parts of how tall they are. */
+const EYES = 0.9;
+
+/** The furthest the camera is from somebody who has walked. */
+const BEHIND_DIST = 12;
+
 /** How much of the view a scene that is fitted takes, across or up. */
 const FILLED = 0.9;
 
@@ -189,8 +198,10 @@ function ways(cam: Camera): { ahead: Vec; right: Vec; up: Vec } {
     };
 }
 
-/** Where the camera is. */
+/** Where the camera is: the eyes of who walks through the scene, or else that of `cam`. */
 function eyeOf(cam: Camera): Vec {
+    const who = st.sceneWalker;
+    if (who) return [who.at[0], who.shown + st.walkTall * EYES, who.at[2]];
     const { ahead } = ways(cam);
     return [cam.x - ahead[0] * cam.dist, cam.y - ahead[1] * cam.dist, cam.z - ahead[2] * cam.dist];
 }
@@ -240,6 +251,14 @@ export function lookTo(at: Vec): void {
     moveTo(camera(), at);
 }
 
+/** Have a point in the middle of the view, seen from behind somebody who looks that way, and near. */
+export function goBehind(at: Vec, yaw: number): void {
+    const cam = camera();
+    moveTo(cam, at);
+    cam.yaw = yaw;
+    cam.dist = Math.min(cam.dist, BEHIND_DIST);
+}
+
 /** How far a point is from the camera. */
 export function distanceTo(at: Vec): number {
     const eye = eyeOf(camera());
@@ -263,7 +282,9 @@ export function aimCamera(): void {
     const cam = camera();
     const { view } = sceneShell();
     const [x, y, z] = eyeOf(cam);
-    scene.look(x, y, z, cam.yaw, cam.pitch, ZOOM);
+    const who = st.sceneWalker;
+    if (who) scene.look(x, y, z, who.yaw, who.pitch, WALK_ZOOM);
+    else scene.look(x, y, z, cam.yaw, cam.pitch, ZOOM);
     dev.sceneView(view.x, view.y, view.w, view.h);
 }
 
@@ -546,7 +567,7 @@ export function drawSceneView(view: DithrRect, pointed: Pointed, marks?: () => v
     endContent();
 
     gfx.clip(view.x, view.y, view.w, view.h);
-    if (st.sceneGrid) drawGrid();
+    if (st.sceneGrid && !st.sceneWalker) drawGrid();
     const { spot, face, takes } = pointed;
     if (spot) {
         const [x, y, z] = spot.low;

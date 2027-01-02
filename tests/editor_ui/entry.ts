@@ -17,7 +17,7 @@
 // `hints` the status bar: the hint, and what it showed; `status` and `statusError` say news and errors on it. `musLayout` is where things are on the Music tab, `musSong` how its patterns go on, `sfxData` is the sounds (sfx_data.ts), `sfxLayout` and `sfxView` where the notes are, `fontData`, `fonts`, `fontLayout` and `fontView` are the FONT tab's, `shownNewFont` its pop-up for a new one, `shownAdd` the one that adds letters, `fontUsed` those that the code uses, `fold` which side columns are folded away (fold.ts), `paneWidth` how wide they are (pane_width.ts), `tabAsk` what a tab asks (tab_ask.ts), `shownColour` and `shownRemoval` what the colour pop-ups have, `shownFlagNames` the pop-up of the flags' names, `shownWave` the pop-up that draws a wave, `flags` the flags as text (flags.ts), `flagText` those of the tiles painted with, and
 // `mapFiles` what is done to the project's maps (map_files.ts). `mapHist` is the map's undo history, and
 // `mapTiles` what the two buttons paint (map_tiles.ts), `mapObjects` the object tool (map_objects.ts).
-// `sceneEditor`, `sceneView`, `sceneFiles`, `sceneBlocks`, `sceneParts`, `sceneSelect` and `sceneObjects` are the 3D tab's
+// `sceneEditor`, `sceneView`, `sceneFiles`, `sceneBlocks`, `sceneParts`, `sceneSelect`, `sceneWalk` and `sceneObjects` are the 3D tab's
 // modules, `sceneShell` its layout,
 // `sceneHist` its undo history, `gameShades` the light the view has from the game, and `shownSizes` the pop-up that asks for a size in three directions.
 // `completion` is the list of names under the caret, `completionAt` where it was drawn (complete_list.ts),
@@ -127,6 +127,7 @@ import * as sceneSelect from "../../packages/editor/src/scene_select.js";
 import { sceneShell } from "../../packages/editor/src/scene_layout.js";
 import { shownSizes } from "../../packages/editor/src/scene_new.js";
 import * as sceneView from "../../packages/editor/src/scene_view.js";
+import * as sceneWalk from "../../packages/editor/src/scene_walk.js";
 import * as live from "../../packages/editor/src/live.js";
 import { saveMapToDisk } from "../../packages/editor/src/map_editor.js";
 import * as mapFiles from "../../packages/editor/src/map_files.js";
@@ -281,6 +282,7 @@ Object.assign(globalThis, {
     sceneSelect,
     sceneShell,
     sceneView,
+    sceneWalk,
     shownSizes,
     live,
     whereText,

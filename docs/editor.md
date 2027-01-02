@@ -451,6 +451,13 @@ scene has none until you press `+ NEW` and give it a name and a size.
   until you RUN the game: its colors are in your code, as `gfx.makeShades` or `gfx.shades` sets
   them, and from then on the tab has those. A change to the palette makes it white until the
   next run. Without Light every tile has the colors of the sheet.
+- **Walk through it** with W: you stand where the pointer is and see the scene as a player
+  does. W, A, S and D walk, a drag looks round, the left and right arrows turn, Shift runs,
+  Space jumps over one block, and Esc ends it, with the view where you stood. You move as
+  `scene.walk` moves a player. **Tall** and **Wide** are your size in cells, to see whether a
+  door is large enough, and **Flag** is the flag of the tiles that stop you. If you fall
+  through a floor, its tiles do not have that flag, and a player would fall too. Where no
+  floor has it, all blocks stop you.
 - **SCENES** has the scenes of the project, each in a file of its own. Its menu, at the right of
   the title, renames the one that is open, makes a copy of it, or deletes it with its file.
 - **PARTS** has what the scene is made of. Each part is a box of cells, such as the ground or
@@ -473,6 +480,8 @@ scene has none until you press `+ NEW` and give it a name and a size.
   scene lights up as you move it. Delete takes away the part or the object that is chosen.
 
 ![The Select tool: part of a house that is selected, and what can be done to it](editor/scene-select.png)
+
+![Walking through the village: a stair up to the castle's gate, seen from the ground](editor/scene-walk.png)
 
 ![The Object tool: the objects of the village with their names, and the lamp that is chosen](editor/scene-objects.png)
 

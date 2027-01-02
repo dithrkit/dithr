@@ -803,6 +803,43 @@ static JSValue js_dev_scene_way(JSContext *ctx, JSValueConst this_val, int argc,
     return arr;
 }
 
+// dev.sceneWalk(x, y, z, w, h, dx, dy, dz, flag): scene.walk, where every tile can be in the way
+static JSValue
+js_dev_scene_walk(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_console_t *con = dtr_api_get_console(ctx);
+    float                num[8];
+    const bool           valid = prv_floats(ctx, argc, argv, 0, 8, num);
+    const int32_t        flag  = dtr_api_opt_int(ctx, argc, argv, 8, -1);
+    const dtr_scene_t   *scene = prv_scene(ctx);
+    dtr_scene_step_t     step  = {0};
+    dtr_scene_stop_t     stop  = {0};
+    JSValue              obj;
+
+    (void)this_val;
+    if (scene == NULL || !valid) {
+        return JS_NULL;
+    }
+    SDL_memcpy(step.pos, num, sizeof(step.pos));
+    SDL_memcpy(step.way, &num[5], sizeof(step.way));
+    step.wid   = SDL_clamp(num[3], 0.0f, 64.0f);
+    step.hgt   = SDL_clamp(num[4], 0.0f, 64.0f);
+    step.climb = 0.5f;
+    if (flag >= 0) {
+        step.flags = con->graphics->sheet.flags;
+        step.mask  = (uint16_t)(1U << ((uint32_t)flag & 15U));
+    }
+    dtr_scene_walk(scene, &step, &stop);
+    obj = JS_NewObject(ctx);
+    dtr_api_def_str(ctx, obj, "x", JS_NewFloat64(ctx, (double)stop.pos[0]));
+    dtr_api_def_str(ctx, obj, "y", JS_NewFloat64(ctx, (double)stop.pos[1]));
+    dtr_api_def_str(ctx, obj, "z", JS_NewFloat64(ctx, (double)stop.pos[2]));
+    dtr_api_def_str(ctx, obj, "ground", JS_NewBool(ctx, stop.ground));
+    dtr_api_def_str(ctx, obj, "wall", JS_NewBool(ctx, stop.wall));
+    dtr_api_def_str(ctx, obj, "roof", JS_NewBool(ctx, stop.roof));
+    return obj;
+}
+
 // ---- Function list ----------------------------------------------------
 
 static const JSCFunctionListEntry js_dev_scene_funcs[] = {
@@ -829,6 +866,7 @@ static const JSCFunctionListEntry js_dev_scene_funcs[] = {
     JS_CFUNC_DEF("sceneView", 4, js_dev_scene_view),
     JS_CFUNC_DEF("sceneLine", 7, js_dev_scene_line),
     JS_CFUNC_DEF("sceneWay", 2, js_dev_scene_way),
+    JS_CFUNC_DEF("sceneWalk", 9, js_dev_scene_walk),
 };
 
 void dtr_dev_scene_api_register(JSContext *ctx, JSValueConst dev)

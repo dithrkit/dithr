@@ -9,6 +9,7 @@ import type { Pattern, Song } from './music_song.js';
 import type { FontStep, LetterClip } from './font_data.js';
 import type { Style } from './fonts.js';
 import type { Vec } from './scene_view.js';
+import type { SceneWalker } from './scene_walk.js';
 import type { SfxStep } from './sfx_data.js';
 import type { SfxData, SfxNote } from './sfx_notes.js';
 
@@ -161,6 +162,11 @@ export const st = {
     sceneLevel: 0, // how high the grid lies
     sceneGrid: true,
     sceneLight: true,
+    /** Who walks through the scene (scene_walk.ts): the view is from their eyes. */
+    sceneWalker: null as SceneWalker | null,
+    walkTall: 1.4, // how large they are, in cells
+    walkWide: 0.5,
+    walkFlag: 0, // the flag of the tiles that stop them
     sceneDirty: false, // unsaved changes to the scene
     /** SCENES and PARTS are folded away. Kept with the editor's settings. */
     sceneSideShut: false,

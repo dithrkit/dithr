@@ -142,6 +142,7 @@ import {
     zoomCamera,
 } from './scene_view.js';
 import type { Face, Pointed, Vec } from './scene_view.js';
+import { drawWalkBox, endWalk, restWalk, startWalk, updateWalk, walking } from './scene_walk.js';
 import {
     closeSheetView,
     drawSheetPane,
@@ -264,6 +265,7 @@ export function sceneDrawing(): boolean {
 /** Put the tab to rest: it is left, or the help lies over it. */
 export function restScene(): void {
     endStroke();
+    restWalk();
     drag = null;
     rightDown = false;
     objectOver = -1;
@@ -702,6 +704,14 @@ function railSwitches(): RailButton[] {
             tip: "The scene's sun, sky and lamps: in white, and in the game's own colors once you RUN it",
             on: st.sceneLight,
         },
+        {
+            id: 'walk',
+            icon: ICONS.walk,
+            name: 'Walk',
+            key: 'W',
+            tip: 'See the scene from in it, as a player does',
+            on: false,
+        },
     ];
 }
 
@@ -711,6 +721,9 @@ function pressRail(id: string): void {
     if (tool >= 0) {
         endStroke();
         st.sceneTool = tool;
+    } else if (id === 'walk') {
+        endStroke();
+        startWalk(null);
     } else if (id === 'grid') st.sceneGrid = !st.sceneGrid;
     else st.sceneLight = !st.sceneLight;
 }
@@ -722,6 +735,14 @@ function stepHistory(step: typeof undo): void {
     partsChanged();
     objectsRead();
     sceneChanged();
+}
+
+/** Undo (Ctrl+Z), and redo (Ctrl+Y or Ctrl+Shift+Z). */
+function historyByKeys(ctrl: boolean, shift: boolean): void {
+    if ((ctrl && tapped(key.Z) && !shift) || command('undo')) stepHistory(undo);
+    if ((ctrl && (tapped(key.Y) || (shift && tapped(key.Z)))) || command('redo')) {
+        stepHistory(redo);
+    }
 }
 
 // ─── Update ──────────────────────────────────────────────────────────────────
@@ -879,8 +900,22 @@ function turnIt(): void {
     else if (!turnShape()) status('A cube is the same from every side');
 }
 
+/** Update the tab while somebody walks through the scene: there are no tools then. */
+function walkOn(ctrl: boolean, shift: boolean, dt: number): void {
+    const keys = !busy;
+    if (tapped(key.ESCAPE)) {
+        endWalk();
+        return;
+    }
+    if (!ctrl && tapped(key.L)) st.sceneLight = !st.sceneLight;
+    if (ctrl && tapped(key.S) && !shift) saveSceneToDisk();
+    historyByKeys(ctrl, shift);
+    pointed = { spot: null, face: null, takes: false };
+    updateWalk(sceneShell(), keys, dt);
+}
+
 /** Update the 3D tab: call once a frame while it shows. */
-export function updateSceneEditor(): void {
+export function updateSceneEditor(dt: number): void {
     const ctrl = modKey();
     const shift = key.btn(key.LSHIFT) || key.btn(key.RSHIFT);
     const menuOpen = kit.overlayOpen();
@@ -888,6 +923,11 @@ export function updateSceneEditor(): void {
     busy = kit.typing() || menuOpen;
     // With no scene there is only a button, pressed where it is drawn
     if (!sceneShown() && !showLoadedScene()) return;
+
+    if (walking()) {
+        walkOn(ctrl, shift, dt);
+        return;
+    }
 
     // ── The sheet view (Tab): the sheet alone; a tile chosen there closes it ──
     if (tapped(key.TAB) && !ctrl) {
@@ -936,11 +976,7 @@ export function updateSceneEditor(): void {
     // ── The sheet ──
     if (!busy && !stroke) pickFromStrip(shell, stripAt);
 
-    // ── Undo (Ctrl+Z), redo (Ctrl+Y or Ctrl+Shift+Z) ──
-    if ((ctrl && tapped(key.Z) && !shift) || command('undo')) stepHistory(undo);
-    if ((ctrl && (tapped(key.Y) || (shift && tapped(key.Z)))) || command('redo')) {
-        stepHistory(redo);
-    }
+    historyByKeys(ctrl, shift);
 
     // ── The tools, the switches and the panes ──
     if (!ctrl && !shift) {
@@ -953,6 +989,11 @@ export function updateSceneEditor(): void {
         if (tapped(key.F) && st.sceneTool === TOOL_SELECT && selection()) doSelected('fill');
         if (tapped(key.G)) pressRail('grid');
         if (tapped(key.L)) pressRail('light');
+        if (tapped(key.W)) {
+            const [px, py] = [mouse.x(), mouse.y()];
+            endStroke();
+            startWalk(inRect(view, px, py) && !inRect(levelBox, px, py) ? [px, py] : null);
+        }
         if (tapped(key.R)) turnIt();
     }
     selectByKeys(ctrl, shift, view);
@@ -978,6 +1019,11 @@ export function updateSceneEditor(): void {
 /** The status bar: the scene, the part, the tool, and the cell pointed at. */
 function drawFooter(footer: DithrRect): void {
     const name = (text: string) => kit.cutText(text, 20 * kit.charW());
+    if (st.sceneWalker) {
+        const [x, y, z] = st.sceneWalker.at.map((at) => at.toFixed(1));
+        drawFooterText(footer, `${name(sceneName())} · Walk · x ${x}, y ${y}, z ${z}`);
+        return;
+    }
     const obj = st.sceneTool === TOOL_OBJECT ? objectChosen() : null;
     const thing = st.sceneTool === TOOL_OBJECT ? obj?.name : partChosen()?.name;
     const parts = [name(sceneName())];
@@ -1027,6 +1073,13 @@ export function drawSceneEditor(covered: boolean): void {
         drawStripMarks(sheet, viewScroll);
         drawFooter(sheet.footer);
         drawStripHover(sheet, viewScroll);
+        return;
+    }
+    if (walking()) {
+        const seen = sceneShell();
+        drawSceneView(seen.view, pointed);
+        drawFooter(seen.footer);
+        drawWalkBox(seen, covered);
         return;
     }
     const shell = sceneShell();

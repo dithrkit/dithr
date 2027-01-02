@@ -13,6 +13,7 @@ import { columnW, defineColumns, widthKey } from './pane_width.js';
 import { railW } from './rail.js';
 import { TOOL_OBJECT, TOOL_PART, TOOL_SELECT } from './scene_blocks.js';
 import { sceneShown } from './scene_files.js';
+import { walkBoxW } from './scene_walk.js';
 import { sheetColumn, sheetNode, sheetPaneKey } from './sheet_strip.js';
 import { st } from './state.js';
 import * as kit from '../../sdk/uikit/index.js';
@@ -23,7 +24,7 @@ const SIDE_MAX_W = 340;
 
 /** The buttons of the rail: as many as SCENE_TOOLS and railSwitches() of scene_editor.ts have. */
 const RAIL_TOOLS = 6;
-const RAIL_SWITCHES = 2;
+const RAIL_SWITCHES = 3;
 
 /** The rows of BLOCK, over the one at its foot. */
 const BLOCK_ROWS = 4;
@@ -54,13 +55,60 @@ defineColumns(TAB_SCENE, {
         sceneShown() ? sceneShell()[side === 'left' ? 'leftCol' : 'rightCol'] : ui.rect(0, 0, 0, 0),
 });
 
+/** What lies over the view's upper right corner. */
+const overView = (id: string, wide: number): DithrUiNode => ({
+    id,
+    position: 'absolute',
+    right: FLOAT,
+    top: FLOAT,
+    w: wide,
+    h: kit.size.ctrl + 4,
+});
+
+/** The tab while somebody walks through the scene: what is not named here has no size. */
+function walkShell(): Shell {
+    const wide = walkBoxW();
+    const gone = [
+        'leftCol',
+        'scenesPane',
+        'partsPane',
+        'leftShut',
+        'rail',
+        'levelBox',
+        'rightCol',
+        'sheetPane',
+        'strip',
+        'blockPane',
+        'rightShut',
+    ];
+    return screenLayout(`sceneWalk:${wide}`, () => ({
+        dir: 'col',
+        children: [
+            { id: 'tabs', h: TAB_H },
+            {
+                dir: 'col',
+                basis: 0,
+                grow: 1,
+                pad: GAP,
+                children: [
+                    { id: 'view', basis: 0, grow: 1 },
+                    overView('walkBox', wide),
+                    ...gone.map((id) => ({ id, hidden: true })),
+                ],
+            },
+            footNode(),
+        ],
+    }));
+}
+
 /**
  * The 3D tab's rects. The panes are `scenesPane`, `partsPane`, `sheetPane` and
  * `blockPane`; folded away, the first two are the strip `leftShut`, and the
  * others `rightShut`. Between them are the `rail` and the `view`, over which
- * lies `levelBox`.
+ * lies `levelBox`. While somebody walks through the scene there is only the view, under `walkBox`.
  */
 export function sceneShell(): Shell {
+    if (st.sceneWalker) return walkShell();
     const room = bodyRect().h - 2 * GAP;
     const tall = (rows: number): number =>
         kit.size.title + rows * (kit.size.ctrl + kit.size.gap) + kit.size.ctrl + kit.size.pad;
@@ -113,17 +161,7 @@ export function sceneShell(): Shell {
                         dir: 'col',
                         basis: 0,
                         grow: 1,
-                        children: [
-                            { id: 'view', basis: 0, grow: 1 },
-                            {
-                                id: 'levelBox',
-                                position: 'absolute',
-                                right: FLOAT,
-                                top: FLOAT,
-                                w: levelW,
-                                h: kit.size.ctrl + 4,
-                            },
-                        ],
+                        children: [{ id: 'view', basis: 0, grow: 1 }, overView('levelBox', levelW)],
                     },
                     ...sideNodes(TAB_SCENE, 'right', {
                         dir: 'col',

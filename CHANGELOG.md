@@ -28,7 +28,8 @@ open one. Update everyone who works on the project with
   for a wall or a floor, and paint each side with a tile of the sheet. Blocks are
   cubes, slopes, diagonal walls and half-size cubes. Make parts, move and turn them, say what a door turns about,
   and have one part stand in many places. Select many blocks at once to move, turn, copy, fill, paint or delete them. Place objects and lamps, with names and properties for your code, and
-  see their light as you move them, in the game's own colors once it has run. Rename, copy and delete scenes. It
+  see their light as you move them, in the game's own colors once it has run. Walk through the scene to see it
+  as a player does, and what would stop one. Rename, copy and delete scenes. It
   has undo and saving as the other tabs do. Loose faces show in it and are kept, and are still made in the file.
   SFX, MUSIC and GAME are now Ctrl+6, Ctrl+7 and Ctrl+8.
   [3D](docs/editor.md#3d) says how it works.

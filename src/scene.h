@@ -537,7 +537,7 @@ void dtr_scene_remove_object(dtr_scene_t *scene, JSContext *ctx, int32_t idx);
  * What is only against a side of the box does not count.
  * \param[in]       mid: The middle of the box
  * \param[in]       size: Its width, height and depth
- * \param[in]       flags: Of the sprites, CONSOLE_MAX_SPRITES of them
+ * \param[in]       flags: Of the sprites, CONSOLE_MAX_SPRITES of them. NULL: every tile has it
  * \param[in]       mask: The bit of the flag
  */
 bool dtr_scene_hits(const dtr_scene_t *scene,

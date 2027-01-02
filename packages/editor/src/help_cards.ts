@@ -486,6 +486,29 @@ function sceneCards(): TourStep[] {
     }
     const { scenesPane, partsPane, view, levelBox, sheetPane, blockPane, leftShut, rightShut } =
         sceneShell();
+    if (st.sceneWalker) {
+        return [
+            {
+                title: 'WALKING',
+                rect: view,
+                text: 'The scene as a player sees it, from in it. You walk as scene.walk moves a player: you slide along walls, and take steps of half a block. Nothing is changed while you walk, and then the view is where you stood.',
+                keys: [
+                    ['W A S D', 'walk'],
+                    ['Drag', 'look round'],
+                    ['Left and Right', 'turn'],
+                    ['Shift', 'run'],
+                    ['Space', 'jump, over one block'],
+                    ['Esc', 'done'],
+                ],
+            },
+            {
+                title: 'YOUR SIZE',
+                rect: sceneShell().walkBox,
+                text: 'How tall and wide you are, in cells, and the flag of the tiles that stop you: what your game gives scene.walk. Where no floor has the flag, a game would fall through, and here every block stops you.',
+                keys: [],
+            },
+        ];
+    }
     const painting = st.sceneTool === TOOL_TILE;
     const objects = st.sceneTool === TOOL_OBJECT;
     const moving = objects || st.sceneTool === TOOL_PART;
@@ -529,12 +552,13 @@ function sceneCards(): TourStep[] {
             title: 'TOOLS',
             rect: railUsed(),
             badge: 'below',
-            text: 'Block places blocks, Tile paints one side of a block that is there, and Erase takes blocks away. Select takes many at once, to move, copy, fill or paint. Part moves and turns what you built, and Object places signs, keys, lamps and whatever else your game finds by its name. Under the line are the grid and the light of the scene.',
+            text: 'Block places blocks, Tile paints one side of a block that is there, and Erase takes blocks away. Select takes many at once, to move, copy, fill or paint. Part moves and turns what you built, and Object places signs, keys, lamps and whatever else your game finds by its name. Under the line are the grid, the light of the scene, and Walk, to see it as a player does.',
             keys: [
                 ['B P E', 'block, tile, erase'],
                 ['S M O', 'select, part, object'],
                 ['G', 'the grid'],
                 ['L', 'light'],
+                ['W', 'walk through the scene'],
             ],
         },
         {

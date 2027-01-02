@@ -294,7 +294,8 @@ static bool prv_meets_shape(const prv_box_t *box, const float low[3], float size
 
 static bool prv_has_flag(const uint16_t *flags, uint16_t mask, uint16_t tile)
 {
-    return tile > 0 && tile <= CONSOLE_MAX_SPRITES && (flags[tile - 1] & mask) != 0;
+    return tile > 0 && tile <= CONSOLE_MAX_SPRITES &&
+           (flags == NULL || (flags[tile - 1] & mask) != 0);
 }
 
 /** Whether one of the tiles of a block has a flag */

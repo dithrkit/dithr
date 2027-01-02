@@ -79,11 +79,15 @@ static const char *const SOURCE = "// score keeper\n"
 // Starting and stopping the editor
 // ------------------------------------------------------------------
 
+// How long a frame lasts for the editor, in seconds; 0 for as long as it really does
+static float s_frame;
+
 static void prv_frames(dtr_console_t *con, int count)
 {
     int idx;
 
     for (idx = 0; idx < count; ++idx) {
+        con->step_delta = s_frame;
         dtr_console_iterate(con);
         if (con->runtime->error_active) {
             fprintf(stderr, "  JS error: %s\n", con->runtime->error_msg);
@@ -25591,6 +25595,185 @@ static void test_scene_select_many_halves(void)
     DTR_PASS();
 }
 
+/** Where somebody who walks is, in hundredths of a cell, and whether every block stops them */
+#define SCENE_WALKER                                                                               \
+    "(() => { const who = st.sceneWalker; return who ? "                                           \
+    "[...who.at.map((n) => Math.round(n * 100)), who.all].join() : 'none'; })()"
+
+// Hold a key for some frames
+static void prv_hold(dtr_console_t *con, SDL_Scancode code, int frames)
+{
+    prv_key(con, code, true);
+    prv_frames(con, frames);
+    prv_key(con, code, false);
+    prv_frames(con, 1);
+}
+
+// A walk through the scene: from where the pointer is, by the keys, and over what a player can
+static void test_scene_walk(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1],[0,2,2,2,2,2,2]],\"parts\":["
+        "{\"name\":\"ground\",\"size\":[12,5,12]}]}";
+    dtr_console_t *con = prv_open_yard(YARD);
+    int            pixel[2];
+
+    // Frames as long as on a screen: they walk by the second
+    s_frame = 1.0f / 60.0f;
+    // A floor with the flag, one without it at its right, a block to jump on and a low roof
+    (void)prv_js(con,
+                 "gfx.fset(0, 0, true); for (let x = 0; x < 12; x++) for (let z = 0; z < 12; z++) "
+                 "dev.setSceneCell(0, x, 0, z, [x < 9 ? 1 : 2]); "
+                 "dev.setSceneCell(0, 2, 1, 4, [1]); dev.setSceneCell(0, 6, 2, 4, [1]); "
+                 "globalThis.cells = dev.sceneBox(0, 0, 0, 0, 12, 5, 12).cells.join(); 0");
+    prv_frames(con, 2);
+
+    // W stands them where the pointer is, and has not walked yet while it is down
+    prv_scene_point(con, 4.5, 1.0, 9.5);
+    prv_key(con, SDL_SCANCODE_W, true);
+    prv_frames(con, 12);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[Math.abs(st.sceneWalker.at[0] - 4.5) < 0.1, st.sceneWalker.at[1], "
+                             "Math.abs(st.sceneWalker.at[2] - 9.5) < 0.1].join()"),
+                      "true,1,true");
+    prv_key(con, SDL_SCANCODE_W, false);
+    prv_frames(con, 1);
+    // All of the tab is the view then, and nothing is pressed behind it
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "(() => { const s = sceneShell(); return [s.view.w > 600, s.rail.w, "
+                             "s.sheetPane.w, s.levelBox.w, s.walkBox.w > 100].join(); })()"),
+                      "true,0,0,0,true");
+
+    // Ahead and to the sides, and a turn by the arrows
+    (void)prv_js(con, "st.sceneWalker.yaw = 0; st.sceneWalker.at = [4.5, 1, 9.5]; 0");
+    prv_hold(con, SDL_SCANCODE_W, 30);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[st.sceneWalker.at[0], st.sceneWalker.at[1], "
+                             "Math.abs(st.sceneWalker.at[2] - 7.85) < 0.12].join()"),
+                      "4.5,1,true");
+    prv_hold(con, SDL_SCANCODE_D, 30);
+    DTR_ASSERT_EQ_STR(prv_js(con, "Math.abs(st.sceneWalker.at[0] - 6.15) < 0.12"), "true");
+    (void)prv_js(con, "globalThis.slow = st.sceneWalker.at[2]; 0");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_hold(con, SDL_SCANCODE_S, 30);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneWalker.at[2] - slow > 3"), "true");
+    prv_hold(con, SDL_SCANCODE_LEFT, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, "Math.abs(st.sceneWalker.yaw - 0.77) < 0.08"), "true");
+
+    // A drag looks round: what is pressed stays under the pointer
+    (void)prv_js(con,
+                 "Object.assign(st.sceneWalker, { yaw: 0, pitch: 0, at: [4.5, 1, 9.5], shown: 1 "
+                 "}); 0");
+    prv_frames(con, 1);
+    prv_scene_pixel(con, 4.0, 2.0, 5.0, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 1);
+    prv_move(con, pixel[0] + 30, pixel[1] - 20);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 2);
+    {
+        int now[2];
+
+        prv_scene_pixel(con, 4.0, 2.0, 5.0, now);
+        DTR_ASSERT(abs(now[0] - pixel[0] - 30) <= 2 && abs(now[1] - pixel[1] + 20) <= 2);
+    }
+
+    // A whole block is in the way, and a jump goes on it
+    (void)prv_js(con,
+                 "Object.assign(st.sceneWalker, { yaw: 0, pitch: 0, at: [2.5, 1, 6.5], shown: 1 "
+                 "}); 0");
+    prv_hold(con, SDL_SCANCODE_UP, 60);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_WALKER), "250,100,525,false");
+    prv_key(con, SDL_SCANCODE_W, true);
+    prv_tap(con, SDL_SCANCODE_SPACE);
+    prv_frames(con, 22);
+    prv_key(con, SDL_SCANCODE_W, false);
+    prv_frames(con, 20);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneWalker.at[1]"), "2");
+
+    // Too tall for the roof they are under
+    (void)prv_js(con, "st.sceneWalker.at = [6.5, 1, 4.5]; st.walkTall = 0.9; 0");
+    prv_frames(con, 2);
+    prv_set_stepper(con, "sceneWalkTall:value", "1.5");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.walkTall, st.msg].join()"),
+                      "0.9,No room here to be that tall");
+    prv_click_button(con, "sceneWalkWide:plus");
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.walkWide"), "0.6");
+
+    // Over blocks without the flag they fall, are told why, and stand where they did
+    (void)prv_js(con, "st.sceneWalker.at = [8, 1, 9.5]; st.sceneWalker.yaw = -Math.PI / 2; 0");
+    prv_key(con, SDL_SCANCODE_W, true);
+    for (int step = 0; step < 200; ++step) {
+        prv_frames(con, 1);
+        if (strncmp(prv_js(con, "st.msg"), "Fell", 4) == 0) {
+            break;
+        }
+    }
+    prv_key(con, SDL_SCANCODE_W, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Fell through: what is there has no flag 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneWalker.at[1], st.sceneWalker.at[0] > 9].join()"),
+                      "1,true");
+    (void)prv_js(con, "st.sceneWalker.at = [0.5, 1, 9.5]; st.sceneWalker.yaw = Math.PI / 2; 0");
+    prv_key(con, SDL_SCANCODE_W, true);
+    prv_frames(con, 90);
+    prv_key(con, SDL_SCANCODE_W, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.msg"), "Nothing is under there: back to where you stood");
+
+    // Nothing has flag 3: all blocks stop them, and are said to
+    (void)prv_js(con, "st.sceneWalker.at = [4.5, 1, 9.5]; 0");
+    prv_set_stepper(con, "sceneWalkFlag:value", "3");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_WALKER ", st.msg].join()"),
+                      "450,100,950,true,No floor here has flag 3, so a game would fall through: "
+                      "all blocks count");
+
+    // What is undone where they stand puts them on top of it
+    (void)prv_js(con, "dev.setSceneCell(0, 4, 1, 9, [1]); 0");
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneWalker.at[1]"), "2");
+    (void)prv_js(con, "dev.setSceneCell(0, 4, 1, 9, [0]); 0");
+    prv_frames(con, 40);
+
+    // The keys of the tools are not theirs, and Esc is the end of it: the view is behind them
+    prv_tap(con, SDL_SCANCODE_E);
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    prv_tap(con, SDL_SCANCODE_G);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneTool, st.sceneGrid].join()"), "0,true");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[" SCENE_WALKER ", sceneView.camera().x, sceneView.camera().z, "
+                             "sceneView.camera().dist <= 12, sceneShell().rail.w > 0].join()"),
+                      "none,4.5,9.5,true,true");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneBox(0, 0, 0, 0, 12, 5, 12).cells.join() === cells"),
+                      "true");
+
+    // By its button it begins near the middle of the view, and DONE ends it
+    prv_click_button(con, "sceneTools:walk");
+    prv_frames(con, 1);
+    DTR_ASSERT(strcmp(prv_js(con, SCENE_WALKER), "none") != 0);
+    prv_click_button(con, "sceneWalkDone");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_WALKER), "none");
+    // Where nothing is in view there is no walk
+    (void)prv_js(con,
+                 "Object.assign(sceneView.camera(), { x: -20, y: 2, z: -20, yaw: 0, pitch: 0, "
+                 "dist: 3 }); 0");
+    prv_click_button(con, "sceneTools:walk");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_WALKER ", st.msg].join()"),
+                      "none,Nothing to stand on here: turn the view to a floor");
+    s_frame = 0.0f;
+    prv_close(con);
+    DTR_PASS();
+}
+
 // What scene.move turns a part about: in the pane, in the scene, in the file, and undone
 static void test_scene_pivot(void)
 {
@@ -26122,6 +26305,7 @@ int main(void)
     DTR_RUN_TEST(test_scene_select_fill);
     DTR_RUN_TEST(test_scene_select_states);
     DTR_RUN_TEST(test_scene_select_many_halves);
+    DTR_RUN_TEST(test_scene_walk);
     DTR_RUN_TEST(test_scene_pivot);
     DTR_RUN_TEST(test_scene_rename_copy_delete);
     DTR_RUN_TEST(test_scene_asked_about);

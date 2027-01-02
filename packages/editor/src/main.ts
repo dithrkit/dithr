@@ -338,6 +338,9 @@ export function _save() {
         sceneTile: st.sceneTile,
         sceneGrid: st.sceneGrid,
         sceneLight: st.sceneLight,
+        walkTall: st.walkTall,
+        walkWide: st.walkWide,
+        walkFlag: st.walkFlag,
         fontPath: st.fontPath,
         fontChar: st.fontChar,
         fontStyle: st.fontStyle,
@@ -443,6 +446,9 @@ export function _restore(s: any): void {
     st.sceneTile = s.sceneTile || 1;
     st.sceneGrid = s.sceneGrid ?? true;
     st.sceneLight = s.sceneLight ?? true;
+    st.walkTall = s.walkTall || 1.4;
+    st.walkWide = s.walkWide || 0.5;
+    st.walkFlag = s.walkFlag || 0;
     st.fontPath = s.fontPath || '';
     st.fontChar = s.fontChar || 'A';
     st.fontStyle = s.fontStyle || 0;
@@ -646,7 +652,7 @@ function updateEditor(dt: number): void {
         return;
     }
     if (st.activeTab === TAB_SCENE) {
-        updateSceneEditor();
+        updateSceneEditor(dt);
         return;
     }
     if (st.activeTab === TAB_SFX) {

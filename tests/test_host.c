@@ -2490,6 +2490,15 @@ static void test_host_scenes(void)
         "dev.setSceneBox(0, 0, 0, 0, 2, 1, 1, was.cells, was.halves) && "
         "dev.sceneCell(1.5, 0.5, 0.5, 0).blocks.join() === '1'"));
 
+    // A walk, where no tile has a flag: all of them are in the way, or none
+    DTR_ASSERT(
+        prv_true(main_con,
+                 "(() => { const all = dev.sceneWalk(0.5, 3, 0.5, 0.5, 0.9, 0, -2.5, 0, -1); "
+                 "const none = dev.sceneWalk(0.5, 3, 0.5, 0.5, 0.9, 0, -2.5, 0, 0); "
+                 "return all.ground && all.y === 1 && !none.ground && none.y === 0.5 && "
+                 "dev.sceneWalk(NaN, 3, 0.5, 0.5, 0.9, 0, 0, 0) !== undefined && "
+                 "dev.sceneWalk(1e9, 3, 0.5, 0.5, 0.9, 0, 0, 0, -1) === null; })()"));
+
     // Sizes: what would be lost is counted first
     DTR_ASSERT(
         prv_true(main_con,

@@ -1010,6 +1010,26 @@ static void test_walk(void)
     stop = prv_walk(scene, pos, 0.0f, -9.0f, 0.0f);
     DTR_ASSERT(prv_stands(&stop, 1.0f));
 
+    // Where every tile is in the way, those without the flag are too
+    {
+        const float      size[3]  = {0.6f, 1.5f, 0.6f};
+        const float      mid[3]   = {0.5f, 1.2f, 1.0f};
+        const uint16_t   was      = s_flags[0];
+        dtr_scene_step_t fall     = {{0.5f, 1.2f, 1.0f}, 0.6f, 1.5f, {0.0f, -9.0f, 0.0f}, 0.5f};
+        dtr_scene_stop_t at_floor = {0};
+
+        s_flags[0] = 0;
+        DTR_ASSERT(!dtr_scene_hits(scene, mid, size, s_flags, 1));
+        DTR_ASSERT(dtr_scene_hits(scene, mid, size, NULL, 1));
+        dtr_scene_walk(scene, &fall, &at_floor);
+        DTR_ASSERT(prv_stands(&at_floor, 1.0f));
+        fall.flags = s_flags;
+        fall.mask  = 1;
+        dtr_scene_walk(scene, &fall, &at_floor);
+        DTR_ASSERT(!at_floor.ground && prv_near(at_floor.pos[1], -7.8f));
+        s_flags[0] = was;
+    }
+
     // Along the slope its middle is on it, both ways
     for (int32_t turn = 0; turn < 2; ++turn) {
         for (int32_t idx = 0; idx < 60; ++idx) {
