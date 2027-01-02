@@ -435,6 +435,17 @@ export const API_TEXT: Record<string, ApiPart> = {
                         text: '',
                     },
                     {
+                        name: 'makeShades',
+                        ways: [
+                            {
+                                args: ['tints?: number[]', 'levels?: number', 'bright?: number'],
+                                gives: 'Uint8Array',
+                                text: 'Work out a table for `shades` from the palette, and turn light on with it: each color becomes the nearest one of the palette in each light. `tints` are the colors of the light as `0xRRGGBB`, `[0xffffff]` unless given, and `levels` is 2 to 64, 16 unless given. `bright` is how strong the last level is: at 1, the default, white light leaves the colors as they are. Returns the table. Call it again after a change of the palette.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
                         name: 'light',
                         ways: [
                             {
@@ -1435,6 +1446,17 @@ export const API_TEXT: Record<string, ApiPart> = {
                         text: '',
                     },
                     {
+                        name: 'shadow',
+                        ways: [
+                            {
+                                args: ['x: number', 'y: number', 'z: number', 'r?: number'],
+                                gives: 'void',
+                                text: 'Draw a round shadow on the ground under a point, for something drawn with `spr` or in the air. `r` is its radius in cells, 0.5 unless given. It is weaker the lower it falls, and ends 4 below the point. It darkens what is drawn already, so call it after `draw` and before `spr`.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
                         name: 'move',
                         ways: [
                             {
@@ -1563,6 +1585,28 @@ export const API_TEXT: Record<string, ApiPart> = {
                         text: '',
                     },
                     {
+                        name: 'walk',
+                        ways: [
+                            {
+                                args: [
+                                    'x: number',
+                                    'y: number',
+                                    'z: number',
+                                    'w: number',
+                                    'h: number',
+                                    'dx: number',
+                                    'dy: number',
+                                    'dz: number',
+                                    'step?: number',
+                                    'f?: number',
+                                ],
+                                gives: 'DithrSceneWalk',
+                                text: "Move a player or a monster through the scene, and return where it comes to. It is a box: `x, y, z` is the middle of its foot, `w` its width and depth, and `h` its height. It goes by `dx, dy, dz` until something with flag `f`, 0 unless given, is in the way: it slides along walls, and while it stands it goes up and down slopes, and steps of up to `step` cells, 0.5 unless given. It falls by `dy`, so give it a little to fall even on the ground. Set the player's place to what is returned. It goes up to 64 cells in one call.",
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
                         name: 'ray',
                         ways: [
                             {
@@ -1633,6 +1677,20 @@ export const API_TEXT: Record<string, ApiPart> = {
                                 args: ['prop: string', 'value?: string'],
                                 gives: 'DithrSceneObject[]',
                                 text: 'The objects of a type, or with a property named `prop`. With `value`, only those whose property is that.',
+                            },
+                        ],
+                        text: '',
+                    },
+                    {
+                        name: 'setObject',
+                        ways: [
+                            {
+                                args: [
+                                    'which: string | number',
+                                    'fields: Partial<DithrSceneObject>',
+                                ],
+                                gives: 'boolean',
+                                text: 'Change some fields of an object, by its name, the first that has it, or by its `id`. Those left out stay as they are, and new `props` take the place of all the old ones. A lamp that moves lights what it passes. It lasts until the cart is loaded again. Returns false, with nothing changed, if there is no such object or a number is out of range.',
                             },
                         ],
                         text: '',
@@ -4477,6 +4535,10 @@ export const API_TYPES: Record<string, ApiType> = {
     DithrSceneObject: {
         text: 'An object of a 3D scene: a point with a name, and maybe a picture or a light.',
         fields: [
+            {
+                field: 'id: number',
+                text: 'Which one it is, for `scene.setObject`: its place in the file, from 0 on.',
+            },
             { field: 'name: string', text: '' },
             { field: 'type: string', text: 'What sort of thing it is, as you named it.' },
             { field: 'x: number', text: 'Where it is, in cells.' },
@@ -4496,6 +4558,17 @@ export const API_TYPES: Record<string, ApiType> = {
             { field: 'reach: number', text: 'How far its light shines, in cells.' },
             { field: 'lightY: number', text: 'How far above its point the light is.' },
             { field: 'props: Record<string, unknown>', text: 'What else is set on it, by name.' },
+        ],
+    },
+    DithrSceneWalk: {
+        text: 'Where a walk in a 3D scene came to.',
+        fields: [
+            { field: 'x: number', text: "The middle of the box's foot, in cells." },
+            { field: 'y: number', text: '' },
+            { field: 'z: number', text: '' },
+            { field: 'ground: boolean', text: 'It stands on something.' },
+            { field: 'wall: boolean', text: 'Something was in its way to the side.' },
+            { field: 'roof: boolean', text: 'Something was in its way up.' },
         ],
     },
     DithrSceneHit: {

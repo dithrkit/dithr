@@ -217,6 +217,18 @@ static inline void dtr_api_def_idx(JSContext *ctx, JSValueConst obj, uint32_t id
 JSValue dtr_api_object_props(JSContext *ctx, JSValueConst props);
 
 /**
+ * \brief           The \c props of an object from the cart, to keep with one of a map or a scene
+ *
+ * It becomes a value of the cart's context, which owns the props of all objects. A getter can run
+ * cart code: hold no pointer into a map or a scene.
+ * \return          An object, or undefined if it has none
+ */
+JSValue dtr_api_read_object_props(JSContext *ctx, JSValueConst jobj);
+
+/** \brief Free props of dtr_api_read_object_props, or of an object of a map or a scene */
+void dtr_api_free_object_props(JSContext *ctx, JSValue props);
+
+/**
  * \brief           Those of some objects that have a property, as an array
  *
  * Getters in the props can run cart code: hold no pointer into a map or a scene.

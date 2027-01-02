@@ -41,6 +41,98 @@ bool dtr_gfx_shades(dtr_graphics_t *gfx,
     return true;
 }
 
+// ------------------------------------------------------------------
+// Colours as they are in a light
+// ------------------------------------------------------------------
+
+/** How many colours there are: those of the palette, and any past it that the game has set */
+static int32_t prv_color_count(const dtr_graphics_t *gfx)
+{
+    return (gfx->set_count > gfx->palette_count) ? gfx->set_count : gfx->palette_count;
+}
+
+/** The colour of the palette that is nearest to one that is not in it */
+static uint8_t prv_nearest(const dtr_graphics_t *gfx, const float want[3])
+{
+    const int32_t count = prv_color_count(gfx);
+    float         least = INFINITY;
+    int32_t       best  = 0;
+
+    for (int32_t idx = 0; idx < count; ++idx) {
+        const float red   = (float)((gfx->colors[idx] >> 24) & 0xFFu) - want[0];
+        const float green = (float)((gfx->colors[idx] >> 16) & 0xFFu) - want[1];
+        const float blue  = (float)((gfx->colors[idx] >> 8) & 0xFFu) - want[2];
+        // A difference in green shows most, and one in blue least
+        const float off = (red * red * 0.9f) + (green * green * 1.4f) + (blue * blue * 0.7f);
+
+        if (off < least) {
+            least = off;
+            best  = idx;
+        }
+    }
+    return (uint8_t)best;
+}
+
+/** What each colour is in a light that is white at 1, 1, 1. Those past the palette stay */
+static void prv_light_colors(const dtr_graphics_t *gfx, const float light[3], uint8_t *out)
+{
+    const int32_t count = prv_color_count(gfx);
+
+    for (int32_t idx = 0; idx < CONSOLE_PALETTE_SIZE; ++idx) {
+        float want[3];
+
+        for (int32_t part = 0; part < 3; ++part) {
+            const uint32_t val = (gfx->colors[idx] >> (24 - (part * 8))) & 0xFFu;
+
+            want[part] = fminf((float)val * light[part], 255.0f);
+        }
+        out[idx] = (idx < count) ? prv_nearest(gfx, want) : (uint8_t)idx;
+    }
+}
+
+bool dtr_gfx_make_shades(dtr_graphics_t *gfx,
+                         const uint32_t *tints,
+                         int32_t         count,
+                         int32_t         levels,
+                         double          bright)
+{
+    uint8_t *table;
+    bool     done;
+
+    if (levels < 2 || levels > DTR_MAX_LIGHT_LEVELS || count < 1 || count > DTR_MAX_LIGHT_TINTS) {
+        return false;
+    }
+    table = DTR_MALLOC((size_t)levels * (size_t)count * CONSOLE_PALETTE_SIZE);
+    if (table == NULL) {
+        return false;
+    }
+    for (int32_t idx = 0; idx < levels * count; ++idx) {
+        const uint32_t tint  = tints[idx / levels];
+        const float    power = (float)bright * (float)(idx % levels) / (float)(levels - 1) / 255.0f;
+        const float    light[3] = {(float)((tint >> 16) & 0xFFu) * power,
+                                   (float)((tint >> 8) & 0xFFu) * power,
+                                   (float)(tint & 0xFFu) * power};
+
+        prv_light_colors(gfx, light, table + ((size_t)idx * CONSOLE_PALETTE_SIZE));
+    }
+    done = dtr_gfx_shades(gfx, table, levels, count, true);
+    DTR_FREE(table);
+    return done;
+}
+
+const uint8_t *dtr_gfx_dark_colors(dtr_graphics_t *gfx)
+{
+    static const float LIGHT[3] = {0.5f, 0.5f, 0.55f};
+
+    if (gfx->dark_count != prv_color_count(gfx) ||
+        memcmp(gfx->dark_from, gfx->colors, sizeof(gfx->dark_from)) != 0) {
+        memcpy(gfx->dark_from, gfx->colors, sizeof(gfx->dark_from));
+        gfx->dark_count = prv_color_count(gfx);
+        prv_light_colors(gfx, LIGHT, gfx->dark);
+    }
+    return gfx->dark;
+}
+
 void dtr_gfx_shades_reset(dtr_graphics_t *gfx)
 {
     DTR_FREE(gfx->shades.table);

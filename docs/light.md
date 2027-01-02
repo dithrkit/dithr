@@ -119,8 +119,8 @@ gfx.shades(table, 4, 1, false); // false: no pattern between two levels
 
 Three rings then match the three lit levels: `gfx.relight(lights, [0.95, 0.77, 0.56], 2)`.
 
-If your palette has some dark colors but no banks, `makeShades` in
-[the first-person guide](perspective.md#a-lit-room) finds the nearest color for each level.
+If your palette has some dark colors but no banks, `gfx.makeShades([0xffffff], 4)` finds the nearest
+color for each level, and sets the table.
 
 ## Things that glow
 

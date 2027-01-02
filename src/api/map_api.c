@@ -521,6 +521,36 @@ JSValue dtr_api_object_props(JSContext *ctx, JSValueConst props)
     return JS_IsUndefined(copy) ? JS_NewObject(ctx) : copy;
 }
 
+JSValue dtr_api_read_object_props(JSContext *ctx, JSValueConst jobj)
+{
+    JSContext *owner;
+    JSValue    val;
+    JSValue    copy;
+
+    if (!JS_IsObject(jobj)) {
+        return JS_UNDEFINED;
+    }
+    val = JS_GetPropertyStr(ctx, jobj, "props");
+    if (!JS_IsObject(val)) {
+        JS_FreeValue(ctx, val);
+        return JS_UNDEFINED;
+    }
+    owner = dtr_api_get_console(ctx)->cart->ctx;
+    if (owner == ctx || owner == NULL) {
+        return val;
+    }
+    copy = dtr_cart_copy_json_value(ctx, owner, val);
+    JS_FreeValue(ctx, val);
+    return copy;
+}
+
+void dtr_api_free_object_props(JSContext *ctx, JSValue props)
+{
+    JSContext *owner = dtr_api_get_console(ctx)->cart->ctx;
+
+    JS_FreeValue((owner != NULL) ? owner : ctx, props);
+}
+
 static JSValue prv_obj_to_js(JSContext *ctx, dtr_map_object_t *obj)
 {
     JSValue jobj;
@@ -1427,45 +1457,17 @@ static void prv_read_obj_fields(JSContext *ctx, JSValueConst jobj, prv_obj_field
     }
 }
 
-/*
- * Read the object's `props`, a JSON-like value kept with it. It becomes a
- * value of the cart's context, which owns every object's props. A getter can
- * run cart code here, so this is done with the other fields, before any map
- * pointer is looked up.
- */
+/** Read the object's props. This can run cart code: no map pointer is looked up before it */
 static void prv_read_obj_props(JSContext *ctx, JSValueConst jobj, prv_obj_fields_t *fields)
 {
-    JSValue    val;
-    JSContext *owner;
-
-    fields->val.props = JS_UNDEFINED;
-    if (!JS_IsObject(jobj)) {
-        return;
-    }
-    val = JS_GetPropertyStr(ctx, jobj, "props");
-    if (!JS_IsObject(val)) {
-        JS_FreeValue(ctx, val);
-        return;
-    }
-    owner = dtr_api_get_console(ctx)->cart->ctx;
-    if (owner == ctx || owner == NULL) {
-        fields->val.props = val;
-        return;
-    }
-    fields->val.props = dtr_cart_copy_json_value(ctx, owner, val);
-    JS_FreeValue(ctx, val);
+    fields->val.props = dtr_api_read_object_props(ctx, jobj);
 }
 
 // Release props read by prv_read_obj_props when the object is not added
 static void prv_free_fields_props(JSContext *ctx, prv_obj_fields_t *fields)
 {
-    JSContext *owner;
-
-    owner = dtr_api_get_console(ctx)->cart->ctx;
-    if (!JS_IsUndefined(fields->val.props)) {
-        JS_FreeValue(owner != NULL ? owner : ctx, fields->val.props);
-        fields->val.props = JS_UNDEFINED;
-    }
+    dtr_api_free_object_props(ctx, fields->val.props);
+    fields->val.props = JS_UNDEFINED;
 }
 
 // ------------------------------------------------------------------

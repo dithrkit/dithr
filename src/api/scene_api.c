@@ -11,6 +11,7 @@
 #include "api_common.h"
 
 #include <math.h>
+#include <stddef.h>
 
 /** The size of the sheet's tiles, or what cart.json says while there is no sheet */
 static void prv_tile_size(const dtr_console_t *con, int32_t *tile_w, int32_t *tile_h)
@@ -57,6 +58,11 @@ static bool prv_floats(JSContext *ctx, int argc, JSValueConst *argv, int idx, in
         out[at] = valid ? (float)val : 0.0f;
     }
     return valid;
+}
+
+static void prv_def_float(JSContext *ctx, JSValueConst obj, const char *key, float val)
+{
+    dtr_api_def_str(ctx, obj, key, JS_NewFloat64(ctx, (double)val));
 }
 
 /** A name in an argument */
@@ -236,6 +242,24 @@ static JSValue js_scene_spr(JSContext *ctx, JSValueConst this_val, int argc, JSV
         dtr_scene_light_at(scene, mid, spr.lit);
     }
     dtr_scene_spr(&spr, con->scene_view, con->graphics);
+    return JS_UNDEFINED;
+}
+
+// ------------------------------------------------------------------
+// scene.shadow(x, y, z, r?)
+// ------------------------------------------------------------------
+
+static JSValue js_scene_shadow(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_console_t *con = dtr_api_get_console(ctx);
+    float                pos[3];
+    const bool           valid = prv_floats(ctx, argc, argv, 0, 3, pos);
+    const double         reach = dtr_api_opt_float(ctx, argc, argv, 3, 0.5);
+
+    (void)this_val;
+    if (valid && reach > 0.0) {
+        dtr_scene_shadow(con->scene_view, con->graphics, pos, (float)fmin(reach, 64.0));
+    }
     return JS_UNDEFINED;
 }
 
@@ -420,13 +444,52 @@ static JSValue js_scene_hits(JSContext *ctx, JSValueConst this_val, int argc, JS
 }
 
 // ------------------------------------------------------------------
-// scene.ray(x, y, z, dx, dy, dz, far?, flag?), scene.pick(sx, sy)
+// scene.walk(x, y, z, w, h, dx, dy, dz, step?, f?)
 // ------------------------------------------------------------------
 
-static void prv_def_float(JSContext *ctx, JSValueConst obj, const char *key, float val)
+static JSValue js_scene_walk(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    dtr_api_def_str(ctx, obj, key, JS_NewFloat64(ctx, (double)val));
+    const dtr_console_t *con  = dtr_api_get_console(ctx);
+    dtr_scene_step_t     step = {0};
+    dtr_scene_stop_t     stop = {0};
+    const dtr_scene_t   *scene;
+    float                num[8];
+    double               climb;
+    JSValue              obj;
+
+    (void)this_val;
+    for (int idx = 0; idx < 8; ++idx) {
+        // One that is no number is 0. So nothing moves, as it would not with no keys held
+        (void)prv_floats(ctx, argc, argv, idx, 1, &num[idx]);
+    }
+    climb      = dtr_api_opt_float(ctx, argc, argv, 8, 0.5);
+    step.climb = (climb > 0.0) ? (float)fmin(climb, 64.0) : 0.0f;
+    step.mask  = prv_mask(dtr_api_opt_int(ctx, argc, argv, 9, 0));
+    step.flags = con->graphics->sheet.flags;
+    step.wid   = SDL_clamp(num[3], 0.0f, 64.0f);
+    step.hgt   = SDL_clamp(num[4], 0.0f, 64.0f);
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        step.pos[axis] = num[axis];
+        step.way[axis] = num[5 + axis];
+        stop.pos[axis] = num[axis] + num[5 + axis];
+    }
+    scene = prv_current(con);
+    if (scene != NULL) {
+        dtr_scene_walk(scene, &step, &stop);
+    }
+    obj = JS_NewObject(ctx);
+    prv_def_float(ctx, obj, "x", stop.pos[0]);
+    prv_def_float(ctx, obj, "y", stop.pos[1]);
+    prv_def_float(ctx, obj, "z", stop.pos[2]);
+    dtr_api_def_str(ctx, obj, "ground", JS_NewBool(ctx, stop.ground));
+    dtr_api_def_str(ctx, obj, "wall", JS_NewBool(ctx, stop.wall));
+    dtr_api_def_str(ctx, obj, "roof", JS_NewBool(ctx, stop.roof));
+    return obj;
 }
+
+// ------------------------------------------------------------------
+// scene.ray(x, y, z, dx, dy, dz, far?, flag?), scene.pick(sx, sy)
+// ------------------------------------------------------------------
 
 static JSValue
 prv_hit_to_js(JSContext *ctx, const dtr_scene_t *scene, const dtr_scene_hit_t *hit, float dist)
@@ -538,10 +601,13 @@ static const dtr_scene_t *prv_unbuilt(const dtr_cart_t *cart)
                NULL;
 }
 
-static JSValue prv_object_to_js(JSContext *ctx, const dtr_scene_object_t *obj)
+/** An object for the cart. Its id is its place in the file, which scene.setObject takes */
+static JSValue prv_object_to_js(JSContext *ctx, const dtr_scene_t *scene, int32_t idx)
 {
-    JSValue out = JS_NewObject(ctx);
+    const dtr_scene_object_t *obj = &scene->objects[idx];
+    JSValue                   out = JS_NewObject(ctx);
 
+    dtr_api_def_str(ctx, out, "id", JS_NewInt32(ctx, idx));
     dtr_api_def_str(ctx, out, "name", JS_NewString(ctx, obj->name));
     dtr_api_def_str(ctx, out, "type", JS_NewString(ctx, obj->type));
     prv_def_float(ctx, out, "x", obj->pos[0]);
@@ -570,27 +636,35 @@ static JSValue js_scene_objects(JSContext *ctx, JSValueConst this_val, int argc,
     scene = prv_unbuilt(dtr_api_get_console(ctx)->cart);
     for (int32_t idx = 0; scene != NULL && idx < scene->object_count; ++idx) {
         if (!name.given || (name.valid && SDL_strcmp(scene->objects[idx].name, name.text) == 0)) {
-            dtr_api_def_idx(ctx, arr, used, prv_object_to_js(ctx, &scene->objects[idx]));
+            dtr_api_def_idx(ctx, arr, used, prv_object_to_js(ctx, scene, idx));
             ++used;
         }
     }
     return arr;
 }
 
+/** The first object with a name, or -1 */
+static int32_t prv_find_object(const dtr_scene_t *scene, const prv_name_t *name)
+{
+    for (int32_t idx = 0; scene != NULL && name->valid && idx < scene->object_count; ++idx) {
+        if (SDL_strcmp(scene->objects[idx].name, name->text) == 0) {
+            return idx;
+        }
+    }
+    return -1;
+}
+
 static JSValue js_scene_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     prv_name_t         name;
     const dtr_scene_t *scene;
+    int32_t            idx;
 
     (void)this_val;
     prv_read_name(ctx, argc, argv, 0, &name);
     scene = prv_unbuilt(dtr_api_get_console(ctx)->cart);
-    for (int32_t idx = 0; scene != NULL && name.valid && idx < scene->object_count; ++idx) {
-        if (SDL_strcmp(scene->objects[idx].name, name.text) == 0) {
-            return prv_object_to_js(ctx, &scene->objects[idx]);
-        }
-    }
-    return JS_UNDEFINED;
+    idx   = prv_find_object(scene, &name);
+    return (idx < 0) ? JS_UNDEFINED : prv_object_to_js(ctx, scene, idx);
 }
 
 static JSValue
@@ -630,7 +704,7 @@ js_scene_objects_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
         const bool typed = !dtr_api_has_arg(argc, argv, 1) && SDL_strcmp(obj->type, prop) == 0;
 
         if (typed || JS_IsObject(obj->props)) {
-            cands[count]  = prv_object_to_js(ctx, obj);
+            cands[count]  = prv_object_to_js(ctx, scene, idx);
             direct[count] = typed;
             ++count;
         }
@@ -645,6 +719,139 @@ js_scene_objects_with(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
 }
 
 // ------------------------------------------------------------------
+// scene.setObject(which, fields)
+// ------------------------------------------------------------------
+
+/** A number of an object, and where it is in dtr_scene_object_t */
+typedef struct prv_field {
+    const char *key;
+    size_t      offset;
+    bool        whole; /**< An int32_t, and not a float */
+} prv_field_t;
+
+static const prv_field_t FIELDS[] = {
+    {"x", offsetof(dtr_scene_object_t, pos), false},
+    {"y", offsetof(dtr_scene_object_t, pos) + sizeof(float), false},
+    {"z", offsetof(dtr_scene_object_t, pos) + (2 * sizeof(float)), false},
+    {"tile", offsetof(dtr_scene_object_t, tile), true},
+    {"w", offsetof(dtr_scene_object_t, wid), true},
+    {"h", offsetof(dtr_scene_object_t, hgt), true},
+    {"light", offsetof(dtr_scene_object_t, light), false},
+    {"tint", offsetof(dtr_scene_object_t, tint), false},
+    {"reach", offsetof(dtr_scene_object_t, reach), false},
+    {"lightY", offsetof(dtr_scene_object_t, light_y), false},
+};
+
+/** What scene.setObject was given */
+typedef struct prv_fields {
+    prv_name_t name;
+    prv_name_t type;
+    double     nums[countof(FIELDS)];
+    bool       given[countof(FIELDS)];
+} prv_fields_t;
+
+/** Read a string of an object. What is no string is as if it were not there */
+static void prv_read_text(JSContext *ctx, JSValueConst jobj, const char *key, prv_name_t *text)
+{
+    JSValue val = JS_GetPropertyStr(ctx, jobj, key);
+
+    text->given = false;
+    if (JS_IsString(val)) {
+        prv_read_name(ctx, 1, (JSValueConst *)&val, 0, text);
+    }
+    JS_FreeValue(ctx, val);
+}
+
+/** Read all but the props. Getters can run cart code */
+static void prv_read_fields(JSContext *ctx, JSValueConst jobj, prv_fields_t *out)
+{
+    prv_read_text(ctx, jobj, "name", &out->name);
+    prv_read_text(ctx, jobj, "type", &out->type);
+    for (size_t idx = 0; idx < countof(FIELDS); ++idx) {
+        JSValue val = JS_GetPropertyStr(ctx, jobj, FIELDS[idx].key);
+
+        out->nums[idx]  = 0.0;
+        out->given[idx] = !JS_IsException(val) && !JS_IsUndefined(val) &&
+                          JS_ToFloat64(ctx, &out->nums[idx], val) == 0;
+        JS_FreeValue(ctx, val);
+    }
+}
+
+/** Put what was given over an object. false for a number that can't be one of it */
+static bool prv_put_fields(const prv_fields_t *fields, dtr_scene_object_t *obj)
+{
+    if (fields->name.given && fields->name.valid) {
+        SDL_strlcpy(obj->name, fields->name.text, sizeof(obj->name));
+    }
+    if (fields->type.given && fields->type.valid) {
+        SDL_strlcpy(obj->type, fields->type.text, sizeof(obj->type));
+    }
+    for (size_t idx = 0; idx < countof(FIELDS); ++idx) {
+        char *at = (char *)obj + FIELDS[idx].offset;
+
+        if (!fields->given[idx]) {
+            continue;
+        }
+        if (!(fabs(fields->nums[idx]) < 1e6)) {
+            return false;
+        }
+        if (FIELDS[idx].whole) {
+            const int32_t whole = (int32_t)fields->nums[idx];
+
+            SDL_memcpy(at, &whole, sizeof(whole));
+        } else {
+            const float real = (float)fields->nums[idx];
+
+            SDL_memcpy(at, &real, sizeof(real));
+        }
+    }
+    return true;
+}
+
+static JSValue
+js_scene_set_object(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    dtr_scene_t       *scene;
+    dtr_scene_object_t now;
+    prv_fields_t       fields;
+    prv_name_t         name  = {0};
+    int32_t            which = -1;
+    JSValue            props;
+    JSValue            old;
+
+    (void)this_val;
+    if (argc < 2 || !JS_IsObject(argv[1])) {
+        return JS_FALSE;
+    }
+    if (JS_IsNumber(argv[0])) {
+        which = prv_whole(ctx, argc, argv, 0);
+    } else {
+        prv_read_name(ctx, argc, argv, 0, &name);
+    }
+    prv_read_fields(ctx, argv[1], &fields);
+    props = dtr_api_read_object_props(ctx, argv[1]);
+    dtr_api_drop_exception(ctx);
+
+    scene = prv_current(dtr_api_get_console(ctx));
+    which = name.valid ? prv_find_object(scene, &name) : which;
+    if (scene == NULL || which < 0 || which >= scene->object_count) {
+        dtr_api_free_object_props(ctx, props);
+        return JS_FALSE;
+    }
+    now = scene->objects[which];
+    if (!prv_put_fields(&fields, &now) || !dtr_scene_set_object(scene, which, &now)) {
+        dtr_api_free_object_props(ctx, props);
+        return JS_FALSE;
+    }
+    if (JS_IsObject(props)) {
+        old                         = scene->objects[which].props;
+        scene->objects[which].props = props;
+        dtr_api_free_object_props(ctx, old);
+    }
+    return JS_TRUE;
+}
+
+// ------------------------------------------------------------------
 // Registration
 // ------------------------------------------------------------------
 
@@ -655,6 +862,7 @@ static const JSCFunctionListEntry js_scene_funcs[] = {
     JS_CFUNC_DEF("look", 6, js_scene_look),
     JS_CFUNC_DEF("draw", 0, js_scene_draw),
     JS_CFUNC_DEF("spr", 8, js_scene_spr),
+    JS_CFUNC_DEF("shadow", 4, js_scene_shadow),
     JS_CFUNC_DEF("move", 5, js_scene_move),
     JS_CFUNC_DEF("show", 2, js_scene_show),
     JS_CFUNC_DEF("get", 4, js_scene_get),
@@ -663,12 +871,14 @@ static const JSCFunctionListEntry js_scene_funcs[] = {
     JS_CFUNC_DEF("setTile", 6, js_scene_set_tile),
     JS_CFUNC_DEF("flag", 6, js_scene_flag),
     JS_CFUNC_DEF("hits", 7, js_scene_hits),
+    JS_CFUNC_DEF("walk", 10, js_scene_walk),
     JS_CFUNC_DEF("ray", 8, js_scene_ray),
     JS_CFUNC_DEF("pick", 2, js_scene_pick),
     JS_CFUNC_DEF("project", 3, js_scene_project),
     JS_CFUNC_DEF("objects", 1, js_scene_objects),
     JS_CFUNC_DEF("object", 1, js_scene_object),
     JS_CFUNC_DEF("objectsWith", 2, js_scene_objects_with),
+    JS_CFUNC_DEF("setObject", 2, js_scene_set_object),
 };
 
 void dtr_scene_api_register(JSContext *ctx, JSValue global)

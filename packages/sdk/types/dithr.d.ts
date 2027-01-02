@@ -43,6 +43,8 @@ interface DithrMapObject {
 
 /** An object of a 3D scene: a point with a name, and maybe a picture or a light. */
 interface DithrSceneObject {
+    /** Which one it is, for `scene.setObject`: its place in the file, from 0 on. */
+    readonly id: number;
     name: string;
     /** What sort of thing it is, as you named it. */
     type: string;
@@ -64,6 +66,20 @@ interface DithrSceneObject {
     lightY: number;
     /** What else is set on it, by name. */
     props: Record<string, unknown>;
+}
+
+/** Where a walk in a 3D scene came to. */
+interface DithrSceneWalk {
+    /** The middle of the box's foot, in cells. */
+    x: number;
+    y: number;
+    z: number;
+    /** It stands on something. */
+    ground: boolean;
+    /** Something was in its way to the side. */
+    wall: boolean;
+    /** Something was in its way up. */
+    roof: boolean;
 }
 
 /** What a line meets in a 3D scene. */
@@ -377,6 +393,14 @@ interface DithrGfx {
      * a game starts.
      */
     shades(table?: Uint8Array, levels?: number, tints?: number, dither?: boolean): void;
+    /**
+     * Work out a table for `shades` from the palette, and turn light on with it: each color becomes
+     * the nearest one of the palette in each light. `tints` are the colors of the light as
+     * `0xRRGGBB`, `[0xffffff]` unless given, and `levels` is 2 to 64, 16 unless given. `bright` is
+     * how strong the last level is: at 1, the default, white light leaves the colors as they are.
+     * Returns the table. Call it again after a change of the palette.
+     */
+    makeShades(tints?: number[], levels?: number, bright?: number): Uint8Array;
     /**
      * Light the lines from here on evenly. `level` is 0 to 255, from the darkest level of `shades`
      * to the brightest, which is what it is when a game starts. `tint` is 0 unless given, and 255
@@ -803,6 +827,12 @@ interface DithrScene {
         flipX?: boolean,
         flipY?: boolean,
     ): void;
+    /**
+     * Draw a round shadow on the ground under a point, for something drawn with `spr` or in the air.
+     * `r` is its radius in cells, 0.5 unless given. It is weaker the lower it falls, and ends 4 below
+     * the point. It darkens what is drawn already, so call it after `draw` and before `spr`.
+     */
+    shadow(x: number, y: number, z: number, r?: number): void;
 
     /**
      * Move a part away from where the file has it, by so many cells, and turn it to the left about
@@ -843,6 +873,26 @@ interface DithrScene {
      */
     hits(x: number, y: number, z: number, w?: number, h?: number, d?: number, f?: number): boolean;
     /**
+     * Move a player or a monster through the scene, and return where it comes to. It is a box: `x, y,
+     * z` is the middle of its foot, `w` its width and depth, and `h` its height. It goes by `dx, dy,
+     * dz` until something with flag `f`, 0 unless given, is in the way: it slides along walls, and
+     * while it stands it goes up and down slopes, and steps of up to `step` cells, 0.5 unless given.
+     * It falls by `dy`, so give it a little to fall even on the ground. Set the player's place to what
+     * is returned. It goes up to 64 cells in one call.
+     */
+    walk(
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        dx: number,
+        dy: number,
+        dz: number,
+        step?: number,
+        f?: number,
+    ): DithrSceneWalk;
+    /**
      * The first face that a line from a point in the direction `dx, dy, dz` meets, or undefined.
      * `far` is how long the line is, in cells. With `f`, only tiles that have this flag stop it.
      */
@@ -875,6 +925,13 @@ interface DithrScene {
      * property is that.
      */
     objectsWith(prop: string, value?: string): DithrSceneObject[];
+    /**
+     * Change some fields of an object, by its name, the first that has it, or by its `id`. Those left
+     * out stay as they are, and new `props` take the place of all the old ones. A lamp that moves
+     * lights what it passes. It lasts until the cart is loaded again. Returns false, with nothing
+     * changed, if there is no such object or a number is out of range.
+     */
+    setObject(which: string | number, fields: Partial<DithrSceneObject>): boolean;
     /** The sides of a block, as they are in the scene: `RIGHT` is `+x`, `TOP` `+y`, `FRONT` `+z`. */
     readonly RIGHT: number;
     readonly LEFT: number;

@@ -15,10 +15,6 @@
 #define PRV_QUAD_NUMBERS  22
 #define PRV_PLACE_NUMBERS 4
 
-/** What a light in the file may be at most, and a distance */
-#define PRV_MAX_LIGHT 4096.0f
-#define PRV_MAX_DIST  1024.0f
-
 /** Goes over a list of lists of numbers, one of them at a time */
 typedef struct prv_rows {
     JSContext  *ctx;
@@ -120,12 +116,12 @@ static bool prv_parse_sky(JSContext *ctx, JSValueConst root, dtr_scene_sky_t *sk
     if (!valid) {
         SDL_Log("scene: light must be an object");
     }
-    valid = valid && prv_number(ctx, val, "sky", PRV_MAX_LIGHT, false, &sky->light) &&
-            prv_number(ctx, val, "skyTint", PRV_MAX_LIGHT, false, &sky->tint) &&
-            prv_number(ctx, val, "sun", PRV_MAX_LIGHT, false, &sky->sun) &&
-            prv_number(ctx, val, "sunTint", PRV_MAX_LIGHT, false, &sky->sun_tint) &&
-            prv_number(ctx, val, "sunYaw", PRV_MAX_DIST, true, &sky->yaw) &&
-            prv_number(ctx, val, "sunPitch", PRV_MAX_DIST, true, &sky->pitch);
+    valid = valid && prv_number(ctx, val, "sky", DTR_SCENE_MAX_LIGHT, false, &sky->light) &&
+            prv_number(ctx, val, "skyTint", DTR_SCENE_MAX_LIGHT, false, &sky->tint) &&
+            prv_number(ctx, val, "sun", DTR_SCENE_MAX_LIGHT, false, &sky->sun) &&
+            prv_number(ctx, val, "sunTint", DTR_SCENE_MAX_LIGHT, false, &sky->sun_tint) &&
+            prv_number(ctx, val, "sunYaw", DTR_SCENE_MAX_DIST, true, &sky->yaw) &&
+            prv_number(ctx, val, "sunPitch", DTR_SCENE_MAX_DIST, true, &sky->pitch);
     JS_FreeValue(ctx, val);
     return valid;
 }
@@ -399,8 +395,9 @@ static bool prv_parse_parts(JSContext *ctx, JSValueConst root, dtr_scene_t *scen
         // It turns about its middle unless the file says otherwise
         part->pivot[0] = (float)part->size[0] * 0.5f;
         part->pivot[1] = (float)part->size[2] * 0.5f;
-        valid = valid && prv_number(ctx, src, "pivotX", PRV_MAX_DIST, true, &part->pivot[0]) &&
-                prv_number(ctx, src, "pivotZ", PRV_MAX_DIST, true, &part->pivot[1]);
+        valid = valid &&
+                prv_number(ctx, src, "pivotX", DTR_SCENE_MAX_DIST, true, &part->pivot[0]) &&
+                prv_number(ctx, src, "pivotZ", DTR_SCENE_MAX_DIST, true, &part->pivot[1]);
         if (valid) {
             int64_t own = (int64_t)part->size[0] * part->size[1] * part->size[2];
 
@@ -435,14 +432,14 @@ static bool prv_parse_object(JSContext *ctx, JSValueConst src, dtr_scene_object_
     if (!dtr_json_is_object(src) ||
         !dtr_json_opt_str(ctx, src, "name", obj->name, sizeof(obj->name)) ||
         !dtr_json_opt_str(ctx, src, "type", obj->type, sizeof(obj->type)) ||
-        !prv_number(ctx, src, "x", PRV_MAX_DIST, true, &obj->pos[0]) ||
-        !prv_number(ctx, src, "y", PRV_MAX_DIST, true, &obj->pos[1]) ||
-        !prv_number(ctx, src, "z", PRV_MAX_DIST, true, &obj->pos[2]) ||
+        !prv_number(ctx, src, "x", DTR_SCENE_MAX_DIST, true, &obj->pos[0]) ||
+        !prv_number(ctx, src, "y", DTR_SCENE_MAX_DIST, true, &obj->pos[1]) ||
+        !prv_number(ctx, src, "z", DTR_SCENE_MAX_DIST, true, &obj->pos[2]) ||
         !dtr_json_opt_int(ctx, src, "tile", &obj->tile) ||
         !dtr_json_opt_int(ctx, src, "w", &obj->wid) ||
         !dtr_json_opt_int(ctx, src, "h", &obj->hgt) ||
-        !prv_number(ctx, src, "light", PRV_MAX_LIGHT, false, &obj->light) ||
-        !prv_number(ctx, src, "tint", PRV_MAX_LIGHT, false, &obj->tint) ||
+        !prv_number(ctx, src, "light", DTR_SCENE_MAX_LIGHT, false, &obj->light) ||
+        !prv_number(ctx, src, "tint", DTR_SCENE_MAX_LIGHT, false, &obj->tint) ||
         !prv_number(ctx, src, "reach", CONSOLE_MAX_SCENE_SIDE, false, &obj->reach)) {
         return false;
     }
@@ -451,7 +448,7 @@ static bool prv_parse_object(JSContext *ctx, JSValueConst src, dtr_scene_object_
         return false;
     }
     obj->light_y = (obj->tile > 0) ? (float)obj->hgt * 0.75f : 0.0f;
-    if (!prv_number(ctx, src, "lightY", PRV_MAX_DIST, true, &obj->light_y)) {
+    if (!prv_number(ctx, src, "lightY", DTR_SCENE_MAX_DIST, true, &obj->light_y)) {
         return false;
     }
     props = dtr_json_get_own(ctx, src, "props");

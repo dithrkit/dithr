@@ -50,6 +50,10 @@ const T = {
     ivy: 99,
     sign: 100,
     crate: 102,
+    chest: 104,
+    lever: 156,
+    // No picture, and flag 0: a wall that nobody sees
+    unseen: 255,
 };
 
 // What a kind of block shows on its top, its four sides and its underside
@@ -179,14 +183,32 @@ function plant(tile, x, y, z, w = 1, h = 1) {
     ]);
 }
 
-/** Something with a place. With `r` in its properties it stops a walker, as round as that. */
+/** Something with a place. */
 function object(name, type, x, y, z, more = {}) {
     objects.push({ name, type, x, y, z, ...more });
 }
 
+/** A wall that nobody sees, from one point to another. */
+function unseen(x0, z0, x1, z1, y) {
+    face('unseen', T.unseen, 1, 1, [
+        [x0, y + 2, z0],
+        [x1, y + 2, z1],
+        [x1, y, z1],
+        [x0, y, z0],
+    ]);
+}
+
+/** Four of them round what has no blocks to run into: a picture, or the trunk of a tree. */
+function post(x, y, z, r) {
+    unseen(x - r, z - r, x + r, z - r, y);
+    unseen(x + r, z - r, x + r, z + r, y);
+    unseen(x + r, z + r, x - r, z + r, y);
+    unseen(x - r, z + r, x - r, z - r, y);
+}
+
 function tree(tile, x, y, z) {
     plant(tile, x, y, z, tile === T.tree ? 2 : 1, 2);
-    object('trunk', 'post', x, y, z, { props: { r: 0.25 } });
+    post(x, y, z, 0.2);
 }
 
 function lamp(x, y, z) {
@@ -198,8 +220,8 @@ function lamp(x, y, z) {
         tint: 400,
         reach: 5.5,
         lightY: 1.55,
-        props: { r: 0.2 },
     });
+    post(x, y, z, 0.15);
 }
 
 /** Light that falls out of a window. */
@@ -521,12 +543,29 @@ for (let z = -4; z < DEEP + 4; z++) {
     }
 }
 
+// ── Nobody walks into the water: a wall where the land ends ──
+for (let z = 0; z < DEEP; z++) {
+    for (let x = 0; x < WIDE; x++) {
+        if (!at(x, 0, z)) continue;
+        const y = at(x, 2, z)?.part === 'ground' ? 3 : 1;
+        if (!at(x + 1, 0, z)) unseen(x + 1, z, x + 1, z + 1, y);
+        if (!at(x - 1, 0, z)) unseen(x, z, x, z + 1, y);
+        if (!at(x, 0, z + 1)) unseen(x, z + 1, x + 1, z + 1, y);
+        if (!at(x, 0, z - 1)) unseen(x, z, x + 1, z, y);
+    }
+}
+
 // ── What the game asks for by name or type ──
 object('start', 'start', 9.5, 1, 20.3);
-object('lever', 'lever', 8.7, 1, 12.4, { props: { r: 0.35 } });
-object('chest', 'chest', 13.4, 1, 11.2, { props: { r: 0.45 } });
-const sign = (name, x, z, text) =>
-    object(name, 'sign', x, 1, z, { tile: T.sign + 1, w: 1, h: 1, props: { r: 0.25, text } });
+object('lantern', 'lantern', 9.5, 1, 20.3, { light: 130, tint: 330, reach: 3, lightY: 0.9 });
+object('lever', 'lever', 8.7, 1, 12.4, { tile: T.lever + 1 });
+post(8.7, 1, 12.4, 0.25);
+object('chest', 'chest', 13.4, 1, 11.2, { tile: T.chest + 1 });
+post(13.4, 1, 11.2, 0.35);
+const sign = (name, x, z, text) => {
+    object(name, 'sign', x, 1, z, { tile: T.sign + 1, props: { text } });
+    post(x, 1, z, 0.2);
+};
 sign('notice', 5.3, 13.2, 'THE GATE SHUTS AT DUSK. The lever is locked till morning.');
 sign('note', 7.2, 18.4, 'Keeper: you left your chest BEHIND THE COTTAGE again.');
 lamp(5.4, 1, 12.2);

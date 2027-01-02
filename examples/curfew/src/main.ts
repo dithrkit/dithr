@@ -39,7 +39,7 @@ export function _init(): void {
 function begin(): void {
     setOut();
     place();
-    chase(hero.x, hero.y, hero.z, 0, true);
+    chase(hero.x, hero.shown, hero.z, 0, true);
     took = 0;
     screen = 'play';
     say('The gate is shut. The inn is behind it.', 5);
@@ -57,7 +57,7 @@ function finish(): void {
 function faint(): void {
     // What they found and opened stays so
     place();
-    chase(hero.x, hero.y, hero.z, 0, true);
+    chase(hero.x, hero.shown, hero.z, 0, true);
     say('You wake at the water, with your lantern beside you.', 4);
 }
 
@@ -73,7 +73,7 @@ function updatePlay(dt: number): void {
     view.yaw += ask.turn;
     view.pitch += ask.tilt;
     walk(dt);
-    chase(hero.x, hero.y, hero.z, dt);
+    chase(hero.x, hero.shown, hero.z, dt);
     use = nearest();
     if (use && ask.act) {
         const turnTo = Math.atan2(hero.x - use.x, hero.z - use.z);

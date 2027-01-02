@@ -787,3 +787,138 @@ bool dtr_scene_pick(const dtr_scene_t      *scene,
     }
     return dtr_scene_ray(scene, view->eye, way, DTR_SCENE_NEAR, 1e6f, &through, hit);
 }
+
+// ------------------------------------------------------------------
+// Shadows
+// ------------------------------------------------------------------
+
+/** A round shadow, and the pixels it can be on */
+typedef struct prv_shadow {
+    float   pos[3];
+    float   reach;
+    int32_t left;
+    int32_t top;
+    int32_t right; /**< Just past it */
+    int32_t foot;
+} prv_shadow_t;
+
+/** Leave out the pixels that are not in front of the box the shadow is in */
+static void
+prv_shadow_bounds(const prv_target_t *target, const dtr_scene_view_t *view, prv_shadow_t *shade)
+{
+    float low[2]  = {1e9f, 1e9f};
+    float high[2] = {-1e9f, -1e9f};
+
+    shade->left  = target->left;
+    shade->top   = target->top;
+    shade->right = target->right;
+    shade->foot  = target->foot;
+    for (uint32_t idx = 0; idx < 8; ++idx) {
+        const float pos[3] = {
+            shade->pos[0] + (((idx & 1u) != 0u) ? shade->reach : -shade->reach),
+            shade->pos[1] + (((idx & 2u) != 0u) ? shade->reach + 0.1f : -DTR_SCENE_SHADOW_FALL),
+            shade->pos[2] + (((idx & 4u) != 0u) ? shade->reach : -shade->reach)};
+        float out[3];
+
+        // With a corner behind the camera it can be anywhere
+        if (!dtr_scene_project(view, pos, out)) {
+            return;
+        }
+        for (int32_t axis = 0; axis < 2; ++axis) {
+            low[axis]  = fminf(low[axis], out[axis]);
+            high[axis] = fmaxf(high[axis], out[axis]);
+        }
+    }
+    shade->left  = prv_pixel(low[0], target->left, target->right);
+    shade->top   = prv_pixel(low[1], target->top, target->foot);
+    shade->right = prv_pixel(high[0], target->left, target->right);
+    shade->foot  = prv_pixel(high[1], target->top, target->foot);
+}
+
+/** How dark the shadow is at a point, in sixteenths */
+static inline uint32_t prv_shadow_at(const prv_shadow_t *shade, const float pos[3])
+{
+    const float x    = pos[0] - shade->pos[0];
+    const float z    = pos[2] - shade->pos[2];
+    const float drop = shade->pos[1] - pos[1];
+    const float far  = sqrtf((x * x) + (z * z));
+    float       dark;
+
+    // What stands on a slope has ground above its foot, by no more than that is away
+    if (!(far < shade->reach) || drop < -(far + 0.05f) || !(drop < DTR_SCENE_SHADOW_FALL)) {
+        return 0;
+    }
+    dark = 1.0f - (fmaxf(drop, 0.0f) / DTR_SCENE_SHADOW_FALL);
+    if (far > shade->reach * 0.7f) {
+        dark *= (shade->reach - far) / (shade->reach * 0.3f);
+    }
+    return (uint32_t)(dark * 16.0f);
+}
+
+/** How 1 / distance changes to the next pixel, by the one before or after that is more alike */
+static inline float prv_depth_step(const float *depth, int32_t at, int32_t count, ptrdiff_t next)
+{
+    const float before = (at > 0) ? depth[0] - depth[-next] : INFINITY;
+    const float after  = (at + 1 < count) ? depth[next] - depth[0] : INFINITY;
+    const float step   = (fabsf(before) < fabsf(after)) ? before : after;
+
+    return isfinite(step) ? step : 0.0f;
+}
+
+/**
+ * Whether what is drawn at a pixel is ground, and no wall: it is level, or a slope. On a flat face
+ * 1 / distance goes in a straight line over the screen, and that line says how the face is turned.
+ */
+static bool prv_is_ground(const prv_target_t *target, int32_t col, int32_t row, const float dir[2])
+{
+    const dtr_scene_view_t *view  = target->view;
+    const float            *depth = view->depth + ((ptrdiff_t)row * view->width) + col;
+    const float             x     = prv_depth_step(depth, col, view->width, 1) * target->scale;
+    const float y    = -prv_depth_step(depth, row, view->height, view->width) * target->scale;
+    const float z    = depth[0] - (x * dir[0]) - (y * dir[1]);
+    const float rise = (y * view->up[1]) + (z * view->ahead[1]);
+
+    return rise * rise > 0.25f * ((x * x) + (y * y) + (z * z));
+}
+
+void dtr_scene_shadow(const dtr_scene_view_t *view,
+                      dtr_graphics_t         *gfx,
+                      const float             pos[3],
+                      float                   reach)
+{
+    prv_target_t   target;
+    prv_shadow_t   shade;
+    const uint8_t *dark;
+
+    if (!(reach > 0.0f) || !prv_target_start(&target, view, gfx)) {
+        return;
+    }
+    memcpy(shade.pos, pos, sizeof(shade.pos));
+    shade.reach = reach;
+    prv_shadow_bounds(&target, view, &shade);
+    dark = dtr_gfx_dark_colors(gfx);
+    for (int32_t row = shade.top; row < shade.foot; ++row) {
+        const ptrdiff_t begin = (ptrdiff_t)row * gfx->width;
+        const float     above = (target.mid_y - (float)row - 0.5f) / target.scale;
+
+        for (int32_t col = shade.left; col < shade.right; ++col) {
+            const float near   = view->depth[begin + col];
+            const float dir[2] = {((float)col + 0.5f - target.mid_x) / target.scale, above};
+            float       place[3];
+
+            if (near <= 0.0f) {
+                continue;
+            }
+            for (int32_t axis = 0; axis < 3; ++axis) {
+                const float way =
+                    view->ahead[axis] + (view->right[axis] * dir[0]) + (view->up[axis] * dir[1]);
+
+                place[axis] = view->eye[axis] + (way / near);
+            }
+            if (prv_shadow_at(&shade, place) > dtr_light_order(true, col, row) &&
+                prv_is_ground(&target, col, row, dir)) {
+                gfx->framebuffer[begin + col] = dark[gfx->framebuffer[begin + col]];
+            }
+        }
+    }
+}

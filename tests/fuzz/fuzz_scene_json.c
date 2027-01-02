@@ -66,6 +66,7 @@ static void prv_draw(const dtr_scene_t *scene)
         spr.pos[1] = 1.0f;
         dtr_scene_light_at(scene, spr.pos, spr.lit);
         dtr_scene_spr(&spr, view, gfx);
+        dtr_scene_shadow(view, gfx, spr.pos, 1.5f);
     }
     dtr_scene_view_destroy(view);
     dtr_gfx_destroy(gfx);
@@ -116,6 +117,26 @@ static void prv_play(dtr_scene_t *scene, const uint8_t *data, size_t size)
         through.flags = (val < 4.0f) ? flags : NULL;
         through.mask  = 1;
         (void)dtr_scene_ray(scene, pos, way, 0.0f, 50.0f, &through, &hit);
+        if (idx % 4 == 1) {
+            const dtr_scene_step_t step = {{pos[0], pos[1], pos[2]},
+                                           val * 0.2f,
+                                           val * 0.3f,
+                                           {way[0], way[1], way[2]},
+                                           0.5f,
+                                           flags,
+                                           1};
+            dtr_scene_stop_t       stop;
+
+            dtr_scene_walk(scene, &step, &stop);
+        }
+        if (idx % 4 == 2 && scene->object_count > 0) {
+            dtr_scene_object_t now = scene->objects[idx % scene->object_count];
+
+            now.pos[0] += way[0];
+            now.pos[2] += way[2];
+            now.light = (val < 6.0f) ? now.light : 0.0f;
+            (void)dtr_scene_set_object(scene, idx % scene->object_count, &now);
+        }
         if (idx % 8 == 7) {
             dtr_scene_refresh(scene);
         }

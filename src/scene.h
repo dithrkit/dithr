@@ -36,6 +36,10 @@ extern "C" {
 #define DTR_SCENE_STEPS 16
 #define DTR_SCENE_REACH 2048
 
+/** What the light of an object may be at most, and its place */
+#define DTR_SCENE_MAX_LIGHT 4096.0f
+#define DTR_SCENE_MAX_DIST  1024.0f
+
 /** Points of light along each side of a face */
 #define DTR_SCENE_POINTS 5
 
@@ -142,6 +146,11 @@ typedef struct dtr_scene_object {
     float   light_y; /**< How far above its point the light is */
     uint8_t lit[2];  /**< The light on its picture */
     JSValue props;   /**< A JS object, or undefined */
+
+    // Where the light around it was worked out with it, and how far that reached. 0: it gave none
+    float shone[3];
+    float shone_reach;
+    bool  stale; /**< It has changed since */
 } dtr_scene_object_t;
 
 /** The light that is everywhere, and the sun or the moon */
@@ -468,6 +477,42 @@ bool dtr_scene_pick(const dtr_scene_t      *scene,
  */
 bool dtr_scene_project(const dtr_scene_view_t *view, const float pos[3], float out[3]);
 
+/** A box that is to move, and where to */
+typedef struct dtr_scene_step {
+    float           pos[3]; /**< The middle of its foot */
+    float           wid;    /**< Its width and its depth */
+    float           hgt;
+    float           way[3];
+    float           climb; /**< The highest step it takes. It goes up any slope */
+    const uint16_t *flags; /**< As in dtr_scene_hits */
+    uint16_t        mask;
+} dtr_scene_step_t;
+
+/** Where it came to */
+typedef struct dtr_scene_stop {
+    float pos[3];
+    bool  ground; /**< It stands on something */
+    bool  wall;   /**< Something was in its way along x or z */
+    bool  roof;   /**< ...or above it */
+} dtr_scene_stop_t;
+
+/**
+ * \brief           Move a box as far as nothing solid is in its way
+ *
+ * It slides along walls, and goes up and down steps and slopes while it stands. It ends where it
+ * fits, but that on a slope its height is that of the slope under its middle. One that does not
+ * fit where it starts, nor higher by a step or its width, stays there. It goes 64 cells at most.
+ */
+void dtr_scene_walk(const dtr_scene_t *scene, const dtr_scene_step_t *step, dtr_scene_stop_t *stop);
+
+/**
+ * \brief           Change an object of a built scene, all but its props
+ * \param[in]       now: What it is from now on. Its props are not looked at
+ * \return          false, with nothing changed, if a number is not one a file may have, or too many
+ *                  objects would give light
+ */
+bool dtr_scene_set_object(dtr_scene_t *scene, int32_t idx, const dtr_scene_object_t *now);
+
 /** Nearer than this to the camera nothing is drawn */
 #define DTR_SCENE_NEAR 0.08f
 
@@ -519,6 +564,21 @@ typedef struct dtr_scene_spr {
 
 /** Draw a sprite that stands upright and turns to the camera */
 void dtr_scene_spr(const dtr_scene_spr_t *spr, const dtr_scene_view_t *view, dtr_graphics_t *gfx);
+
+/** Something's shadow reaches this far down, and is weaker the lower it falls */
+#define DTR_SCENE_SHADOW_FALL 4.0f
+
+/**
+ * \brief           Darken the ground that is drawn already under a point, in a round patch
+ *
+ * Walls stay as they are: only what is level or a slope gets it.
+ * \param[in]       pos: What throws the shadow stands here, or is above the ground
+ * \param[in]       reach: How far from the middle it goes, in cells
+ */
+void dtr_scene_shadow(const dtr_scene_view_t *view,
+                      dtr_graphics_t         *gfx,
+                      const float             pos[3],
+                      float                   reach);
 
 #ifdef __cplusplus
 }

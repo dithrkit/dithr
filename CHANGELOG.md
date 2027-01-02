@@ -20,6 +20,11 @@ open one. Update everyone who works on the project with
   `scene.move` and `scene.show` move, turn and hide parts, and `scene.set` and `scene.setTile` change blocks
   while the game runs. Only the light near a change is worked out again: 1.2 ms for a block in that scene,
   where all of it takes 47 ms. `scene.objects`, `object` and `objectsWith` are as on `map`.
+- **Walking, lamps and shadows in a 3D scene.** `scene.walk` moves a player through the scene in one call: along
+  walls, up and down slopes and steps, and down when nothing holds them. `scene.setObject` moves and changes the
+  objects of a scene, also a lamp: a lantern of reach 3 takes about 0.7 ms a frame on an M3 Pro. `scene.shadow` draws a
+  round shadow under a sprite.
+- **`gfx.makeShades` makes the light's table from your palette**, for 3D scenes, lit lines and `gfx.relight`.
 - **Curfew, a new example**: a small adventure in a 3D scene. The gate shut at dusk, the inn is behind it, and the
   key to its lever is somewhere in the village, among moths as large as your head. It plays with keys, a gamepad,
   a mouse or two thumbs. `make/village.js` builds its scene, block by block. Its code is under the MIT License,

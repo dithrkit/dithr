@@ -58,6 +58,8 @@ const spot = (name: string): DithrSceneObject => {
 export function setOut(): void {
     Object.assign(story, { key: false, chest: false, lever: false, gate: 0, found: 0 });
     scene.move('portcullis', 0, 0, 0);
+    scene.setObject('chest', { tile: CHEST + 1 });
+    scene.setObject('lever', { tile: LEVER + 1 });
     lamps = scene.objectsWith('lamp');
     moths = scene.objects('moth').map(({ x, y, z }, i) => ({
         x,
@@ -106,6 +108,8 @@ export function nearest(): Use | undefined {
 
 function openChest(): void {
     story.chest = story.key = true;
+    // The tile of an object is one more than its sprite, as 0 is none
+    scene.setObject('chest', { tile: CHEST_OPEN + 1 });
     play('key');
     say('A key, as long as your hand.', 4);
 }
@@ -117,6 +121,7 @@ function pullLever(): void {
         return;
     }
     story.lever = true;
+    scene.setObject('lever', { tile: LEVER_DOWN + 1 });
     play('lever');
 }
 
@@ -189,12 +194,11 @@ export function arrived(): boolean {
 }
 
 export function drawThings(): void {
-    const chest = spot('chest');
-    scene.spr(story.chest ? CHEST_OPEN : CHEST, chest.x, chest.y, chest.z);
-    if (story.chest && story.found < 1.6)
-        scene.spr(KEY, chest.x, chest.y + 0.7 + Math.min(0.5, story.found), chest.z);
-    const lever = spot('lever');
-    scene.spr(story.lever ? LEVER_DOWN : LEVER, lever.x, lever.y, lever.z);
+    if (story.chest && story.found < 1.6) {
+        const { x, y, z } = spot('chest');
+        scene.spr(KEY, x, y + 0.7 + Math.min(0.5, story.found), z);
+    }
+    for (const moth of moths) scene.shadow(moth.x, moth.y, moth.z, 0.35);
     for (const moth of moths)
         scene.spr(
             MOTH + (Math.floor(time * 9 + moth.phase) & 1),

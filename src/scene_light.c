@@ -458,6 +458,40 @@ typedef struct prv_change {
     int32_t count;
 } prv_change_t;
 
+/** Light that came or went: what is this near to a point can have changed */
+typedef struct prv_ball {
+    float mid[3];
+    float reach;
+} prv_ball_t;
+
+/** All that has changed since the light was worked out */
+typedef struct prv_work {
+    prv_change_t changes[DTR_SCENE_MAX_CHANGES];
+    int32_t      count;
+    prv_ball_t   balls[CONSOLE_MAX_SCENE_LIGHTS * 2]; /**< Of each lamp, before and now */
+    int32_t      ball_count;
+} prv_work_t;
+
+static void prv_add_ball(prv_work_t *work, const float mid[3], float reach)
+{
+    if (reach > 0.0f && work->ball_count < (int32_t)SDL_arraysize(work->balls)) {
+        prv_ball_t *ball = &work->balls[work->ball_count];
+
+        SDL_memcpy(ball->mid, mid, sizeof(ball->mid));
+        ball->reach = reach;
+        ++work->ball_count;
+    }
+}
+
+/** Where an object shines from, and how far. 0: it does not */
+static float prv_shines(const dtr_scene_object_t *obj, float pos[3])
+{
+    pos[0] = obj->pos[0];
+    pos[1] = obj->pos[1] + obj->light_y;
+    pos[2] = obj->pos[2];
+    return (obj->light > 0.0f) ? obj->reach : 0.0f;
+}
+
 static void
 prv_change_start(const prv_lights_t *all, const dtr_scene_box_t *box, prv_change_t *change)
 {
@@ -503,16 +537,24 @@ static bool prv_on_way(const prv_change_t *change, const float mid[3], float siz
 }
 
 /** Whether a change can have put what is round a point in the shadow, or in the light */
-static bool prv_touched(const prv_lights_t *all,
-                        const prv_change_t *changes,
-                        int32_t             count,
-                        const float         mid[3],
-                        float               size)
+static bool
+prv_touched(const prv_lights_t *all, const prv_work_t *work, const float mid[3], float size)
 {
     const float sun[3] = {all->sun[0] * 256.0f, all->sun[1] * 256.0f, all->sun[2] * 256.0f};
 
-    for (int32_t idx = 0; idx < count; ++idx) {
-        const prv_change_t *change = &changes[idx];
+    for (int32_t idx = 0; idx < work->ball_count; ++idx) {
+        const prv_ball_t *ball = &work->balls[idx];
+        const float       x    = ball->mid[0] - mid[0];
+        const float       y    = ball->mid[1] - mid[1];
+        const float       z    = ball->mid[2] - mid[2];
+        const float       far  = ball->reach + size;
+
+        if ((x * x) + (y * y) + (z * z) < far * far) {
+            return true;
+        }
+    }
+    for (int32_t idx = 0; idx < work->count; ++idx) {
+        const prv_change_t *change = &work->changes[idx];
 
         if (all->scene->sky.sun > 0.0f && prv_on_way(change, mid, size, sun)) {
             return true;
@@ -533,10 +575,8 @@ static bool prv_touched(const prv_lights_t *all,
 }
 
 /** The faces of a part that stands somewhere. Where it is moved to, they are on whole cells */
-static void prv_light_stand(const prv_lights_t *all,
-                            const prv_change_t *changes,
-                            int32_t             count,
-                            dtr_scene_stand_t  *stand)
+static void
+prv_light_stand(const prv_lights_t *all, const prv_work_t *work, dtr_scene_stand_t *stand)
 {
     for (int32_t idx = 0; idx < stand->face_count; ++idx) {
         dtr_scene_face_t *face  = &stand->faces[idx];
@@ -548,7 +588,7 @@ static void prv_light_stand(const prv_lights_t *all,
                 float       mid[3];
                 const float size = prv_face_mid(face, mid);
 
-                stale = prv_touched(all, changes, count, mid, size);
+                stale = prv_touched(all, work, mid, size);
             }
             if (stale) {
                 prv_light_face(all, face);
@@ -562,7 +602,7 @@ static void prv_light_stand(const prv_lights_t *all,
                 dtr_scene_pose_to(&stand->snap, face->pos[at], moved.pos[at]);
             }
             size  = prv_face_mid(&moved, mid);
-            stale = stale || prv_touched(all, changes, count, mid, size);
+            stale = stale || prv_touched(all, work, mid, size);
             if (stale) {
                 dtr_scene_pose_turn(&stand->snap, face->normal, moved.normal);
                 prv_light_face(all, &moved);
@@ -578,18 +618,30 @@ static void prv_light_stand(const prv_lights_t *all,
 void dtr_scene_light(dtr_scene_t *scene, const dtr_scene_box_t *changes, int32_t count)
 {
     prv_lights_t lights;
-    prv_change_t balls[DTR_SCENE_MAX_CHANGES];
+    prv_work_t   work;
 
     prv_find_lights(scene, &lights);
-    count = SDL_min(count, DTR_SCENE_MAX_CHANGES);
-    for (int32_t idx = 0; idx < count; ++idx) {
-        prv_change_start(&lights, &changes[idx], &balls[idx]);
+    work.count      = SDL_min(count, DTR_SCENE_MAX_CHANGES);
+    work.ball_count = 0;
+    for (int32_t idx = 0; idx < work.count; ++idx) {
+        prv_change_start(&lights, &changes[idx], &work.changes[idx]);
+    }
+    for (int32_t idx = 0; idx < scene->object_count; ++idx) {
+        const dtr_scene_object_t *obj = &scene->objects[idx];
+
+        if (obj->stale) {
+            float       pos[3];
+            const float reach = prv_shines(obj, pos);
+
+            prv_add_ball(&work, obj->shone, obj->shone_reach);
+            prv_add_ball(&work, pos, reach);
+        }
     }
     for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
         dtr_scene_stand_t *stand = &scene->stands[idx];
 
         if (!scene->parts[stand->part].hidden) {
-            prv_light_stand(&lights, balls, count, stand);
+            prv_light_stand(&lights, &work, stand);
         }
     }
     for (int32_t idx = 0; idx < scene->object_count; ++idx) {
@@ -598,9 +650,15 @@ void dtr_scene_light(dtr_scene_t *scene, const dtr_scene_box_t *changes, int32_t
         if (obj->tile > 0) {
             const float pos[3] = {obj->pos[0], obj->pos[1] + ((float)obj->hgt * 0.5f), obj->pos[2]};
 
-            if (!scene->built || prv_touched(&lights, balls, count, pos, 0.0f)) {
+            if (!scene->built || obj->stale || prv_touched(&lights, &work, pos, 0.0f)) {
                 prv_light_point(&lights, pos, NULL, false, obj->lit);
             }
         }
+    }
+    for (int32_t idx = 0; idx < scene->object_count; ++idx) {
+        dtr_scene_object_t *obj = &scene->objects[idx];
+
+        obj->shone_reach = prv_shines(obj, obj->shone);
+        obj->stale       = false;
     }
 }

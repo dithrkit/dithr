@@ -538,6 +538,44 @@ static void test_gfx_light(void)
     DTR_PASS();
 }
 
+static void test_gfx_make_shades(void)
+{
+    test_ctx_t *tc = prv_setup();
+
+    DTR_ASSERT_NOT_NULL(tc);
+    prv_register(tc, dtr_gfx_api_register);
+    prv_eval_void(tc,
+                  "function error(fn) {"
+                  "  try { fn(); } catch (err) { return err.name + ': ' + err.message; }"
+                  "  return 'none';"
+                  "}"
+                  "const table = gfx.makeShades();");
+    // A table as gfx.shades takes it: all light leaves a colour as it is
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "table instanceof Uint8Array && table.length === 16 * 256"
+                             " && table[15 * 256 + 1] === 1 && table[1] !== 1"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "gfx.makeShades([0xffffff, 0xff8040], 20, 1.5).length === 40 * 256"
+                             " && gfx.shades(table, 16) === undefined"));
+    DTR_ASSERT(prv_eval_bool(
+        tc,
+        "error(() => gfx.makeShades(5)).startsWith('TypeError: gfx.makeShades: tints')"
+        " && error(() => gfx.makeShades([])).startsWith('RangeError')"
+        " && error(() => gfx.makeShades(Array(9).fill(1))).startsWith('RangeError')"
+        " && error(() => gfx.makeShades([1], 1)).startsWith('RangeError: gfx.makeShades: levels')"
+        " && error(() => gfx.makeShades([1], 65)).startsWith('RangeError')"
+        " && error(() => gfx.makeShades([1], 4, 0)).startsWith('RangeError: gfx.makeShades: "
+        "bright')"
+        " && error(() => gfx.makeShades([1], 4, NaN)).startsWith('RangeError')"));
+    DTR_ASSERT(prv_eval_bool(tc,
+                             "const bad = { valueOf() { throw new Error('mine'); } };"
+                             "error(() => gfx.makeShades([bad])) === 'Error: mine'"
+                             " && error(() => gfx.makeShades([1], bad)) === 'Error: mine'"
+                             " && error(() => gfx.makeShades([, 1])) === 'none'"));
+    prv_teardown(tc);
+    DTR_PASS();
+}
+
 static void test_gfx_relight(void)
 {
     test_ctx_t *tc = prv_setup();
@@ -2693,6 +2731,7 @@ int main(void)
     DTR_RUN_TEST(test_gfx_sspr_flips_like_spr);
     DTR_RUN_TEST(test_gfx_tline);
     DTR_RUN_TEST(test_gfx_light);
+    DTR_RUN_TEST(test_gfx_make_shades);
     DTR_RUN_TEST(test_gfx_relight);
     DTR_RUN_TEST(test_gfx_places_round_down);
     DTR_RUN_TEST(test_spr_rot_points_along_its_angle);

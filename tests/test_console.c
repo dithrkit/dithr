@@ -730,6 +730,56 @@ static void test_console_scene_play(void)
                            " && !scene.hits(2.5, 1, 1.5, 1, 1, 1, 0) && scene.show('gate')"
                            " && scene.hits(2.5, 1, 1.5, 1, 1, 1, 0)"));
 
+    // Walking: into the gate, out of its way, and down from above
+    DTR_ASSERT(prv_js_true(con,
+                           "const walk = (...a) => { const s = scene.walk(...a); return ["
+                           "s.x, s.y, s.z, s.ground, s.wall, s.roof].map((v) => typeof v === "
+                           "'number' ? Math.round(v * 100) / 100 : +v).join(); };"
+                           "gfx.fset(2, 0, true);"
+                           "walk(1.5, 1, 1.5, 0.6, 1.8, 1, 0, 0) === '1.7,1,1.5,1,1,0'"));
+    DTR_ASSERT(prv_js_true(con,
+                           "walk(1.5, 1, 1.5, 0.6, 1.8, 1, -0.1, 0) === '1.7,1,1.5,1,1,0'"
+                           " && walk(1.5, 2, 1.5, 0.6, 1.8, 0, -5, 0) === '1.5,1,1.5,1,0,0'"
+                           " && walk(1.5, 1, 1.5, 0.6, 1.8, 0, -0.1, 1) === '1.5,1,2.5,1,0,0'"
+                           " && walk(2.5, 1, 3, 0.6, 1, 0, -0.1, -2, 2) === '2.5,3,1,1,0,0'"
+                           " && walk(1.5, 1, 1.5, 0.6, 1.8, 1, 0, 0, 0.5, 9) === '2.5,1,1.5,0,0,0'"
+                           " && walk(1.5, 1, 1.5, 0.6, 1.8, NaN, -0.1, 0) === '1.5,1,1.5,1,0,0'"
+                           " && walk() === '0,0,0,0,1,0'"
+                           " && walk(1.5, 1, 1.5, 0.6, 1.8, 0, -0.1, 1, { n: 0, valueOf() {"
+                           " return this.n++ ? 1e300 : 0; } }) === '1.5,1,2.5,1,0,0'"));
+
+    // Objects that change
+    DTR_ASSERT(prv_js_true(
+        con,
+        "const ids = scene.objects().map((o) => o.id).join(); const third = scene.objects()[2];"
+        "ids === '0,1,2' && scene.setObject('key', { x: 2.5, light: 50, tile: 0, type: 'gone' })"
+        " && scene.object('key').x === 2.5 && scene.object('key').light === 50"
+        " && scene.object('key').tile === 0 && scene.object('key').type === 'gone'"
+        " && scene.object('key').z === 2 && scene.object('key').props.uses === 3"
+        " && scene.setObject(third.id, { name: 'lid', props: { a: 1 } })"
+        " && scene.object('lid').props.a === 1 && scene.object('lid').props.uses === undefined"
+        " && scene.setObject(2, scene.object('start')) && scene.objects('start').length === 2"));
+    DTR_ASSERT(prv_js_true(
+        con,
+        "!scene.setObject('x', { x: 1 }) && !scene.setObject() && !scene.setObject('key')"
+        " && !scene.setObject(3, { x: 1 }) && !scene.setObject(-1, { x: 1 })"
+        " && !scene.setObject(NaN, { x: 1 }) && !scene.setObject(Symbol(), { x: 1 })"
+        " && !scene.setObject('key', { x: NaN, props: {} }) && !scene.setObject('key', { h: 0 })"
+        " && !scene.setObject('key', { tile: 1e12 }) && scene.object('key').props.uses === 3"
+        " && scene.setObject('key', { x: undefined, name: 5, light: Symbol() })"
+        " && scene.object('key').x === 2.5"));
+    // Getters that fail, or take the scene away
+    DTR_ASSERT(prv_js_true(
+        con,
+        "scene.setObject('key', { get x() { throw 1; }, y: 1.5 }) && scene.object('key').y === 1.5"
+        " && scene.setObject('key', { get props() { cart.reloadAssets(); return { b: 2 }; }, y: 2 "
+        "})"
+        " && scene.object('key').y === 2 && scene.object('key').props.b === 2"
+        " && scene.object('key').light === 90"));
+    DTR_ASSERT(prv_js_true(con,
+                           "scene.shadow(1, 1, 1) === undefined && scene.shadow() === undefined"
+                           " && scene.shadow(NaN, 0, 0, 1) === undefined"));
+
     // Lines
     DTR_ASSERT(prv_js_true(
         con,

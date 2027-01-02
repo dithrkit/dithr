@@ -1318,6 +1318,80 @@ static void test_gfx_tline_map_state(void)
     DTR_PASS();
 }
 
+/** A table that is worked out: the nearest colours of the palette in each light */
+static void test_gfx_make_shades(void)
+{
+    static const uint32_t TINTS[2] = {0xFFFFFFu, 0xFF0000u};
+    static const uint32_t COLORS[] = {0x000000FFu,
+                                      0xFFFFFFFFu,
+                                      0x808080FFu,
+                                      0xFF0000FFu,
+                                      0x800000FFu,
+                                      0x00FF00FFu,
+                                      0x008000FFu,
+                                      0x404040FFu};
+    dtr_graphics_t       *gfx      = dtr_gfx_create(16, 16);
+    const uint8_t        *table;
+    const uint8_t        *dark;
+
+    memcpy(gfx->colors, COLORS, sizeof(COLORS));
+    gfx->palette_count = 8;
+    DTR_ASSERT(dtr_gfx_make_shades(gfx, TINTS, 2, 3, 1.0));
+    DTR_ASSERT_EQ_INT(gfx->shades.levels, 3);
+    DTR_ASSERT_EQ_INT(gfx->shades.tints, 2);
+    table = gfx->shades.table;
+    for (int32_t idx = 0; idx < 8; ++idx) {
+        DTR_ASSERT_EQ_INT(table[idx], 0);
+        DTR_ASSERT_EQ_INT(table[512 + idx], idx);
+    }
+    DTR_ASSERT_EQ_INT(table[256 + 1], 2); // Half the light: white to grey, red to dark red
+    DTR_ASSERT_EQ_INT(table[256 + 2], 7);
+    DTR_ASSERT_EQ_INT(table[256 + 3], 4);
+    DTR_ASSERT_EQ_INT(table[256 + 5], 6);
+    DTR_ASSERT_EQ_INT(table[(5 * 256) + 1], 3); // In red light
+    DTR_ASSERT_EQ_INT(table[(5 * 256) + 5], 0);
+    DTR_ASSERT_EQ_INT(table[(4 * 256) + 1], 4);
+    DTR_ASSERT_EQ_INT(table[200], 200); // Past the palette
+
+    // Twice as bright: what is half the way is as it is, and no more than white
+    DTR_ASSERT(dtr_gfx_make_shades(gfx, TINTS, 1, 3, 2.0));
+    table = gfx->shades.table;
+    DTR_ASSERT_EQ_INT(table[256 + 4], 4);
+    DTR_ASSERT_EQ_INT(table[512 + 4], 3);
+    DTR_ASSERT_EQ_INT(table[512 + 2], 1);
+    DTR_ASSERT_EQ_INT(table[512 + 1], 1);
+
+    DTR_ASSERT(!dtr_gfx_make_shades(gfx, TINTS, 1, 1, 1.0));
+    DTR_ASSERT(!dtr_gfx_make_shades(gfx, TINTS, 1, DTR_MAX_LIGHT_LEVELS + 1, 1.0));
+    DTR_ASSERT(!dtr_gfx_make_shades(gfx, TINTS, 0, 4, 1.0));
+    DTR_ASSERT(!dtr_gfx_make_shades(gfx, TINTS, DTR_MAX_LIGHT_TINTS + 1, 4, 1.0));
+    DTR_ASSERT_EQ_INT(gfx->shades.levels, 3);
+
+    // A shadow's colours follow the palette
+    dark = dtr_gfx_dark_colors(gfx);
+    DTR_ASSERT_EQ_INT(dark[1], 2);
+    DTR_ASSERT_EQ_INT(dark[3], 4);
+    gfx->colors[2] = 0x8080FFFFu;
+    gfx->colors[4] = 0x000000FFu;
+    dark           = dtr_gfx_dark_colors(gfx);
+    DTR_ASSERT(dark[3] != 4);
+
+    // A game without a palette file has black and white, and the colours it sets
+    dtr_gfx_init_default_palette(gfx);
+    DTR_ASSERT(dtr_gfx_make_shades(gfx, TINTS, 1, 2, 1.0));
+    DTR_ASSERT_EQ_INT(gfx->shades.table[5], 5);
+    dtr_gfx_pal_set(gfx, 5, 0x808080);
+    DTR_ASSERT(dtr_gfx_make_shades(gfx, TINTS, 1, 3, 1.0));
+    DTR_ASSERT_EQ_INT(gfx->shades.table[5], 0);
+    DTR_ASSERT_EQ_INT(gfx->shades.table[256 + 1], 5);
+    DTR_ASSERT_EQ_INT(gfx->shades.table[512 + 5], 5);
+    DTR_ASSERT_EQ_INT(gfx->shades.table[6], 6);
+    DTR_ASSERT_EQ_INT(gfx->palette_count, 2);
+    DTR_ASSERT_EQ_INT(dtr_gfx_dark_colors(gfx)[1], 5);
+    dtr_gfx_destroy(gfx);
+    DTR_PASS();
+}
+
 /** Thirds hold up over the widest screen */
 static void test_gfx_tline_thirds_wide(void)
 {
@@ -1882,6 +1956,7 @@ int main(int argc, char *argv[])
     DTR_RUN_TEST(test_gfx_tline_starts_short);
     DTR_RUN_TEST(test_gfx_tline_map_matches_pixels);
     DTR_RUN_TEST(test_gfx_tline_map_state);
+    DTR_RUN_TEST(test_gfx_make_shades);
     DTR_RUN_TEST(test_gfx_tline_thirds_wide);
     DTR_RUN_TEST(test_gfx_tline_state);
     DTR_RUN_TEST(test_gfx_tline_part_past_sheet);

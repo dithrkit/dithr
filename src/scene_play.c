@@ -453,6 +453,71 @@ bool dtr_scene_hits(const dtr_scene_t *scene,
 }
 
 // ------------------------------------------------------------------
+// Objects
+// ------------------------------------------------------------------
+
+/** Whether a number is one of these. NaN is not */
+static bool prv_within(float val, float low, float high)
+{
+    return val >= low && val <= high;
+}
+
+/** Whether an object is one that a file may have */
+static bool prv_object_valid(const dtr_scene_object_t *obj)
+{
+    bool valid = prv_within(obj->light, 0.0f, DTR_SCENE_MAX_LIGHT) &&
+                 prv_within(obj->tint, 0.0f, DTR_SCENE_MAX_LIGHT) &&
+                 prv_within(obj->reach, 0.0f, (float)CONSOLE_MAX_SCENE_SIDE) &&
+                 prv_within(obj->light_y, -DTR_SCENE_MAX_DIST, DTR_SCENE_MAX_DIST);
+
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        valid = valid && prv_within(obj->pos[axis], -DTR_SCENE_MAX_DIST, DTR_SCENE_MAX_DIST);
+    }
+    return valid && obj->tile >= 0 && obj->tile <= CONSOLE_MAX_SPRITES && obj->wid >= 1 &&
+           obj->wid <= CONSOLE_MAX_SPRITES && obj->hgt >= 1 && obj->hgt <= CONSOLE_MAX_SPRITES;
+}
+
+bool dtr_scene_set_object(dtr_scene_t *scene, int32_t idx, const dtr_scene_object_t *now)
+{
+    dtr_scene_object_t *obj    = &scene->objects[idx];
+    int32_t             lights = 0;
+    bool                moved  = false;
+    bool                shines;
+
+    if (!prv_object_valid(now)) {
+        return false;
+    }
+    for (int32_t at = 0; now->light > 0.0f && at < scene->object_count; ++at) {
+        lights += (at == idx || scene->objects[at].light > 0.0f) ? 1 : 0;
+    }
+    if (lights > CONSOLE_MAX_SCENE_LIGHTS) {
+        return false;
+    }
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        moved = moved || obj->pos[axis] != now->pos[axis];
+    }
+    shines = obj->light != now->light ||
+             ((now->light > 0.0f) && (moved || obj->tint != now->tint || obj->reach != now->reach ||
+                                      obj->light_y != now->light_y));
+    // The light on a picture is that at its middle
+    if (shines || (now->tile > 0 && (moved || obj->tile == 0 || obj->hgt != now->hgt))) {
+        obj->stale   = true;
+        scene->stale = true;
+    }
+    SDL_memcpy(obj->name, now->name, sizeof(obj->name));
+    SDL_memcpy(obj->type, now->type, sizeof(obj->type));
+    SDL_memcpy(obj->pos, now->pos, sizeof(obj->pos));
+    obj->tile    = now->tile;
+    obj->wid     = now->wid;
+    obj->hgt     = now->hgt;
+    obj->light   = now->light;
+    obj->tint    = now->tint;
+    obj->reach   = now->reach;
+    obj->light_y = now->light_y;
+    return true;
+}
+
+// ------------------------------------------------------------------
 // Lines
 // ------------------------------------------------------------------
 

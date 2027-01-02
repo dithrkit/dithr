@@ -282,22 +282,23 @@ gfx.font("xs");
 
 ### Sprites
 
-| Function    | Parameters                                               | Returns | Description                                                                                                                                                                                                                    |
-| ----------- | -------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `spr`       | `idx?, x?, y?, w?, h?, flipX?, flipY?`                   | —       | Draw sprite. `w` and `h` are in tiles (default 1). `flipX`/`flipY` mirror the sprite                                                                                                                                           |
-| `sprBatch`  | `data, count?`                                           | —       | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`. An `Int32Array` rounds what is put in it toward 0, so put in `math.flr(x)` where `x` can be less than 0. Draws what `spr` draws for each |
-| `sspr`      | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?, flipX?, flipY?` | —       | Stretch-blit a region of the spritesheet. Each size defaults to 8. `flipX`/`flipY` mirror it in its place                                                                                                                      |
-| `tex`       | `x?, y?, w?, h?`                                         | —       | Set the part of the sheet that `tline` draws from. Each size defaults to 8. Without arguments it is the whole sheet, as at the start                                                                                           |
-| `texMap`    | `layer?, slot?`                                          | —       | Make `tline` draw from a layer of a map, until the next `tex`. `layer` defaults to 0, and `slot` to the map in use when a line is drawn                                                                                        |
-| `tline`     | `x0, y0, x1, y1, u, v, du, dv`                           | —       | Draw a line, both ends included, with colors from that part, which repeats. The first pixel is the one at `u, v` in it, and each pixel after it moves on by `du, dv`                                                           |
-| `shades`    | `table?, levels?, tints?, dither?`                       | —       | Turn light on for `tline`, and set the table for `relight`: `table[(tint * levels + level) * 256 + color]` is the color each color becomes. Without arguments light is off, as at the start                                    |
-| `light`     | `level?, tint?`                                          | —       | Light the lines from here on evenly. `level` is 0 to 255 (default 255), and so is `tint` (default 0)                                                                                                                           |
-| `lightMap`  | `w?, h?, levels?, tints?`                                | —       | Set the light at `w` × `h` points, a `Uint8Array` of 0 to 255 each. Without arguments there is no map                                                                                                                          |
-| `lightFrom` | `x?, y?, step?`                                          | —       | Light the lines from here on from the map: a pixel at `u, v` has the light at `u * step + x, v * step + y`                                                                                                                     |
-| `relight`   | `lights, rings?, step?`                                  | —       | Light what is drawn already, by the table of `shades`: where none of the lights, `{ x, y, r, ry? }`, reaches, colors take its darkest level                                                                                    |
-| `nineSlice` | `sx, sy, sw, sh, dx, dy, dw, dh, border?`                | —       | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched                                                                            |
-| `sprRot`    | `idx?, x?, y?, angle?, cx?, cy?`                         | —       | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`), a point of the sprite. The default is its center                                                                                                           |
-| `sprAffine` | `idx?, x?, y?, originX?, originY?, rotX?, rotY?`         | —       | Draw sprite with 2×2 affine transform. `rotX`/`rotY` = basis vectors (default identity)                                                                                                                                        |
+| Function     | Parameters                                               | Returns      | Description                                                                                                                                                                                                                                                                                          |
+| ------------ | -------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spr`        | `idx?, x?, y?, w?, h?, flipX?, flipY?`                   | —            | Draw sprite. `w` and `h` are in tiles (default 1). `flipX`/`flipY` mirror the sprite                                                                                                                                                                                                                 |
+| `sprBatch`   | `data, count?`                                           | —            | Draw `count` single-tile sprites from an `Int32Array` of `[idx, x, y, flipX, flipY]`. An `Int32Array` rounds what is put in it toward 0, so put in `math.flr(x)` where `x` can be less than 0. Draws what `spr` draws for each                                                                       |
+| `sspr`       | `sx?, sy?, sw?, sh?, dx?, dy?, dw?, dh?, flipX?, flipY?` | —            | Stretch-blit a region of the spritesheet. Each size defaults to 8. `flipX`/`flipY` mirror it in its place                                                                                                                                                                                            |
+| `tex`        | `x?, y?, w?, h?`                                         | —            | Set the part of the sheet that `tline` draws from. Each size defaults to 8. Without arguments it is the whole sheet, as at the start                                                                                                                                                                 |
+| `texMap`     | `layer?, slot?`                                          | —            | Make `tline` draw from a layer of a map, until the next `tex`. `layer` defaults to 0, and `slot` to the map in use when a line is drawn                                                                                                                                                              |
+| `tline`      | `x0, y0, x1, y1, u, v, du, dv`                           | —            | Draw a line, both ends included, with colors from that part, which repeats. The first pixel is the one at `u, v` in it, and each pixel after it moves on by `du, dv`                                                                                                                                 |
+| `shades`     | `table?, levels?, tints?, dither?`                       | —            | Turn light on for `tline`, and set the table for `relight`: `table[(tint * levels + level) * 256 + color]` is the color each color becomes. Without arguments light is off, as at the start                                                                                                          |
+| `makeShades` | `tints?, levels?, bright?`                               | `Uint8Array` | Work out that table from the palette, and turn light on with it: each color becomes the nearest one in each light. `tints` are colors, `0xRRGGBB` (default `[0xffffff]`), `levels` is 2 to 64 (default 16), and `bright` how strong the last level is (default 1: colors as they are in white light) |
+| `light`      | `level?, tint?`                                          | —            | Light the lines from here on evenly. `level` is 0 to 255 (default 255), and so is `tint` (default 0)                                                                                                                                                                                                 |
+| `lightMap`   | `w?, h?, levels?, tints?`                                | —            | Set the light at `w` × `h` points, a `Uint8Array` of 0 to 255 each. Without arguments there is no map                                                                                                                                                                                                |
+| `lightFrom`  | `x?, y?, step?`                                          | —            | Light the lines from here on from the map: a pixel at `u, v` has the light at `u * step + x, v * step + y`                                                                                                                                                                                           |
+| `relight`    | `lights, rings?, step?`                                  | —            | Light what is drawn already, by the table of `shades`: where none of the lights, `{ x, y, r, ry? }`, reaches, colors take its darkest level                                                                                                                                                          |
+| `nineSlice`  | `sx, sy, sw, sh, dx, dy, dw, dh, border?`                | —            | Draw a scalable nine-slice: the sheet region `sx, sy, sw, sh` stretched to `dx, dy, dw, dh`, with a `border` of pixels (default 2) kept unstretched                                                                                                                                                  |
+| `sprRot`     | `idx?, x?, y?, angle?, cx?, cy?`                         | —            | Draw sprite rotated by `angle` (radians) around pivot (`cx`, `cy`), a point of the sprite. The default is its center                                                                                                                                                                                 |
+| `sprAffine`  | `idx?, x?, y?, originX?, originY?, rotX?, rotY?`         | —            | Draw sprite with 2×2 affine transform. `rotX`/`rotY` = basis vectors (default identity)                                                                                                                                                                                                              |
 
 ```js
 // Draw a 2×1 tile sprite, flipped horizontally
@@ -358,8 +359,16 @@ gfx.tline(0, y, 319, y, u, v, stepX, stepY);
 - `shades` and `lightMap` copy their arrays, and throw a `RangeError` if one has the wrong size.
 - If a number of `lightFrom` is `NaN` or infinite, `tline` draws nothing.
 
-[First-Person and Mode 7 Views](perspective.md) has a lit room to copy, with a function that makes the
-table from a palette, and a race track drawn from a map.
+`makeShades` makes the table for you. The palette needs dark shades of the colors you use, as it picks
+from those. Keep what it returns to change some colors, such as ones that glow in the dark, and give it to
+`shades`. Call it again after `palSet`.
+
+```js
+// 20 levels each of moonlight and lamplight
+gfx.makeShades([0xb4c0f7, 0xffcd8a], 20);
+```
+
+[First-Person and Mode 7 Views](perspective.md) has a lit room to copy, and a race track drawn from a map.
 
 `relight` puts a 2D scene in the dark, but for what its lights reach:
 
@@ -637,6 +646,7 @@ right, `y` up, and `z` towards a camera that is not turned.
 | `look`        | `x, y, z, yaw?, pitch?, zoom?`         | —          | Put the camera at a point, and start a new picture: what is drawn from now on is not hidden by what was drawn before. `yaw` turns it to the left and `pitch` up, in radians. At 0 it looks along `-z`. With `zoom` 1, the default, something 1 high fills the screen from 1 away, and with 2 from 2 away |
 | `draw`        | —                                      | —          | Draw the scene in use, and the pictures of its objects                                                                                                                                                                                                                                                   |
 | `spr`         | `idx, x, y, z, w?, h?, flipX?, flipY?` | —          | Draw a sprite that stands in the scene and turns to the camera. `x, y, z` is the middle of its foot, and `w` and `h` its size in tiles (default 1), each as large as a cell                                                                                                                              |
+| `shadow`      | `x, y, z, r?`                          | —          | Draw a round shadow on the ground under a point, `r` cells in radius (default 0.5). It is weaker the lower it falls, and ends 4 below the point. Call it after `draw` and before `spr`                                                                                                                   |
 | `move`        | `part, x, y, z, turn?`                 | `bool`     | Move a part by so many cells from where the file has it, and turn it to the left about its pivot by `turn` radians, until the next `move`. `false` if none has the name                                                                                                                                  |
 | `show`        | `part, on?`                            | `bool`     | Show a part (the default), or hide it with `false`: it is not drawn, throws no shadow and stops nothing                                                                                                                                                                                                  |
 | `get`         | `x, y, z, part?`                       | `number`   | The block at a point: its number in `blocks` of the file, from 1 on, or 0 for none                                                                                                                                                                                                                       |
@@ -645,12 +655,14 @@ right, `y` up, and `z` towards a camera that is not turned.
 | `setTile`     | `x, y, z, side, tile, part?`           | `bool`     | Change that tile, or take it away with 0. `false` if there is no block there, or there are 16,384 kinds of block already                                                                                                                                                                                 |
 | `flag`        | `x, y, z, side, f, part?`              | `bool`     | Whether that tile has flag `f`                                                                                                                                                                                                                                                                           |
 | `hits`        | `x, y, z, w?, h?, d?, f?`              | `bool`     | Whether a box touches a block or a loose face with flag `f` (default 0) on one of its tiles. `x, y, z` is the middle of its foot, and `w, h, d` its width, height and depth, in cells (default 0: a point)                                                                                               |
+| `walk`        | `x, y, z, w, h, dx, dy, dz, step?, f?` | `object`   | Move a box `w` wide and deep and `h` high by `dx, dy, dz`, and return where it comes to: `{x, y, z, ground, wall, roof}`. It stops at what has flag `f` (default 0), slides along walls, and while it stands goes up and down slopes, and steps of up to `step` cells (default 0.5)                      |
 | `ray`         | `x, y, z, dx, dy, dz, far?, f?`        | `object`   | The first face that a line from a point meets, or `undefined`. `far` is how long the line is, in cells. With `f`, only tiles with that flag stop it                                                                                                                                                      |
 | `pick`        | `sx, sy`                               | `object`   | The face that is drawn at a pixel of the screen, or `undefined`: for a click or a tap                                                                                                                                                                                                                    |
 | `project`     | `x, y, z`                              | `object`   | `{x, y, scale}`: where a point is on the screen, and how many pixels a cell is there. `undefined` behind the camera                                                                                                                                                                                      |
-| `objects`     | `name?`                                | `object[]` | The scene's objects, or those with a name: `{name, type, x, y, z, tile, w, h, light, tint, reach, lightY, props}`                                                                                                                                                                                        |
+| `objects`     | `name?`                                | `object[]` | The scene's objects, or those with a name: `{id, name, type, x, y, z, tile, w, h, light, tint, reach, lightY, props}`                                                                                                                                                                                    |
 | `object`      | `name`                                 | `object`   | The first object with a name, or `undefined`                                                                                                                                                                                                                                                             |
 | `objectsWith` | `prop, value?`                         | `object[]` | The objects of a type, or with a property named `prop`. With `value`, only those whose property is that                                                                                                                                                                                                  |
+| `setObject`   | `which, fields`                        | `bool`     | Change some fields of an object, by its name or its `id`: its place, tile, light or `props`. Those left out stay as they are, and new `props` take the place of all the old ones. `false`, with nothing changed, if there is none or a number is out of range                                            |
 
 `ray` and `pick` return `{x, y, z, dist, nx, ny, nz, cx, cy, cz, side, tile, part}`:
 
@@ -669,9 +681,14 @@ right, `y` up, and `z` towards a camera that is not turned.
   [`gfx.tline`](#gfx--drawing-palette-sprites). Without one, everything has its own colors. Sprites drawn with `spr`
   have the light of the place they stand at.
 - **What applies.** `gfx.clip`, `gfx.pal` and `gfx.palt`. Not `gfx.camera` or `gfx.fillp`.
-- **Walls.** Nothing stops a player by itself. Give the tiles of walls and floors a flag, such as 0, and
-  ask `hits` before each step. What only stands against the box does not touch it, so a player can stand
-  on a floor at `y` 1 and walk along a wall.
+- **Walls and floors.** Nothing stops a player by itself. Give the tiles of walls and floors flag 0, and
+  move the player with `walk`. `y` is 0.5 on half a slope: the middle of the foot is on the ground. A
+  player who starts inside something stays there, unless a step or slope up gets them out.
+- **Walls nobody sees.** A loose face stops a player like a block does, also if its tile has no picture.
+  Put some round a tree, or where the land ends, with a tile that is empty and has flag 0.
+- **A light that moves.** `setObject` with another `x, y, z` carries a lamp about, such as a lantern.
+  The light round it is worked out again in the next `draw`. At a `reach` of 3 that takes 0.4 to 0.7 ms
+  on an M3 Pro, and at 5.5 about 2 ms. Objects with no light cost nothing to move.
 - **Parts.** What a game can move, turn or hide has to be a part of its own in the file. `hits`, `ray`,
   `pick`, `get` and the shadows take it where it is now. Its light and its shadow go by the nearest whole
   cells and quarter turns. A part that stands in many places moves, and changes, in all of them.
@@ -680,7 +697,7 @@ right, `y` up, and `z` towards a camera that is not turned.
   or many lamps that reach far can take as long as `load`. `move` itself costs next to nothing until the part is on other cells.
 - **Half-size cubes.** `get`, `tile` and `setTile` take the one at the point, and `set` puts a whole
   block in place of all eight.
-- **How long it lasts.** What `move`, `show`, `set` and `setTile` change stays so, also after `load`,
+- **How long it lasts.** What `move`, `show`, `set`, `setTile` and `setObject` change stays so, also after `load`,
   until the cart is loaded again (`sys.restart`, `cart.reloadAssets`).
 - If a number of `look` is `NaN` or infinite, the camera stays as it was. `move`, `set` and `setTile`
   change nothing then, and the others find nothing.
@@ -694,6 +711,7 @@ export function _draw() {
     gfx.cls(SKY);
     scene.look(player.x + backX * 5, player.y + 3, player.z + backZ * 5, player.yaw, -0.4);
     scene.draw();
+    scene.shadow(player.x, player.y, player.z, 0.4);
     scene.spr(HERO, player.x, player.y, player.z, 1, 2);
     for (const bat of bats) scene.spr(BAT, bat.x, bat.y, bat.z);
     gfx.print(`${coins}`, 4, 4, WHITE);
@@ -702,9 +720,14 @@ export function _draw() {
 
 ```js
 export function _update() {
-    // Walk, one way at a time, so that the player slides along a wall
-    if (!scene.hits(player.x + dx, player.y, player.z, 0.6, 1.8, 0.6, SOLID)) player.x += dx;
-    if (!scene.hits(player.x, player.y, player.z + dz, 0.6, 1.8, 0.6, SOLID)) player.z += dz;
+    // Walk, and fall: each frame a little faster, until the ground stops it
+    player.fall += 0.005;
+    const to = scene.walk(player.x, player.y, player.z, 0.6, 1.8, dx, -player.fall, dz);
+    if (to.ground) player.fall = 0;
+    if (to.ground && key.btnp(key.SPACE)) player.fall = -0.12; // Jump
+    player.x = to.x;
+    player.y = to.y;
+    player.z = to.z;
 
     // The gate goes up
     if (opening && gateUp < 3) gateUp += 0.05;

@@ -1,7 +1,8 @@
 /**
  * \file            test_scene_play.c
  * \brief           Unit tests for what a game does with a 3D scene: parts that move, cells that
- *                  change, and the questions it asks (hits, ray, pick, project)
+ *                  change, and the questions it asks (hits, ray, pick, project). Walking,
+ *                  objects that change, and shadows
  */
 
 #include "scene.h"
@@ -803,6 +804,520 @@ static void test_project(void)
     DTR_PASS();
 }
 
+// ------------------------------------------------------------------
+// Walking
+// ------------------------------------------------------------------
+
+/** Move a box of 0.6 by 1.5 that takes steps of half a cell, and put it where it came to */
+static dtr_scene_stop_t prv_walk(const dtr_scene_t *scene, float pos[3], float x, float y, float z)
+{
+    dtr_scene_step_t step = {{pos[0], pos[1], pos[2]}, 0.6f, 1.5f, {x, y, z}, 0.5f, s_flags, 1};
+    dtr_scene_stop_t stop;
+
+    dtr_scene_walk(scene, &step, &stop);
+    SDL_memcpy(pos, stop.pos, sizeof(stop.pos));
+    return stop;
+}
+
+static bool prv_stands(const dtr_scene_stop_t *stop, float y)
+{
+    return stop->ground && !stop->roof && fabsf(stop->pos[1] - y) < 0.01f;
+}
+
+/** Floor, a slope up to a block, a ledge down from that, and a wall. Something is over the start */
+static void test_walk(void)
+{
+    dtr_scene_t *scene = prv_scene(
+        "{\"blocks\":[[0,1,1,1,1,1,1],[1,1,1,1,1,1,1]],\"parts\":[{\"size\":[8,4,2],\"cells\":["
+        "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,2,1,0,0,1,0,0,0,2,1,0,0,1,0,"
+        "0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0]}]}");
+    float            pos[3] = {0.5f, 1.0f, 1.0f};
+    dtr_scene_stop_t stop   = prv_walk(scene, pos, 0.0f, -0.1f, 0.0f);
+
+    DTR_ASSERT(prv_stands(&stop, 1.0f) && !stop.wall);
+    DTR_ASSERT(pos[1] == 1.0f);
+    // Up until its head is at the ceiling
+    stop = prv_walk(scene, pos, 0.0f, 1.0f, 0.0f);
+    DTR_ASSERT(stop.roof && !stop.ground && !stop.wall && prv_near(pos[1], 1.5f));
+    stop = prv_walk(scene, pos, 0.0f, 0.0f, 0.0f);
+    DTR_ASSERT(!stop.ground && !stop.roof && prv_near(pos[1], 1.5f));
+    stop = prv_walk(scene, pos, 0.0f, -9.0f, 0.0f);
+    DTR_ASSERT(prv_stands(&stop, 1.0f));
+
+    // Along the slope its middle is on it, both ways
+    for (int32_t turn = 0; turn < 2; ++turn) {
+        for (int32_t idx = 0; idx < 60; ++idx) {
+            stop = prv_walk(scene, pos, (turn == 0) ? 0.05f : -0.05f, -0.1f, 0.0f);
+            DTR_ASSERT(!stop.wall);
+            DTR_ASSERT(prv_stands(&stop, SDL_clamp(pos[0] - 1.0f, 1.0f, 2.0f)));
+        }
+        DTR_ASSERT(prv_near(pos[0], (turn == 0) ? 3.5f : 0.5f));
+    }
+    // In one go too
+    stop = prv_walk(scene, pos, 2.0f, -0.1f, 0.0f);
+    DTR_ASSERT(prv_near(pos[0], 2.5f) && prv_stands(&stop, 1.5f));
+
+    // Over the ledge it falls no faster than it is told to, and it does not go up that again
+    pos[0] = 3.9f;
+    pos[1] = 2.0f;
+    stop   = prv_walk(scene, pos, 0.3f, -0.1f, 0.0f);
+    DTR_ASSERT(prv_stands(&stop, 2.0f));
+    stop = prv_walk(scene, pos, 0.3f, -0.1f, 0.0f);
+    DTR_ASSERT(!stop.ground && prv_near(pos[0], 4.5f) && prv_near(pos[1], 1.9f));
+    stop = prv_walk(scene, pos, 0.0f, -2.0f, 0.0f);
+    DTR_ASSERT(prv_stands(&stop, 1.0f));
+    stop = prv_walk(scene, pos, -1.0f, -0.1f, 0.0f);
+    DTR_ASSERT(stop.wall && prv_stands(&stop, 1.0f) && prv_near(pos[0], 4.3f));
+
+    // Along the wall, and not through it however far it is to go
+    stop = prv_walk(scene, pos, 60.0f, -0.1f, 0.2f);
+    DTR_ASSERT(stop.wall && prv_near(pos[0], 5.7f) && prv_near(pos[2], 1.2f));
+    DTR_ASSERT(prv_stands(&stop, 1.0f));
+
+    // Inside something there is no way out, and a slope or the floor lifts it
+    pos[0] = 6.5f;
+    stop   = prv_walk(scene, pos, 0.5f, -1.0f, 0.0f);
+    DTR_ASSERT(stop.wall && !stop.ground && pos[0] == 6.5f && pos[1] == 1.0f);
+    pos[0] = 2.5f;
+    pos[1] = 1.3f;
+    stop   = prv_walk(scene, pos, 0.0f, -0.1f, 0.0f);
+    DTR_ASSERT(prv_stands(&stop, 1.5f));
+    pos[0] = 4.5f;
+    pos[1] = 0.8f;
+    stop   = prv_walk(scene, pos, 0.0f, -0.1f, 0.0f);
+    DTR_ASSERT(prv_stands(&stop, 1.0f));
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+/** A walk that says all of it */
+static dtr_scene_stop_t prv_walk_as(const dtr_scene_t *scene,
+                                    const float        pos[3],
+                                    float              wid,
+                                    float              hgt,
+                                    const float        way[3],
+                                    float              climb)
+{
+    const dtr_scene_step_t step = {
+        {pos[0], pos[1], pos[2]}, wid, hgt, {way[0], way[1], way[2]}, climb, s_flags, 1};
+    dtr_scene_stop_t stop;
+
+    dtr_scene_walk(scene, &step, &stop);
+    return stop;
+}
+
+/** Up a slope to where there is just room for the head, and back, at many heights and speeds */
+static void test_walk_under_ceiling(void)
+{
+    dtr_scene_t *scene = prv_scene(
+        "{\"blocks\":[[0,1,1,1,1,1,1],[1,1,1,1,1,1,1]],\"parts\":[{\"size\":[6,5,1],\"cells\":["
+        "1,1,1,1,1,1,0,0,2,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1]}]}");
+
+    for (int32_t idx = 0; idx < 60; ++idx) {
+        const float hgt    = 1.5f + ((float)(idx % 20) * 0.025f);
+        const float speed  = 0.02f + ((float)(idx / 20) * 0.03f);
+        float       pos[3] = {0.5f, 1.0f, 0.5f};
+
+        for (int32_t turn = 0; turn < 2; ++turn) {
+            const float way[3] = {(turn == 0) ? speed : -speed, -0.1f, 0.0f};
+
+            for (int32_t frame = 0; frame < 250 && ((turn == 0) ? pos[0] < 4.5f : pos[0] > 0.8f);
+                 ++frame) {
+                const dtr_scene_stop_t stop = prv_walk_as(scene, pos, 0.6f, hgt, way, 0.5f);
+
+                DTR_ASSERT(stop.ground);
+                SDL_memcpy(pos, stop.pos, sizeof(pos));
+            }
+            DTR_ASSERT((turn == 0) ? pos[0] > 4.0f : pos[0] < 1.0f);
+        }
+    }
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+/** On a slope that is turned, or steep, the middle of the foot is on it. On a ledge it is not */
+static void test_walk_foot(void)
+{
+    const float  fall[3]  = {0.0f, -9.0f, 0.0f};
+    const float  ramp[3]  = {1.5f, 6.0f, 1.5f};
+    const float  steep[3] = {11.0f, 6.0f, 1.0f};
+    const float  ledge[3] = {20.6f, 4.0f, 1.0f};
+    dtr_scene_t *scene    = prv_scene(
+        "{\"blocks\":[[1,1,1,1,1,1,1],[0,1,1,1,1,1,1]],\"parts\":["
+        "{\"name\":\"ramp\",\"size\":[3,3,3],\"cells\":[1,0,0,1,0,0,1,0,0,0,1,0,0,1,0,0,1,0,"
+        "0,0,1,0,0,1,0,0,1]},"
+        "{\"name\":\"steep\",\"size\":[2,4,2],\"at\":[[10,0,0]],\"faces\":["
+        "[1,2,0,0,0,0,0,32,64,0,8,0,32,64,32,8,8,0,0,32,0,8]]},"
+        "{\"name\":\"shelf\",\"size\":[2,1,2],\"at\":[[20,0,0]],\"cells\":[2,2,2,2]},"
+        "{\"name\":\"half\",\"size\":[1,1,2],\"at\":[[21,1,0]],\"halves\":["
+        "[0,0,0,2,2,2,2,0,0,0,0],[0,0,1,2,2,2,2,0,0,0,0]]}]}");
+    dtr_scene_stop_t stop;
+
+    for (int32_t idx = 0; idx <= 16; ++idx) {
+        prv_move(scene, "ramp", 0.0f, 0.0f, 0.0f, (float)idx * 0.1f);
+        stop = prv_walk_as(scene, ramp, 0.6f, 1.5f, fall, 0.5f);
+        DTR_ASSERT(prv_stands(&stop, 1.5f));
+        // It can walk on from there
+        stop = prv_walk_as(scene, stop.pos, 0.6f, 1.5f, (float[3]){0.1f, -0.1f, 0.1f}, 0.5f);
+        DTR_ASSERT(!stop.wall && prv_near(stop.pos[0], 1.6f) && prv_near(stop.pos[2], 1.6f));
+    }
+    stop = prv_walk_as(scene, steep, 0.6f, 1.5f, fall, 0.5f);
+    DTR_ASSERT(stop.ground && fabsf(stop.pos[1] - 2.0f) < 0.02f);
+    stop = prv_walk_as(scene, ledge, 1.2f, 1.5f, fall, 0.5f);
+    DTR_ASSERT(prv_stands(&stop, 1.5f));
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+/** Up a stair of planks with nothing under them, and along it */
+static void test_walk_planks(void)
+{
+    const float  way[3] = {0.06f, -0.1f, 0.0f};
+    dtr_scene_t *scene  = prv_scene(
+        "{\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":[{\"size\":[5,1,1],\"cells\":[1,1,1,1,1],"
+        "\"faces\":[[1,2,16,21,0,0,0,32,21,0,8,0,32,21,16,8,8,16,21,16,0,8],"
+        "[1,2,32,26,0,0,0,48,26,0,8,0,48,26,16,8,8,32,26,16,0,8]]}]}");
+    float pos[3] = {0.5f, 1.0f, 0.5f};
+
+    for (int32_t idx = 0; idx < 30; ++idx) {
+        const dtr_scene_stop_t stop = prv_walk_as(scene, pos, 0.6f, 1.5f, way, 0.5f);
+
+        DTR_ASSERT(stop.ground && !stop.wall);
+        SDL_memcpy(pos, stop.pos, sizeof(pos));
+        if (pos[0] > 1.0f && pos[0] < 1.7f) {
+            DTR_ASSERT(prv_near(pos[1], 21.0f / 16.0f));
+        }
+    }
+    DTR_ASSERT(prv_near(pos[0], 2.3f) && prv_near(pos[1], 26.0f / 16.0f));
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+/** A step is not taken through what is overhead, and nothing is passed for its size or speed */
+static void test_walk_limits(void)
+{
+    const float  low[3]  = {1.0f, 1.0f, 1.0f};
+    const float  side[3] = {1.5f, -0.1f, 0.0f};
+    const float  high[3] = {4.0f, 60.0f, 1.0f};
+    const float  drop[3] = {0.0f, -9000.0f, 0.0f};
+    const float  far[3]  = {99999.0f, -0.1f, 0.0f};
+    dtr_scene_t *scene =
+        prv_scene("{\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":[{\"size\":[6,2,2],\"cells\":["
+                  "1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0],"
+                  "\"halves\":[[2,1,0,1,1,1,1,0,0,0,0],[2,1,1,1,1,1,1,0,0,0,0]],"
+                  "\"faces\":[[1,2,0,23,0,0,0,48,23,0,8,0,48,23,32,8,8,0,23,32,0,8],"
+                  "[1,2,88,16,0,0,0,88,48,0,8,0,88,48,32,8,8,88,16,32,0,8]]}]}");
+    dtr_scene_stop_t stop = prv_walk_as(scene, low, 0.3f, 0.25f, side, 0.5f);
+
+    DTR_ASSERT(stop.wall && prv_stands(&stop, 1.0f) && prv_near(stop.pos[0], 1.85f));
+    for (int32_t idx = 0; idx < 3; ++idx) {
+        const float size = 0.5f * (float)idx;
+
+        stop = prv_walk_as(scene, high, size, size, drop, 0.5f);
+        DTR_ASSERT(prv_stands(&stop, 1.0f));
+        stop = prv_walk_as(scene, stop.pos, size, size, far, 0.5f);
+        DTR_ASSERT(stop.wall && stop.pos[0] < 5.5f && prv_stands(&stop, 1.0f));
+    }
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+/** Steps of half a cell */
+static void test_walk_steps(void)
+{
+    dtr_scene_t *scene =
+        prv_scene("{\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":[{\"size\":[4,3,2],\"cells\":["
+                  "1,1,1,1,1,1,1,1,0,0,1,1,0,0,1,1,0,0,0,0,0,0,0,0],"
+                  "\"halves\":[[1,1,0,1,1,1,1,0,0,0,0],[1,1,1,1,1,1,1,0,0,0,0]]}]}");
+    float            pos[3] = {0.5f, 1.0f, 1.0f};
+    dtr_scene_step_t step = {{0.5f, 1.0f, 1.0f}, 0.6f, 1.5f, {2.0f, -0.1f, 0.0f}, 0.4f, s_flags, 1};
+    dtr_scene_stop_t stop;
+
+    dtr_scene_walk(scene, &step, &stop);
+    DTR_ASSERT(stop.wall && prv_stands(&stop, 1.0f) && prv_near(stop.pos[0], 0.7f));
+    stop = prv_walk(scene, pos, 2.0f, -0.1f, 0.0f);
+    DTR_ASSERT(!stop.wall && prv_stands(&stop, 2.0f) && prv_near(pos[0], 2.5f));
+    stop = prv_walk(scene, pos, -1.0f, -0.1f, 0.0f);
+    DTR_ASSERT(!stop.wall && prv_stands(&stop, 1.5f));
+    stop = prv_walk(scene, pos, -1.0f, -0.1f, 0.0f);
+    DTR_ASSERT(!stop.wall && prv_stands(&stop, 1.0f));
+    // It jumps from a step, and is not held to it
+    stop = prv_walk(scene, pos, 0.0f, 0.3f, 0.0f);
+    DTR_ASSERT(!stop.ground && prv_near(pos[1], 1.3f));
+    // In the air it takes no steps
+    stop = prv_walk(scene, pos, 1.0f, 0.0f, 0.0f);
+    DTR_ASSERT(stop.wall && prv_near(pos[1], 1.3f) && prv_near(pos[0], 0.7f));
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+/** Among all shapes, moved and turned: a box that fits is never anywhere it does not */
+static void test_walk_ends_where_it_fits(void)
+{
+    dtr_scene_t *scene  = prv_mixed();
+    int32_t      walked = 0;
+
+    for (int32_t idx = 0; idx < 8; ++idx) {
+        s_flags[idx] = 1;
+    }
+    for (int32_t round = 0; round < 1200; ++round) {
+        float pos[3] = {prv_dice(11.0f), prv_dice(5.0f), prv_dice(11.0f)};
+
+        if (round % 20 == 0) {
+            prv_move(scene, "b", prv_dice(3.0f), prv_dice(1.0f), prv_dice(3.0f), prv_dice(6.0f));
+        }
+        for (int32_t idx = 0; idx < 20; ++idx) {
+            const float      was[3]  = {pos[0], pos[1], pos[2]};
+            const float      size[3] = {0.6f, 1.5f, 0.6f};
+            const float      way_x   = prv_dice(0.6f) - 0.3f;
+            const float      way_y   = prv_dice(0.6f) - 0.4f;
+            const float      way_z   = prv_dice(0.6f) - 0.3f;
+            dtr_scene_stop_t stop    = prv_walk(scene, pos, way_x, way_y, way_z);
+            bool             fits    = false;
+
+            DTR_ASSERT(fabsf(pos[0] - was[0]) <= fabsf(way_x) + 6e-4f);
+            DTR_ASSERT(fabsf(pos[2] - was[2]) <= fabsf(way_z) + 6e-4f);
+            // On a slope it is drawn a little lower than it fits
+            for (int32_t at = 0; at <= 60 && !fits; ++at) {
+                const float mid[3] = {pos[0], pos[1] + ((float)at * 0.01f) + 0.75f, pos[2]};
+
+                fits = !dtr_scene_hits(scene, mid, size, s_flags, 1);
+            }
+            if (!fits) {
+                // It did not fit at the start, and has not moved
+                DTR_ASSERT_EQ_INT(idx, 0);
+                DTR_ASSERT(stop.wall && SDL_memcmp(pos, was, sizeof(was)) == 0);
+                break;
+            }
+            // Wherever a walk ends, the next one gets on from there
+            DTR_ASSERT(idx == 0 || stop.ground || way_y >= 0.0f ||
+                       SDL_memcmp(pos, was, sizeof(was)) != 0);
+            ++walked;
+        }
+    }
+    DTR_ASSERT(walked > 6000);
+    for (int32_t idx = 0; idx < 8; ++idx) {
+        s_flags[idx] = (uint16_t)(1u << (uint32_t)idx);
+    }
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Objects
+// ------------------------------------------------------------------
+
+/** Lamps that move, change and go out, and pictures, with other changes: the light is as new */
+static void test_set_object(void)
+{
+    dtr_scene_t *scene = prv_mixed();
+
+    for (int32_t round = 0; round < 60; ++round) {
+        const int32_t count = 1 + (int32_t)prv_dice(3.0f);
+
+        for (int32_t idx = 0; idx < count; ++idx) {
+            const int32_t      which = (int32_t)prv_dice(3.0f);
+            dtr_scene_object_t now   = scene->objects[which];
+            const float        what  = prv_dice(10.0f);
+
+            if (what < 5.0f) {
+                now.pos[0] += prv_dice(2.0f) - 1.0f;
+                now.pos[1] += prv_dice(1.0f) - 0.5f;
+                now.pos[2] += prv_dice(2.0f) - 1.0f;
+            } else if (what < 6.0f) {
+                now.light = (now.light > 0.0f) ? 0.0f : 200.0f;
+            } else if (what < 7.0f) {
+                now.reach   = prv_dice(9.0f);
+                now.tint    = prv_dice(200.0f);
+                now.light_y = prv_dice(3.0f);
+            } else if (what < 8.0f) {
+                now.tile = (now.tile > 0) ? 0 : 6;
+                now.hgt  = 1 + (int32_t)prv_dice(3.0f);
+            } else if (what < 9.0f) {
+                prv_move(scene, "c", prv_dice(4.0f) - 2.0f, 0.0f, prv_dice(4.0f) - 2.0f, 0.0f);
+            } else {
+                dtr_scene_show(scene, 1, prv_dice(1.0f) < 0.6f);
+            }
+            DTR_ASSERT(dtr_scene_set_object(scene, which, &now));
+        }
+        dtr_scene_refresh(scene);
+        DTR_ASSERT(!scene->stale);
+        prv_same_as_new(scene);
+    }
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+static void test_set_object_limits(void)
+{
+    dtr_scene_t       *scene = prv_mixed();
+    dtr_scene_object_t was   = scene->objects[0];
+    dtr_scene_object_t now;
+
+    // What does not change the light leaves it alone
+    now        = was;
+    now.tint   = 0.0f;
+    now.pos[0] = was.pos[0];
+    SDL_strlcpy(now.name, "lamp", sizeof(now.name));
+    DTR_ASSERT(dtr_scene_set_object(scene, 0, &now));
+    DTR_ASSERT(!scene->stale && SDL_strcmp(scene->objects[0].name, "lamp") == 0);
+
+#define PRV_REFUSES(field, val)                                                                    \
+    do {                                                                                           \
+        now         = was;                                                                         \
+        (now.field) = (val);                                                                       \
+        DTR_ASSERT(!dtr_scene_set_object(scene, 0, &now));                                         \
+    } while (0)
+    PRV_REFUSES(pos[0], NAN);
+    PRV_REFUSES(pos[1], 1025.0f);
+    PRV_REFUSES(light, -1.0f);
+    PRV_REFUSES(light, 5000.0f);
+    PRV_REFUSES(tint, NAN);
+    PRV_REFUSES(reach, INFINITY);
+    PRV_REFUSES(reach, -1.0f);
+    PRV_REFUSES(light_y, -2000.0f);
+    PRV_REFUSES(tile, -1);
+    PRV_REFUSES(tile, CONSOLE_MAX_SPRITES + 1);
+    PRV_REFUSES(wid, 0);
+    PRV_REFUSES(hgt, CONSOLE_MAX_SPRITES + 1);
+#undef PRV_REFUSES
+    DTR_ASSERT(!scene->stale && prv_near(scene->objects[0].pos[0], was.pos[0]));
+    dtr_scene_destroy(scene, s_ctx);
+
+    // One more lamp than there may be
+    {
+        char  *json = SDL_malloc(16384);
+        size_t len  = SDL_strlcpy(json, "{\"objects\":[{\"x\":1}", 16384);
+
+        for (int32_t idx = 0; idx < CONSOLE_MAX_SCENE_LIGHTS; ++idx) {
+            len += SDL_strlcpy(json + len, ",{\"light\":9,\"reach\":1}", 16384 - len);
+        }
+        (void)SDL_strlcpy(json + len, "]}", 16384 - len);
+        scene = prv_scene(json);
+        SDL_free(json);
+    }
+    now       = scene->objects[0];
+    now.light = 9.0f;
+    DTR_ASSERT(!dtr_scene_set_object(scene, 0, &now));
+    now       = scene->objects[1];
+    now.light = 20.0f;
+    DTR_ASSERT(dtr_scene_set_object(scene, 1, &now));
+    now.light = 0.0f;
+    DTR_ASSERT(dtr_scene_set_object(scene, 1, &now));
+    now       = scene->objects[0];
+    now.light = 9.0f;
+    DTR_ASSERT(dtr_scene_set_object(scene, 0, &now));
+    dtr_scene_refresh(scene);
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
+// ------------------------------------------------------------------
+// Shadows
+// ------------------------------------------------------------------
+
+/** How many pixels near a point of the scene are not as they were */
+static int32_t
+prv_changed(const dtr_scene_view_t *view, const uint8_t *was, float x, float y, float z)
+{
+    const float pos[3] = {x, y, z};
+    float       out[3];
+    int32_t     count = 0;
+
+    DTR_ASSERT(dtr_scene_project(view, pos, out));
+    for (int32_t idx = 0; idx < 16; ++idx) {
+        const int32_t at =
+            (((int32_t)out[1] - 2 + (idx / 4)) * SIDE) + (int32_t)out[0] - 2 + (idx % 4);
+
+        count += (s_gfx->framebuffer[at] != was[at]) ? 1 : 0;
+    }
+    return count;
+}
+
+static void test_shadow(void)
+{
+    static uint8_t was[SIDE * SIDE];
+    const double   eye[3]  = {4.0, 7.0, 7.0};
+    const float    low[3]  = {4.0f, 1.0f, 4.0f};
+    const float    air[3]  = {4.0f, 3.0f, 4.0f};
+    const float    top[3]  = {4.0f, 5.5f, 4.0f};
+    dtr_scene_t   *scene   = prv_scene("{\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":[{\"size\":[8,1,8],"
+                                       "\"cells\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,"
+                                       "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,"
+                                       "1,1,1,1,1,1,1,1,1,1,1,1,1]}]}");
+    dtr_scene_view_t *view = dtr_scene_look(NULL, s_gfx, eye, 0.0, -1.1, 1.0);
+    int32_t           part;
+
+    DTR_ASSERT_NOT_NULL(view);
+    s_gfx->palette_count = 12;
+    s_gfx->colors[2]     = 0x646464FFu;
+    s_gfx->colors[10]    = 0xC8C8C8FFu;
+    dtr_gfx_cls(s_gfx, 1);
+    dtr_scene_draw(scene, view, s_gfx);
+    SDL_memcpy(was, s_gfx->framebuffer, sizeof(was));
+    dtr_scene_shadow(view, s_gfx, low, 1.0f);
+    DTR_ASSERT_EQ_INT(prv_changed(view, was, 4.0f, 1.0f, 4.0f), 16);
+    DTR_ASSERT_EQ_INT(prv_changed(view, was, 5.4f, 1.0f, 4.0f), 0);
+    DTR_ASSERT_EQ_INT(prv_changed(view, was, 4.0f, 1.0f, 2.6f), 0);
+
+    // From higher up it is a pattern, and from too high it is gone
+    SDL_memcpy(s_gfx->framebuffer, was, sizeof(was));
+    dtr_scene_shadow(view, s_gfx, air, 1.0f);
+    part = prv_changed(view, was, 4.0f, 1.0f, 4.0f);
+    DTR_ASSERT(part == 7 || part == 8);
+    SDL_memcpy(s_gfx->framebuffer, was, sizeof(was));
+    dtr_scene_shadow(view, s_gfx, top, 1.0f);
+    DTR_ASSERT_EQ_INT(SDL_memcmp(s_gfx->framebuffer, was, sizeof(was)), 0);
+
+    // Nothing outside the clip, with no size, where nothing is drawn, or without a camera
+    dtr_gfx_clip(s_gfx, 0, 0, SIDE, 2);
+    dtr_scene_shadow(view, s_gfx, low, 1.0f);
+    dtr_gfx_clip_reset(s_gfx);
+    dtr_scene_shadow(view, s_gfx, low, 0.0f);
+    dtr_scene_shadow(view, s_gfx, low, NAN);
+    dtr_scene_shadow(NULL, s_gfx, low, 1.0f);
+    view = dtr_scene_look(view, s_gfx, eye, 0.0, -1.1, 1.0);
+    dtr_scene_shadow(view, s_gfx, low, 1.0f);
+    DTR_ASSERT_EQ_INT(SDL_memcmp(s_gfx->framebuffer, was, sizeof(was)), 0);
+
+    // A wall gets none, and a slope does
+    {
+        const double from[3] = {3.2, 3.5, 6.0};
+        const float  foot[3] = {2.0f, 2.0f, 2.3f};
+        const float  ramp[3] = {4.5f, 1.5f, 2.5f};
+        dtr_scene_t *wall    = prv_scene(
+            "{\"blocks\":[[0,1,1,1,1,1,1],[1,1,1,1,1,1,1]],\"parts\":[{\"size\":[6,3,4],\"cells\":["
+            "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,2,1,0,"
+            "0,0,0,"
+            "2,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0]}]}");
+
+        view = dtr_scene_look(view, s_gfx, from, 0.0, -0.5, 1.0);
+        dtr_gfx_cls(s_gfx, 1);
+        dtr_scene_draw(wall, view, s_gfx);
+        SDL_memcpy(was, s_gfx->framebuffer, sizeof(was));
+        dtr_scene_shadow(view, s_gfx, foot, 1.0f);
+        DTR_ASSERT_EQ_INT(prv_changed(view, was, 2.0f, 1.9f, 2.0f), 0);
+        DTR_ASSERT(prv_changed(view, was, 2.0f, 1.0f, 2.6f) > 8);
+        dtr_scene_shadow(view, s_gfx, ramp, 0.5f);
+        DTR_ASSERT(prv_changed(view, was, 4.5f, 1.5f, 2.5f) > 8);
+        dtr_scene_destroy(wall, s_ctx);
+    }
+
+    // With the camera in it
+    {
+        const double near[3] = {4.0, 1.3, 4.2};
+
+        view = dtr_scene_look(view, s_gfx, near, 0.0, -0.3, 1.0);
+        dtr_scene_draw(scene, view, s_gfx);
+        SDL_memcpy(was, s_gfx->framebuffer, sizeof(was));
+        dtr_scene_shadow(view, s_gfx, low, 1.0f);
+        DTR_ASSERT(s_gfx->framebuffer[(SIDE * (SIDE - 2)) + 32] != was[(SIDE * (SIDE - 2)) + 32]);
+    }
+    dtr_scene_view_destroy(view);
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
 int main(void)
 {
     DTR_TEST_BEGIN("scene_play");
@@ -830,6 +1345,16 @@ int main(void)
     DTR_RUN_TEST(test_face_on_wall);
     DTR_RUN_TEST(test_pick_past_sheet);
     DTR_RUN_TEST(test_project);
+    DTR_RUN_TEST(test_walk);
+    DTR_RUN_TEST(test_walk_under_ceiling);
+    DTR_RUN_TEST(test_walk_foot);
+    DTR_RUN_TEST(test_walk_planks);
+    DTR_RUN_TEST(test_walk_limits);
+    DTR_RUN_TEST(test_walk_steps);
+    DTR_RUN_TEST(test_walk_ends_where_it_fits);
+    DTR_RUN_TEST(test_set_object);
+    DTR_RUN_TEST(test_set_object_limits);
+    DTR_RUN_TEST(test_shadow);
 
     dtr_gfx_destroy(s_gfx);
     JS_FreeContext(s_ctx);
