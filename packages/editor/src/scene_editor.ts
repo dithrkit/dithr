@@ -27,6 +27,7 @@ import {
     SIDES_UNDER,
     TOOL_BLOCK,
     TOOL_ERASE,
+    TOOL_FLAT,
     TOOL_OBJECT,
     TOOL_PART,
     TOOL_SELECT,
@@ -37,7 +38,27 @@ import {
     tileOf,
     turnShape,
 } from './scene_blocks.js';
-import { drawObjectPane, drawPartPane, drawSelectPane } from './scene_forms.js';
+import type { FlatSpot } from './scene_flat_shape.js';
+import {
+    chooseFlat,
+    coversPixel,
+    deleteFlat,
+    eraseFlat,
+    flatAt,
+    flatChosen,
+    flatSpot,
+    flatTrouble,
+    flatUnder,
+    grabFlat,
+    nextOutlines,
+    outlinesOf,
+    paintFlat,
+    placeFlat,
+    takeFlat,
+    turnFlat,
+    turnNextFlat,
+} from './scene_flats.js';
+import { drawFlatPane, drawObjectPane, drawPartPane, drawSelectPane } from './scene_forms.js';
 import type { PartAsk, SelectAsk } from './scene_forms.js';
 import {
     SCENE_NAME_MAX,
@@ -123,6 +144,7 @@ import {
     axisOf,
     camera,
     cellAt,
+    drawOutline,
     drawSceneView,
     faceAt,
     fitScene,
@@ -187,10 +209,25 @@ const SCENE_TOOLS = [
         key: 'S',
         tip: 'Move, copy, fill or paint many blocks',
     },
+    {
+        id: 'flat',
+        icon: ICONS.flat,
+        name: 'Flat',
+        key: 'T',
+        tip: 'Stand a flat tile on the ground, or hang it on a wall',
+    },
 ];
 
 /** ...and in the order they are in on the rail. */
-const RAIL_ORDER = [TOOL_BLOCK, TOOL_TILE, TOOL_ERASE, TOOL_SELECT, TOOL_PART, TOOL_OBJECT];
+const RAIL_ORDER = [
+    TOOL_BLOCK,
+    TOOL_FLAT,
+    TOOL_TILE,
+    TOOL_ERASE,
+    TOOL_SELECT,
+    TOOL_PART,
+    TOOL_OBJECT,
+];
 
 /** How far the right button is dragged before it turns the view, in pixels. */
 const DRAG_PX = 3;
@@ -238,8 +275,12 @@ interface Stroke {
     middle: number;
     /** How many steps it goes in to a cell: 2 for half-size cubes, one by one. */
     grain: number;
-    /** The side it paints. */
+    /** The side it paints: -1 for flat tiles, and then it takes only those away too. */
     side: number;
+    /** Where the first flat tile of a row was placed. */
+    flat: FlatSpot | null;
+    /** The flat tiles it took away, by their corners: what was behind them stays. */
+    gone: Vec[][];
     /** Where it was last: on the face, and on the screen. */
     last: Vec | null;
     lastX: number;
@@ -320,9 +361,11 @@ function blockOf(face: Face): DevSceneBlock | null {
     return cell && dev.sceneBlockAt(cell.blocks[Math.max(0, cell.half)], cell.turn);
 }
 
-/** Paint the side of a block with the tile chosen. */
+/** Paint the side of a block with the tile chosen, or a flat tile. */
 function paintSide(face: Face): void {
     const { cell, hit } = face;
+    const flat = flatAt(face);
+    if (flat) paintFlat(flat);
     const block = blockOf(face);
     if (!cell || !block) return;
     const tiles = block.tiles.map((tile, side) => (side === hit.side ? st.sceneTile : tile));
@@ -345,6 +388,12 @@ function pickUp(face: Face | null): void {
         if (face.hit.tile === 0) return;
         st.sceneTile = face.hit.tile;
         status(`Picked up tile ${st.sceneTile - 1}`);
+    } else if (face.flat) {
+        const flat = flatAt(face);
+        if (!flat) return;
+        takeFlat(flat);
+        st.sceneTool = TOOL_FLAT;
+        status('Picked up the flat tile');
     } else {
         const block = blockOf(face);
         if (!block) return;
@@ -367,12 +416,14 @@ function endStroke(): void {
 
 /** Begin a stroke of a tool where the pointer is. */
 function beginStroke(tool: number, px: number, py: number): void {
-    const from: Pick<Stroke, 'lastX' | 'lastY' | 'last' | 'tool' | 'history'> = {
+    const from: Omit<Stroke, 'part' | 'axis' | 'plane' | 'middle' | 'grain' | 'side'> = {
         lastX: px,
         lastY: py,
         last: null,
         tool,
         history: historyNumber(),
+        flat: null,
+        gone: [],
     };
     if (tool === TOOL_BLOCK) {
         // Nobody would see it, or what to press to take it away again
@@ -388,19 +439,46 @@ function beginStroke(tool: number, px: number, py: number): void {
     } else {
         const face = faceAt(px, py);
         if (!face) return;
-        if (!face.cell) {
-            status('A loose face cannot be changed here yet');
-            return;
-        }
         const { hit, part, low, size } = face;
         const { axis } = axisOf(hit.side);
         const plane = [hit.x, hit.y, hit.z][axis];
         const middle = low[axis] + size / 2;
         stroke = { ...from, part, axis, plane, middle, grain: 2, side: hit.side };
         // What was pressed itself, which on a slope is not where its cell's side is
-        if (tool === TOOL_ERASE) eraseBlock(part, [hit.cx, hit.cy, hit.cz]);
+        if (tool === TOOL_ERASE && face.cell) eraseBlock(part, [hit.cx, hit.cy, hit.cz]);
     }
     st.scenePart = stroke.part;
+}
+
+/** A press of the Flat tool: it takes the flat tile there, or begins a row of them. */
+function pressFlat(px: number, py: number, over: boolean, up: boolean): void {
+    const there = over ? null : flatUnder(px, py);
+    if (there) {
+        grabFlat(there, px, py, up);
+        showChosen(sceneShell());
+        return;
+    }
+    chooseFlat(null);
+    const why = flatTrouble();
+    const spot = why ? null : flatSpot(px, py);
+    if (why) status(why);
+    if (!spot) return;
+    st.scenePlace = spot.place;
+    stroke = {
+        tool: TOOL_FLAT,
+        history: historyNumber(),
+        part: st.scenePart,
+        axis: spot.axis,
+        plane: spot.at[spot.axis],
+        middle: spot.low[spot.axis] + 0.5,
+        grain: 1,
+        side: -1,
+        flat: spot,
+        gone: [],
+        last: null,
+        lastX: px,
+        lastY: py,
+    };
 }
 
 /** Work on every cell from where the stroke was to where the pointer is, in its layer. */
@@ -421,21 +499,34 @@ function strokeCells(now: Stroke, px: number, py: number): void {
         at[now.axis] = now.middle;
         at[one] = (across + 0.5) / grain;
         at[two] = (along + 0.5) / grain;
-        if (now.tool === TOOL_BLOCK) placeBlock(now.part, at);
+        if (now.flat) {
+            const { low } = now.flat;
+            placeFlat(now.flat, at.map((value, axis) => Math.floor(value) - low[axis]) as Vec);
+        } else if (now.tool === TOOL_BLOCK) placeBlock(now.part, at);
         else if (!first) eraseBlock(now.part, at);
     });
 }
 
-/** Paint every side that faces the way the first did, from where the pointer was to where it is. */
+/**
+ * Paint every side that faces the way the first did, from where the pointer was to where it is; or
+ * paint the flat tiles there, or take them away.
+ */
 function strokeSides(now: Stroke, px: number, py: number): void {
     const steps = Math.ceil(Math.hypot(px - now.lastX, py - now.lastY) / STEP_PX);
     for (let step = steps === 0 ? 0 : 1; step <= steps; step++) {
         const part = steps === 0 ? 1 : step / steps;
-        const face = faceAt(
-            Math.round(now.lastX + (px - now.lastX) * part),
-            Math.round(now.lastY + (py - now.lastY) * part),
-        );
-        if (face && face.hit.side === now.side) paintSide(face);
+        const atX = Math.round(now.lastX + (px - now.lastX) * part);
+        const atY = Math.round(now.lastY + (py - now.lastY) * part);
+        const face = faceAt(atX, atY);
+        if (!face || face.hit.side !== now.side) continue;
+        if (now.tool === TOOL_TILE) {
+            paintSide(face);
+            continue;
+        }
+        const flat = flatAt(face);
+        if (!flat || now.gone.some((corners) => coversPixel(corners, atX, atY))) continue;
+        now.gone.push(...outlinesOf(flat));
+        eraseFlat(flat);
     }
 }
 
@@ -450,7 +541,8 @@ function goOn(view: DithrRect, mouseX: number, mouseY: number): void {
     // Past the edge of the view it goes on along that edge: nobody sees what is under a pane
     const px = clamp(mouseX, view.x, view.x + view.w - 1);
     const py = clamp(mouseY, view.y, view.y + view.h - 1);
-    if (stroke.tool === TOOL_TILE) strokeSides(stroke, px, py);
+    const bySide = stroke.tool === TOOL_TILE || (stroke.tool === TOOL_ERASE && stroke.side < 0);
+    if (bySide) strokeSides(stroke, px, py);
     else strokeCells(stroke, px, py);
     stroke.lastX = px;
     stroke.lastY = py;
@@ -461,6 +553,7 @@ function dropStroke(): void {
     // With nothing going on, no object is chosen from now on, and no block selected
     if (!sceneDrawing() && st.sceneTool === TOOL_OBJECT) chooseObject(-1);
     if (!sceneDrawing() && st.sceneTool === TOOL_SELECT) dropSelection();
+    if (!sceneDrawing() && st.sceneTool === TOOL_FLAT) chooseFlat(null);
     stroke = null;
     dropMove();
     dropPending();
@@ -492,6 +585,7 @@ const stripAt: StripScroll = { x: 0, y: 0 };
 
 /** The tile that is drawn with, or with the Object tool that of the object chosen; 0 for none. */
 function chosenTile(): number {
+    if (st.sceneTool === TOOL_FLAT) return st.sceneFlatTile.tile;
     return st.sceneTool === TOOL_OBJECT ? (objectChosen()?.tile ?? 0) : tileInHand();
 }
 
@@ -501,7 +595,7 @@ function showChosen(shell: Shell): void {
     if (tile > 0) showInStrip(shell, stripAt, tile - 1);
 }
 
-/** The tile that a picture of an object is taken from, by a drag over the sheet; -1 for no drag. */
+/** The tile that a picture of several is taken from, by a drag over the sheet; -1 for no drag. */
 let pictureFrom = -1;
 
 /** Take the mouse for the sheet: a press chooses a tile. True when one was chosen. */
@@ -509,12 +603,14 @@ function pickFromStrip(shell: Shell, scroll: StripScroll): boolean {
     const { press, cell } = updateStrip('sceneTiles', shell, scroll);
     const taken = pictureFrom >= 0 && !press.held;
     if (!press.held) pictureFrom = -1;
-    if (st.sceneTool === TOOL_OBJECT) {
+    const forFlat = st.sceneTool === TOOL_FLAT;
+    if (forFlat || st.sceneTool === TOOL_OBJECT) {
         // A drag takes a picture of several tiles
-        if (press.pressed && cell && !objectChosen()) {
+        const user = forFlat || objectChosen();
+        if (press.pressed && cell && !user) {
             status('Choose an object first: the tile is its picture');
         }
-        if (taken || !cell || !objectChosen()) return taken;
+        if (taken || !cell || !user) return taken;
         if (press.pressed) pictureFrom = cell.index;
         if (pictureFrom < 0) return false;
         const cols = sheetCols();
@@ -525,6 +621,12 @@ function pickFromStrip(shell: Shell, scroll: StripScroll): boolean {
             w: Math.abs(cell.col - (pictureFrom % cols)) + 1,
             h: Math.abs(cell.row - Math.floor(pictureFrom / cols)) + 1,
         };
+        if (forFlat) {
+            // It is for the next one: the Tile tool paints one that is there
+            if (press.pressed) chooseFlat(null);
+            st.sceneFlatTile = to;
+            return false;
+        }
         const now = objectChosen();
         if (now && (now.tile !== to.tile || now.w !== to.w || now.h !== to.h)) changeObject(to);
         // Chosen once the button is up: the sheet alone stays open for the drag
@@ -540,8 +642,8 @@ function pickFromStrip(shell: Shell, scroll: StripScroll): boolean {
 function drawStripMarks(shell: Shell, scroll: StripScroll): void {
     const cols = sheetCols();
     if (cols <= 0 || st.sceneTool === TOOL_PART) return;
-    if (st.sceneTool === TOOL_OBJECT) {
-        const obj = objectChosen();
+    if (st.sceneTool === TOOL_OBJECT || st.sceneTool === TOOL_FLAT) {
+        const obj = st.sceneTool === TOOL_FLAT ? st.sceneFlatTile : objectChosen();
         if (!obj || obj.tile <= 0) return;
         const at = obj.tile - 1;
         const wide = Math.min(obj.w, cols - (at % cols));
@@ -565,7 +667,8 @@ function drawStripMarks(shell: Shell, scroll: StripScroll): void {
 
 /** Show the tile that is drawn with on the Sprites tab, or the picture of the object chosen. */
 function editTile(): void {
-    const obj = st.sceneTool === TOOL_OBJECT ? objectChosen() : null;
+    const flat = st.sceneTool === TOOL_FLAT ? st.sceneFlatTile : null;
+    const obj = st.sceneTool === TOOL_OBJECT ? objectChosen() : flat;
     const tile = chosenTile();
     if (tile <= 0) return;
     showTab(TAB_SPRITES);
@@ -686,6 +789,11 @@ function deleteThing(): void {
         if (selection()) doSelected('clear');
         return;
     }
+    if (st.sceneTool === TOOL_FLAT) {
+        endStroke();
+        deleteFlat();
+        return;
+    }
     if (st.sceneTool !== TOOL_PART && st.sceneTool !== TOOL_OBJECT) return;
     endStroke();
     if (st.sceneTool === TOOL_PART) deletePart();
@@ -778,7 +886,7 @@ function moveByKeys(shift: boolean): void {
 /** What the buttons do with the tool chosen. */
 function buttonsText(): string {
     if (st.sceneTool === TOOL_TILE) return 'Click: paint a side  Right-click: pick up its tile';
-    if (st.sceneTool === TOOL_ERASE) return 'Click: take a block away';
+    if (st.sceneTool === TOOL_ERASE) return 'Click: take a block or a flat tile away';
     if (st.sceneTool === TOOL_PART) {
         return 'Drag: move a part  Alt+drag: up, down  R: turn  Shift+click: stand it there too';
     }
@@ -790,6 +898,11 @@ function buttonsText(): string {
         return selection()
             ? 'Drag it: move  Alt+drag: up, down  R: turn  F: fill  Shift+click: as far as there'
             : 'Drag: select blocks  Ctrl+A: all of the part'.replace('Ctrl', MOD_NAME);
+    }
+    if (st.sceneTool === TOOL_FLAT) {
+        return flatChosen()
+            ? 'Drag: move it  Alt+drag: up, down  R: turn  Delete: take it away'
+            : 'Click: place a flat tile, or choose one  R: turn  Right-click: take one away';
     }
     return 'Click: place a block  Right-click: take one away  Alt+click: pick up';
 }
@@ -833,6 +946,7 @@ function updateView(shell: Shell, shift: boolean): void {
     if (left.pressed && over && !space && !rightDown) {
         if (taking) takeThing(px, py, shift, alt);
         else if (st.sceneTool === TOOL_SELECT) pressSelect(px, py, shift, alt);
+        else if (st.sceneTool === TOOL_FLAT) pressFlat(px, py, shift, alt);
         else if (alt) pickUp(faceAt(px, py));
         else beginStroke(st.sceneTool, px, py);
     }
@@ -876,21 +990,36 @@ function updateView(shell: Shell, shift: boolean): void {
         objectOver = objectUnder(px, py);
     } else if (st.sceneTool === TOOL_SELECT) {
         pointed = { spot: cellAt(px, py), face: null, takes: false };
+    } else if (st.sceneTool === TOOL_FLAT) {
+        const there = shift ? null : flatUnder(px, py);
+        if (!there) trouble = flatTrouble();
+        const spot = there || trouble ? null : flatSpot(px, py);
+        pointed.outlines = there ? outlinesOf(there.flat) : spot ? nextOutlines(spot) : [];
     } else {
         const face = faceAt(px, py);
+        const flat = flatAt(face);
         pointed = { spot: null, face, takes: st.sceneTool === TOOL_ERASE && !alt };
+        if (flat) pointed.outlines = outlinesOf(flat);
     }
 }
 
 /** A click of the right button: take a block away, or pick up the tile of a side. */
 function rightClick(px: number, py: number): void {
-    if (![TOOL_BLOCK, TOOL_TILE, TOOL_ERASE].includes(st.sceneTool)) return;
+    if (![TOOL_BLOCK, TOOL_TILE, TOOL_ERASE, TOOL_FLAT].includes(st.sceneTool)) return;
     const face = faceAt(px, py);
     if (st.sceneTool === TOOL_TILE) {
         pickUp(face);
         return;
     }
-    if (!face?.cell) return;
+    const flat =
+        st.sceneTool === TOOL_FLAT ? (flatUnder(px, py, true)?.flat ?? null) : flatAt(face);
+    if (flat) {
+        eraseFlat(flat);
+        settleScene();
+        return;
+    }
+    // With a flat tile in hand nobody means the wall behind it
+    if (!face?.cell || st.sceneTool === TOOL_FLAT) return;
     st.scenePart = face.part;
     eraseBlock(face.part, [face.hit.cx, face.hit.cy, face.hit.cz]);
     settleScene();
@@ -903,7 +1032,13 @@ function turnIt(): void {
         turnPlace(1);
         settleScene();
     } else if (st.sceneTool === TOOL_SELECT && selection()) doSelected('turn');
-    else if (st.sceneTool === TOOL_OBJECT) status('The picture of an object turns to the camera');
+    else if (st.sceneTool === TOOL_FLAT && flatChosen()) {
+        endStroke();
+        turnFlat();
+    } else if (st.sceneTool === TOOL_FLAT) {
+        const why = turnNextFlat();
+        if (why) status(why);
+    } else if (st.sceneTool === TOOL_OBJECT) status('The picture of an object turns to the camera');
     else if (!turnShape()) status('A cube is the same from every side');
 }
 
@@ -993,6 +1128,7 @@ export function updateSceneEditor(dt: number): void {
         if (tapped(key.M)) pressRail('part');
         if (tapped(key.O)) pressRail('object');
         if (tapped(key.S)) pressRail('select');
+        if (tapped(key.T)) pressRail('flat');
         if (tapped(key.F) && st.sceneTool === TOOL_SELECT && selection()) doSelected('fill');
         if (tapped(key.G)) pressRail('grid');
         if (tapped(key.L)) pressRail('light');
@@ -1101,6 +1237,11 @@ export function drawSceneEditor(covered: boolean): void {
             drawObjectMarks(shell.view, objectOver);
             if (!objectChosen()) drawSunMark();
         } else if (tool === TOOL_SELECT) drawSelected();
+        else if (tool === TOOL_FLAT) {
+            const flat = flatChosen();
+            const lines = flat ? outlinesOf(flat) : [];
+            for (const corners of lines) drawOutline(corners, kit.theme.mark1);
+        }
     });
     const levelAsk = drawLevelBox(shell, covered);
 
@@ -1122,7 +1263,11 @@ export function drawSceneEditor(covered: boolean): void {
         else if (tool === TOOL_OBJECT && !objectChosen()) drawSkyPane(blockPane, covered);
         else if (tool === TOOL_OBJECT) gone = drawObjectPane(blockPane, covered);
         else if (tool === TOOL_SELECT) selectAsk = drawSelectPane(blockPane, covered);
-        else edit = drawBlockPane(blockPane, covered);
+        else if (tool === TOOL_FLAT) {
+            const ask = drawFlatPane(blockPane, covered);
+            edit = ask === 'edit';
+            gone = ask === 'delete';
+        } else edit = drawBlockPane(blockPane, covered);
     }
 
     drawStrip(shell, stripAt);

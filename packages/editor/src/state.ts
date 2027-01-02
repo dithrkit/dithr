@@ -8,6 +8,7 @@ import type { Brush } from './map_tiles.js';
 import type { Pattern, Song } from './music_song.js';
 import type { FontStep, LetterClip } from './font_data.js';
 import type { Style } from './fonts.js';
+import type { Flat } from './scene_flats.js';
 import type { Vec } from './scene_view.js';
 import type { SceneWalker } from './scene_walk.js';
 import type { SfxStep } from './sfx_data.js';
@@ -154,6 +155,12 @@ export const st = {
     sceneTiles: [1, 1, 1, 1, 1, 1], // its tiles: right, left, top, bottom, front, back
     sceneSides: 0, // which of them a press on the sheet changes: all, top, sides, under
     sceneTile: 1, // the tile a side is painted with
+    sceneFlatKind: 0, // how a flat tile stands (scene_flat_shape.ts)
+    sceneFlatTurn: 0, // ...and how it is turned, in eighths
+    sceneFlatTile: { tile: 1, w: 1, h: 1 }, // its picture: the first tile, and how many
+    sceneFlatBoth: true, // it shows from behind too
+    /** The flat tile chosen, facesNumber() when it was, and editNumber() when it was looked at last. */
+    sceneFlat: null as (Flat & { count: number; edit: number }) | null,
     scenePart: 0, // the part chosen
     scenePlace: 0, // ...and which of the places it stands at
     /** The blocks selected (scene_select.ts). */

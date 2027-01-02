@@ -25595,6 +25595,413 @@ static void test_scene_select_fill(void)
     DTR_PASS();
 }
 
+/** The loose faces of the first part: the tile, the sides it shows from and the corners of each */
+#define SCENE_FLATS                                                                                \
+    "(() => { const all = dev.sceneFaces(0), out = []; for (let at = 0; at < all.length; "         \
+    "at += 22) out.push([all[at], all[at + 1], ...[0, 1, 2, 3].map((corner) => [0, 1, 2].map("     \
+    "(axis) => all[at + 2 + corner * 5 + axis] / 16).join(' '))].join(':')); "                     \
+    "return out.join(); })()"
+
+#define SCENE_STEPS "sceneHist.undoStack.length + '|' + sceneHist.redoStack.length"
+
+// Flat tiles stand on an edge, lie on the ground, and hang on a wall: a drag makes a row of them
+static void test_scene_flats(void)
+{
+    static const double ROW_FROM[3]  = {1.5, 0.0, 2.1};
+    static const double ROW_TO[3]    = {3.5, 0.0, 2.1};
+    static const double WALL_FROM[3] = {1.5, 0.5, 7.0};
+    static const double WALL_TO[3]   = {1.5, 1.5, 7.0};
+    dtr_console_t      *con          = prv_open_scene();
+    int                 pixel[2];
+    int                 end[2];
+
+    // A fence, on the edge that the pointer is nearest to: its front is to who places it
+    prv_tap(con, SDL_SCANCODE_T);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneTool"), "6");
+    prv_click_button(con, "sceneStand:1");
+    prv_scene_pixel(con, 1.5, 0.0, 2.1, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(sceneEditor.pointedAt().outlines)"),
+                      "[[[1,1,2],[2,1,2],[2,0,2],[1,0,2]]]");
+    prv_scene_drag(con, ROW_FROM, ROW_TO);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS),
+                      "1:2:1 1 2:2 1 2:2 0 2:1 0 2,1:2:2 1 2:3 1 2:3 0 2:2 0 2,"
+                      "1:2:3 1 2:4 1 2:4 0 2:3 0 2");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_STEPS ", st.sceneDirty].join()"), "1|0,true");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS), "");
+    prv_ctrl(con, SDL_SCANCODE_Y);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[0].faces"), "3");
+    // On the left edge of a cell it looks to the camera too, which is to the right of it
+    prv_scene_click(con, SDL_BUTTON_LEFT, 1.1, 0.0, 5.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS ".split(',')[3]"), "1:2:1 1 6:1 1 5:1 0 5:1 0 6");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_ctrl(con, SDL_SCANCODE_Z);
+
+    // Against what is pressed: the ground, where a turn is of the picture, and in front only
+    prv_click_button(con, "sceneStand:0");
+    prv_click_button(con, "sceneFlatSides:1");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 5.5, 0.0, 5.5);
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.5, 0.0, 5.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS),
+                      "1:1:5 0 5:6 0 5:6 0 6:5 0 6,1:1:3 0 6:3 0 5:4 0 5:4 0 6");
+    // ...and a wall, up which a drag goes too. A tile of one block hides no other
+    (void)prv_js(con,
+                 "const wall = [dev.sceneBlock(0, [1, 1, 1, 1, 1, 1])]; "
+                 "dev.setSceneCell(0, 1, 0, 6, wall); dev.setSceneCell(0, 1, 1, 6, wall); "
+                 "dev.setSceneFaces(0, 0, 2, new Int32Array(0)); st.sceneFlatTurn = 0; 0");
+    prv_scene_pixel(con, WALL_FROM[0], WALL_FROM[1], WALL_FROM[2], pixel);
+    prv_scene_pixel(con, WALL_TO[0], WALL_TO[1], WALL_TO[2], end);
+    prv_drag(con, pixel[0], pixel[1], end[0], end[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS),
+                      "1:1:1 1 7:2 1 7:2 0 7:1 0 7,1:1:1 2 7:2 2 7:2 1 7:1 1 7");
+
+    // The file has them
+    prv_autosaved(con);
+    DTR_ASSERT(strstr(prv_json_file("scenes/yard.json"),
+                      "\"faces\":[[1,1,16,16,112,0,0,32,16,112,8,0,32,0,112,8,8,16,0,112,0,8],") !=
+               NULL);
+    prv_close(con);
+    DTR_PASS();
+}
+
+// One that is there is chosen by a press, and moved, turned, and taken away
+static void test_scene_flat_chosen(void)
+{
+    static const double FROM[3] = {2.5, 0.0, 2.5};
+    static const double DEST[3] = {4.5, 0.0, 3.5};
+    dtr_console_t      *con     = prv_open_scene();
+    const char         *cross   = "1:2:2 1 3:3 1 2:3 0 2:2 0 3,1:2:2 1 2:3 1 3:3 0 3:2 0 2";
+    const char         *row     = "[st.sceneFlat !== null, " SCENE_FLATS "].join()";
+    char                want[256];
+
+    // Two that cross are one: to choose, and to turn
+    (void)prv_js(con, "st.sceneTool = 6; st.sceneFlatKind = 3; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 0.0, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS), cross);
+    DTR_ASSERT_EQ_STR(prv_js(con, "String(st.sceneFlat)"), "null");
+    // A press where it would be again takes it, and a drag moves it by halves of a cell
+    prv_scene_click(con, SDL_BUTTON_LEFT, 2.5, 0.0, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneFlat.faces.join()"), "0,1");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STEPS), "1|0");
+    prv_scene_drag(con, FROM, DEST);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_STEPS ", sceneFlats.flatPlace()].join()"),
+                      "2|0,4.5,0,3.5");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    snprintf(want, sizeof(want), "true,%s", cross);
+    DTR_ASSERT_EQ_STR(prv_js(con, row), want);
+
+    // Its place in numbers, to a sixteenth, and Esc takes back what was typed
+    prv_set_stepper(con, "sceneFlatY:value", "0.5625");
+    prv_tap(con, SDL_SCANCODE_RETURN);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_STEPS ", sceneFlats.flatPlace()].join()"),
+                      "2|0,2.5,0.5625,2.5");
+    prv_set_stepper(con, "sceneFlatX:value", "7");
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneFlats.flatPlace()[0]"), "7");
+    prv_tap(con, SDL_SCANCODE_ESCAPE);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_STEPS ", sceneFlats.flatPlace()].join()"),
+                      "2|0,2.5,0.5625,2.5");
+    prv_click_button(con, "sceneFlatSides:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[0, 1].map((at) => dev.sceneFaces(0, at, 1)[1]).join()"), "1,1");
+
+    // Turned four times it is as it was
+    (void)prv_js(con, "globalThis.was = " SCENE_FLATS "; 0");
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, "was === " SCENE_FLATS), "false");
+    prv_click_button(con, "sceneFlatTurn");
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_tap(con, SDL_SCANCODE_R);
+    DTR_ASSERT_EQ_STR(prv_js(con, "was === " SCENE_FLATS), "true");
+
+    // Delete takes both, and undo brings them back, with none chosen
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    DTR_ASSERT_EQ_STR(prv_js(con, row), "false,");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[sceneFlats.flatChosen(), was === " SCENE_FLATS "].join()"),
+                      ",true");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// The other tools work on flat tiles too, and the sheet gives one that is several tiles large
+static void test_scene_flats_by_others(void)
+{
+    dtr_console_t *con = prv_open_scene();
+    int            pixel[2];
+    int            end[2];
+
+    // Two tiles wide and upright: from edge to edge of the cells round the middle of its own
+    (void)prv_js(con, "st.sceneTool = 6; 0");
+    prv_strip_cell(con, "sceneTiles", 0, &pixel[0], &pixel[1]);
+    prv_strip_cell(con, "sceneTiles", 1, &end[0], &end[1]);
+    prv_drag(con, pixel[0], pixel[1], end[0], end[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "JSON.stringify(st.sceneFlatTile)"),
+                      "{\"tile\":1,\"w\":2,\"h\":1}");
+    prv_click_button(con, "sceneStand:2");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.5, 0.0, 3.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneFaces(0).join()"),
+                      "1,2,40,16,56,0,0,72,16,56,16,0,72,0,56,16,8,40,0,56,0,8");
+
+    // The Tile tool paints it and picks it up. No block stands on it, and Alt takes it in hand
+    (void)prv_js(con, "st.sceneTool = 1; st.sceneTile = 2; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.2, 0.5, 3.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneFaces(0)[0]"), "2");
+    (void)prv_js(con, "st.sceneTile = 1; 0");
+    prv_scene_click(con, SDL_BUTTON_RIGHT, 3.2, 0.5, 3.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "st.sceneTile"), "2");
+    (void)prv_js(con, "st.sceneTool = 0; st.sceneGrid = false; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.2, 0.5, 3.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, " SCENE_BLOCKS "].join()"),
+                      "A flat tile: no block stands on it,");
+    (void)prv_js(con, "st.sceneFlatTile = { tile: 1, w: 1, h: 1 }; 0");
+    prv_scene_pixel(con, 3.2, 0.5, 3.5, pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_key(con, SDL_SCANCODE_LALT, true);
+    prv_click(con, pixel[0], pixel[1]);
+    prv_key(con, SDL_SCANCODE_LALT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneTool, JSON.stringify(st.sceneFlatTile)].join()"),
+                      "6,{\"tile\":2,\"w\":2,\"h\":1}");
+
+    // Erase takes it away, and the right button with what places them
+    (void)prv_js(con, "st.sceneTool = 2; 0");
+    prv_move(con, pixel[0], pixel[1] - 1);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con,
+                             "[sceneEditor.pointedAt().takes, "
+                             "sceneEditor.pointedAt().outlines.length].join()"),
+                      "true,1");
+    prv_click(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[0].faces"), "0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[0].faces"), "1");
+    for (int tool = 0; tool <= 6; tool += 6) {
+        char code[48];
+
+        snprintf(code, sizeof(code), "st.sceneTool = %d; 0", tool);
+        (void)prv_js(con, code);
+        prv_click_with(con, SDL_BUTTON_RIGHT, pixel[0], pixel[1]);
+        prv_frames(con, 1);
+        DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[0].faces"), "0");
+        prv_ctrl(con, SDL_SCANCODE_Z);
+    }
+
+    // With Shift a press places one behind or over what is there
+    (void)prv_js(con, "st.sceneFlatKind = 0; st.sceneFlatTile = { tile: 1, w: 1, h: 1 }; 0");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 3.2, 0.5, 3.5);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS ".split(',')[1]"),
+                      "1:2:3 1 3.5:4 1 3.5:4 0 3.5:3 0 3.5");
+
+    // What cannot be is said
+    (void)prv_js(con, "st.sceneFlatTile = { tile: 3, w: 1, h: 1 }; st.sceneGrid = true; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.0, 6.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, dev.sceneParts()[0].faces].join()"),
+                      "Tile 2 is empty: choose one on the sheet that is drawn,2");
+    (void)prv_js(con, "st.sceneFlatTile.tile = 1; scene.show('ground', false); 0");
+    prv_frames(con, 1);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.0, 6.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.msg, dev.sceneParts()[0].faces].join()"),
+                      "ground is hidden: its dot in PARTS shows it,2");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// In a part that is turned they are where they are placed, and on a slope they lie on that
+static void test_scene_flats_turned(void)
+{
+    static const char YARD[] =
+        "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1],[1,1,1,1,1,1,1]],\"parts\":["
+        "{\"name\":\"hut\",\"size\":[3,2,5],\"at\":[[1,0,1,1]]},"
+        "{\"name\":\"ground\",\"size\":[8,3,8]}]}";
+    dtr_console_t *con = prv_open_yard(YARD);
+    const char *where  = "JSON.stringify(sceneFlats.outlinesOf({ part: 0, place: 0, faces: [0] }))";
+
+    (void)prv_js(con,
+                 "dev.setSceneCell(1, 6, 0, 2, [2]); st.scenePart = 0; st.sceneTool = 6; "
+                 "st.sceneFlatKind = 1; 0");
+    prv_frames(con, 2);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 4.5, 0.0, 2.1);
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "[[[4,1,2],[5,1,2],[5,0,2],[4,0,2]]]");
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts().map((part) => part.faces).join()"), "1,0");
+    // Moved to the right in the scene, which is not so in the part
+    prv_scene_click(con, SDL_BUTTON_LEFT, 4.5, 0.0, 2.1);
+    (void)prv_js(con, "sceneFlats.moveFlat([5.5, 0, 2]); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "[[[5,1,2],[6,1,2],[6,0,2],[5,0,2]]]");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+
+    // The slope is high on its right: a tile lies along it, and a post stands on its middle
+    prv_click_button(con, "sceneStand:0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.5, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "[[[6,0,2],[7,1,2],[7,1,3],[6,0,3]]]");
+    prv_scene_click(con, SDL_BUTTON_RIGHT, 6.5, 0.5, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[0].faces"), "0");
+    prv_click_button(con, "sceneStand:2");
+    prv_tap(con, SDL_SCANCODE_R);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.5, 2.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, where), "[[[6,1.5,3],[7,1.5,2],[7,0.5,2],[6,0.5,3]]]");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A press that goes on takes no more than it was on, and what ends where it began is no step
+static void test_scene_flats_held(void)
+{
+    static const double THERE[3] = {3.5, 0.8, 3.5};
+    dtr_console_t      *con      = prv_open_scene();
+    const char         *count    = "dev.sceneParts()[0].faces";
+    int                 pixel[2];
+    int                 end[2];
+
+    // Three upright tiles one behind another: Erase takes the front one, however long it is held
+    (void)prv_js(
+        con,
+        "globalThis.stand = (x, z, wide) => [1, 2, x, 16, z, 0, 0, x + wide, 16, z, 16, 0, "
+        "x + wide, 0, z, 16, 8, x, 0, z, 0, 8]; "
+        "dev.setSceneFaces(0, 0, 0, Int32Array.from([56, 48, 40].flatMap((z) => "
+        "stand(40, z, 32)))); st.sceneTool = 2; 0");
+    prv_frames(con, 1);
+    prv_scene_pixel(con, THERE[0], THERE[1], THERE[2], pixel);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 1);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 8);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "2");
+    // ...also as it moves on over where that was, but not past it
+    prv_move(con, pixel[0] + 2, pixel[1] + 1);
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "2");
+    prv_scene_pixel(con, 3.5, 0.95, 3.0, end);
+    prv_move(con, end[0], end[1]);
+    prv_frames(con, 3);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "1");
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STEPS), "1|0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    DTR_ASSERT_EQ_STR(prv_js(con, count), "3");
+
+    // Dragged away and back in one press it has not moved
+    (void)prv_js(con, "sceneHist.redoStack.length = 0; st.sceneTool = 6; 0");
+    prv_frames(con, 1);
+    prv_move(con, pixel[0], pixel[1]);
+    prv_button(con, SDL_BUTTON_LEFT, true);
+    prv_frames(con, 2);
+    prv_scene_pixel(con, 5.5, 0.8, 3.5, end);
+    prv_move(con, end[0], end[1]);
+    prv_frames(con, 2);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneFlats.flatPlace()[0]"), "5.5");
+    prv_move(con, pixel[0], pixel[1]);
+    prv_frames(con, 2);
+    prv_button(con, SDL_BUTTON_LEFT, false);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[" SCENE_STEPS ", sceneFlats.flatPlace()].join()"),
+                      "0|0,3.5,0,3.5");
+
+    // The pane is of the one chosen as it is, also after a step back and another tool
+    prv_click_button(con, "sceneFlatSides:1");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneFlatBoth, " SCENE_STEPS "].join()"), "false,1|0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneFlat !== null, st.sceneFlatBoth].join()"), "true,true");
+    prv_click_button(con, "sceneFlatSides:0");
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_STEPS), "0|1");
+    (void)prv_js(con, "st.sceneTool = 1; st.sceneTile = 2; 0");
+    prv_click(con, pixel[0], pixel[1]);
+    (void)prv_js(con, "st.sceneTool = 6; 0");
+    prv_frames(con, 1);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneFlat !== null, st.sceneFlatTile.tile].join()"),
+                      "true,2");
+
+    // Four turns are none, also of one whose middle is between two steps
+    (void)prv_js(con,
+                 "dev.setSceneFaces(0, 0, 3, Int32Array.from(stand(40, 56, 17))); "
+                 "clearSceneHistory(); "
+                 "sceneFlats.chooseFlat({ part: 0, place: 0, faces: [0] }); "
+                 "globalThis.was = dev.sceneFaces(0).join(); "
+                 "for (let turn = 0; turn < 3; turn++) sceneFlats.turnFlat(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "was === dev.sceneFaces(0).join()"), "false");
+    (void)prv_js(con, "sceneFlats.turnFlat(); 0");
+    DTR_ASSERT_EQ_STR(prv_js(con, "was === dev.sceneFaces(0).join()"), "true");
+    prv_close(con);
+    DTR_PASS();
+}
+
+// A flat tile goes with the place of its part that it is put at, and on the level of the grid
+static void test_scene_flats_where(void)
+{
+    static const char YARD[] = "{\"name\":\"yard\",\"blocks\":[[0,1,1,1,1,1,1]],\"parts\":["
+                               "{\"name\":\"house\",\"size\":[2,2,2],\"at\":[[1,0,1],[5,0,1]]},"
+                               "{\"name\":\"ground\",\"size\":[8,4,8]}]}";
+    dtr_console_t    *con    = prv_open_yard(YARD);
+
+    // On the front of the second house, with the first one chosen
+    (void)prv_js(con, "dev.setSceneCell(0, 0, 0, 1, [1]); st.scenePart = 0; st.sceneTool = 6; 0");
+    prv_frames(con, 1);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 5.5, 0.5, 3.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.scenePlace, " SCENE_FLATS "].join()"),
+                      "1,1:2:0 1 2:1 1 2:1 0 2:0 0 2");
+    // It is there again for the first one
+    (void)prv_js(con, "st.scenePlace = 0; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 5.5, 0.5, 3.0);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.scenePlace, sceneFlats.flatPlace()].join()"), "1,5.5,0,3");
+    prv_tap(con, SDL_SCANCODE_DELETE);
+    // On the grid it goes with the nearest
+    (void)prv_js(con, "st.scenePlace = 0; 0");
+    prv_scene_click(con, SDL_BUTTON_LEFT, 6.5, 0.0, 4.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, SCENE_FLATS), "1:2:1 0 3:2 0 3:2 0 4:1 0 4");
+
+    // With the grid on a level over it, it is not what a press means, unless it was lowered a
+    // little
+    (void)prv_js(con,
+                 "sceneFlats.chooseFlat(null); st.scenePart = 1; st.sceneLevel = 2; "
+                 "st.sceneFlatKind = 2; dev.setSceneFaces(0, 0, 1, new Int32Array(0)); "
+                 "dev.setSceneFaces(1, 0, 0, Int32Array.of(1, 2, 0, 0, 0, 0, 0, 128, 0, 0, 16, 0, "
+                 "128, 0, 128, 16, 8, 0, 0, 128, 0, 8)); clearSceneHistory(); 0");
+    prv_frames(con, 1);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 4.5, 2.0, 5.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "[st.sceneFlat, dev.sceneFaces(1, 1, 1).slice(2, 5)].join()"),
+                      ",64,48,88");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    // ...but to take it away, as a block is
+    prv_scene_click(con, SDL_BUTTON_RIGHT, 4.5, 2.0, 5.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "dev.sceneParts()[1].faces"), "0");
+    prv_ctrl(con, SDL_SCANCODE_Z);
+    (void)prv_js(con,
+                 "const low = dev.sceneFaces(1); for (const at of [3, 8, 13, 18]) low[at] = -2; "
+                 "dev.setSceneFaces(1, 0, 1, low); clearSceneHistory(); st.sceneLevel = 0; 0");
+    prv_frames(con, 1);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 4.5, -0.125, 5.5);
+    DTR_ASSERT_EQ_STR(prv_js(con, "sceneFlats.flatPlace().join()"), "4,-0.125,4");
+
+    // Of two that cross there is not one alone when the part is full
+    (void)prv_js(con,
+                 "const one = dev.sceneFaces(1), all = new Int32Array(16383 * 22); "
+                 "for (let at = 0; at < 16383; at++) all.set(one, at * 22); "
+                 "dev.setSceneFaces(1, 0, 1, all); clearSceneHistory(); st.sceneFlatKind = 3; 0");
+    prv_key(con, SDL_SCANCODE_LSHIFT, true);
+    prv_scene_click(con, SDL_BUTTON_LEFT, 4.5, 0.0, 5.5);
+    prv_key(con, SDL_SCANCODE_LSHIFT, false);
+    DTR_ASSERT_EQ_STR(
+        prv_js(con, "[st.msg, dev.sceneParts()[1].faces].join()"),
+        "A flat tile cannot be there: it is too far from ground, or one too many,16383");
+    (void)prv_js(con, "dev.setSceneFaces(1, 0, 16383, new Int32Array(0)); clearSceneHistory(); 0");
+
+    // A part made for them leaves the tool as it is
+    prv_click_button(con, "scenePartAdd");
+    prv_press(con, "sceneNew:go");
+    DTR_ASSERT_EQ_STR(prv_js(con, "[dev.sceneParts().length, st.sceneTool].join()"), "3,6");
+    prv_close(con);
+    DTR_PASS();
+}
+
 // Numbers typed one after the other, another part chosen, and a scene loaded again under a press
 static void test_scene_select_states(void)
 {
@@ -26479,6 +26886,12 @@ int main(void)
     DTR_RUN_TEST(test_scene_select_fill);
     DTR_RUN_TEST(test_scene_select_states);
     DTR_RUN_TEST(test_scene_select_many_halves);
+    DTR_RUN_TEST(test_scene_flats);
+    DTR_RUN_TEST(test_scene_flat_chosen);
+    DTR_RUN_TEST(test_scene_flats_by_others);
+    DTR_RUN_TEST(test_scene_flats_turned);
+    DTR_RUN_TEST(test_scene_flats_held);
+    DTR_RUN_TEST(test_scene_flats_where);
     DTR_RUN_TEST(test_scene_walk);
     DTR_RUN_TEST(test_scene_pivot);
     DTR_RUN_TEST(test_scene_rename_copy_delete);

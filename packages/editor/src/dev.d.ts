@@ -186,6 +186,13 @@ interface DevSceneBlock {
     tiles: number[];
 }
 
+/** A loose face under a pixel: its part, which of that part's places it is at, and its number there. */
+interface DevSceneFace {
+    part: number;
+    place: number;
+    face: number;
+}
+
 declare const dev: {
     /**
      * The layer shapes and text are drawn into: 'ui', the interface layer in
@@ -375,6 +382,19 @@ declare const dev: {
     sceneBlock(shape: number, tiles: readonly number[], turn?: number): number;
     /** What the block with a number is like in the scene, in a part that is turned so. */
     sceneBlockAt(block: number, turn?: number): DevSceneBlock | null;
+    /**
+     * Loose faces of a part, `count` from the number `at` on or all of them: 22
+     * numbers for each, as in the scene's file. null without such a part, or so many.
+     */
+    sceneFaces(part: number, at?: number, count?: number): Int32Array | null;
+    /**
+     * Put loose faces in a part in place of `less` of those it has from `at` on:
+     * those after them have other numbers then. false, with nothing changed, if
+     * they cannot be there.
+     */
+    setSceneFaces(part: number, at: number, less: number, faces: Int32Array): boolean;
+    /** The loose face that shows at a pixel; null for a block, or nothing. */
+    sceneFaceAt(sx: number, sy: number): DevSceneFace | null;
     /** Have the camera of scene.look look at the middle of a part of the screen, as large as fits it. */
     sceneView(x: number, y: number, w: number, h: number): void;
     /** Draw a line between two points of the scene into the layer in use, where nothing hides it. */

@@ -12,7 +12,6 @@
 /** Numbers in the lists of the file: a block, a cell of half-size cubes, a loose face, a place */
 #define PRV_BLOCK_NUMBERS 7
 #define PRV_HALF_NUMBERS  11
-#define PRV_QUAD_NUMBERS  22
 #define PRV_PLACE_NUMBERS 4
 
 /** Goes over a list of lists of numbers, one of them at a time */
@@ -303,6 +302,27 @@ prv_parse_halves(JSContext *ctx, JSValueConst src, const dtr_scene_t *scene, dtr
     return valid;
 }
 
+bool dtr_scene_quad_read(const int32_t num[DTR_SCENE_QUAD_NUMBERS], dtr_scene_quad_t *quad)
+{
+    const int32_t *from  = num + 2;
+    bool           valid = prv_in(num[0], 1, CONSOLE_MAX_SPRITES) && prv_in(num[1], 1, 2);
+
+    for (int32_t corner = 0; corner < 4; ++corner) {
+        for (int32_t axis = 0; axis < 3; ++axis) {
+            valid = valid && prv_in(from[axis], -DTR_SCENE_REACH, DTR_SCENE_REACH);
+            quad->pos[corner][axis] = (int16_t)from[axis];
+        }
+        for (int32_t axis = 0; axis < 2; ++axis) {
+            valid                   = valid && prv_in(from[axis + 3], 0, DTR_SHEET_MAX_DIM);
+            quad->tex[corner][axis] = (int16_t)from[axis + 3];
+        }
+        from += 5;
+    }
+    quad->tile = (uint16_t)num[0];
+    quad->both = num[1] == 2;
+    return valid;
+}
+
 static bool prv_parse_quads(JSContext *ctx, JSValueConst src, dtr_scene_part_t *part)
 {
     prv_rows_t rows;
@@ -318,34 +338,19 @@ static bool prv_parse_quads(JSContext *ctx, JSValueConst src, dtr_scene_part_t *
     part->quads = DTR_CALLOC((size_t)rows.count, sizeof(*part->quads));
     valid       = part->quads != NULL;
     for (int32_t idx = 0; idx < rows.count && valid; ++idx) {
-        dtr_scene_quad_t *quad = &part->quads[idx];
-        int32_t           num[PRV_QUAD_NUMBERS];
-        const int32_t    *from = num + 2;
+        int32_t num[DTR_SCENE_QUAD_NUMBERS];
 
-        valid = prv_rows_read(&rows, idx, num, PRV_QUAD_NUMBERS, PRV_QUAD_NUMBERS);
+        valid = prv_rows_read(&rows, idx, num, DTR_SCENE_QUAD_NUMBERS, DTR_SCENE_QUAD_NUMBERS);
         if (!valid) {
             break;
         }
-        valid = prv_in(num[0], 1, CONSOLE_MAX_SPRITES) && prv_in(num[1], 1, 2);
-        for (int32_t corner = 0; corner < 4; ++corner) {
-            for (int32_t axis = 0; axis < 3; ++axis) {
-                valid = valid && prv_in(from[axis], -DTR_SCENE_REACH, DTR_SCENE_REACH);
-                quad->pos[corner][axis] = (int16_t)from[axis];
-            }
-            for (int32_t axis = 0; axis < 2; ++axis) {
-                valid                   = valid && prv_in(from[axis + 3], 0, DTR_SHEET_MAX_DIM);
-                quad->tex[corner][axis] = (int16_t)from[axis + 3];
-            }
-            from += 5;
-        }
+        valid = dtr_scene_quad_read(num, &part->quads[idx]);
         if (!valid) {
             SDL_Log("scene: part '%s' faces %d has a tile, a number of sides or a corner that is "
                     "out of range",
                     part->name,
                     (int)idx);
         }
-        quad->tile = (uint16_t)num[0];
-        quad->both = num[1] == 2;
     }
     part->quad_count = rows.count;
     prv_rows_close(&rows);

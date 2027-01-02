@@ -2490,6 +2490,30 @@ static void test_host_scenes(void)
         "dev.setSceneBox(0, 0, 0, 0, 2, 1, 1, was.cells, was.halves) && "
         "dev.sceneCell(1.5, 0.5, 0.5, 0).blocks.join() === '1'"));
 
+    // Loose faces: read, added, changed and taken away, by their numbers
+    DTR_ASSERT(prv_true(
+        main_con,
+        "(() => { const was = dev.sceneFaces(1); globalThis.was = was; "
+        "const more = new Int32Array([...was, ...was]); more[0] = 3; more[22] = 4; "
+        "const put = dev.setSceneFaces(1, 0, 1, more); const now = dev.sceneFaces(1); "
+        "return was.join() === '1,2,0,0,0,0,0,8,0,0,8,0,8,8,0,8,8,0,8,0,0,8' && put && "
+        "now.join() === more.join() && dev.sceneParts()[1].faces === 2 && "
+        "dev.sceneFaces(1, 1)[0] === 4 && dev.sceneFaces(1, 0, 1).length === 22 && "
+        "dev.sceneFaces(1, 2).length === 0 && dev.sceneFaces(0).length === 0 && "
+        "dev.setSceneFaces(1, 0, 2, new Int32Array(0)) && dev.sceneParts()[1].faces === 0; })()"));
+    DTR_ASSERT(prv_true(
+        main_con,
+        "dev.sceneFaces(2) === null && dev.sceneFaces() === null && dev.sceneFaces(1, 1) === null "
+        "&& dev.sceneFaces(1, 0, 1) === null && dev.sceneFaces(1, -2) === null && "
+        "!dev.setSceneFaces(1, 0, 1, was) && !dev.setSceneFaces(1, 1, 0, was) && "
+        "!dev.setSceneFaces(2, 0, 0, was) && !dev.setSceneFaces(1, 0, 0) && "
+        "!dev.setSceneFaces(1, 0, 0, [...was]) && "
+        "!dev.setSceneFaces(1, 0, 0, was.slice(1)) && "
+        "!dev.setSceneFaces(1, 0, 0, was.map((num, at) => (at === 2 ? 2049 : num))) && "
+        "!dev.setSceneFaces(1, 0, 0, was.map((num, at) => (at === 0 ? 0 : num))) && "
+        "dev.sceneParts()[1].faces === 0 && dev.setSceneFaces(1, 0, 0, was) && "
+        "dev.sceneFaces(1).join() === was.join() && dev.sceneFaceAt(1, 1) === null"));
+
     // The sky and the sun: what is left out stays
     DTR_ASSERT(prv_true(
         main_con,

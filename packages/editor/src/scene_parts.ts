@@ -237,24 +237,28 @@ function boxAt(part: DevScenePart, [x, y, z, turn]: DevScenePlace): { low: Vec; 
     return { low: [x, y, z], high: [x + size[0], y + size[1], z + size[2]] };
 }
 
-/** Which of its places a part has a face in: of a loose one that is past its box, the nearest. */
-function placeOf({ hit, part }: Face): number {
-    const places = sceneParts()[part]?.places ?? [];
-    const at = [hit.cx, hit.cy, hit.cz];
-    let best = 0;
-    let least = Infinity;
-    places.forEach((place, idx) => {
-        const { low, high } = boxAt(sceneParts()[part], place);
-        const off = at.reduce(
+/** The place of a part that a point of the scene is in, or is nearest to; where two are, `first`. */
+export function nearestPlace(part: DevScenePart, at: Vec, first: number): number {
+    const offTo = (place: DevScenePlace): number => {
+        const { low, high } = boxAt(part, place);
+        return at.reduce(
             (sum, value, axis) =>
                 sum + Math.max(0, low[axis] - value) + Math.max(0, value - high[axis]),
             0,
         );
-        if (off >= least) return;
-        least = off;
-        best = idx;
+    };
+    let best = first;
+    part.places.forEach((place, idx) => {
+        if (offTo(place) < offTo(part.places[best])) best = idx;
     });
     return best;
+}
+
+/** Which of its places a part has a face in. */
+function placeOf({ hit, part, flat }: Face): number {
+    const what = sceneParts()[part];
+    if (flat || !what) return flat?.place ?? 0;
+    return nearestPlace(what, [hit.cx, hit.cy, hit.cz], 0);
 }
 
 /** A press of the Part tool on a face: its part is the one chosen, and a drag moves it. */

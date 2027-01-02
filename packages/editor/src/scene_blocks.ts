@@ -13,6 +13,7 @@ export const TOOL_ERASE = 2;
 export const TOOL_PART = 3;
 export const TOOL_OBJECT = 4;
 export const TOOL_SELECT = 5;
+export const TOOL_FLAT = 6;
 
 /** The sides that a press on the sheet gives its tile to. */
 export const SIDES_ALL = 0;

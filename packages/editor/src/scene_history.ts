@@ -85,7 +85,15 @@ interface SkyOp {
     other: DevSceneSky;
 }
 
-export type SceneOp = CellOp | SizeOp | StandOp | PartOp | ObjectOp | BoxOp | SkyOp;
+/** Loose faces of a part, from a number on: those it had or is to have, and those in place of them. */
+interface FacesOp {
+    part: number;
+    face: number;
+    faces: Int32Array;
+    other: Int32Array;
+}
+
+export type SceneOp = CellOp | SizeOp | StandOp | PartOp | ObjectOp | BoxOp | SkyOp | FacesOp;
 
 /** The most the history keeps in all, in cells. */
 const MOST_CELLS = 100000;
@@ -93,6 +101,9 @@ const MOST_CELLS = 100000;
 /** How many characters of a part that is kept weigh as much as a cell, and how many cells of a box. */
 const CELL_CHARS = 32;
 const CELL_BOXED = 32;
+
+/** How many numbers a loose face has. */
+const FACE_NUMBERS = 22;
 
 export const sceneHist: StrokeHistory<SceneOp> = createHistory<SceneOp>(100, MOST_CELLS, (op) => {
     if ('text' in op) return 1 + (op.text ?? op.other ?? '').length / CELL_CHARS;
@@ -122,10 +133,18 @@ export function editNumber(): number {
     return edits;
 }
 
+/** How many times loose faces came or went, or parts: of another number, those that are kept are others. */
+let recounts = 0;
+
+export function facesNumber(): number {
+    return recounts;
+}
+
 /** Forget what was done: the scene is another, or was loaded again. */
 export function clearSceneHistory(): void {
     cleared++;
     edits++;
+    recounts++;
     sceneHist.undoStack.length = 0;
     sceneHist.redoStack.length = 0;
     sceneHist.pending = [];
@@ -134,6 +153,7 @@ export function clearSceneHistory(): void {
     objectsChanged();
     st.sceneObject = -1;
     st.sceneSelected = null;
+    st.sceneFlat = null;
     st.scenePlace = 0;
 }
 
@@ -233,6 +253,7 @@ export function editPart(part: number, to: Partial<Stand>): boolean {
 /** Note that a part came or went, as a step of its own: `text` is all of it. */
 export function notePart(part: number, text: string, came: boolean, hidden = false): void {
     edits++;
+    recounts++;
     record(sceneHist, { part, text: came ? null : text, other: came ? text : null, hidden });
     sceneCommit();
 }
@@ -326,6 +347,20 @@ export function changeBox(part: number, low: Vec, now: Piece, was: SceneSelectio
     return true;
 }
 
+/**
+ * Put loose faces in a part in place of `less` of those it has from `face` on, as a part of the
+ * stroke that goes on. false if they cannot be there.
+ */
+export function changeFaces(part: number, face: number, less: number, now: Int32Array): boolean {
+    const was = dev.sceneFaces(part, face, less);
+    if (!was || !dev.setSceneFaces(part, face, less, now)) return false;
+    edits++;
+    if (was.length !== now.length) recounts++;
+    record(sceneHist, { part, face, faces: was, other: now });
+    st.sceneDirty = true;
+    return true;
+}
+
 /** Note that a part has another size, as a step of its own. */
 export function noteSize(part: number, was: number[], now: number[]): void {
     edits++;
@@ -336,6 +371,12 @@ export function noteSize(part: number, was: number[], now: number[]): void {
 /** Take a step back, or make it again: gives the one that does the opposite. */
 export function applySceneOp(op: SceneOp): SceneOp {
     edits++;
+    if ('faces' in op) {
+        if (op.faces.length !== op.other.length) recounts++;
+        dev.setSceneFaces(op.part, op.face, op.other.length / FACE_NUMBERS, op.faces);
+        st.scenePart = op.part;
+        return { ...op, faces: op.other, other: op.faces };
+    }
     if ('piece' in op) {
         writePiece(op.part, op.low, op.piece);
         st.sceneSelected = op.selected;
@@ -372,6 +413,7 @@ export function applySceneOp(op: SceneOp): SceneOp {
         return { part: op.part, stand: op.other, other: op.stand };
     }
     if ('text' in op) {
+        recounts++;
         if (op.text === null) dev.removeScenePart(op.part);
         else {
             dev.addScenePart(op.text, op.part);

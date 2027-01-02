@@ -10,7 +10,7 @@ import { FG, GRIDC } from './config.js';
 import { clamp } from './helpers.js';
 import { gameShades } from './game_shades.js';
 import { beginContent, endContent } from './layout.js';
-import { TOOL_OBJECT, TOOL_PART, TOOL_SELECT, blockSize } from './scene_blocks.js';
+import { TOOL_FLAT, TOOL_OBJECT, TOOL_PART, TOOL_SELECT, blockSize } from './scene_blocks.js';
 import { sceneFile } from './scene_files.js';
 import { sceneShell } from './scene_layout.js';
 import { st } from './state.js';
@@ -108,9 +108,9 @@ function wholeBox(): Box | null {
     };
 }
 
-/** Whether the tool moves parts or objects about the scene, and not blocks in a part. */
+/** Whether what the tool works on goes anywhere in the scene, and not only in the cells of a part. */
 function movesThings(): boolean {
-    return st.sceneTool === TOOL_PART || st.sceneTool === TOOL_OBJECT;
+    return [TOOL_PART, TOOL_OBJECT, TOOL_FLAT].includes(st.sceneTool);
 }
 
 /**
@@ -206,6 +206,11 @@ function eyeOf(cam: Camera): Vec {
     return [cam.x - ahead[0] * cam.dist, cam.y - ahead[1] * cam.dist, cam.z - ahead[2] * cam.dist];
 }
 
+/** Where the scene is seen from. */
+export function eye(): Vec {
+    return eyeOf(camera());
+}
+
 /** Turn the camera about its point, by pixels of a drag. */
 export function turnCamera(dx: number, dy: number): void {
     const cam = camera();
@@ -297,6 +302,8 @@ export interface Face {
     part: number;
     /** The cell of its block; null for a loose face. */
     cell: DevSceneCell | null;
+    /** Which loose face it is; null for one of a block. */
+    flat: DevSceneFace | null;
     /** The lowest corner of the block, and its side: 1, or a half. */
     low: Vec;
     size: number;
@@ -329,7 +336,7 @@ export function faceAt(px: number, py: number): Face | null {
     const cell = loose ? null : dev.sceneCell(hit.cx, hit.cy, hit.cz, part);
     const size = cell && cell.half >= 0 ? 0.5 : 1;
     const low = [hit.cx, hit.cy, hit.cz].map((at) => Math.floor(at / size) * size) as Vec;
-    return { hit, part, cell, low, size };
+    return { hit, part, cell, flat: loose ? dev.sceneFaceAt(px, py) : null, low, size };
 }
 
 /** How far along the way a pixel looks it meets a flat place: where `axis` is `value`; null if it does not. */
@@ -370,7 +377,7 @@ function reaches(part: number, low: Vec, size: number): boolean {
 }
 
 /** Where the grid is under a pixel, if that is nearer than `face`: a place to stand a block on. */
-function gridSpot(px: number, py: number, face: Face | null): Spot | null {
+export function gridSpot(px: number, py: number, face: Face | null): Spot | null {
     const box = gridBox();
     if (!st.sceneGrid || !box) return null;
     const level = gridLevel();
@@ -393,7 +400,7 @@ function gridSpot(px: number, py: number, face: Face | null): Spot | null {
 }
 
 /** The place for something of a size next to a side of a block: a half-size one is where it is pressed. */
-function nextTo({ hit, low, size }: Face, want: number): Vec {
+export function nextTo({ hit, low, size }: Face, want: number): Vec {
     const { axis, to } = axisOf(hit.side);
     if (want === 1) {
         const at = low.map(Math.floor) as Vec;
@@ -416,7 +423,7 @@ export function spotAt(px: number, py: number): Spot | string {
     const onGrid = gridSpot(px, py, face);
     if (onGrid) return onGrid;
     if (!face) return '';
-    if (!face.cell) return 'A loose face: nothing stands on it';
+    if (!face.cell) return 'A flat tile: no block stands on it';
     const { axis } = axisOf(face.hit.side);
     const size = blockSize();
     const low = nextTo(face, size);
@@ -506,6 +513,13 @@ export function drawBox(low: Vec, high: Vec, col: number): void {
     for (const [from, to] of EDGES) dev.sceneLine(...corner(from), ...corner(to), col);
 }
 
+/** Draw lines round some corners. */
+export function drawOutline(corners: readonly Vec[], col: number): void {
+    corners.forEach((from, idx) => {
+        dev.sceneLine(...from, ...corners[(idx + 1) % corners.length], col);
+    });
+}
+
 /** Draw the four edges of a side of a block. */
 function drawSide({ low, size, hit }: Face, col: number): void {
     const { axis, to } = axisOf(hit.side);
@@ -519,8 +533,7 @@ function drawSide({ low, size, hit }: Face, col: number): void {
         out[two] += along * size;
         return out;
     };
-    const corners = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
-    corners.forEach((from, idx) => dev.sceneLine(...from, ...corners[(idx + 1) % 4], col));
+    drawOutline([corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)], col);
 }
 
 /** Draw the grid at its level, and the edges of its box. */
@@ -540,9 +553,7 @@ function drawGrid(): void {
         [right, level, front],
         [left, level, front],
     ];
-    around.forEach((from, idx) => {
-        dev.sceneLine(...from, ...around[(idx + 1) % 4], kit.theme.textDim);
-    });
+    drawOutline(around, kit.theme.textDim);
 }
 
 /** What the pointer is on, for the tools: where a block goes, or a face. */
@@ -551,6 +562,8 @@ export interface Pointed {
     face: Face | null;
     /** What a press does is to take it away. */
     takes: boolean;
+    /** The outlines of a flat tile: of the one it is on, or of one to come. */
+    outlines?: Vec[][];
 }
 
 /**
@@ -568,8 +581,10 @@ export function drawSceneView(view: DithrRect, pointed: Pointed, marks?: () => v
 
     gfx.clip(view.x, view.y, view.w, view.h);
     if (st.sceneGrid && !st.sceneWalker) drawGrid();
-    const { spot, face, takes } = pointed;
-    if (spot) {
+    const { spot, face, takes, outlines } = pointed;
+    if (outlines) {
+        for (const corners of outlines) drawOutline(corners, takes ? kit.theme.error : FG);
+    } else if (spot) {
         const [x, y, z] = spot.low;
         const { size } = spot;
         drawBox(spot.low, [x + size, y + size, z + size], FG);

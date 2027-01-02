@@ -756,6 +756,35 @@ static void prv_add_cell(prv_maker_t *maker, const int32_t pos[3])
     }
 }
 
+/** Make the loose faces of the part from one on. Each keeps its number */
+static void prv_add_quads(prv_maker_t *maker, int32_t first, int32_t count)
+{
+    maker->side = DTR_SIDE_COUNT;
+    SDL_zeroa(maker->cell);
+    for (int32_t idx = first; idx < first + count; ++idx) {
+        maker->cell[0] = idx;
+        prv_add_quad(maker, &maker->part->quads[idx]);
+    }
+}
+
+/** Work out the box that a stand is in: its cells, and its loose faces */
+static void prv_bounds(const dtr_scene_part_t *part, dtr_scene_stand_t *stand)
+{
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        stand->low[axis] = (float)stand->place.pos[axis];
+        stand->high[axis] =
+            stand->low[axis] + (float)dtr_scene_part_side(part, stand->place.turn, axis);
+        for (int32_t idx = stand->block_faces; idx < stand->face_count; ++idx) {
+            const dtr_scene_face_t *face = &stand->faces[idx];
+
+            for (int32_t at = 0; at < face->count; ++at) {
+                stand->low[axis]  = fminf(stand->low[axis], face->pos[at][axis]);
+                stand->high[axis] = fmaxf(stand->high[axis], face->pos[at][axis]);
+            }
+        }
+    }
+}
+
 /** Make the faces of a part at one of its places */
 static void prv_make_stand(prv_maker_t *maker, dtr_scene_stand_t *stand)
 {
@@ -773,26 +802,11 @@ static void prv_make_stand(prv_maker_t *maker, dtr_scene_stand_t *stand)
         }
     }
     stand->block_faces = maker->count;
-    maker->side        = DTR_SIDE_COUNT;
-    for (int32_t idx = 0; idx < part->quad_count; ++idx) {
-        prv_add_quad(maker, &part->quads[idx]);
-    }
+    prv_add_quads(maker, 0, part->quad_count);
     stand->faces      = maker->faces;
     stand->face_count = maker->count;
     stand->room       = maker->room;
-    for (int32_t axis = 0; axis < 3; ++axis) {
-        stand->low[axis] = (float)stand->place.pos[axis];
-        stand->high[axis] =
-            stand->low[axis] + (float)dtr_scene_part_side(part, stand->place.turn, axis);
-        for (int32_t idx = stand->block_faces; idx < stand->face_count; ++idx) {
-            const dtr_scene_face_t *face = &stand->faces[idx];
-
-            for (int32_t at = 0; at < face->count; ++at) {
-                stand->low[axis]  = fminf(stand->low[axis], face->pos[at][axis]);
-                stand->high[axis] = fmaxf(stand->high[axis], face->pos[at][axis]);
-            }
-        }
-    }
+    prv_bounds(part, stand);
 }
 
 /** Work out where a part that is moved is now */
@@ -1251,6 +1265,91 @@ void dtr_scene_box_changed(dtr_scene_t *scene, int32_t part, const dtr_scene_box
 
             prv_changed(scene, &dest);
         }
+    }
+    prv_tell_missed(&maker);
+}
+
+/** Make loose faces of a stand in place of others. false without memory */
+static bool prv_remake_quads(prv_maker_t       *maker,
+                             dtr_scene_stand_t *stand,
+                             int32_t            first,
+                             int32_t            less,
+                             int32_t            count)
+{
+    int32_t low = stand->block_faces;
+    int32_t end;
+    int32_t total;
+
+    while (low < stand->face_count && stand->faces[low].cell[0] < first) {
+        ++low;
+    }
+    end = low;
+    while (end < stand->face_count && stand->faces[end].cell[0] < first + less) {
+        ++end;
+    }
+    maker->scene->face_count -= end - low;
+    maker->faces = NULL;
+    maker->count = 0;
+    maker->room  = 0;
+    prv_add_quads(maker, first, count);
+    total = stand->face_count - (end - low) + maker->count;
+    if (!maker->full && total > stand->room) {
+        const int32_t     room  = total + (total / 2);
+        dtr_scene_face_t *faces = DTR_REALLOC(stand->faces, (size_t)room * sizeof(*faces));
+
+        maker->full = faces == NULL;
+        if (faces != NULL) {
+            stand->faces = faces;
+            stand->room  = room;
+        }
+    }
+    if (maker->full) {
+        DTR_FREE(maker->faces);
+        return false;
+    }
+    for (int32_t idx = end; idx < stand->face_count; ++idx) {
+        stand->faces[idx].cell[0] = (int16_t)(stand->faces[idx].cell[0] + count - less);
+    }
+    if (stand->face_count > end) {
+        SDL_memmove(&stand->faces[low + maker->count],
+                    &stand->faces[end],
+                    (size_t)(stand->face_count - end) * sizeof(*stand->faces));
+    }
+    if (maker->count > 0) {
+        SDL_memcpy(&stand->faces[low], maker->faces, (size_t)maker->count * sizeof(*stand->faces));
+    }
+    stand->face_count = total;
+    DTR_FREE(maker->faces);
+    return true;
+}
+
+void dtr_scene_quads_changed(dtr_scene_t *scene,
+                             int32_t      part,
+                             int32_t      first,
+                             int32_t      less,
+                             int32_t      count)
+{
+    const dtr_scene_part_t *what = &scene->parts[part];
+    prv_maker_t             maker;
+
+    prv_maker_start(&maker, scene);
+    maker.part  = what;
+    maker.grows = true;
+    for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+        dtr_scene_stand_t *stand = &scene->stands[idx];
+
+        if (stand->part != part) {
+            continue;
+        }
+        maker.place = stand->place;
+        if (!prv_remake_quads(&maker, stand, first, less, count)) {
+            // It is built from the start when it is next asked for
+            dtr_scene_unbuild(scene);
+            return;
+        }
+        prv_bounds(what, stand);
+        // They throw no shadow, so that no other light changes
+        scene->stale = true;
     }
     prv_tell_missed(&maker);
 }

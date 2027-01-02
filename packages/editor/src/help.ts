@@ -104,8 +104,8 @@ function unseen(tab: number): KeyLine[] {
         return [
             ['PageDown and PageUp', 'The grid lower · higher'],
             ['0', 'Show all of the scene'],
-            ['R', 'Turn the shape, or the part'],
-            ['Delete', 'Delete the part, or the object'],
+            ['R', 'Turn the shape, the flat tile or the part'],
+            ['Delete', 'Delete the flat tile, the part or the object'],
             [`${MOD}+E`, 'The tile on the Sprites tab'],
         ];
     }
@@ -263,7 +263,10 @@ function tables(tab: number): HelpBox[] {
                 title: 'THE SCENE',
                 lines: [
                     ['Click · Drag', 'What the tool does, on one block or on a row'],
-                    ['Right-click', 'Take a block away. With Tile, pick up the tile'],
+                    [
+                        'Right-click',
+                        'Take a block or a flat tile away. With Tile, pick up the tile',
+                    ],
                     ['Alt+click', 'Pick up the block, or with Tile the tile'],
                     ['Esc', 'Give up the drag'],
                 ],

@@ -23,7 +23,7 @@ const SIDE_W = 150;
 const SIDE_MAX_W = 340;
 
 /** The buttons of the rail: as many as SCENE_TOOLS and railSwitches() of scene_editor.ts have. */
-const RAIL_TOOLS = 6;
+const RAIL_TOOLS = 7;
 const RAIL_SWITCHES = 3;
 
 /** The rows of BLOCK, over the one at its foot. */

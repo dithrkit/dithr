@@ -4,7 +4,7 @@
 // and of the part chosen.
 
 import { status } from './helpers.js';
-import { TOOL_BLOCK, TOOL_PART } from './scene_blocks.js';
+import { TOOL_BLOCK, TOOL_FLAT, TOOL_PART } from './scene_blocks.js';
 import {
     NEW_SCENE_SIZE,
     SCENE_NAME_MAX,
@@ -124,7 +124,7 @@ export function askNewPart(): void {
         run: (name, size) => {
             const why = newPart(name, size);
             // To be filled, unless it is to be moved first
-            if (!why && st.sceneTool !== TOOL_PART) st.sceneTool = TOOL_BLOCK;
+            if (!why && ![TOOL_PART, TOOL_FLAT].includes(st.sceneTool)) st.sceneTool = TOOL_BLOCK;
             return why;
         },
     });

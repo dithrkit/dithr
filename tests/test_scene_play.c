@@ -147,6 +147,107 @@ static void prv_same_as_new(dtr_scene_t *scene)
     DTR_FREE(was);
 }
 
+/** Loose faces that come and go one after another are as those of a file that has them */
+static void test_change_quads(void)
+{
+    dtr_scene_t      *scene = prv_mixed();
+    dtr_scene_part_t *parts = scene->parts;
+    dtr_scene_quad_t  quads[3];
+    dtr_scene_quad_t *many;
+    int32_t           total;
+    uint8_t           lit[DTR_SCENE_POINTS * DTR_SCENE_POINTS][2];
+
+    SDL_zeroa(quads);
+    for (int32_t round = 0; round < 60; ++round) {
+        const int32_t part  = (int32_t)prv_dice(3.0f);
+        const int32_t first = (int32_t)prv_dice((float)parts[part].quad_count + 1.0f);
+        const int32_t less  = (int32_t)prv_dice((float)(parts[part].quad_count - first) + 1.0f);
+        const int32_t count = (int32_t)prv_dice(4.0f);
+        const int32_t had   = parts[part].quad_count;
+
+        for (int32_t idx = 0; idx < count; ++idx) {
+            const int32_t x    = (int32_t)prv_dice(48.0f);
+            const int32_t y    = (int32_t)prv_dice(48.0f);
+            const int32_t z    = (int32_t)prv_dice(48.0f);
+            const int32_t slip = (int32_t)prv_dice(3.0f); // Of two slants, unless it is 0
+            const int32_t num[DTR_SCENE_QUAD_NUMBERS] = {6, 2, x, y + 16, z, 0, 0, x + 16,   y + 16,
+                                                         z, 8, 0, x + 16, y, z, 8, 8 - slip, x,
+                                                         y, z, 0, 8};
+            int32_t       back[DTR_SCENE_QUAD_NUMBERS];
+
+            DTR_ASSERT(dtr_scene_quad_read(num, &quads[idx]));
+            dtr_scene_quad_numbers(&quads[idx], back);
+            DTR_ASSERT(SDL_memcmp(num, back, sizeof(num)) == 0);
+        }
+        DTR_ASSERT(dtr_scene_change_quads(scene, part, first, less, quads, count));
+        DTR_ASSERT(scene->built);
+        DTR_ASSERT_EQ_INT(parts[part].quad_count, had - less + count);
+        if (round % 4 == 0) {
+            prv_move(scene, "b", prv_dice(3.0f), 0.0f, prv_dice(3.0f), prv_dice(6.0f));
+        }
+        dtr_scene_refresh(scene);
+        for (int32_t idx = 0; idx < scene->stand_count; ++idx) {
+            const dtr_scene_stand_t *stand = &scene->stands[idx];
+            int32_t                  last  = -1;
+
+            // Each has the number of its own, which both halves of one with two slants have
+            for (int32_t at = stand->block_faces; at < stand->face_count; ++at) {
+                DTR_ASSERT(stand->faces[at].cell[0] == last ||
+                           stand->faces[at].cell[0] == last + 1);
+                last = stand->faces[at].cell[0];
+            }
+            DTR_ASSERT_EQ_INT(last, parts[stand->part].quad_count - 1);
+        }
+        prv_same_as_new(scene);
+    }
+
+    // The light on the others is not worked out again
+    DTR_ASSERT(dtr_scene_change_quads(scene, 0, 0, parts[0].quad_count, quads, 1));
+    dtr_scene_refresh(scene);
+    {
+        dtr_scene_face_t *face = &scene->stands[0].faces[scene->stands[0].block_faces];
+
+        face->lit[0][0] = 77;
+        SDL_memcpy(lit, face->lit, sizeof(lit));
+        DTR_ASSERT(dtr_scene_change_quads(scene, 0, 1, 0, quads, 1));
+        dtr_scene_refresh(scene);
+        face = &scene->stands[0].faces[scene->stands[0].block_faces];
+        DTR_ASSERT(SDL_memcmp(lit, face->lit, sizeof(lit)) == 0);
+    }
+
+    // What can't be leaves all as it is
+    total = parts[0].quad_count;
+    DTR_ASSERT(!dtr_scene_change_quads(scene, -1, 0, 0, quads, 1));
+    DTR_ASSERT(!dtr_scene_change_quads(scene, 3, 0, 0, quads, 1));
+    DTR_ASSERT(!dtr_scene_change_quads(scene, 0, total + 1, 0, quads, 1));
+    DTR_ASSERT(!dtr_scene_change_quads(scene, 0, 0, total + 1, quads, 1));
+    DTR_ASSERT(!dtr_scene_change_quads(scene, 0, 0, -1, quads, 1));
+    DTR_ASSERT(!dtr_scene_change_quads(scene, 0, 0, 0, quads, -1));
+    DTR_ASSERT_EQ_INT(parts[0].quad_count, total);
+
+    // As many as there may be, which are more than can show here, and then none
+    many = SDL_malloc((size_t)CONSOLE_MAX_SCENE_FACES * sizeof(*many));
+    for (int32_t idx = 0; idx < CONSOLE_MAX_SCENE_FACES; ++idx) {
+        many[idx] = quads[0];
+    }
+    DTR_ASSERT(!dtr_scene_change_quads(scene, 0, total, 0, many, CONSOLE_MAX_SCENE_FACES));
+    DTR_ASSERT(dtr_scene_change_quads(scene, 0, 0, total, many, CONSOLE_MAX_SCENE_FACES));
+    DTR_ASSERT_EQ_INT(scene->face_count, CONSOLE_MAX_SCENE_FACES);
+    DTR_ASSERT(scene->missed);
+    DTR_ASSERT(dtr_scene_change_quads(scene, 0, 0, CONSOLE_MAX_SCENE_FACES, NULL, 0));
+    dtr_scene_refresh(scene);
+    DTR_ASSERT(!scene->missed);
+    prv_same_as_new(scene);
+    SDL_free(many);
+
+    // One that is not built is when it is next asked for
+    dtr_scene_unbuild(scene);
+    DTR_ASSERT(dtr_scene_change_quads(scene, 0, 0, 0, quads, 2));
+    DTR_ASSERT(!scene->built);
+    dtr_scene_destroy(scene, s_ctx);
+    DTR_PASS();
+}
+
 static void test_changes(void)
 {
     dtr_scene_t *scene = prv_mixed();
@@ -1584,6 +1685,7 @@ int main(void)
     }
 
     PRV_RUN(test_changes);
+    PRV_RUN(test_change_quads);
     PRV_RUN(test_change_limits);
     PRV_RUN(test_change_at_face_limit);
     PRV_RUN(test_cells);

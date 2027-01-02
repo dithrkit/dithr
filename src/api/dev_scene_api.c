@@ -568,38 +568,34 @@ js_dev_set_scene_cell(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
                           dtr_scene_write_cell(scene, nums[0], &nums[1], blocks, count));
 }
 
-/** Blocks as a Uint16Array */
-static JSValue prv_blocks_to_js(JSContext *ctx, const uint16_t *nums, size_t count)
+/** Numbers as a typed array */
+static JSValue prv_nums_to_js(JSContext *ctx, const void *nums, size_t bytes, JSTypedArrayEnum type)
 {
-    static const uint16_t NONE[1] = {0};
-    JSValue               buf;
-    JSValue               arr;
+    static const uint8_t NONE[1] = {0};
+    JSValue              buf;
+    JSValue              arr;
 
-    buf = JS_NewArrayBufferCopy(
-        ctx, (const uint8_t *)((nums == NULL) ? NONE : nums), count * sizeof(*nums));
+    buf = JS_NewArrayBufferCopy(ctx, (nums == NULL) ? NONE : (const uint8_t *)nums, bytes);
     if (JS_IsException(buf)) {
         return buf;
     }
-    arr = JS_NewTypedArray(ctx, 1, (JSValueConst *)&buf, JS_TYPED_ARRAY_UINT16);
+    arr = JS_NewTypedArray(ctx, 1, (JSValueConst *)&buf, type);
     JS_FreeValue(ctx, buf);
     return arr;
 }
 
-/** Copy the numbers of a Uint16Array, which are to be freed. NULL if it is not one, or is empty */
-static uint16_t *prv_read_blocks(JSContext *ctx, JSValueConst arr, size_t *count)
+/** Copy the numbers of a typed array, which are to be freed. NULL if it is empty */
+static void *prv_read_nums(JSContext *ctx, JSValueConst arr, size_t *out_len)
 {
     const uint8_t *bytes;
-    uint16_t      *nums = NULL;
+    void          *nums = NULL;
     size_t         off  = 0;
     size_t         len  = 0;
     size_t         most = 0;
     JSValue        buf;
 
-    *count = 0;
-    if (JS_GetTypedArrayType(arr) != JS_TYPED_ARRAY_UINT16) {
-        return NULL;
-    }
-    buf = JS_GetTypedArrayBuffer(ctx, arr, &off, &len, NULL);
+    *out_len = 0;
+    buf      = JS_GetTypedArrayBuffer(ctx, arr, &off, &len, NULL);
     if (JS_IsException(buf)) {
         dtr_api_drop_exception(ctx);
         return NULL;
@@ -610,9 +606,30 @@ static uint16_t *prv_read_blocks(JSContext *ctx, JSValueConst arr, size_t *count
     }
     if (nums != NULL) {
         SDL_memcpy(nums, bytes + off, len);
-        *count = len / sizeof(*nums);
+        *out_len = len;
     }
     JS_FreeValue(ctx, buf);
+    return nums;
+}
+
+/** Blocks as a Uint16Array */
+static JSValue prv_blocks_to_js(JSContext *ctx, const uint16_t *nums, size_t count)
+{
+    return prv_nums_to_js(ctx, nums, count * sizeof(*nums), JS_TYPED_ARRAY_UINT16);
+}
+
+/** Copy the numbers of a Uint16Array, which are to be freed. NULL if it is not one, or is empty */
+static uint16_t *prv_read_blocks(JSContext *ctx, JSValueConst arr, size_t *count)
+{
+    size_t    len = 0;
+    uint16_t *nums;
+
+    *count = 0;
+    if (JS_GetTypedArrayType(arr) != JS_TYPED_ARRAY_UINT16) {
+        return NULL;
+    }
+    nums   = prv_read_nums(ctx, arr, &len);
+    *count = len / sizeof(*nums);
     return nums;
 }
 
@@ -744,6 +761,119 @@ js_dev_scene_block_at(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     obj = JS_NewObject(ctx);
     prv_def_int(ctx, obj, "shape", dtr_scene_turn_shape(scene->blocks[num].shape, turns));
     dtr_api_def_str(ctx, obj, "tiles", prv_list_to_js(ctx, tiles, DTR_SIDE_COUNT));
+    return obj;
+}
+
+// ------------------------------------------------------------------
+// dev.sceneFaces(part, at?, count?), dev.setSceneFaces(part, at, less, faces),
+// dev.sceneFaceAt(sx, sy)
+// ------------------------------------------------------------------
+
+/*
+ * Loose faces of a part, from one on, or all of them: 22 numbers for each, as in the scene's file,
+ * in an Int32Array. null without such a part, or so many
+ */
+static JSValue
+js_dev_scene_faces(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const int32_t      part  = dtr_api_opt_int(ctx, argc, argv, 0, -1);
+    const int32_t      first = dtr_api_opt_int(ctx, argc, argv, 1, 0);
+    int32_t            count = dtr_api_opt_int(ctx, argc, argv, 2, -1);
+    const dtr_scene_t *scene = prv_scene(ctx);
+    int32_t           *nums;
+    JSValue            arr = JS_NULL;
+
+    (void)this_val;
+    if (scene == NULL || part < 0 || part >= scene->part_count || first < 0 ||
+        first > scene->parts[part].quad_count) {
+        return JS_NULL;
+    }
+    count = (count < 0) ? scene->parts[part].quad_count - first : count;
+    if (count > scene->parts[part].quad_count - first) {
+        return JS_NULL;
+    }
+    nums = DTR_MALLOC((((size_t)count * DTR_SCENE_QUAD_NUMBERS) + 1) * sizeof(*nums));
+    if (nums != NULL) {
+        const size_t len = (size_t)count * DTR_SCENE_QUAD_NUMBERS;
+
+        for (int32_t idx = 0; idx < count; ++idx) {
+            dtr_scene_quad_numbers(&scene->parts[part].quads[first + idx],
+                                   &nums[(size_t)idx * DTR_SCENE_QUAD_NUMBERS]);
+        }
+        arr = prv_nums_to_js(ctx, nums, len * sizeof(*nums), JS_TYPED_ARRAY_INT32);
+        DTR_FREE(nums);
+    }
+    return arr;
+}
+
+/*
+ * Put loose faces in a part, as sceneFaces gives them, in place of `less` of those it has from
+ * `at` on. false, with nothing changed, if they can't be there
+ */
+static JSValue
+js_dev_set_scene_faces(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    int32_t           nums[3];
+    size_t            bytes = 0;
+    int32_t          *from;
+    dtr_scene_quad_t *quads = NULL;
+    int32_t           count;
+    bool              valid;
+    dtr_scene_t      *scene;
+
+    (void)this_val;
+    prv_ints(ctx, argc, argv, 0, 3, nums);
+    if (argc < 4 || JS_GetTypedArrayType(argv[3]) != JS_TYPED_ARRAY_INT32) {
+        return JS_FALSE;
+    }
+    from  = prv_read_nums(ctx, argv[3], &bytes);
+    valid = bytes % (DTR_SCENE_QUAD_NUMBERS * sizeof(*from)) == 0 &&
+            bytes / (DTR_SCENE_QUAD_NUMBERS * sizeof(*from)) <= CONSOLE_MAX_SCENE_FACES;
+    count = valid ? (int32_t)(bytes / (DTR_SCENE_QUAD_NUMBERS * sizeof(*from))) : 0;
+    if (count > 0) {
+        quads = DTR_MALLOC((size_t)count * sizeof(*quads));
+        valid = quads != NULL;
+    }
+    for (int32_t idx = 0; idx < count && valid; ++idx) {
+        valid = dtr_scene_quad_read(&from[(size_t)idx * DTR_SCENE_QUAD_NUMBERS], &quads[idx]);
+    }
+    scene = prv_scene(ctx);
+    valid = valid && scene != NULL &&
+            dtr_scene_change_quads(scene, nums[0], nums[1], nums[2], quads, count);
+    DTR_FREE(quads);
+    DTR_FREE(from);
+    return JS_NewBool(ctx, valid);
+}
+
+/*
+ * The loose face that shows at a pixel: { part, place, face }, the numbers of each, or null if it
+ * is a block's or there is nothing
+ */
+static JSValue
+js_dev_scene_face_at(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const dtr_console_t *con   = dtr_api_get_console(ctx);
+    const int32_t        x     = dtr_api_opt_pixel(ctx, argc, argv, 0, 0);
+    const int32_t        y     = dtr_api_opt_pixel(ctx, argc, argv, 1, 0);
+    const dtr_scene_t   *scene = prv_scene(ctx);
+    dtr_scene_hit_t      hit;
+    JSValue              obj;
+    int32_t              place = 0;
+
+    (void)this_val;
+    if (scene == NULL || con->scene_view == NULL ||
+        !dtr_scene_pick(scene, con->scene_view, con->graphics, x, y, &hit) ||
+        hit.side != DTR_SIDE_COUNT) {
+        return JS_NULL;
+    }
+    // The stands of a part are in the order of its places
+    for (const dtr_scene_stand_t *stand = scene->stands; stand != hit.stand; ++stand) {
+        place += (stand->part == hit.stand->part) ? 1 : 0;
+    }
+    obj = JS_NewObject(ctx);
+    prv_def_int(ctx, obj, "part", hit.stand->part);
+    prv_def_int(ctx, obj, "place", place);
+    prv_def_int(ctx, obj, "face", hit.face->cell[0]);
     return obj;
 }
 
@@ -911,6 +1041,9 @@ static const JSCFunctionListEntry js_dev_scene_funcs[] = {
     JS_CFUNC_DEF("setSceneBox", 9, js_dev_set_scene_box),
     JS_CFUNC_DEF("sceneBlock", 3, js_dev_scene_block),
     JS_CFUNC_DEF("sceneBlockAt", 2, js_dev_scene_block_at),
+    JS_CFUNC_DEF("sceneFaces", 3, js_dev_scene_faces),
+    JS_CFUNC_DEF("setSceneFaces", 4, js_dev_set_scene_faces),
+    JS_CFUNC_DEF("sceneFaceAt", 2, js_dev_scene_face_at),
     JS_CFUNC_DEF("sceneView", 4, js_dev_scene_view),
     JS_CFUNC_DEF("sceneLine", 7, js_dev_scene_line),
     JS_CFUNC_DEF("sceneWay", 2, js_dev_scene_way),

@@ -447,6 +447,70 @@ bool dtr_scene_resize_part(dtr_scene_t *scene, int32_t part, const int32_t size[
 }
 
 // ------------------------------------------------------------------
+// Loose faces
+// ------------------------------------------------------------------
+
+void dtr_scene_quad_numbers(const dtr_scene_quad_t *quad, int32_t num[DTR_SCENE_QUAD_NUMBERS])
+{
+    int32_t *out = num + 2;
+
+    num[0] = quad->tile;
+    num[1] = quad->both ? 2 : 1;
+    for (int32_t corner = 0; corner < 4; ++corner) {
+        for (int32_t at = 0; at < 5; ++at) {
+            *out = (at < 3) ? quad->pos[corner][at] : quad->tex[corner][at - 3];
+            ++out;
+        }
+    }
+}
+
+bool dtr_scene_change_quads(dtr_scene_t            *scene,
+                            int32_t                 part,
+                            int32_t                 first,
+                            int32_t                 less,
+                            const dtr_scene_quad_t *quads,
+                            int32_t                 count)
+{
+    dtr_scene_part_t *what;
+    dtr_scene_quad_t *own;
+    int32_t           after;
+    int32_t           total;
+
+    if (part < 0 || part >= scene->part_count || first < 0 || less < 0 || count < 0) {
+        return false;
+    }
+    what = &scene->parts[part];
+    if (first > what->quad_count || less > what->quad_count - first) {
+        return false;
+    }
+    after = what->quad_count - first - less;
+    if (count > CONSOLE_MAX_SCENE_FACES - first - after) {
+        return false;
+    }
+    total = first + count + after;
+    own   = DTR_MALLOC(((size_t)total + 1) * sizeof(*own));
+    if (own == NULL) {
+        return false;
+    }
+    if (first > 0) {
+        SDL_memcpy(own, what->quads, (size_t)first * sizeof(*own));
+    }
+    if (count > 0) {
+        SDL_memcpy(&own[first], quads, (size_t)count * sizeof(*own));
+    }
+    if (after > 0) {
+        SDL_memcpy(&own[first + count], &what->quads[first + less], (size_t)after * sizeof(*own));
+    }
+    DTR_FREE(what->quads);
+    what->quads      = own;
+    what->quad_count = total;
+    if (scene->built) {
+        dtr_scene_quads_changed(scene, part, first, less, count);
+    }
+    return true;
+}
+
+// ------------------------------------------------------------------
 // The list of parts
 // ------------------------------------------------------------------
 
@@ -819,17 +883,14 @@ static void prv_write_cells(prv_text_t *out, const dtr_scene_part_t *part, const
 static void prv_write_faces(prv_text_t *out, const dtr_scene_part_t *part)
 {
     for (int32_t idx = 0; idx < part->quad_count; ++idx) {
-        const dtr_scene_quad_t *quad = &part->quads[idx];
+        int32_t num[DTR_SCENE_QUAD_NUMBERS];
 
+        dtr_scene_quad_numbers(&part->quads[idx], num);
         prv_put(out, (idx == 0) ? ",\n            \"faces\": [" : "");
         prv_put_row(out, idx, "                [");
-        prv_put_int(out, quad->tile);
-        prv_put(out, quad->both ? ", 2" : ", 1");
-        for (int32_t corner = 0; corner < 4; ++corner) {
-            for (int32_t at = 0; at < 5; ++at) {
-                prv_put(out, ", ");
-                prv_put_int(out, (at < 3) ? quad->pos[corner][at] : quad->tex[corner][at - 3]);
-            }
+        for (int32_t at = 0; at < DTR_SCENE_QUAD_NUMBERS; ++at) {
+            prv_put(out, (at == 0) ? "" : ", ");
+            prv_put_int(out, num[at]);
         }
         prv_put(out, "]");
     }

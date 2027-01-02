@@ -445,6 +445,17 @@ scene has none until you press `+ NEW` and give it a name and a size.
   leaves their shapes.
 - **Copy** with Ctrl+C, or cut with Ctrl+X, and Ctrl+V puts the blocks where the pointer is: in
   this scene or in another.
+- **Flat tiles** are for what is thin: a fence, a plant, a banner, a sign, water. With the Flat
+  tool (T), **Stands** says how the next one is placed: against the side that you press, on the
+  edge of the cell nearest to the pointer, upright in the middle of the cell, or as two that
+  cross, which makes a plant of a picture. The outline shows where it goes, R turns it, and a
+  drag makes a row. Drag over several tiles in SHEET for a larger one, such as a tree.
+- **A press on a flat tile** chooses it. Drag it to move it in halves of a cell, or with Alt up
+  and down, and R turns it a quarter. FLAT TILE has its place in numbers, to a sixteenth of a
+  cell, so that water can lie a little below the grass. Delete or the right button takes it
+  away, and the Tile tool gives it another picture. Shift+click places one over or behind it.
+  Flat tiles are in the part that is chosen in PARTS, and can be anywhere round it. Select does
+  not take them, so they stay where they are when you move blocks.
 - **Level** (PageUp and PageDown) is how high the grid lies. Higher up, it is a floor in the
   air to stand blocks on, for a bridge or a roof. G hides it.
 - **Light** (L) shows the scene in the light of its sun, its sky and its lamps. It is white
@@ -494,7 +505,10 @@ scene has none until you press `+ NEW` and give it a name and a size.
 
 ![The Object tool: the objects of the village with their names, and the lamp that is chosen](editor/scene-objects.png)
 
-Loose faces show here, and are kept when the scene is saved, but they cannot be made here yet.
+![The Flat tool: a fence, flowers that cross, and a banner on a stack of crates, chosen](editor/scene-flat.png)
+
+The file calls flat tiles the `faces` of a part. They can have any four corners there, and the
+tab keeps those as they are.
 Saving writes the whole file anew, without what the engine does not know, such as a key of your own. [Scenes](cart-format.md#scenes) says how
 the file has them.
 

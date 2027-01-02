@@ -98,6 +98,9 @@ typedef struct dtr_scene_quad {
     int16_t  tex[4][2]; /**< In pixels of the sheet, from the tile's corner */
 } dtr_scene_quad_t;
 
+/** A loose face in a file: its tile, 1 or 2 for the sides it shows from, and its corners */
+#define DTR_SCENE_QUAD_NUMBERS 22
+
 /** Where a part stands: its lowest corner once turned, in cells, and quarter turns to the left */
 typedef struct dtr_scene_place {
     int16_t pos[3];
@@ -170,7 +173,7 @@ typedef struct dtr_scene_face {
     float    tex[4][2]; /**< In pixels of the sheet, from the tile's corner */
     float    normal[3];
     uint16_t tile;
-    int16_t  cell[3]; /**< The cell of the part it belongs to */
+    int16_t  cell[3]; /**< The cell of the part it belongs to. Of a loose face: its number, 0, 0 */
     uint8_t  side;    /**< ...and the side of that. DTR_SIDE_COUNT: it is a loose face */
     uint8_t  count;   /**< Of corners */
     bool     both;
@@ -386,6 +389,13 @@ void dtr_scene_cell_changed(dtr_scene_t *scene, int32_t part, const int32_t cell
 /** The same for all the cells in a box of a part, which is not empty and inside it */
 void dtr_scene_box_changed(dtr_scene_t *scene, int32_t part, const dtr_scene_box_t *box);
 
+/** The same once \p count loose faces are in the place of \p less of them, from \p first on */
+void dtr_scene_quads_changed(dtr_scene_t *scene,
+                             int32_t      part,
+                             int32_t      first,
+                             int32_t      less,
+                             int32_t      count);
+
 /** The part with a name, or -1 */
 int32_t dtr_scene_find_part(const dtr_scene_t *scene, const char *name);
 
@@ -480,6 +490,29 @@ bool dtr_scene_write_box(dtr_scene_t             *scene,
                          const dtr_scene_piece_t *piece);
 
 void dtr_scene_piece_free(dtr_scene_piece_t *piece);
+
+/** \brief Make a loose face of the numbers a file has for it. false if one is out of range */
+bool dtr_scene_quad_read(const int32_t num[DTR_SCENE_QUAD_NUMBERS], dtr_scene_quad_t *quad);
+
+/** The numbers a file has for a loose face */
+void dtr_scene_quad_numbers(const dtr_scene_quad_t *quad, int32_t num[DTR_SCENE_QUAD_NUMBERS]);
+
+/**
+ * \brief           Put loose faces in a part in place of some it has
+ *
+ * Those after them are moved up or down. The other faces keep their light.
+ * \param[in]       first: The number of the first that goes, or how many there are, to add some
+ * \param[in]       less: How many go
+ * \param[in]       quads: Those that come, \p count of them
+ * \return          false, with nothing changed, if there are not so many, there would be more than
+ *                  a file may have, or there is no memory
+ */
+bool dtr_scene_change_quads(dtr_scene_t            *scene,
+                            int32_t                 part,
+                            int32_t                 first,
+                            int32_t                 less,
+                            const dtr_scene_quad_t *quads,
+                            int32_t                 count);
 
 /**
  * How many cells of a part have something in them and are outside another size for it, or -1 if

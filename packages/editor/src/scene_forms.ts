@@ -1,11 +1,15 @@
-// ─── The PART, OBJECT and SELECT panes ───────────────────────────────────────
+// ─── The PART, OBJECT, SELECT and FLAT panes ─────────────────────────────────
 //
-// They lie in the place of BLOCK while the Part, the Object or the Select tool is chosen.
+// They lie in the place of BLOCK while the Part, the Object, the Select or the Flat tool is
+// chosen.
 // Each change is made as it is drawn, and seen in the view at once.
 
 import { MOD_NAME, status } from './helpers.js';
+import { ICONS } from './icons.js';
 import { drawProps, propsHeight, typeList } from './object_form.js';
 import { paneRow } from './pane_layout.js';
+import { FLAT_EDGE } from './scene_flat_shape.js';
+import { flatPlace, moveFlat, showFlatBehind, turnFlat, turnNextFlat } from './scene_flats.js';
 import { dropPending, editPart, objectKey } from './scene_history.js';
 import {
     FIRST_LIGHT,
@@ -578,4 +582,115 @@ function drawLamp(one: DithrRect, two: DithrRect, obj: DithrSceneObject, disable
     if (reach !== null) change({ reach });
     if (tint !== null) change({ tint });
     if (lift !== null) change({ lightY: lift });
+}
+
+// ─── FLAT ────────────────────────────────────────────────────────────────────
+
+/** How a flat tile stands, and what that is for. */
+const STANDS = [
+    { icon: ICONS.against, name: 'Against a side', text: 'against the side that you press' },
+    { icon: ICONS.edge, name: 'On an edge', text: 'on the edge of the cell: a fence' },
+    { icon: ICONS.upright, name: 'Upright', text: 'upright in its cell: a sign' },
+    { icon: ICONS.crossed, name: 'Crossed', text: 'two that cross: a plant' },
+];
+
+/** What a press on FLAT asks for. */
+export type FlatAsk = 'edit' | 'delete';
+
+/** What shows a flat tile's place, as its numbers are in the file: to a sixteenth. */
+const FINE = 1 / 16;
+
+/** Draw FLAT, in the place of BLOCK with the Flat tool: how the next one stands, or the one chosen. */
+export function drawFlatPane(rect: DithrRect, disabled: boolean): FlatAsk | null {
+    const at = flatPlace();
+    const { body } = kit.pane('sceneFlat', rect, at ? 'FLAT TILE' : 'FLAT');
+    const high = kit.size.ctrl;
+    const step = high + kit.size.gap;
+    const row = (line: number): DithrRect => paneRow(body, body.y + line * step);
+    let ask: FlatAsk | null = null;
+
+    if (at) {
+        const opts = { min: -FAR, max: FAR, step: FINE, grain: FINE };
+        const place = drawPlace(
+            'sceneFlat',
+            kit.formRow(row(0), 'Place', LABEL_W),
+            at.map(shortNumber),
+            () => opts,
+            disabled,
+        );
+        if (place) {
+            // Esc takes back what was typed
+            if (key.btnp(key.ESCAPE)) dropPending();
+            else moveFlat(at.map((was, axis) => (axis === place.axis ? place.value : was)) as Vec);
+        }
+        const line = kit.formRow(row(1), 'Do', LABEL_W);
+        const turn = kit.button('sceneFlatTurn', { ...line, w: kit.buttonW('TURN') }, 'TURN', {
+            name: 'Turn it',
+            key: 'R',
+            tip: 'A quarter to the left',
+            disabled,
+        });
+        if (turn.pressed) turnFlat();
+        const gone = kit.button(
+            'sceneFlatDelete',
+            {
+                ...line,
+                x: line.x + kit.buttonW('TURN') + kit.size.gap,
+                w: kit.buttonW('DELETE'),
+            },
+            'DELETE',
+            { name: 'Take it away', key: 'Delete', disabled },
+        );
+        if (gone.pressed) ask = 'delete';
+    } else {
+        const line = kit.formRow(row(0), 'Stands', LABEL_W);
+        let left = line.x;
+        STANDS.forEach(({ icon, name, text }, kind) => {
+            const box = { x: left, y: line.y, w: high + 4, h: high };
+            const opts = { icon, name, tip: text, on: kind === st.sceneFlatKind, disabled };
+            if (kit.button(`sceneStand:${kind}`, box, '', opts).pressed) st.sceneFlatKind = kind;
+            left += box.w + 2;
+        });
+        const turnW = kit.buttonW('TURN');
+        const box = { x: left + kit.size.gap, y: line.y, w: turnW, h: high };
+        const turn = kit.button('sceneFlatTurn', box, 'TURN', {
+            name: 'Turn the next one',
+            key: 'R',
+            tip: 'The outline in the view shows how it stands',
+            disabled: disabled || st.sceneFlatKind === FLAT_EDGE,
+        });
+        if (turn.pressed) turnNextFlat();
+        kit.label({ ...row(1), x: line.x, w: line.w }, STANDS[st.sceneFlatKind].text, {
+            kind: 'dim',
+        });
+    }
+
+    const sides = kit.choice(
+        'sceneFlatSides',
+        kit.formRow(row(2), 'Shows', LABEL_W),
+        ['FROM BOTH SIDES', 'IN FRONT'],
+        st.sceneFlatBoth ? 0 : 1,
+        {
+            name: 'The sides it shows from',
+            tip: 'In front only, it is not there from behind',
+            disabled,
+        },
+    );
+    if (sides.changed) showFlatBehind(sides.value === 0);
+
+    const { tile, w, h } = st.sceneFlatTile;
+    const line = kit.formRow(row(3), 'Tile', LABEL_W);
+    drawWell(line.x, line.y, tile, false);
+    const textX = line.x + high + 4;
+    const large = w * h > 1 ? `, ${w} x ${h}` : '';
+    kit.label({ ...line, x: textX, w: body.x + body.w - textX }, tileText(tile) + large);
+
+    const edit = 'EDIT IN SPRITES';
+    const sprites = kit.button('sceneEditTile', { ...footRow(body), w: kit.buttonW(edit) }, edit, {
+        name: 'Edit the tile',
+        key: `${MOD_NAME}+E`,
+        does: 'The tile on the Sprites tab',
+        disabled: disabled || tile === 0,
+    });
+    return sprites.pressed ? 'edit' : ask;
 }
